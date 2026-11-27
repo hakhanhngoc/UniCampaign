@@ -1,4 +1,4 @@
-# Đánh giá kế thừa BOC cho hệ thống LaoAds (UNICAMP)
+# Đánh giá kế thừa BOC cho hệ thống UniCampaign (UNICAMP)
 
 Ngày lập: 15/11/2026. Nguồn: tài liệu trong `D:\laoads` (SRS_LAOADS, Luồng lấy dữ liệu BI, Quản lý dự án, bảng ước lượng UNICAMP) + khảo sát chỉ-đọc web LaoAds hiện hành + mã nguồn BOC (`D:\gboc\Unitel-BOC`).
 
@@ -19,7 +19,7 @@ Ngày lập: 15/11/2026. Nguồn: tài liệu trong `D:\laoads` (SRS_LAOADS, Lu�
 
 ## 3. Ma trận kế thừa
 
-| Thành phần | BOC có | LaoAds cần | Kế thừa |
+| Thành phần | BOC có | UniCampaign cần | Kế thừa |
 |---|---|---|---|
 | Kết nối DB Oracle | Hikari 2 pool, BE sống khi DB chết, Flyway async, history riêng | giống | **Dùng nguyên** (prefix `LADS_`, history `LADS_FLYWAY_HISTORY`) |
 | Xác thực | JWT, filter, SecurityConfig, đổi mật khẩu | + refresh token, + VSA | ~70% |

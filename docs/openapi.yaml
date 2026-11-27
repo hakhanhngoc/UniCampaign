@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: Unitel LaoAds Backend API
-  description: "LaoAds — nền tảng chiến dịch/quảng cáo Unitel Lào. Envelope ApiResponse\
+  title: Unitel UniCampaign Backend API
+  description: "UniCampaign — nền tảng chiến dịch/quảng cáo Unitel Lào. Envelope ApiResponse\
     \ (docs/API_CONTRACT_V1.md). Header Accept-Language: vi | en | lo."
   license:
     name: Proprietary

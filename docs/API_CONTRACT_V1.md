@@ -1,8 +1,8 @@
-# LaoAds — Hợp đồng API v1 (đợt 1)
+# UniCampaign — Hợp đồng API v1 (đợt 1)
 
 Base URL: `{host}/api/v1` (BE context-path `/api`, controller prefix `/v1`). Dev: `http://localhost:8095/api/v1`.
 
-Tài liệu này là **nguồn chung** cho BE (`laoads-backend`) và FE (`laoads-web`). Khi BE chạy được, springdoc sinh `docs/openapi.yaml` → FE `npm run gen:api`. Cho tới lúc đó, FE type tay theo file này (`src/api/types.ts`).
+Tài liệu này là **nguồn chung** cho BE (`unicampaign-backend`) và FE (`unicampaign-web`). Khi BE chạy được, springdoc sinh `docs/openapi.yaml` → FE `npm run gen:api`. Cho tới lúc đó, FE type tay theo file này (`src/api/types.ts`).
 
 ## 1. Quy ước chung
 

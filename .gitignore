@@ -9,7 +9,7 @@
 .env.*
 !.env.example
 # chỉ chứa VITE_API_MODE=mock — cần cho `npm run dev:mock`
-!laoads-web/.env.mock
+!unicampaign-web/.env.mock
 *.local.ps1
 .env.local.ps1
 

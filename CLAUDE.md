@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repo layout
 
-Monorepo for **LaoAds / UNICAMP** — Unitel Laos' multi-channel campaign platform (rebuild of the existing Next.js LaoAds). It deliberately reuses infrastructure from the sibling project **Unitel BOC** (`D:\gboc\Unitel-BOC`, read-only reference — never edit it from here).
+Monorepo for **UniCampaign / UNICAMP** — Unitel Laos' multi-channel campaign platform (rebuild of the existing Next.js LaoAds). It deliberately reuses infrastructure from the sibling project **Unitel BOC** (`D:\gboc\Unitel-BOC`, read-only reference — never edit it from here).
 
 ```
-laoads/
-├── laoads-backend/     Spring Boot 3.5.4 · Java 21 · Maven multi-module · Oracle 11.2
-├── laoads-web/         React 19 · Vite 8 · TS 6 · Tailwind v4 · TanStack Query 5 · zustand · i18next (vi/en/lo) · MSW · recharts 3
+unicampaign/
+├── unicampaign-backend/     Spring Boot 3.5.4 · Java 21 · Maven multi-module · Oracle 11.2
+├── unicampaign-web/         React 19 · Vite 8 · TS 6 · Tailwind v4 · TanStack Query 5 · zustand · i18next (vi/en/lo) · MSW · recharts 3
 ├── docs/API_CONTRACT_V1.md        ← the FE↔BE contract (read before touching either side)
 ├── docs/DANH_GIA_KE_THUA_BOC.md   ← what was inherited from BOC + roadmap
 └── docker-compose.yml             ← deployment only (not for local dev)
@@ -25,7 +25,7 @@ Root-level `*.docx` / `*.xlsx` (SRS_LAOADS ~67MB, project-management sheet, esti
 - **Envelope** (kept from the old LaoAds SRS, *not* BOC's ProblemDetail): `{ success, data, message, statusCode, metaData?, requestId?, errors? }`. Paging: page index from **0**, `metaData = { totalPages, currentPage, pageSize, totalItems }`.
 - Headers: `Authorization: Bearer`, **`X-Workspace-Id`** (required on workspace-scoped endpoints; missing → 400 `WORKSPACE_REQUIRED`), `Accept-Language: vi|en|lo` (picks `message` language).
 - Expired access token → 401 `TOKEN_EXPIRED` (FE refreshes once). Wrong old password on change-password → **400** `WRONG_PASSWORD` (not 401, so the FE doesn't auto-logout).
-- When the BE runs, export springdoc → `docs/openapi.yaml`, then `npm run gen:api` in `laoads-web` regenerates `src/api/schema.ts` (generated — never hand-edit). Until then FE types live in `src/api/types.ts`, hand-kept in sync with the contract.
+- When the BE runs, export springdoc → `docs/openapi.yaml`, then `npm run gen:api` in `unicampaign-web` regenerates `src/api/schema.ts` (generated — never hand-edit). Until then FE types live in `src/api/types.ts`, hand-kept in sync with the contract.
 
 ## Authorization model (both sides must agree)
 
@@ -35,7 +35,7 @@ Root-level `*.docx` / `*.xlsx` (SRS_LAOADS ~67MB, project-management sheet, esti
 - The FE hides UI by permission (`useCan()`, `<Can>`, `RequirePermission`) — that is UX only; the BE enforces with `@PreAuthorize("@perm.has('…')")`.
 - "Workspace" replaces the old LaoAds "company": created by SUPER_ADMIN, no approval flow, no LaoCRM. Login is **VSA** (Viettel CAS-style SSO) + local accounts; LaoID is not used.
 
-## Frontend (`laoads-web/`)
+## Frontend (`unicampaign-web/`)
 
 ```bash
 npm install            # .npmrc sets legacy-peer-deps (openapi-typescript peers TS5; we use TS6 — same as BOC)
@@ -59,7 +59,7 @@ The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) 
 ### Key files
 - `src/api/client.ts` — axios: adds JWT, `X-Workspace-Id` (from `useUiStore`), `Accept-Language`; unwraps the envelope into `ApiError(status, statusCode, message, errors)`; single-flight refresh on 401 `TOKEN_EXPIRED`, then `forceLogout()` → `/login?redirect=`. Use `request<T>()` / `requestPage<T>()` (returns `{items, meta}`) / `download()`; `cleanParams()` drops empty/NaN params (`NaN != null` is true — don't rely on `!= null`).
 - `src/api/queryClient.ts` — no retry on 4xx, one retry otherwise, `staleTime` 30s.
-- `src/stores/auth.ts` (`laoads_auth`: tokens + user) and `src/stores/ui.ts` (`laoads_ui`: workspaceId, sidebar, theme). Switching workspace must `removeQueries` for everything except `me`/`auth` (see `WorkspaceSwitcher`).
+- `src/stores/auth.ts` (`unicampaign_auth`: tokens + user) and `src/stores/ui.ts` (`unicampaign_ui`: workspaceId, sidebar, theme). Switching workspace must `removeQueries` for everything except `me`/`auth` (see `WorkspaceSwitcher`).
 - `src/features/<domain>/api.ts` — TanStack Query hooks per domain; workspace-scoped query keys include the workspace id. Mutations invalidate their list keys + related keys (e.g. member changes also invalidate `['workspace', id]`; role-matrix changes invalidate `me`).
 - `src/features/auth/permissions.tsx` — `useCurrentWorkspace()`, `useCan()`, `useIsSuperAdmin()`, `<Can>`.
 - `src/components/layout/guards.tsx` — `RequireAuth` (token → `/me` → valid workspace, auto-selects when the user has exactly one) and `RequirePermission`.
@@ -69,7 +69,7 @@ The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) 
 
 ### Design system (`src/index.css`)
 - Brand from the Unitel logo: `--brand-500 #F85000` (accents, focus ring, active nav, charts). Primary buttons use `--brand-600 #D24400` because white text on #F85000 is only 3.4:1 (fails WCAG AA); #D24400 is 4.58:1. Don't swap them.
-- Tokens are CSS variables mapped through `@theme inline`; dark mode = `.dark` class on `<html>` (set pre-render in `index.html` from `laoads_theme`). Always use tokens (`bg-card`, `text-muted-foreground`, `bg-success-soft`…), never raw hex in components.
+- Tokens are CSS variables mapped through `@theme inline`; dark mode = `.dark` class on `<html>` (set pre-render in `index.html` from `unicampaign_theme`). Always use tokens (`bg-card`, `text-muted-foreground`, `bg-success-soft`…), never raw hex in components.
 - Fonts: Inter Variable + **Noto Sans Lao Variable** fallback (Inter has no Lao glyphs).
 - Charts follow the dataviz rules: single axis only, single-series charts use `--series-brand`, channel colours are **fixed per channel** (`--series-1..4` = SMS/Email/WhatsApp/USSD, validated for CVD on `#fff` and `#17181c`), legend whenever ≥2 series, and every `ChartCard` offers a table view (needed because two light-mode series colours are < 3:1).
 
@@ -81,34 +81,34 @@ Single `translation` namespace per language in `src/locales/{vi,en,lo}.json` (vi
 - No impure calls in render (`Date.now()` → `useState(() => Date.now())`).
 - Don't create components from function calls in render (`const I = actionIcon(t); <I/>` at component top level fails) — use `React.createElement(actionIcon(t), props)`.
 
-## Backend (`laoads-backend/`)
+## Backend (`unicampaign-backend/`)
 
 Reuses BOC's backend infrastructure — see BOC's CLAUDE.md "Critical: schema sharing & resilience patterns" for the reasoning behind each piece.
 
 ```bash
 ./mvnw clean verify                              # build + 90 unit tests (no DB needed)
-./mvnw -pl laoads-web -am spring-boot:run        # dev profile, :8095/api — non-web modules set spring-boot.run.skip, so -am is safe
-./mvnw -pl laoads-domain test -Dtest=ClassName#method
+./mvnw -pl unicampaign-web -am spring-boot:run        # dev profile, :8095/api — non-web modules set spring-boot.run.skip, so -am is safe
+./mvnw -pl unicampaign-domain test -Dtest=ClassName#method
 .\start-dev.ps1                                  # Windows; loads gitignored .env.local.ps1 (template: .env.local.ps1.example)
-./scripts/export-openapi.sh [port]               # running BE → laoads-backend/docs/openapi.yaml; copy to ../docs/openapi.yaml, then FE `npm run gen:api`
+./scripts/export-openapi.sh [port]               # running BE → unicampaign-backend/docs/openapi.yaml; copy to ../docs/openapi.yaml, then FE `npm run gen:api`
 ```
 
-Modules (`com.unitel.laoads`): `laoads-domain` (entities, services, `@perm` PermissionGuard, `WorkspaceContext`, VSA port) → `laoads-infra` (DatabaseBootstrap, cache/datasource config, `CasVsaClient`, Flyway `db/migration`) → `laoads-api` (controllers + DTOs, `ApiResponse` envelope) → `laoads-web` (`LaoadsApplication`, security, `GlobalExceptionHandler`, audit AOP, request-id filter, health, `application*.yml`, `messages*.properties`).
+Modules (`com.unitel.unicampaign`): `unicampaign-domain` (entities, services, `@perm` PermissionGuard, `WorkspaceContext`, VSA port) → `unicampaign-infra` (DatabaseBootstrap, cache/datasource config, `CasVsaClient`, Flyway `db/migration`) → `unicampaign-api` (controllers + DTOs, `ApiResponse` envelope) → `unicampaign-web` (`UniCampaignApplication`, security, `GlobalExceptionHandler`, audit AOP, request-id filter, health, `application*.yml`, `messages*.properties`).
 
 | Env var | Notes |
 |---|---|
-| `LAOADS_DB_URL` / `_USERNAME` / `_PASSWORD` | fall back to BOC's `BOC_DB_*`; no password default anywhere |
-| `LAOADS_DB_SCHEMA` | default `BOC` |
-| `LAOADS_JWT_SECRET` | ≥ 32 bytes; only the dev profile has a default |
-| `LAOADS_CORS_ALLOWED_ORIGINS` | required in prod (dev allows localhost:5173–5175) |
-| `LAOADS_VSA_ENABLED` / `_CAS_URL` / `_SERVICE_URL` | VSA off by default |
+| `UNICAMPAIGN_DB_URL` / `_USERNAME` / `_PASSWORD` | fall back to BOC's `BOC_DB_*`; no password default anywhere |
+| `UNICAMPAIGN_DB_SCHEMA` | default `BOC` |
+| `UNICAMPAIGN_JWT_SECRET` | ≥ 32 bytes; only the dev profile has a default |
+| `UNICAMPAIGN_CORS_ALLOWED_ORIGINS` | required in prod (dev allows localhost:5173–5175) |
+| `UNICAMPAIGN_VSA_ENABLED` / `_CAS_URL` / `_SERVICE_URL` | VSA off by default |
 | `SERVER_PORT` | dev default **8095** — 8091 is permanently taken on the dev machine by an unrelated Java app |
 
 - **DB = the same Oracle as BOC** (user decision: reuse BOC's connection config 100%). Target is **Oracle 11.2.0.4** → no IDENTITY (sequences), no BOOLEAN (NUMBER(1)), no `FETCH FIRST`, identifiers ≤ 30 chars, VARCHAR2 ≤ 4000 bytes.
 - **Shared schema safety**: every owned table/sequence is prefixed `LADS_`; Flyway history `LADS_FLYWAY_HISTORY`, `baseline-on-migrate` (baseline 0), `clean-disabled: true` in every profile. Never touch BOC's `UBOC_*` tables or the ~1100 legacy tables.
 - **Starts while the DB is down** (copied from BOC — do not regress): Hikari `initialization-fail-timeout: -1` + fail-fast timeouts on both pools, lazy JPA repositories, `DatabaseBootstrap` pings every 30s, runs `flyway.migrate()` once reachable, then publishes `DatabaseReadyEvent`. The dev seeder (`DevDataSeeder`) listens to that event — unlike BOC, whose seeder runs before migration and fails on a fresh DB. New DB-touching startup code must hang off the same event (or be try/catch-wrapped).
 - Full `/actuator/health` is 503 while the DB is down (by design) → container healthchecks use `/actuator/health/liveness`.
-- ⚠️ Pointing a running BE at the real Oracle **creates `LADS_*` tables in the shared schema** on first connect. Smoke-test against an unreachable URL (`LAOADS_DB_URL=jdbc:oracle:thin:@//127.0.0.1:1/none`) unless you intend to migrate. As of the first commit, `V1__core_schema.sql`/`V2__seed_permissions.sql`, the seeder and every DB read/write path have **never run against Oracle** — the first real run needs a scratch Oracle (Testcontainers XE is wired in the pom) or a supervised dev run.
+- ⚠️ Pointing a running BE at the real Oracle **creates `LADS_*` tables in the shared schema** on first connect. Smoke-test against an unreachable URL (`UNICAMPAIGN_DB_URL=jdbc:oracle:thin:@//127.0.0.1:1/none`) unless you intend to migrate. As of the first commit, `V1__core_schema.sql`/`V2__seed_permissions.sql`, the seeder and every DB read/write path have **never run against Oracle** — the first real run needs a scratch Oracle (Testcontainers XE is wired in the pom) or a supervised dev run.
 - Repositories bootstrap lazily, so JPQL errors would only surface on first request — `RepositoryQueryValidationTest` builds the metamodel without a DB and compiles every `@Query`/derived query; **add every new repository to it**. `MethodSecurityPropagationTest` locks in that `@perm` 400s pass through `@PreAuthorize`.
 - `@perm.has / hasForPath / hasIn / isMemberOf` read `X-Workspace-Id`; a non-numeric header or one ≠ path `{id}` → 400 `INVALID_PARAM`; a LOCKED workspace → 403 for non-admins.
 - `@Auditable` SpEL exposes `#result` (envelope data), `#currentUser`, `#workspaceHeader`; `detailJson` masks keys containing password/token/secret/ticket. Only workspace/member actions record `workspaceId`, so OWNERs don't see system-admin actions.
@@ -120,4 +120,4 @@ Modules (`com.unitel.laoads`): `laoads-domain` (entities, services, `@perm` Perm
 
 ## Deployment
 
-`docker-compose.yml` builds `laoads-be` (prod profile, :8080 in container) and `laoads-fe` (nginx :80, proxies `/api/` → `laoads-be:8080`, `client_max_body_size 25m`, 300s read timeout for Excel imports). Unitel servers have no internet: build locally, `docker save | gzip`, ship, `docker load` (BOC's `scripts/deploy_prod.py` is the reference for a scripted version). Prod env lives in a gitignored `.env.prod`.
+`docker-compose.yml` builds `unicampaign-be` (prod profile, :8080 in container) and `unicampaign-fe` (nginx :80, proxies `/api/` → `unicampaign-be:8080`, `client_max_body_size 25m`, 300s read timeout for Excel imports). Unitel servers have no internet: build locally, `docker save | gzip`, ship, `docker load` (BOC's `scripts/deploy_prod.py` is the reference for a scripted version). Prod env lives in a gitignored `.env.prod`.

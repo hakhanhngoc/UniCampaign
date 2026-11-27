@@ -1,19 +1,19 @@
-# LaoAds — compose cho môi trường triển khai (không dùng cho dev local).
-# Dev: `./mvnw -pl laoads-web -am spring-boot:run` (BE :8095) + `npm run dev` (FE :5173).
+# UniCampaign — compose cho môi trường triển khai (không dùng cho dev local).
+# Dev: `./mvnw -pl unicampaign-web -am spring-boot:run` (BE :8095) + `npm run dev` (FE :5173).
 #
 # Server Unitel thường không có internet → build ở máy dev rồi đẩy image (giống BOC):
 #   docker compose build
-#   docker save laoads-be:latest laoads-fe:latest | gzip > laoads-images.tar.gz
+#   docker save unicampaign-be:latest unicampaign-fe:latest | gzip > unicampaign-images.tar.gz
 #   (scp lên server) → docker load → docker compose up -d
-# Biến môi trường BE đặt trong .env.prod (KHÔNG commit), xem laoads-backend/README hoặc CLAUDE.md.
+# Biến môi trường BE đặt trong .env.prod (KHÔNG commit), xem unicampaign-backend/README hoặc CLAUDE.md.
 
 services:
-  laoads-be:
+  unicampaign-be:
     build:
-      context: ./laoads-backend
+      context: ./unicampaign-backend
       dockerfile: Dockerfile
-    image: laoads-be:latest
-    container_name: laoads-be
+    image: unicampaign-be:latest
+    container_name: unicampaign-be
     restart: unless-stopped
     env_file:
       - .env.prod
@@ -22,7 +22,7 @@ services:
       SERVER_PORT: 8080
       TZ: Asia/Vientiane
     ports:
-      - "${LAOADS_BE_PORT:-8391}:8080"
+      - "${UNICAMPAIGN_BE_PORT:-8391}:8080"
     volumes:
       - ./logs/be:/app/logs
     healthcheck:
@@ -32,17 +32,17 @@ services:
       retries: 3
       start_period: 90s
 
-  laoads-fe:
+  unicampaign-fe:
     build:
-      context: ./laoads-web
+      context: ./unicampaign-web
       dockerfile: Dockerfile
       args:
-        VITE_API_MODE: ${LAOADS_FE_API_MODE:-real}
-    image: laoads-fe:latest
-    container_name: laoads-fe
+        VITE_API_MODE: ${UNICAMPAIGN_FE_API_MODE:-real}
+    image: unicampaign-fe:latest
+    container_name: unicampaign-fe
     restart: unless-stopped
     ports:
-      - "${LAOADS_FE_PORT:-8392}:80"
+      - "${UNICAMPAIGN_FE_PORT:-8392}:80"
     depends_on:
-      laoads-be:
+      unicampaign-be:
         condition: service_started
