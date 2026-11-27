@@ -26,3 +26,6 @@ logs/
 
 # File ước lượng nội bộ trong docs/ — KHÔNG commit (repo public)
 docs/*.xlsx
+
+# Thư mục deploy theo từng server (deploy/server-<IP>/): chứa IP, tài khoản hạ tầng nội bộ — KHÔNG commit (repo public)
+deploy/server-*/
