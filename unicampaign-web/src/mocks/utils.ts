@@ -44,10 +44,39 @@ export function permissionsOf(userId: number, wsId: number): Permission[] {
   return roles.find((r) => r.code === m.role)?.permissions ?? []
 }
 
+/**
+ * Hybrid: token là JWT thật do BE cấp (claim `sub` = username, `sr` = system role — xem JwtUtil).
+ * Mock không có khoá để kiểm chữ ký nên chỉ đọc payload để biết ai đang gọi; xác thực thật là việc của BE.
+ */
+function jwtSession(request: Request): { username: string; systemRole: string } | null {
+  const auth = request.headers.get('Authorization') ?? ''
+  const m = /^Bearer [\w-]+\.([\w-]+)\.[\w-]+$/.exec(auth)
+  if (!m || auth.startsWith('Bearer mock-access.')) return null
+  try {
+    const bin = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))
+    const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as { sub?: unknown; sr?: unknown }
+    return typeof claims.sub === 'string' ? { username: claims.sub, systemRole: String(claims.sr ?? 'USER') } : null
+  } catch {
+    return null
+  }
+}
+
+/** Người thao tác (createdBy…) — từ token mock hoặc JWT thật của BE. */
+export const actorName = (request: Request) => currentUser(request)?.username ?? jwtSession(request)?.username ?? 'unknown'
+
 /** Trả về Response lỗi nếu không đủ quyền, ngược lại null. */
 export function guard(request: Request, perm?: Permission | 'SUPER_ADMIN') {
   const u = currentUser(request)
-  if (!u) return fail(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn')
+  if (!u) {
+    // Hybrid: KHÔNG trả 401 cho JWT thật — 401 làm FE tự đăng xuất (forceLogout trong api/client.ts) nên kẹt ở /login.
+    // Quyền theo workspace FE đã chặn theo /me của BE (RequirePermission, useCan); user/thành viên thật nằm ở BE,
+    // không có trong dữ liệu mock nên không đối chiếu với permissionsOf.
+    const s = jwtSession(request)
+    if (!s) return fail(401, 'UNAUTHORIZED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn')
+    if (perm === 'SUPER_ADMIN') return s.systemRole === 'SUPER_ADMIN' ? null : fail(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này')
+    if (perm && !workspaceId(request)) return fail(400, 'WORKSPACE_REQUIRED', 'Thiếu header X-Workspace-Id')
+    return null
+  }
   if (perm === 'SUPER_ADMIN') return u.systemRole === 'SUPER_ADMIN' ? null : fail(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này')
   if (perm) {
     const ws = workspaceId(request)

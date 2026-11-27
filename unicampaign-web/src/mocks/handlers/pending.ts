@@ -6,11 +6,11 @@ import { http } from 'msw'
 import type { CampaignDetail, CampaignInput, CampaignStatus, Channel, ChannelStat, NotificationSettings, SegmentCondition, SenderNumber, TimePoint } from '@/api/types'
 import { CHANNELS } from '@/api/types'
 import { activeUnitPrice, audit, campaigns, campaignSeq, groups, notificationSettings, rand, refreshGroupCounts, segmentAttributes, segments, segmentSeq, senders, senderSeq } from '../db'
-import { currentUser, fail, guard, includes, ok, paged, q, workspaceId } from '../utils'
+import { actorName, fail, guard, includes, ok, paged, q, workspaceId } from '../utils'
 
 const B = '*/api/v1'
 const wsOf = (r: Request) => workspaceId(r) ?? 1
-const actor = (r: Request) => currentUser(r)?.username ?? 'unknown'
+const actor = actorName
 
 // Chuỗi thời gian ổn định theo seed riêng cho mỗi campaign
 function series(days: number, base: number, seedN: number): TimePoint[] {
