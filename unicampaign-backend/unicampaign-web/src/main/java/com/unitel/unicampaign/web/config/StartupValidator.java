@@ -50,9 +50,9 @@ public class StartupValidator {
             errors.add("UNICAMPAIGN_JWT_SECRET quá ngắn (< 32 byte / 256 bit)");
         }
 
-        requireProp(errors, "spring.datasource.url", "UNICAMPAIGN_DB_URL (hoặc BOC_DB_URL)");
-        requireProp(errors, "spring.datasource.username", "UNICAMPAIGN_DB_USERNAME (hoặc BOC_DB_USERNAME)");
-        requireProp(errors, "spring.datasource.password", "UNICAMPAIGN_DB_PASSWORD (hoặc BOC_DB_PASSWORD)");
+        requireProp(errors, "spring.datasource.url", "UNICAMPAIGN_DB_URL");
+        requireProp(errors, "spring.datasource.username", "UNICAMPAIGN_DB_USERNAME");
+        requireProp(errors, "spring.datasource.password", "UNICAMPAIGN_DB_PASSWORD");
         requireProp(errors, "unicampaign.read-only-datasource.jdbc-url", "UNICAMPAIGN_DB_URL (pool read-only)");
         requireProp(errors, "unicampaign.read-only-datasource.password", "UNICAMPAIGN_DB_PASSWORD (pool read-only)");
 

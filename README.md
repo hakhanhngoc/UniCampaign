@@ -1,10 +1,10 @@
 # UniCampaign (UNICAMP) — Nền tảng chiến dịch marketing đa kênh của Unitel
 
-Monorepo xây mới hệ thống UniCampaign, kế thừa hạ tầng đã chạy ổn định của **Unitel BOC** (kết nối Oracle, JWT, audit, i18n…) và làm mới hoàn toàn giao diện theo nhận diện Unitel.
+Monorepo xây mới hệ thống UniCampaign, kế thừa hạ tầng đã chạy ổn định của **Unitel BOC** (mẫu kết nối DB chịu lỗi, JWT, audit, i18n…) và làm mới hoàn toàn giao diện theo nhận diện Unitel.
 
 ```
 unicampaign/
-├── unicampaign-backend/   Java 21 · Spring Boot 3.5 · Maven multi-module · Oracle 11g (dùng lại cấu hình kết nối BOC)
+├── unicampaign-backend/   Java 21 · Spring Boot 3.5 · Maven multi-module · PostgreSQL (cụm riêng, không dùng chung DB với BOC)
 ├── unicampaign-web/       React 19 · Vite 8 · TypeScript 6 · Tailwind v4 · TanStack Query · i18n vi/en/lo
 ├── docs/
 │   ├── API_CONTRACT_V1.md        hợp đồng API đợt 1 (nguồn chung FE ↔ BE)
@@ -26,7 +26,10 @@ Tài khoản demo: `superadmin/superadmin` · `owner_bsd/owner` · `admin_bsd/ad
 
 ### FE + BE thật
 ```bash
-# BE (cần VPN tới Oracle Unitel; dùng chung biến môi trường với BOC)
+# BE — mặc định nối PostgreSQL local localhost:5432/unicampaign (user postgres, mật khẩu qua UNICAMPAIGN_DB_PASSWORD).
+#      Tạo DB một lần: createdb -U postgres unicampaign
+# Cụm PostgreSQL thật (cần VPN): đặt UNICAMPAIGN_DB_URL/_USERNAME/_PASSWORD trong unicampaign-backend/.env.local.ps1
+#      (gitignored, mẫu: .env.local.ps1.example) rồi chạy .\start-dev.ps1
 cd unicampaign-backend
 ./mvnw -pl unicampaign-web -am spring-boot:run      # http://localhost:8095/api
 

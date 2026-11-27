@@ -34,10 +34,11 @@ spring:
       # A+++: Runtime resilience khi DB tạm mất kết nối rồi khôi phục
       max-lifetime: 600000              # 10 phút — recycle connection tránh stale (vd firewall NAT timeout)
       connection-timeout: 5000          # 5s — fail fast cho user thay vì chờ 30s
-      connection-test-query: "SELECT 1 FROM DUAL"   # Oracle force validate trước getConnection
+      # Không đặt connection-test-query: driver PostgreSQL có JDBC4 isValid() (cách Hikari khuyến nghị)
       data-source-properties:
-        oracle.net.CONNECT_TIMEOUT: 5000           # 5s open socket — fail fast khi network broken
-        oracle.jdbc.ReadTimeout: 30000             # 30s read response
+        connectTimeout: 5                          # giây — mở socket, fail fast khi network broken
+        socketTimeout: 30                          # giây — chờ phản hồi
+        ApplicationName: unicampaign-backend       # hiện trong pg_stat_activity cho DBA
   jpa:
     open-in-view: false
     hibernate:
@@ -56,7 +57,7 @@ spring:
         # Defer repository init → JPA không block startup khi DB down
         bootstrap-mode: lazy
   flyway:
-    # Schema dùng chung với BOC + 1107 bảng legacy — TUYỆT ĐỐI không cho flyway clean
+    # DB thật chứa dữ liệu nghiệp vụ — TUYỆT ĐỐI không cho flyway clean
     clean-disabled: true
 
 server:

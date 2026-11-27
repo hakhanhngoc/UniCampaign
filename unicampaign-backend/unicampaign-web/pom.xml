@@ -81,7 +81,7 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Testcontainers (Oracle XE) — sẵn sàng cho integration test cần DB thật; đợt 1 chưa dùng -->
+        <!-- Testcontainers (PostgreSQL) — sẵn sàng cho integration test cần DB thật; đợt 1 chưa dùng -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -89,7 +89,7 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>oracle-xe</artifactId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

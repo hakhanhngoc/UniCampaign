@@ -21,7 +21,7 @@ Ngày lập: 15/11/2026. Nguồn: tài liệu trong `D:\laoads` (SRS_LAOADS, Lu�
 
 | Thành phần | BOC có | UniCampaign cần | Kế thừa |
 |---|---|---|---|
-| Kết nối DB Oracle | Hikari 2 pool, BE sống khi DB chết, Flyway async, history riêng | giống | **Dùng nguyên** (prefix `LADS_`, history `LADS_FLYWAY_HISTORY`) |
+| Kết nối DB | Hikari 2 pool, BE sống khi DB chết, Flyway async, history riêng | giống | **Dùng nguyên pattern**. DB đổi sang **PostgreSQL riêng** (27/11/2026 — không dùng chung Oracle BOC nữa; vẫn prefix `LADS_`, history `lads_flyway_history`) |
 | Xác thực | JWT, filter, SecurityConfig, đổi mật khẩu | + refresh token, + VSA | ~70% |
 | Phân quyền | 1 role/user + UserScope + ScopeGuard thủ công | role theo workspace + ma trận permission | Giữ pattern, viết lại (`@PreAuthorize("@perm.has(..)")`) |
 | Audit | `@Auditable` + AOP + Excel | Nhật ký hệ thống + export | Dùng nguyên, + `workspace_id` |

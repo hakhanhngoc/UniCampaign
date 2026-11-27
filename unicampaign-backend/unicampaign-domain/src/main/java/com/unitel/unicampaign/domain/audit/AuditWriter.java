@@ -7,12 +7,17 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
  * Ghi LADS_AUDIT_LOG async — không block request, lỗi ghi chỉ log warn (vd DB down).
- * Dùng JdbcTemplate (không qua JPA) vì write-only. Thời gian lưu UTC, khớp hibernate.jdbc.time_zone=UTC.
+ * Dùng JdbcTemplate (không qua JPA) vì write-only.
+ * <ul>
+ *   <li>CREATED_AT là TIMESTAMPTZ → bind {@link OffsetDateTime} (UTC). KHÔNG bind LocalDateTime: PostgreSQL sẽ
+ *       hiểu nó theo TimeZone của session (giờ JVM, +07:00) và lệch 7 tiếng.</li>
+ *   <li>Tên bảng không kèm schema → dựa vào search_path, do Hikari {@code schema} (UNICAMPAIGN_DB_SCHEMA) đặt.</li>
+ * </ul>
  */
 @Component
 @RequiredArgsConstructor
@@ -35,7 +40,7 @@ public class AuditWriter {
                     "INSERT INTO LADS_AUDIT_LOG "
                             + "(ID, ACTOR, ACTOR_ID, ACTION_TYPE, ENTITY_TYPE, ENTITY_ID, WORKSPACE_ID, SUMMARY, "
                             + " DETAIL_JSON, CLIENT_IP, USER_AGENT, REQUEST_ID, CREATED_AT) "
-                            + "VALUES (LADS_AUDIT_LOG_SEQ.NEXTVAL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            + "VALUES (nextval('LADS_AUDIT_LOG_SEQ'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     truncate(ev.actor() == null ? "anonymous" : ev.actor(), 64),
                     ev.actorId(),
                     truncate(ev.actionType(), 32),
@@ -47,7 +52,7 @@ public class AuditWriter {
                     truncate(ev.clientIp(), 64),
                     truncate(ev.userAgent(), 500),
                     truncate(ev.requestId(), 64),
-                    LocalDateTime.ofInstant(ev.createdAt() == null ? Instant.now() : ev.createdAt(), ZoneOffset.UTC));
+                    OffsetDateTime.ofInstant(ev.createdAt() == null ? Instant.now() : ev.createdAt(), ZoneOffset.UTC));
         } catch (Exception e) {
             log.warn("[AUDIT] Ghi audit thất bại ({} {}): {}", ev.actionType(), ev.entityType(), e.getMessage());
         }

@@ -23,7 +23,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Không cần DB: dựng metamodel Hibernate (OracleLegacyDialect, tắt truy cập JDBC metadata) rồi tạo từng
+ * Không cần DB: dựng metamodel Hibernate (PostgreSQLDialect, tắt truy cập JDBC metadata) rồi tạo từng
  * repository — Spring Data sẽ parse/validate mọi JPQL {@code @Query} (+ countQuery) và tên derived query.
  * Lý do: profile chạy {@code repositories.bootstrap-mode: lazy} nên lỗi JPQL chỉ lộ ở request đầu tiên.
  */
@@ -38,7 +38,7 @@ class RepositoryQueryValidationTest {
         factoryBean.setPackagesToScan("com.unitel.unicampaign.domain");
         factoryBean.setPersistenceProvider(new HibernatePersistenceProvider());
         factoryBean.setJpaPropertyMap(Map.of(
-                "hibernate.dialect", "org.hibernate.community.dialect.OracleLegacyDialect",
+                "hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect",
                 "hibernate.boot.allow_jdbc_metadata_access", "false",
                 "hibernate.hbm2ddl.auto", "none",
                 "jakarta.persistence.validation.mode", "none"));

@@ -5,7 +5,7 @@
 --   ADMIN  : tất cả trừ SECRET_KEY_MANAGE (11)
 --   MEMBER : WORKSPACE_VIEW, CAMPAIGN_VIEW/CREATE/UPDATE/SUBMIT, SEGMENT_MANAGE, REPORT_VIEW (7)
 --
--- Oracle 11g không hỗ trợ INSERT nhiều dòng VALUES → mỗi dòng 1 lệnh.
+-- Mỗi dòng 1 lệnh INSERT (giữ nguyên từ bản Oracle cũ; PostgreSQL chạy nguyên văn).
 -- ============================================================================
 
 -- OWNER

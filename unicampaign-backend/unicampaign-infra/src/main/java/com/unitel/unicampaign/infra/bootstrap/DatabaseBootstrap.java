@@ -53,7 +53,7 @@ public class DatabaseBootstrap {
                 log.warn("DB connection invalid (attempt {}). Retry in 30s.", n);
                 return;
             }
-            log.info("DB connection OK (attempt {}). Running Flyway migrations (history LADS_FLYWAY_HISTORY)…", n);
+            log.info("DB connection OK (attempt {}). Running Flyway migrations (history lads_flyway_history)…", n);
             if (isDevProfile()) {
                 // Dev: dọn failed entries + đồng bộ checksum khi V* file thay đổi.
                 // UAT/Prod KHÔNG repair — repair có thể che lỗi migration thật.

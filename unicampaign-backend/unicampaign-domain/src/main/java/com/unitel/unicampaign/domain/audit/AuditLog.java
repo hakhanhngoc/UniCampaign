@@ -3,7 +3,6 @@ package com.unitel.unicampaign.domain.audit;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -13,7 +12,7 @@ import java.time.Instant;
 
 /**
  * LADS_AUDIT_LOG — nhật ký thao tác. Chỉ đọc qua JPA; ghi bằng JdbcTemplate ({@link AuditWriter}, async).
- * Không partition (Oracle partitioning là option trả phí — BOC dùng, UniCampaign không phụ thuộc).
+ * Chưa partition (nếu bảng lớn: PostgreSQL hỗ trợ partition theo CREATED_AT).
  */
 @Entity
 @Table(name = "LADS_AUDIT_LOG")
@@ -47,7 +46,7 @@ public class AuditLog {
     @Column(name = "SUMMARY", length = 1000)
     private String summary;
 
-    @Lob
+    /** Cột TEXT. KHÔNG thêm @Lob: trên PostgreSQL Hibernate map @Lob String sang large object (oid), đọc TEXT sẽ lỗi. */
     @Column(name = "DETAIL_JSON")
     private String detailJson;
 

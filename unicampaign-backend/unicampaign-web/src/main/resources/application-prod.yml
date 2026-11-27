@@ -1,10 +1,10 @@
 # Prod: KHÔNG có default host/mật khẩu — StartupValidator chặn start nếu thiếu env.
 spring:
   datasource:
-    url: ${UNICAMPAIGN_DB_URL:${BOC_DB_URL:}}
-    username: ${UNICAMPAIGN_DB_USERNAME:${BOC_DB_USERNAME:}}
-    password: ${UNICAMPAIGN_DB_PASSWORD:${BOC_DB_PASSWORD:}}
-    driver-class-name: oracle.jdbc.OracleDriver
+    url: ${UNICAMPAIGN_DB_URL:}
+    username: ${UNICAMPAIGN_DB_USERNAME:}
+    password: ${UNICAMPAIGN_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: unicampaign-hikari
       maximum-pool-size: 30
@@ -12,38 +12,39 @@ spring:
       idle-timeout: 600000            # 10 min — đóng connection idle
       leak-detection-threshold: 60000 # 1 min — warn nếu connection không return
       validation-timeout: 5000
+      schema: ${UNICAMPAIGN_DB_SCHEMA:public}
       # A+++ runtime resilience: short timeout + recycle + force validate
       max-lifetime: 600000
       connection-timeout: 5000
-      connection-test-query: "SELECT 1 FROM DUAL"
       data-source-properties:
-        oracle.jdbc.ReadTimeout: 30000
-        oracle.net.CONNECT_TIMEOUT: 5000
+        socketTimeout: 30
+        connectTimeout: 5
   jpa:
     open-in-view: false
     # ddl-auto: none đã set ở application.yml (A+A+: không validate lúc start)
     properties:
       hibernate:
-        dialect: org.hibernate.community.dialect.OracleLegacyDialect
-        default_schema: ${UNICAMPAIGN_DB_SCHEMA:BOC}
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        default_schema: ${UNICAMPAIGN_DB_SCHEMA:public}
         jdbc:
           time_zone: UTC
   flyway:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 0
-    table: LADS_FLYWAY_HISTORY
-    schemas: ${UNICAMPAIGN_DB_SCHEMA:BOC}
+    table: lads_flyway_history
+    schemas: ${UNICAMPAIGN_DB_SCHEMA:public}
     locations: classpath:db/migration
     clean-disabled: true
 
 # Read-only pool — phải config riêng vì có 2 DataSource bean explicit
 unicampaign:
   read-only-datasource:
-    jdbc-url: ${UNICAMPAIGN_DB_URL:${BOC_DB_URL:}}
-    username: ${UNICAMPAIGN_DB_USERNAME:${BOC_DB_USERNAME:}}
-    password: ${UNICAMPAIGN_DB_PASSWORD:${BOC_DB_PASSWORD:}}
-    driver-class-name: oracle.jdbc.OracleDriver
+    jdbc-url: ${UNICAMPAIGN_DB_URL:}
+    username: ${UNICAMPAIGN_DB_USERNAME:}
+    password: ${UNICAMPAIGN_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    schema: ${UNICAMPAIGN_DB_SCHEMA:public}
     pool-name: unicampaign-readonly-hikari
     maximum-pool-size: 8
     minimum-idle: 2
@@ -53,10 +54,10 @@ unicampaign:
     # A+++ runtime resilience
     max-lifetime: 600000
     connection-timeout: 5000
-    connection-test-query: "SELECT 1 FROM DUAL"
     data-source-properties:
-      oracle.net.CONNECT_TIMEOUT: 5000
-      oracle.jdbc.ReadTimeout: 30000
+      connectTimeout: 5
+      socketTimeout: 30
+      ApplicationName: unicampaign-backend-readonly
     read-only: true
     auto-commit: false
   cors:
