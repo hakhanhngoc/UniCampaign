@@ -1,0 +1,176 @@
+package com.unitel.unicampaign.domain.segment;
+
+import com.unitel.unicampaign.domain.common.FieldViolation;
+import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.segment.SegmentEnums.AttributeDataType;
+import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionJoin;
+import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionOperator;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Điều kiện tệp QUERY → mệnh đề WHERE trên LADS_SUBSCRIBER_PROFILE.
+ *
+ * <p>An toàn SQL: tên cột chỉ lấy từ {@link SegmentAttribute} (danh sách trắng), phép so sánh từ enum, mọi giá trị
+ * người dùng bind qua {@code ?}. Kết hợp theo thứ tự hiển thị, AND ưu tiên hơn OR như SQL chuẩn
+ * ({@code a AND b OR c} = {@code (a AND b) OR c}). NEQ dùng {@code IS DISTINCT FROM} để thuê bao chưa có giá trị
+ * (NULL) vẫn tính là "khác".
+ */
+public final class SegmentSqlBuilder {
+
+    static final int MAX_CONDITIONS = 20;
+    static final int MAX_IN_VALUES = 200;
+    static final int MAX_STRING = 64;
+
+    private static final Map<AttributeDataType, Set<ConditionOperator>> ALLOWED = Map.of(
+            AttributeDataType.STRING, EnumSet.of(ConditionOperator.EQ, ConditionOperator.NEQ, ConditionOperator.IN,
+                    ConditionOperator.IS_NULL),
+            AttributeDataType.NUMBER, EnumSet.allOf(ConditionOperator.class),
+            AttributeDataType.BOOLEAN, EnumSet.of(ConditionOperator.EQ, ConditionOperator.NEQ, ConditionOperator.IS_NULL),
+            AttributeDataType.DATE, EnumSet.complementOf(EnumSet.of(ConditionOperator.IN)));
+
+    private SegmentSqlBuilder() {
+    }
+
+    /** WHERE (không kèm chữ WHERE) + tham số theo đúng thứ tự dấu {@code ?}. */
+    public record SqlFilter(String where, List<Object> params) {
+    }
+
+    public static SqlFilter build(List<SegmentCondition> conditions) {
+        List<FieldViolation> errors = new ArrayList<>();
+        if (conditions == null || conditions.isEmpty()) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("conditions", "error.validation.segmentNoCondition",
+                    "Cần ít nhất một điều kiện lọc")));
+        }
+        if (conditions.size() > MAX_CONDITIONS) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("conditions", "error.validation.segmentTooMany",
+                    "Tối đa " + MAX_CONDITIONS + " điều kiện", MAX_CONDITIONS)));
+        }
+        StringBuilder where = new StringBuilder();
+        List<Object> params = new ArrayList<>();
+        for (int i = 0; i < conditions.size(); i++) {
+            SegmentCondition c = conditions.get(i);
+            String path = "conditions[" + i + "]";
+            Optional<SegmentAttribute> attr = SegmentAttribute.ofField(c == null ? null : c.field());
+            if (attr.isEmpty()) {
+                String f = c == null ? null : c.field();
+                errors.add(new FieldViolation(path + ".field", "error.validation.segmentField",
+                        "Thuộc tính lọc không hợp lệ: " + f, String.valueOf(f)));
+                continue;
+            }
+            SegmentAttribute a = attr.get();
+            ConditionOperator op = c.operator();
+            if (op == null || !ALLOWED.get(a.dataType()).contains(op)) {
+                errors.add(new FieldViolation(path + ".operator", "error.validation.segmentOperator",
+                        "Phép so sánh " + op + " không dùng được cho " + a.field(), String.valueOf(op), a.field()));
+                continue;
+            }
+            int mark = params.size();
+            String expr;
+            try {
+                expr = expression(a, op, c, params);
+            } catch (IllegalArgumentException e) {
+                params.subList(mark, params.size()).clear();
+                errors.add(new FieldViolation(path + ".value", "error.validation.segmentValue",
+                        "Giá trị không hợp lệ cho " + a.field(), a.field()));
+                continue;
+            }
+            if (!where.isEmpty()) {
+                where.append(c.join() == ConditionJoin.OR ? " OR " : " AND ");
+            }
+            where.append('(').append(expr).append(')');
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+        return new SqlFilter(where.toString(), List.copyOf(params));
+    }
+
+    private static String expression(SegmentAttribute a, ConditionOperator op, SegmentCondition c, List<Object> params) {
+        String col = a.field();
+        switch (op) {
+            case IS_NULL:
+                return col + " IS NULL";
+            case IN: {
+                List<String> raw = Arrays.stream(require(c.value()).split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+                if (raw.isEmpty() || raw.size() > MAX_IN_VALUES) {
+                    throw new IllegalArgumentException("IN");
+                }
+                StringBuilder sb = new StringBuilder(col).append(" IN (");
+                for (int i = 0; i < raw.size(); i++) {
+                    sb.append(i == 0 ? "?" : ", ?");
+                    params.add(convert(a, raw.get(i)));
+                }
+                return sb.append(')').toString();
+            }
+            case BETWEEN: {
+                Object from = convert(a, c.value());
+                Object to = convert(a, c.valueTo());
+                if (compare(from, to) > 0) {          // nhập ngược 50..30 → hiểu là 30..50
+                    Object t = from;
+                    from = to;
+                    to = t;
+                }
+                params.add(from);
+                params.add(to);
+                return col + " BETWEEN ? AND ?";
+            }
+            default: {
+                params.add(convert(a, c.value()));
+                return col + " " + sqlOperator(op) + " ?";
+            }
+        }
+    }
+
+    private static String sqlOperator(ConditionOperator op) {
+        return switch (op) {
+            case EQ -> "=";
+            case NEQ -> "IS DISTINCT FROM";
+            case GT -> ">";
+            case GTE -> ">=";
+            case LT -> "<";
+            case LTE -> "<=";
+            default -> throw new IllegalStateException(op.name());
+        };
+    }
+
+    static Object convert(SegmentAttribute a, String raw) {
+        String v = require(raw).trim();
+        return switch (a.dataType()) {
+            case NUMBER -> new BigDecimal(v);           // NumberFormatException là IllegalArgumentException
+            case BOOLEAN -> switch (v.toLowerCase(Locale.ROOT)) {
+                case "true" -> Boolean.TRUE;
+                case "false" -> Boolean.FALSE;
+                default -> throw new IllegalArgumentException(v);
+            };
+            case DATE -> LocalDate.parse(v);
+            case STRING -> {
+                if (v.length() > MAX_STRING) {
+                    throw new IllegalArgumentException("too long");
+                }
+                yield v;
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int compare(Object a, Object b) {
+        return a instanceof Comparable ca ? ca.compareTo(b) : 0;
+    }
+
+    private static String require(String v) {
+        if (v == null || v.isBlank()) {
+            throw new IllegalArgumentException("blank");
+        }
+        return v;
+    }
+}

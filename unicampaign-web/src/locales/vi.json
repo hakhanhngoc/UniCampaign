@@ -529,7 +529,11 @@
         "start": "Vui lòng chọn thời gian bắt đầu.",
         "endBeforeStart": "Thời gian kết thúc phải sau thời gian bắt đầu.",
         "budget": "Ngân sách tối đa thấp hơn chi phí dự kiến."
-      }
+      },
+      "newGroup": "Tạo nhóm mới",
+      "newGroupName": "Tên nhóm",
+      "newGroupRequired": "Vui lòng nhập tên nhóm",
+      "groupCreated": "Đã tạo nhóm chiến dịch"
     }
   },
   "approval": {
@@ -575,9 +579,9 @@
     "estimate": "Ước tính",
     "estimated": "Ước tính",
     "dropFile": "Kéo thả file vào đây hoặc bấm để chọn",
-    "fileRule": "Hỗ trợ .xlsx, .xls, .csv — tối đa 20MB, đúng cấu trúc file mẫu",
+    "fileRule": "Hỗ trợ .xlsx, .xls, .csv — tối đa 10MB, đúng cấu trúc file mẫu",
     "fileType": "Chỉ hỗ trợ file .xlsx, .xls hoặc .csv",
-    "fileSize": "File vượt quá 20MB",
+    "fileSize": "File vượt quá 10MB",
     "fileRequired": "Vui lòng chọn file",
     "nameRequired": "Vui lòng nhập tên tệp",
     "condInvalid": "Có điều kiện chưa nhập đủ giá trị",

@@ -1,6 +1,6 @@
 /*
  * Kiểu dữ liệu API. Phần "Core" bám đúng docs/API_CONTRACT_V1.md (BE đợt 1 đã có).
- * Phần "Pending BE" là shape FE đề xuất theo SRS — hiện được MSW mock (src/mocks).
+ * Phần "Đợt 2" (chiến dịch, tệp KH, cài đặt gửi tin, dashboard) BE đã làm theo đúng shape này.
  * Khi BE export openapi.yaml → `npm run gen:api` sinh src/api/schema.ts; chuyển dần sang dùng schema.
  */
 
@@ -212,7 +212,7 @@ export interface AuditLog {
   createdAt: string
 }
 
-// ───────────── Pending BE (MSW mock, shape theo SRS) ─────────────
+// ───────────── Đợt 2 (BE đã có từ 2026-11-28; chế độ mock dùng src/mocks/handlers/campaign.ts) ─────────────
 export type Channel = 'SMS' | 'EMAIL' | 'WHATSAPP' | 'USSD'
 export const CHANNELS: Channel[] = ['SMS', 'EMAIL', 'WHATSAPP', 'USSD']
 

@@ -44,7 +44,16 @@ public enum ErrorCode {
     VSA_USER_NOT_PROVISIONED(403),
 
     // ===== Bảng giá (contract §7) =====
-    PRICE_QUOTE_NOT_DRAFT(409);
+    PRICE_QUOTE_NOT_DRAFT(409),
+
+    // ===== Đợt 2: cài đặt gửi tin, tệp khách hàng, chiến dịch =====
+    SENDER_CODE_DUPLICATE(409),
+    SEGMENT_NAME_DUPLICATE(409),
+    SEGMENT_NOT_READY(409),
+    SEGMENT_FILE_INVALID(400),
+    GROUP_NAME_DUPLICATE(409),
+    CAMPAIGN_LOCKED(409),
+    INVALID_TRANSITION(409);
 
     private final int httpStatus;
 

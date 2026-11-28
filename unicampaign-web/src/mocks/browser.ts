@@ -1,4 +1,5 @@
 import { setupWorker } from 'msw/browser'
+import { campaignHandlers } from './handlers/campaign'
 import { coreHandlers } from './handlers/core'
 import { pendingHandlers } from './handlers/pending'
 
@@ -10,7 +11,7 @@ export type ApiMode = 'real' | 'hybrid' | 'mock'
  * - real:   không nạp module này (main.tsx import động).
  */
 export async function startMocks(mode: ApiMode) {
-  const handlers = mode === 'mock' ? [...coreHandlers, ...pendingHandlers] : pendingHandlers
+  const handlers = mode === 'mock' ? [...coreHandlers, ...campaignHandlers, ...pendingHandlers] : pendingHandlers
   const worker = setupWorker(...handlers)
   await worker.start({ onUnhandledRequest: 'bypass', quiet: true })
 }

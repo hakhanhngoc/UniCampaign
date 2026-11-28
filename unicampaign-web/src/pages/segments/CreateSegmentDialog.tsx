@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Calculator, FileSpreadsheet, Filter, Plus, Trash2, UploadCloud } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentCondition } from '@/api/types'
-import { useCreateSegment, useEstimateSegment, useSegmentAttributes } from '@/features/campaign/api'
+import { useCreateSegment, useEstimateSegment, useImportSegment, useSegmentAttributes } from '@/features/campaign/api'
 import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
   const attrs = useSegmentAttributes()
   const estimate = useEstimateSegment()
   const create = useCreateSegment()
+  const importFile = useImportSegment()
   const [tab, setTab] = React.useState<'QUERY' | 'FILE'>('QUERY')
   const [name, setName] = React.useState('')
   const [desc, setDesc] = React.useState('')
@@ -39,7 +40,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
   const pickFile = (f: File | undefined) => {
     if (!f) return
     if (!/\.(xlsx|xls|csv)$/i.test(f.name)) return setErr(t('segment.fileType'))
-    if (f.size > 20 * 1024 * 1024) return setErr(t('segment.fileSize'))
+    if (f.size > 10 * 1024 * 1024) return setErr(t('segment.fileSize'))
     setErr(null)
     setFile(f)
     if (!name) setName(f.name.replace(/\.[^.]+$/, ''))
@@ -49,18 +50,15 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
     if (!name.trim()) return setErr(t('segment.nameRequired'))
     if (tab === 'QUERY' && !conds.every((c) => c.field && (c.operator === 'IS_NULL' || c.value !== ''))) return setErr(t('segment.condInvalid'))
     if (tab === 'FILE' && !file) return setErr(t('segment.fileRequired'))
-    create.mutate(
-      tab === 'QUERY'
-        ? { name: name.trim(), description: desc, type: 'QUERY', conditions: conds }
-        : { name: name.trim(), description: desc, type: 'FILE', fileName: file!.name, rowCount: Math.max(1, Math.round(file!.size / 48)) },
-      {
-        onSuccess: () => {
-          toast.success(t('segment.created'))
-          onOpenChange(false)
-        },
-        onError: (e) => setErr(errorMessage(e)),
+    const handlers = {
+      onSuccess: () => {
+        toast.success(t('segment.created'))
+        onOpenChange(false)
       },
-    )
+      onError: (e: unknown) => setErr(errorMessage(e)),
+    }
+    if (tab === 'QUERY') create.mutate({ name: name.trim(), description: desc, type: 'QUERY', conditions: conds }, handlers)
+    else importFile.mutate({ name: name.trim(), description: desc, file: file! }, handlers)
   }
 
   return (
@@ -168,7 +166,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} loading={create.isPending}>
+          <Button onClick={submit} loading={create.isPending || importFile.isPending}>
             {t('segment.createBtn')}
           </Button>
         </DialogFooter>

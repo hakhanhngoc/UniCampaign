@@ -56,9 +56,9 @@ The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) 
 
 ### API modes (`VITE_API_MODE`) — the most important FE concept
 - `mock`: MSW mocks **core + pending** handlers.
-- `hybrid` (dev default): core endpoints hit the real BE; only **pending** handlers (dashboard, campaigns, groups, approvals, segments, sending settings — BE đợt 1 doesn't have them) are mocked, with `onUnhandledRequest: 'bypass'`.
+- `hybrid` (dev default): everything the BE implements hits the real BE; only **pending** handlers are mocked, with `onUnhandledRequest: 'bypass'`. Since đợt 2 (2026-11-28) `pending.ts` is **empty** — dashboard, campaigns, groups, approvals, segments and sending settings all have a real BE — so hybrid ≈ real.
 - `real` (Docker default): MSW is never loaded (`main.tsx` dynamic-imports `src/mocks/browser.ts` only when mode ≠ real, keeping ~470KB out of the main bundle).
-- `src/mocks/handlers/core.ts` = endpoints the BE already implements (loaded only in `mock`); `pending.ts` = not yet (loaded in `mock` and `hybrid`). **When a BE module ships, move its handlers from `pending.ts` to `core.ts`** — left in `pending.ts`, hybrid keeps serving mock data and hides the real API; deleted outright, `dev:mock` loses them. Hooks for every pending domain (dashboard, campaigns, approvals, segments, sending settings) are in `src/features/campaign/api.ts`. Mock data lives in `src/mocks/db.ts` (in-memory, seeded PRNG, resets on reload) and must keep the contract/SRS shape.
+- `src/mocks/handlers/core.ts` (đợt 1) and `campaign.ts` (đợt 2: dashboard, campaigns, groups, approvals, segments incl. multipart `/segments/import`, sending settings) = endpoints the BE already implements (loaded only in `mock`); `pending.ts` = not yet (loaded in `mock` and `hybrid`). **When a BE module ships, move its handlers from `pending.ts` to `core.ts`** — left in `pending.ts`, hybrid keeps serving mock data and hides the real API; deleted outright, `dev:mock` loses them. Hooks for every pending domain (dashboard, campaigns, approvals, segments, sending settings) are in `src/features/campaign/api.ts`. Mock data lives in `src/mocks/db.ts` (in-memory, seeded PRNG, resets on reload) and must keep the contract/SRS shape.
 - In `hybrid` the pending handlers receive the BE's **real JWT**, not a `mock-access.<id>.<ts>` token. `guard()` / `actorName()` in `src/mocks/utils.ts` read its payload (`sub`, `sr`) and skip the mock permission lookup; the FE already gates on the real `/me`. Never let a pending handler return 401 for a JWT: `client.ts` answers a non-`TOKEN_EXPIRED` 401 with `forceLogout()`, so the user bounces back to `/login` right after a successful login (this happened once — fixed 2026-11-27).
 
 **Starting Vite on Windows:** start it from a cwd spelled `d:\…` (lowercase, as the VS Code terminal and `Set-Location 'd:\…'` give). Git Bash `cd /d/…` yields `D:\…`. The `@` alias (`import.meta.dirname`) and Vite's root then spell the same files differently, so Vite 8's dep optimizer bundles **two copies of React** and the page goes blank with "Invalid hook call". If that happens, restart from `d:\…` with `--force`.
@@ -95,7 +95,7 @@ Single `translation` namespace per language in `src/locales/{vi,en,lo}.json` (vi
 Reuses BOC's backend infrastructure — see BOC's CLAUDE.md "Critical: schema sharing & resilience patterns" for the reasoning behind each piece.
 
 ```bash
-./mvnw clean verify                              # build + 90 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
+./mvnw clean verify                              # build + ~110 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
 ./mvnw -pl unicampaign-web -am spring-boot:run        # dev profile, :8095/api — non-web modules set spring-boot.run.skip, so -am is safe
 ./mvnw -pl unicampaign-domain test -Dtest=ClassName#method                                    # domain has no internal deps
 ./mvnw -pl unicampaign-web -am test -Dtest=JwtUtilTest -Dsurefire.failIfNoSpecifiedTests=false   # infra/api/web tests
@@ -136,6 +136,16 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
 - VSA: CAS 2.0 `serviceValidate`; the VSA user must already exist locally (else 403 `VSA_USER_NOT_PROVISIONED`); `service` must start with the configured service-url. FE callback route: `/auth/vsa/callback`.
 - Dev seed (dev/uat only): `superadmin/superadmin`, `owner_bsd/owner`, `admin_bsd/admin`, `member_bsd/member`; workspaces `BSD`, `BCD` (BCD has no owner); a DRAFT price quote covering all 13 action types. Idempotent. The FE mock uses the same accounts.
 - The read-only Hikari pool (`readOnlyDataSource` / `readOnlyJdbc` JdbcTemplate beans) is configured for future OCS/segment reads but nothing uses it yet.
+- **Đợt 2 (V3, 2026-11-28) — campaigns, segments, sending settings**:
+  - Packages `domain/{settings,segment,campaign}`, controllers in `api/{settings,segment,campaign}`. DTO field names mirror `src/api/types.ts`; the state machine copies what the old mock did (see `CampaignService` javadoc).
+  - Nested campaign structures (action groups, schedule, goal, history) and segment conditions are **JSONB** via `@JdbcTypeCode(SqlTypes.JSON)` on records. A record component named `isControl` keeps that JSON name. Replace the list (`addHistory`) instead of mutating it so dirty checking sees the change.
+  - Campaign codes come from their own `LADS_CAMPAIGN_CODE_SEQ`: the INSERT needs `CODE`, and `nextval` fails inside `readOnly` transactions.
+  - QUERY segments: `SegmentSqlBuilder` turns conditions into a WHERE over `LADS_SUBSCRIBER_PROFILE`. Columns come only from the `SegmentAttribute` whitelist and every value is bound. After commit, `SegmentBuildListener` materialises `LADS_SEGMENT_MEMBER` asynchronously (BUILDING → READY/FAILED). `SegmentBuildRecovery` (infra) rebuilds stuck ones on `DatabaseReadyEvent`. **The profile table is empty until an OCS/BI sync job exists**, so QUERY segments count 0 in every environment.
+  - FILE segments: `POST /segments/import`, multipart. `SegmentFileParser` reads csv/xls and streams xlsx with SAX, so large files don't fill the heap. `IsdnNormalizer` turns numbers into `856…`.
+  - `CampaignLifecycleJob` (infra, every minute) moves SCHEDULED → RUNNING → COMPLETED by time.
+  - **No sending engine yet** (đợt 3): delivery stats, reports and dashboard send metrics are 0, and test-send returns FAILED "chưa kết nối gateway".
+  - Expected cost uses the LOCKED price quote.
+  - Smoke-tested on PostgreSQL 18 (50/50 API checks + hybrid UI E2E incl. a real file import).
 
 ## Deployment
 

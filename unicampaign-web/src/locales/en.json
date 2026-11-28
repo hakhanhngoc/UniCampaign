@@ -529,7 +529,11 @@
         "start": "Please choose a start time.",
         "endBeforeStart": "End time must be after start time.",
         "budget": "Maximum budget is below the estimated cost."
-      }
+      },
+      "newGroup": "New group",
+      "newGroupName": "Group name",
+      "newGroupRequired": "Please enter a group name",
+      "groupCreated": "Campaign group created"
     }
   },
   "approval": {
@@ -575,9 +579,9 @@
     "estimate": "Estimate",
     "estimated": "Estimated",
     "dropFile": "Drop a file here or click to browse",
-    "fileRule": "Supports .xlsx, .xls, .csv — max 20MB, following the template",
+    "fileRule": "Supports .xlsx, .xls, .csv — max 10MB, following the template",
     "fileType": "Only .xlsx, .xls or .csv files are supported",
-    "fileSize": "File exceeds 20MB",
+    "fileSize": "File exceeds 10MB",
     "fileRequired": "Please choose a file",
     "nameRequired": "Please enter a name",
     "condInvalid": "A condition is missing its value",

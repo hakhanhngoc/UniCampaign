@@ -160,6 +160,24 @@ AuditLog = { id: number; actor: string; actionType: string; entityType: string; 
 ```
 `actionType`: `LOGIN | CREATE | UPDATE | DELETE | LOCK | UNLOCK | APPROVE | REJECT | SUBMIT | RESET_PASSWORD | IMPORT | EXPORT | CHANGE_ROLE | ...`
 
-## 9. Chưa có BE ở đợt 1 (FE dùng MSW mock theo shape SRS)
+## 9. Đợt 2 — chiến dịch, tệp khách hàng, cài đặt gửi tin (BE có từ 2026-11-28, migration V3)
 
-`/dashboard/*`, `/campaigns*`, `/campaign-groups*`, `/campaign-approvals*`, `/segments*`, `/settings/sender-numbers*`, `/settings/notification`. Shape tham chiếu SRS mục 3.1–3.5 và `src/mocks/fixtures` trong FE.
+Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoint (trừ `/settings/*`, `/segment-attributes`) cần `X-Workspace-Id`.
+
+| Nhóm | Endpoint | Quyền |
+|---|---|---|
+| Tổng quan | GET `/dashboard/summary?periodDays`, `/dashboard/trend?days`, `/dashboard/channels` | REPORT_VIEW |
+| Nhóm | GET / POST `/campaign-groups` | VIEW / CREATE |
+| Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report` | CAMPAIGN_VIEW / REPORT_VIEW |
+| | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
+| | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED) | SUBMIT · UPDATE · CREATE · DELETE |
+| | POST `/campaigns/test-send` `{campaignId?, isdns[1..20]}` | CREATE |
+| Phê duyệt | GET `/campaign-approvals`; POST `/campaign-approvals/{id}/approve` · `/reject` `{reason}` (bắt buộc) | CAMPAIGN_APPROVE |
+| Tệp KH | GET `/segment-attributes`; GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
+| | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
+| Cài đặt | GET `/settings/sender-numbers`, GET `/settings/notification` | đăng nhập |
+| | POST / PUT `/settings/sender-numbers[/{id}]`, PUT `/settings/notification` | SUPER_ADMIN |
+
+Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
+Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_DUPLICATE` (409), `SEGMENT_NOT_READY` (409), `SEGMENT_FILE_INVALID` (400), `CAMPAIGN_LOCKED`, `INVALID_TRANSITION` (409).
+Giới hạn hiện tại: chưa có engine gửi tin / gateway (đợt 3) → tỉ lệ gửi/mở/chuyển đổi, báo cáo, số liệu gửi ở dashboard = 0, bắn thử trả FAILED; tệp QUERY đếm trên `LADS_SUBSCRIBER_PROFILE`, bảng này trống tới khi có job đồng bộ OCS/BI.

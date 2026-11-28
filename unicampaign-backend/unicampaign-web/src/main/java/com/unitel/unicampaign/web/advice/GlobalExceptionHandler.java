@@ -127,6 +127,29 @@ public class GlobalExceptionHandler {
         return responses.entity(ErrorCode.INVALID_PARAM, msg, null);
     }
 
+    /** Upload multipart thiếu phần file (vd POST /segments/import không có "file"). */
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingPart(
+            org.springframework.web.multipart.support.MissingServletRequestPartException ex) {
+        String msg = responses.message("error.INVALID_PARAM.missing", new Object[]{ex.getRequestPartName()},
+                "Thiếu tham số bắt buộc " + ex.getRequestPartName(), locale());
+        return responses.entity(ErrorCode.INVALID_PARAM, msg, null);
+    }
+
+    /** File vượt spring.servlet.multipart.max-file-size (10MB). */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUploadTooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
+        String msg = responses.message("error.INVALID_PARAM.fileTooLarge", null, "File vượt quá dung lượng cho phép (10MB)", locale());
+        return responses.entity(ErrorCode.INVALID_PARAM, msg, null);
+    }
+
+    /** Body không phải multipart hợp lệ. */
+    @ExceptionHandler(org.springframework.web.multipart.MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipart(org.springframework.web.multipart.MultipartException ex) {
+        log.debug("Bad multipart request: {}", ex.getMessage());
+        return responses.entity(ErrorCode.BAD_REQUEST_BODY, locale());
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         log.debug("Bad query/path param: name={}, value={}", ex.getName(), ex.getValue());

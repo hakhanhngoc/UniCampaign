@@ -1,0 +1,173 @@
+package com.unitel.unicampaign.api.campaign;
+
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignDetailDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignReportDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRequest;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignSummaryDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.TestSendRequest;
+import com.unitel.unicampaign.api.common.ApiPaths;
+import com.unitel.unicampaign.api.common.ApiResponse;
+import com.unitel.unicampaign.api.common.CurrentUser;
+import com.unitel.unicampaign.api.common.PageParams;
+import com.unitel.unicampaign.api.common.WorkspaceContext;
+import com.unitel.unicampaign.api.common.WorkspaceScoped;
+import com.unitel.unicampaign.domain.audit.Auditable;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignService;
+import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * Chiến dịch của workspace (header X-Workspace-Id). Quyền: xem CAMPAIGN_VIEW, tạo/nhân bản/bắn thử CAMPAIGN_CREATE,
+ * sửa/tạm dừng/tiếp tục/huỷ CAMPAIGN_UPDATE, gửi duyệt CAMPAIGN_SUBMIT (kể cả ?submit=true khi lưu), xoá CAMPAIGN_DELETE,
+ * báo cáo REPORT_VIEW.
+ */
+@RestController
+@RequestMapping(ApiPaths.V1 + "/campaigns")
+@RequiredArgsConstructor
+@WorkspaceScoped
+@Tag(name = "campaign", description = "Chiến dịch")
+public class CampaignController {
+
+    private final CampaignService service;
+    private final WorkspaceContext workspace;
+
+    @GetMapping
+    @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
+    @Operation(summary = "Danh sách chiến dịch (mới nhất trước)", description = "query tìm theo tên hoặc mã.")
+    public ApiResponse<List<CampaignSummaryDto>> list(@RequestParam(required = false) Integer page,
+                                                      @RequestParam(required = false) Integer size,
+                                                      @RequestParam(required = false) String query,
+                                                      @RequestParam(required = false) CampaignStatus status,
+                                                      @RequestParam(required = false) CampaignMode mode,
+                                                      @RequestParam(required = false) Long groupId) {
+        return ApiResponse.page(service.search(ws(), query, status, mode, groupId, PageParams.of(page, size)),
+                CampaignSummaryDto::from);
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
+    @Operation(summary = "Chi tiết chiến dịch")
+    public ApiResponse<CampaignDetailDto> get(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.get(ws(), id)));
+    }
+
+    @GetMapping("/{id}/report")
+    @PreAuthorize("@perm.has('REPORT_VIEW')")
+    @Operation(summary = "Báo cáo chiến dịch",
+            description = "Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, các chỉ số khác = 0.")
+    public ApiResponse<CampaignReportDto> report(@PathVariable Long id,
+                                                 @RequestParam(required = false, defaultValue = "DAY") String bucket) {
+        return ApiResponse.ok(CampaignReportDto.of(service.get(ws(), id)));
+    }
+
+    @PostMapping
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
+    @Operation(summary = "Tạo chiến dịch (Nháp, hoặc gửi duyệt luôn với ?submit=true)",
+            description = "Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ 100% → nếu thiếu: 400 kèm errors.")
+    @Auditable(actionType = "CREATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'CREATE'", entityType = "CAMPAIGN",
+            workspaceId = "#workspaceHeader", summary = "(#submit ? 'Tạo và gửi duyệt ' : 'Tạo nháp ') + #result.code + ' \"' + #result.name + '\"'")
+    public ApiResponse<CampaignDetailDto> create(@Valid @RequestBody CampaignRequest req,
+                                                 @RequestParam(defaultValue = "false") boolean submit) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.create(ws(), req.toCommand(), submit, actor())));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("@perm.has('CAMPAIGN_UPDATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
+    @Operation(summary = "Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)",
+            description = "Trạng thái khác → 409 CAMPAIGN_LOCKED.")
+    @Auditable(actionType = "UPDATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'UPDATE'", entityType = "CAMPAIGN",
+            entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "(#submit ? 'Sửa và gửi duyệt ' : 'Cập nhật ') + #result.code + ' \"' + #result.name + '\"'")
+    public ApiResponse<CampaignDetailDto> update(@PathVariable Long id, @Valid @RequestBody CampaignRequest req,
+                                                 @RequestParam(defaultValue = "false") boolean submit) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.update(ws(), id, req.toCommand(), submit, actor())));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("@perm.has('CAMPAIGN_DELETE')")
+    @Operation(summary = "Xoá chiến dịch Nháp / Bị từ chối / Đã huỷ", description = "Trạng thái khác → 409 CAMPAIGN_LOCKED.")
+    @Auditable(actionType = "DELETE", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Xoá chiến dịch id=' + #id")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        service.delete(ws(), id, actor());
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/{id}/submit")
+    @PreAuthorize("@perm.has('CAMPAIGN_SUBMIT')")
+    @Operation(summary = "Gửi duyệt (Nháp / Bị từ chối → Chờ duyệt)")
+    @Auditable(actionType = "SUBMIT", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Gửi duyệt ' + #result.code + ' \"' + #result.name + '\"'")
+    public ApiResponse<CampaignDetailDto> submit(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.submit(ws(), id, actor())));
+    }
+
+    @PostMapping("/{id}/pause")
+    @PreAuthorize("@perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Tạm dừng (Đang chạy → Tạm dừng)")
+    @Auditable(actionType = "PAUSE", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Tạm dừng ' + #result.code")
+    public ApiResponse<CampaignDetailDto> pause(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.pause(ws(), id, actor())));
+    }
+
+    @PostMapping("/{id}/resume")
+    @PreAuthorize("@perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Tiếp tục (Tạm dừng → Đang chạy)")
+    @Auditable(actionType = "RESUME", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Tiếp tục ' + #result.code")
+    public ApiResponse<CampaignDetailDto> resume(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.resume(ws(), id, actor())));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("@perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Huỷ (Chờ duyệt / Lên lịch / Đang chạy / Tạm dừng → Đã huỷ)")
+    @Auditable(actionType = "CANCEL", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Huỷ ' + #result.code")
+    public ApiResponse<CampaignDetailDto> cancel(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.cancel(ws(), id, actor())));
+    }
+
+    @PostMapping("/{id}/duplicate")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
+    @Operation(summary = "Nhân bản thành chiến dịch Nháp mới")
+    @Auditable(actionType = "CREATE", entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
+            summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result.code")
+    public ApiResponse<CampaignDetailDto> duplicate(@PathVariable Long id) {
+        return ApiResponse.ok(CampaignDetailDto.from(service.duplicate(ws(), id, actor())));
+    }
+
+    @PostMapping("/test-send")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
+    @Operation(summary = "Bắn tin thử tới tối đa 20 ISDN",
+            description = "Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED kèm lý do cho từng số × kênh.")
+    public ApiResponse<List<TestSendResult>> testSend(@Valid @RequestBody TestSendRequest req) {
+        return ApiResponse.ok(service.testSend(ws(), req.campaignId(), req.isdns()));
+    }
+
+    private long ws() {
+        return workspace.requireWorkspaceId();
+    }
+
+    private static String actor() {
+        return CurrentUser.require().username();
+    }
+}

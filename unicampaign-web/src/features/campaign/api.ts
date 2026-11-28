@@ -1,6 +1,6 @@
 /*
- * Chiến dịch / nhóm / phê duyệt / dashboard / tệp KH / cài đặt gửi tin — BE đợt 1 CHƯA có,
- * các endpoint dưới đây được MSW mock (src/mocks/handlers/pending.ts). Shape theo SRS.
+ * Chiến dịch / nhóm / phê duyệt / dashboard / tệp KH / cài đặt gửi tin — BE thật từ đợt 2 (hybrid/real gọi BE;
+ * chế độ mock dùng src/mocks/handlers/campaign.ts). Chưa có engine gửi tin: tỉ lệ gửi/mở, báo cáo, dashboard gửi tin = 0.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, request, requestPage } from '@/api/client'
@@ -74,6 +74,13 @@ export function useCampaignReport(id: number | null, bucket: 'DAY' | 'WEEK' | 'M
 }
 export function useCampaignGroups() {
   return useQuery({ queryKey: ['campaign-groups', useWs()], queryFn: () => request<CampaignGroup[]>({ url: '/campaign-groups' }) })
+}
+export function useCreateCampaignGroup() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => request<CampaignGroup>({ url: '/campaign-groups', method: 'POST', data: { name } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['campaign-groups'] }),
+  })
 }
 
 function useInvalidateCampaigns() {
@@ -184,8 +191,22 @@ export function useEstimateSegment() {
 export function useCreateSegment() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { name: string; description?: string; type: 'QUERY' | 'FILE'; conditions?: SegmentCondition[]; fileName?: string; rowCount?: number }) =>
+    mutationFn: (body: { name: string; description?: string; type: 'QUERY'; conditions: SegmentCondition[] }) =>
       request<Segment>({ url: '/segments', method: 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
+  })
+}
+/** Tệp FILE: tải file thật (multipart) — BE đọc .xlsx/.xls/.csv, chuẩn hoá số, bỏ trùng. */
+export function useImportSegment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ name, description, file }: { name: string; description?: string; file: File }) => {
+      const form = new FormData()
+      form.append('name', name)
+      if (description) form.append('description', description)
+      form.append('file', file)
+      return request<Segment>({ url: '/segments/import', method: 'POST', data: form, timeout: 120_000 })
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
   })
 }

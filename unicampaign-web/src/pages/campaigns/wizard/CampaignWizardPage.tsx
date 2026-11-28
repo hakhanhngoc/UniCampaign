@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
+import { NewGroupButton } from './NewGroupButton'
 import { ACTION_CHANNEL, EVENT_TEMPLATES } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
@@ -237,7 +238,12 @@ export default function CampaignWizardPage() {
                       </Field>
                     )}
                     <Field label={t('campaign.wizard.group')}>
-                      <Select value={draft.groupId ? String(draft.groupId) : ''} onValueChange={(v) => set('groupId', v ? Number(v) : null)} allLabel={t('campaign.wizard.noGroup')} options={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))} />
+                      <div className="flex gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Select value={draft.groupId ? String(draft.groupId) : ''} onValueChange={(v) => set('groupId', v ? Number(v) : null)} allLabel={t('campaign.wizard.noGroup')} options={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))} />
+                        </div>
+                        <NewGroupButton onCreated={(id) => set('groupId', id)} />
+                      </div>
                     </Field>
                     <Field label={t('campaign.wizard.language')}>
                       <Select value={draft.language} onValueChange={(v) => set('language', v as CampaignInput['language'])} options={(['LO', 'EN', 'VI'] as const).map((l) => ({ value: l, label: t(`langName.${l}`) }))} />

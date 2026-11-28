@@ -59,7 +59,12 @@ class RepositoryQueryValidationTest {
             WorkspaceMemberRepository.class,
             RolePermissionRepository.class,
             PriceQuoteRepository.class,
-            AuditLogRepository.class
+            AuditLogRepository.class,
+            com.unitel.unicampaign.domain.settings.SenderNumberRepository.class,
+            com.unitel.unicampaign.domain.settings.NotificationSettingRepository.class,
+            com.unitel.unicampaign.domain.segment.SegmentRepository.class,
+            com.unitel.unicampaign.domain.campaign.CampaignGroupRepository.class,
+            com.unitel.unicampaign.domain.campaign.CampaignRepository.class
     })
     void repositoryQueriesAreValid(Class<?> repositoryInterface) {
         EntityManager em = SharedEntityManagerCreator.createSharedEntityManager(emf);

@@ -1,0 +1,154 @@
+package com.unitel.unicampaign.domain.campaign;
+
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.HistoryEntry;
+import com.unitel.unicampaign.domain.common.Language;
+import com.unitel.unicampaign.domain.segment.Segment;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * LADS_CAMPAIGN — chiến dịch. Vòng đời (xem {@link CampaignService}):
+ * DRAFT/REJECTED →submit→ PENDING_APPROVAL →approve→ SCHEDULED | RUNNING →pause/resume→ PAUSED …→ COMPLETED;
+ * reject → REJECTED; cancel → CANCELLED. SCHEDULED→RUNNING→COMPLETED theo giờ do CampaignLifecycleJob (infra).
+ */
+@Entity
+@Table(name = "LADS_CAMPAIGN")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Campaign {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "lads_campaign_seq")
+    @SequenceGenerator(name = "lads_campaign_seq", sequenceName = "LADS_CAMPAIGN_SEQ", allocationSize = 1)
+    @Column(name = "ID")
+    private Long id;
+
+    @Column(name = "WORKSPACE_ID", nullable = false)
+    private Long workspaceId;
+
+    @Column(name = "CODE", nullable = false, length = 16, updatable = false)
+    private String code;
+
+    @Column(name = "NAME", nullable = false, length = 255)
+    private String name;
+
+    @Column(name = "DESCRIPTION", length = 2000)
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "MODE", nullable = false, length = 16)
+    private CampaignMode mode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "TYPE", nullable = false, length = 16)
+    private CampaignType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "STATUS", nullable = false, length = 20)
+    private CampaignStatus status;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "GROUP_ID")
+    private CampaignGroup group;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "SEGMENT_ID")
+    private Segment segment;
+
+    @Column(name = "TARGET_COUNT", nullable = false)
+    private long targetCount;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "CHANNELS", nullable = false, columnDefinition = "jsonb")
+    private List<Channel> channels = new ArrayList<>();
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "LANGUAGE", nullable = false, length = 2)
+    private Language language;
+
+    @Column(name = "START_AT")
+    private Instant startAt;
+
+    @Column(name = "END_AT")
+    private Instant endAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "TEST_ISDNS", nullable = false, columnDefinition = "jsonb")
+    private List<String> testIsdns = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ACTION_GROUPS", nullable = false, columnDefinition = "jsonb")
+    private List<ActionGroup> actionGroups = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "SCHEDULE", nullable = false, columnDefinition = "jsonb")
+    private CampaignSchedule schedule;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "GOAL", nullable = false, columnDefinition = "jsonb")
+    private CampaignGoal goal;
+
+    @Column(name = "BUDGET_EXPECTED", precision = 19, scale = 4)
+    private BigDecimal budgetExpected;
+
+    @Column(name = "BUDGET_MAX", precision = 19, scale = 4)
+    private BigDecimal budgetMax;
+
+    /** Chi phí dự kiến theo bảng giá LOCKED lúc lưu (LAK). */
+    @Column(name = "EXPECTED_COST", nullable = false, precision = 19, scale = 4)
+    private BigDecimal expectedCost = BigDecimal.ZERO;
+
+    @Column(name = "REJECT_REASON", length = 1000)
+    private String rejectReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "HISTORY", nullable = false, columnDefinition = "jsonb")
+    private List<HistoryEntry> history = new ArrayList<>();
+
+    @Column(name = "CREATED_AT", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "CREATED_BY", length = 64)
+    private String createdBy;
+
+    @Column(name = "UPDATED_AT")
+    private Instant updatedAt;
+
+    @Column(name = "UPDATED_BY", length = 64)
+    private String updatedBy;
+
+    /** Ghi lịch sử (tạo list mới để Hibernate thấy thay đổi của cột JSON). */
+    public void addHistory(String actor, String action, String note) {
+        List<HistoryEntry> h = new ArrayList<>(history);
+        h.add(new HistoryEntry(Instant.now().toString(), actor, action, note));
+        this.history = h;
+    }
+}
