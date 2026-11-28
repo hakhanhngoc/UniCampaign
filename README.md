@@ -16,15 +16,8 @@ Tài liệu gốc (SRS, file quản lý dự án, ước lượng…) nằm ở 
 
 ## Chạy nhanh
 
-### Chỉ xem giao diện (không cần BE, không cần VPN)
-```bash
-cd unicampaign-web
-npm install
-npm run dev:mock        # http://localhost:5173 — toàn bộ API được mock
-```
-Tài khoản demo: `superadmin/superadmin` · `owner_bsd/owner` · `admin_bsd/admin` · `member_bsd/member`.
+FE **không còn dữ liệu mock** — mọi màn đọc dữ liệu thật từ BE (PostgreSQL), nên luôn cần chạy BE.
 
-### FE + BE thật
 ```bash
 # BE — mặc định nối PostgreSQL local localhost:5432/unicampaign (user postgres, mật khẩu qua UNICAMPAIGN_DB_PASSWORD).
 #      Tạo DB một lần: createdb -U postgres unicampaign
@@ -35,16 +28,9 @@ cd unicampaign-backend
 
 # FE
 cd unicampaign-web
-npm run dev                                     # hybrid: BE thật + mock phần BE đợt 1 chưa có
+npm install && npm run dev                      # http://localhost:5173, /api proxy sang BE :8095
 ```
-
-## Chế độ API của FE (`VITE_API_MODE`)
-
-| Mode | Gọi BE thật | Mock (MSW) |
-|---|---|---|
-| `mock` | — | toàn bộ |
-| `hybrid` (mặc định dev) | auth, workspace, thành viên, quản trị, bảng giá, nhật ký | dashboard, chiến dịch, phê duyệt, tệp KH, cấu hình gửi tin |
-| `real` (mặc định Docker) | toàn bộ | — |
+Tài khoản demo do BE seed vào DB ở profile dev: `superadmin/superadmin` · `owner_bsd/owner` · `admin_bsd/admin` · `member_bsd/member`.
 
 ## Phạm vi đợt 1
 

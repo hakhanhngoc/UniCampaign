@@ -36,8 +36,6 @@ services:
     build:
       context: ./unicampaign-web
       dockerfile: Dockerfile
-      args:
-        VITE_API_MODE: ${UNICAMPAIGN_FE_API_MODE:-real}
     image: unicampaign-fe:latest
     container_name: unicampaign-fe
     restart: unless-stopped

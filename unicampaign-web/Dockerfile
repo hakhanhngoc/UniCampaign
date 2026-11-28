@@ -9,11 +9,8 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 
 # Biến VITE_* được nhúng lúc build.
-#   VITE_API_MODE: real (mặc định cho môi trường thật) | hybrid (demo, mock phần BE chưa có) | mock
 #   VITE_API_BASE_URL: bỏ trống → /api/v1 cùng origin (nginx proxy bên dưới)
-ARG VITE_API_MODE=real
 ARG VITE_API_BASE_URL=
-ENV VITE_API_MODE=${VITE_API_MODE}
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 RUN npm run build
