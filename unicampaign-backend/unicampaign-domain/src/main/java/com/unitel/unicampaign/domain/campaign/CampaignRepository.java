@@ -38,6 +38,29 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     long countByWorkspaceIdAndCreatedAtBefore(Long workspaceId, Instant before);
 
+    // ───── Dashboard Super Admin (QA DEV-022) / % chiến dịch đang chạy (QA DEV-016) ─────
+
+    long countByStatus(CampaignStatus status);
+
+    long countByCreatedAtLessThanEqual(Instant until);
+
+    /**
+     * Ứng viên để dựng "đang chạy tại T₀" từ HISTORY ({@link CampaignRunState}): tạo tới {@code until}, trạng thái hiện
+     * tại thuộc {@code statuses}; {@code ws} null = toàn hệ thống.
+     */
+    @Query("SELECT c FROM Campaign c WHERE (:ws IS NULL OR c.workspaceId = :ws) AND c.createdAt <= :until "
+            + "AND c.status IN :statuses")
+    List<Campaign> findRunStateCandidates(@Param("ws") Long workspaceId, @Param("until") Instant until,
+                                          @Param("statuses") Collection<CampaignStatus> statuses);
+
+    /**
+     * Workspace theo số chiến dịch → [id, code, name, status, số chiến dịch]; giảm dần theo số chiến dịch, hoà thì
+     * theo code tăng dần. Chỉ workspace có ≥ 1 chiến dịch (gồm cả workspace LOCKED). Giới hạn bằng {@code pageable}.
+     */
+    @Query("SELECT w.id, w.code, w.name, w.status, COUNT(c) FROM Campaign c JOIN Workspace w ON w.id = c.workspaceId "
+            + "GROUP BY w.id, w.code, w.name, w.status ORDER BY COUNT(c) DESC, w.code ASC")
+    List<Object[]> topWorkspacesByCampaigns(Pageable pageable);
+
     /** Theo nhóm → [groupId, tổng số, số đang chạy]. */
     @Query("SELECT c.group.id, COUNT(c), SUM(CASE WHEN c.status = :running THEN 1 ELSE 0 END) FROM Campaign c "
             + "WHERE c.group.id IN :groupIds GROUP BY c.group.id")
@@ -53,4 +76,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     @Query(value = "SELECT nextval('LADS_CAMPAIGN_CODE_SEQ')", nativeQuery = true)
     long nextCodeNumber();
+
+    /** Tên đã có trong workspace (không phân biệt hoa thường) — QA DEV-004. */
+    @Query("SELECT COUNT(c) > 0 FROM Campaign c WHERE c.workspaceId = :ws AND LOWER(c.name) = LOWER(:name)")
+    boolean existsName(@Param("ws") Long workspaceId, @Param("name") String name);
 }

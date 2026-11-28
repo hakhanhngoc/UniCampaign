@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { fmtCompact, fmtDate, fmtNumber, fmtPercent } from '@/lib/format'
+import { fmtCompact, fmtDate, fmtDateTime, fmtNumber, fmtPercent } from '@/lib/format'
 import { CampaignRowMenu } from './campaignActions'
 
 const STATUSES: CampaignStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED']
@@ -120,6 +120,14 @@ export default function CampaignsPage() {
           {fmtDate(c.startAt)} <span className="text-muted-foreground">→</span> {fmtDate(c.endAt)}
         </span>
       ),
+    },
+    {
+      // SRS 3.2.7.1.5 (QA DEV-020); ẩn trên màn nhỏ để bảng không cuộn ngang thêm
+      key: 'createdAt',
+      header: t('campaign.col.createdAt'),
+      headerClassName: 'hidden xl:table-cell',
+      className: 'hidden xl:table-cell',
+      cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDateTime(c.createdAt)}</span>,
     },
     {
       key: 'perf',

@@ -21,6 +21,7 @@ import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
+import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -38,9 +39,11 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Chiến dịch + nhóm + phê duyệt. Quy tắc trạng thái giữ đúng như mock FE đã dùng:
@@ -49,6 +52,9 @@ import java.util.Set;
  *   <li>duyệt: PENDING_APPROVAL → RUNNING (chạy ngay / đã tới giờ) hoặc SCHEDULED; từ chối cần lý do;</li>
  *   <li>pause RUNNING→PAUSED, resume PAUSED→RUNNING, cancel PENDING_APPROVAL/SCHEDULED/RUNNING/PAUSED→CANCELLED;</li>
  *   <li>xoá: DRAFT, REJECTED, CANCELLED; nhân bản: mọi trạng thái → bản DRAFT mới.</li>
+ *   <li>tên không trùng trong workspace (không phân biệt hoa thường) → 409 CAMPAIGN_NAME_DUPLICATE (QA DEV-004);</li>
+ *   <li>người tạo không tự duyệt / từ chối chiến dịch của mình, trừ SUPER_ADMIN → 403 SELF_APPROVAL_FORBIDDEN
+ *       (QA DEV-010, quyết định PO 28/11/2026).</li>
  * </ul>
  * Chưa có engine gửi tin (đợt 3): RUNNING chỉ là trạng thái logic, số liệu gửi = 0.
  */
@@ -58,7 +64,9 @@ import java.util.Set;
 public class CampaignService {
 
     public static final String SYSTEM_ACTOR = "system";
+    /** Trần giới hạn số KH của chiến dịch Thử nghiệm ({@code testLimit} ∈ [1, TEST_MODE_LIMIT]). */
     static final long TEST_MODE_LIMIT = 1000;
+    static final int MAX_NAME = 255;
     static final int MAX_TEST_ISDNS = 20;
     static final Set<CampaignStatus> EDITABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED);
     static final Set<CampaignStatus> DELETABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED, CampaignStatus.CANCELLED);
@@ -69,6 +77,7 @@ public class CampaignService {
     private final CampaignGroupRepository groupRepo;
     private final SegmentRepository segmentRepo;
     private final PriceQuoteService priceQuotes;
+    private final SenderNumberRepository senderRepo;
 
     public record GroupView(CampaignGroup group, long campaignCount, long runningCount) {
     }
@@ -140,9 +149,14 @@ public class CampaignService {
         return c;
     }
 
+    /**
+     * Thứ tự kiểm (QA DEV-010): tồn tại (404) → tự duyệt (403 SELF_APPROVAL_FORBIDDEN, trừ SUPER_ADMIN) → trạng thái
+     * (409). Quyền CAMPAIGN_APPROVE đã kiểm ở controller.
+     */
     @Transactional
-    public Campaign approve(long workspaceId, long id, String actor) {
+    public Campaign approve(long workspaceId, long id, String actor, boolean superAdmin) {
         Campaign c = get(workspaceId, id);
+        requireNotSelfReview(c, actor, superAdmin);
         requireStatus(c, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
         Instant now = Instant.now();
         boolean startsNow = c.getSchedule() == null || c.getSchedule().type() == ScheduleType.NOW
@@ -155,14 +169,16 @@ public class CampaignService {
         return c;
     }
 
+    /** Lý do bắt buộc (400) → tồn tại (404) → tự từ chối (403, trừ SUPER_ADMIN) → trạng thái (409). */
     @Transactional
-    public Campaign reject(long workspaceId, long id, String reason, String actor) {
+    public Campaign reject(long workspaceId, long id, String reason, String actor, boolean superAdmin) {
         String r = Texts.trimToNull(reason);
         if (r == null) {
             throw UniCampaignException.validation(List.of(new FieldViolation("reason", "error.validation.rejectReason",
                     "Vui lòng nhập lý do từ chối")));
         }
         Campaign c = get(workspaceId, id);
+        requireNotSelfReview(c, actor, superAdmin);
         requireStatus(c, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
         c.setStatus(CampaignStatus.REJECTED);
         c.setRejectReason(r.length() > 1000 ? r.substring(0, 1000) : r);
@@ -193,11 +209,12 @@ public class CampaignService {
         Campaign c = new Campaign();
         c.setWorkspaceId(workspaceId);
         c.setCode(String.format("CP%05d", repo.nextCodeNumber()));
-        String name = src.getName() + " (bản sao)";
-        c.setName(name.length() > 255 ? name.substring(0, 255) : name);
+        c.setName(copyName(workspaceId, src.getName()));
         c.setDescription(src.getDescription());
         c.setMode(src.getMode());
         c.setType(src.getType());
+        c.setTestLimit(src.getTestLimit());
+        c.setEventTemplate(src.getEventTemplate());
         c.setStatus(CampaignStatus.DRAFT);
         c.setGroup(src.getGroup());
         c.setSegment(src.getSegment());
@@ -329,20 +346,62 @@ public class CampaignService {
         }
     }
 
+    /** Người tạo ({@code createdBy}; bản nhân bản = người nhân bản) không tự duyệt / từ chối — SUPER_ADMIN được miễn. */
+    private static void requireNotSelfReview(Campaign c, String actor, boolean superAdmin) {
+        if (!superAdmin && actor != null && actor.equalsIgnoreCase(c.getCreatedBy())) {
+            throw new UniCampaignException(ErrorCode.SELF_APPROVAL_FORBIDDEN,
+                    "Bạn không thể tự duyệt hoặc từ chối chiến dịch do chính mình tạo");
+        }
+    }
+
+    /**
+     * "X (bản sao)", nếu đã có thì "X (bản sao 2)", "X (bản sao 3)"… — cắt phần tên gốc để tổng ≤ {@value #MAX_NAME}
+     * ký tự mà vẫn giữ hậu tố (QA DEV-004).
+     */
+    String copyName(long workspaceId, String original) {
+        for (int n = 1; ; n++) {
+            String suffix = n == 1 ? " (bản sao)" : " (bản sao " + n + ")";
+            String base = original.length() + suffix.length() > MAX_NAME
+                    ? original.substring(0, MAX_NAME - suffix.length()) : original;
+            String candidate = base + suffix;
+            if (!repo.existsName(workspaceId, candidate)) {
+                return candidate;
+            }
+        }
+    }
+
     private static void touch(Campaign c, String actor) {
         c.setUpdatedAt(Instant.now());
         c.setUpdatedBy(actor);
     }
 
     void doSubmit(Campaign c, String actor) {
-        validateForSubmit(c);
+        validateForSubmit(c, hasSmsAction(c) ? enabledSenderCodes() : Set.of());
         c.setStatus(CampaignStatus.PENDING_APPROVAL);
         c.setRejectReason(null);
         c.addHistory(actor, "SUBMIT", null);
     }
 
-    /** Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, lịch hợp lệ. */
-    static void validateForSubmit(Campaign c) {
+    /** Mã đầu số đang bật, chữ hoa (mã lưu chữ hoa — SenderNumberService.normalize). */
+    private Set<String> enabledSenderCodes() {
+        return senderRepo.findEnabledCodes().stream()
+                .map(code -> code.toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean hasSmsAction(Campaign c) {
+        return c.getActionGroups().stream()
+                .filter(g -> g != null && !g.isControl() && g.actions() != null)
+                .flatMap(g -> g.actions().stream())
+                .anyMatch(a -> a != null && a.type() == ActionType.NOTIFICATION_SMS);
+    }
+
+    /**
+     * Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, lịch hợp lệ,
+     * và mỗi hành động SMS (nhóm không đối chứng) có đầu số thuộc danh mục đang bật — {@code enabledSenderCodes} chữ
+     * hoa (QA DEV-014). Đầu số bị tắt SAU khi đã gửi duyệt không bị chặn ở đây (engine đợt 3 xử lý lúc gửi).
+     */
+    static void validateForSubmit(Campaign c, Set<String> enabledSenderCodes) {
         List<FieldViolation> errors = new ArrayList<>();
         Segment s = c.getSegment();
         if (s == null) {
@@ -369,8 +428,33 @@ public class CampaignService {
             errors.add(new FieldViolation("schedule.endAt", "error.validation.endBeforeStart",
                     "Thời gian kết thúc phải sau thời gian bắt đầu"));
         }
+        validateSenders(groups, enabledSenderCodes, errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
+        }
+    }
+
+    private static void validateSenders(List<ActionGroup> groups, Set<String> enabledSenderCodes,
+                                        List<FieldViolation> errors) {
+        for (int i = 0; i < groups.size(); i++) {
+            ActionGroup g = groups.get(i);
+            if (g == null || g.isControl() || g.actions() == null) {
+                continue;
+            }
+            for (int j = 0; j < g.actions().size(); j++) {
+                CampaignAction a = g.actions().get(j);
+                if (a == null || a.type() != ActionType.NOTIFICATION_SMS) {
+                    continue;
+                }
+                String field = "actionGroups[" + i + "].actions[" + j + "].senderId";
+                String sender = Texts.trimToNull(a.senderId());
+                if (sender == null) {
+                    errors.add(new FieldViolation(field, "error.validation.senderRequired", "Chưa chọn đầu số gửi"));
+                } else if (!enabledSenderCodes.contains(sender.toUpperCase(Locale.ROOT))) {
+                    errors.add(new FieldViolation(field, "error.validation.senderInvalid",
+                            "Đầu số không tồn tại hoặc đã bị tắt", sender));
+                }
+            }
         }
     }
 
@@ -379,6 +463,18 @@ public class CampaignService {
         String name = Texts.trimToNull(cmd.name());
         if (name == null) {
             errors.add(new FieldViolation("name", "error.validation.required", "Không được để trống"));
+        }
+        CampaignMode mode = cmd.mode() == null ? CampaignMode.OFFICIAL : cmd.mode();
+        CampaignType type = cmd.type() == null ? CampaignType.STATIC : cmd.type();
+        // QA DEV-005 (SRS 3.2.1.4.5): TEST bắt buộc testLimit 1..TEST_MODE_LIMIT; OFFICIAL bỏ qua giá trị gửi lên
+        Integer testLimit = mode == CampaignMode.TEST ? cmd.testLimit() : null;
+        if (mode == CampaignMode.TEST && (testLimit == null || testLimit < 1 || testLimit > TEST_MODE_LIMIT)) {
+            errors.add(new FieldViolation("testLimit", "error.validation.testLimit",
+                    "Giới hạn số khách hàng chạy thử phải từ 1 đến " + TEST_MODE_LIMIT, TEST_MODE_LIMIT));
+        }
+        // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện bắt buộc chọn template; STATIC lưu null
+        if (type == CampaignType.EVENT && cmd.eventTemplate() == null) {
+            errors.add(new FieldViolation("eventTemplate", "error.validation.eventTemplate", "Chưa chọn template sự kiện"));
         }
         List<String> isdns = new ArrayList<>();
         List<String> raw = cmd.testIsdns() == null ? List.of() : cmd.testIsdns();
@@ -398,11 +494,19 @@ public class CampaignService {
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
-        c.setName(name.length() > 255 ? name.substring(0, 255) : name);
+        String finalName = name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name;
+        // QA DEV-004: chỉ kiểm khi tên đổi (giữ nguyên tên thì không chặn, kể cả dữ liệu cũ đã trùng)
+        if ((c.getName() == null || !c.getName().equalsIgnoreCase(finalName)) && repo.existsName(workspaceId, finalName)) {
+            throw new UniCampaignException(ErrorCode.CAMPAIGN_NAME_DUPLICATE,
+                    "Tên chiến dịch '" + finalName + "' đã tồn tại", finalName);
+        }
+        c.setName(finalName);
         String desc = Texts.trimToNull(cmd.description());
         c.setDescription(desc != null && desc.length() > 2000 ? desc.substring(0, 2000) : desc);
-        c.setMode(cmd.mode() == null ? CampaignMode.OFFICIAL : cmd.mode());
-        c.setType(cmd.type() == null ? CampaignType.STATIC : cmd.type());
+        c.setMode(mode);
+        c.setType(type);
+        c.setTestLimit(testLimit);
+        c.setEventTemplate(type == CampaignType.EVENT ? cmd.eventTemplate().name() : null);
         c.setGroup(cmd.groupId() == null ? null : groupRepo.findByIdAndWorkspaceId(cmd.groupId(), workspaceId)
                 .orElseThrow(() -> UniCampaignException.notFound("error.notFound.campaignGroup",
                         "Không tìm thấy nhóm chiến dịch id=" + cmd.groupId(), cmd.groupId())));
@@ -423,10 +527,14 @@ public class CampaignService {
         recompute(c);
     }
 
-    /** targetCount theo tệp (TEST: tối đa {@value #TEST_MODE_LIMIT}); chi phí theo bảng giá LOCKED hiện hành. */
+    /**
+     * targetCount theo tệp (TEST: tối đa {@code testLimit} — QA DEV-005; thiếu thì trần {@value #TEST_MODE_LIMIT});
+     * chi phí theo bảng giá LOCKED hiện hành tính trên targetCount đó.
+     */
     private void recompute(Campaign c) {
         long total = c.getSegment() == null ? 0 : c.getSegment().getTotalUsers();
-        c.setTargetCount(c.getMode() == CampaignMode.TEST ? Math.min(total, TEST_MODE_LIMIT) : total);
+        long limit = c.getTestLimit() == null ? TEST_MODE_LIMIT : c.getTestLimit();
+        c.setTargetCount(c.getMode() == CampaignMode.TEST ? Math.min(total, limit) : total);
         c.setExpectedCost(CampaignCostCalculator.expectedCost(c.getTargetCount(), c.getActionGroups(), unitPrices()));
     }
 

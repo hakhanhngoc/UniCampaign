@@ -36,6 +36,7 @@ export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'MEMBER'
 export type Permission =
   | 'WORKSPACE_VIEW'
   | 'WORKSPACE_UPDATE'
+  | 'MEMBER_ADD'
   | 'MEMBER_MANAGE'
   | 'CAMPAIGN_VIEW'
   | 'CAMPAIGN_CREATE'
@@ -50,6 +51,7 @@ export type Permission =
 export const ALL_PERMISSIONS: Permission[] = [
   'WORKSPACE_VIEW',
   'WORKSPACE_UPDATE',
+  'MEMBER_ADD',
   'MEMBER_MANAGE',
   'CAMPAIGN_VIEW',
   'CAMPAIGN_CREATE',
@@ -199,6 +201,7 @@ export interface PriceQuoteInput {
   items: PriceItem[]
 }
 
+export type AuditStatus = 'SUCCESS' | 'FAILED'
 export interface AuditLog {
   id: number
   actor: string
@@ -210,9 +213,12 @@ export interface AuditLog {
   workspaceId: number | null
   ip: string | null
   createdAt: string
+  /** QA DEV-001: kết quả thao tác; errorCode = statusCode client nhận khi FAILED */
+  status: AuditStatus
+  errorCode: string | null
 }
 
-// ───────────── Đợt 2 (BE đã có từ 2026-11-28; chế độ mock dùng src/mocks/handlers/campaign.ts) ─────────────
+// ───────────── Đợt 2 (BE đã có từ 2026-11-28) ─────────────
 export type Channel = 'SMS' | 'EMAIL' | 'WHATSAPP' | 'USSD'
 export const CHANNELS: Channel[] = ['SMS', 'EMAIL', 'WHATSAPP', 'USSD']
 
@@ -227,6 +233,8 @@ export type CampaignStatus =
   | 'CANCELLED'
 export type CampaignMode = 'OFFICIAL' | 'TEST'
 export type CampaignType = 'STATIC' | 'EVENT'
+/** Template chiến dịch sự kiện — khớp enum BE CampaignEnums.EventTemplate (QA DEV-006) */
+export type EventTemplate = 'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'
 
 export interface CampaignSummary {
   id: number
@@ -298,6 +306,10 @@ export interface CampaignDetail extends CampaignSummary {
   budget: { expected: number; max: number | null }
   rejectReason: string | null
   history: { at: string; actor: string; action: string; note?: string | null }[]
+  /** QA DEV-005: bắt buộc 1..1000 khi mode = TEST; OFFICIAL → null */
+  testLimit: number | null
+  /** QA DEV-006: bắt buộc khi type = EVENT; STATIC → null */
+  eventTemplate: EventTemplate | null
 }
 export type CampaignInput = Omit<
   CampaignDetail,
@@ -358,6 +370,24 @@ export interface DashboardSummary {
   totalCampaigns: Metric
   reachedCustomers: Metric
   periodDays: number
+}
+
+/** Dashboard Super Admin toàn hệ thống — GET /admin/dashboard/summary (QA DEV-022) */
+export interface AdminDashboardSummary {
+  activeWorkspaces: Metric
+  runningCampaigns: Metric
+  totalCampaigns: Metric
+  totalUsers: Metric
+  periodDays: number
+}
+/** GET /admin/dashboard/top-workspaces */
+export interface TopWorkspace {
+  rank: number
+  id: number
+  code: string
+  name: string
+  status: 'ACTIVE' | 'LOCKED'
+  campaignCount: number
 }
 
 export type SegmentType = 'FILE' | 'QUERY' | 'EVENT' | 'CAMPAIGN_OUTCOME'

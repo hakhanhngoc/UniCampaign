@@ -80,7 +80,9 @@ public class CampaignController {
     @PostMapping
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
     @Operation(summary = "Tạo chiến dịch (Nháp, hoặc gửi duyệt luôn với ?submit=true)",
-            description = "Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ 100% → nếu thiếu: 400 kèm errors.")
+            description = "Tên trùng trong workspace → 409 CAMPAIGN_NAME_DUPLICATE. TEST cần testLimit 1..1000, EVENT cần "
+                    + "eventTemplate → thiếu: 400. Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ "
+                    + "100%, hành động SMS có đầu số đang bật → nếu thiếu: 400 kèm errors.")
     @Auditable(actionType = "CREATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'CREATE'", entityType = "CAMPAIGN",
             workspaceId = "#workspaceHeader", summary = "(#submit ? 'Tạo và gửi duyệt ' : 'Tạo nháp ') + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> create(@Valid @RequestBody CampaignRequest req,
@@ -91,7 +93,7 @@ public class CampaignController {
     @PutMapping("/{id}")
     @PreAuthorize("@perm.has('CAMPAIGN_UPDATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
     @Operation(summary = "Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)",
-            description = "Trạng thái khác → 409 CAMPAIGN_LOCKED.")
+            description = "Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE.")
     @Auditable(actionType = "UPDATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'UPDATE'", entityType = "CAMPAIGN",
             entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "(#submit ? 'Sửa và gửi duyệt ' : 'Cập nhật ') + #result.code + ' \"' + #result.name + '\"'")
@@ -148,7 +150,8 @@ public class CampaignController {
 
     @PostMapping("/{id}/duplicate")
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
-    @Operation(summary = "Nhân bản thành chiến dịch Nháp mới")
+    @Operation(summary = "Nhân bản thành chiến dịch Nháp mới",
+            description = "Tên mới \"X (bản sao)\", đã có thì \"X (bản sao 2)\", \"X (bản sao 3)\"…")
     @Auditable(actionType = "CREATE", entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
             summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result.code")
     public ApiResponse<CampaignDetailDto> duplicate(@PathVariable Long id) {

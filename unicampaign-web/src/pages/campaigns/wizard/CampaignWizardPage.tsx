@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
-import { errorMessage } from '@/api/client'
-import type { CampaignDetail, CampaignInput, CampaignSchedule } from '@/api/types'
+import { ApiError, errorMessage } from '@/api/client'
+import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
 import { useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
 import { useActivePriceQuote } from '@/features/price/api'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -24,6 +24,11 @@ import { ACTION_CHANNEL, EVENT_TEMPLATES } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
 type Step = (typeof STEPS)[number]
+
+/** Trần giới hạn KH chạy thử — khớp CampaignService.TEST_MODE_LIMIT (QA DEV-005) */
+const TEST_LIMIT_MAX = 1000
+/** Dự phòng khi không tải được cấu hình gửi tin hệ thống (QA DEV-015 tiêu chí 5) */
+const FALLBACK_SILENT = { enabled: true, from: '21:00', to: '07:00' }
 
 const toLocal = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T') : '')
 const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null)
@@ -46,9 +51,13 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
     language: 'LO',
     testIsdns: [],
     actionGroups: [newGroup(`${t('campaign.wizard.group')} A`, 100)],
-    schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), sendTime: '09:00', every: 1, unit: 'WEEK', weekdays: [1], silentHours: { enabled: true, from: '21:00', to: '07:00' } },
+    // silentHours để trống: mặc định theo cấu hình hệ thống GET /settings/notification (QA DEV-015), xem `silent`
+    schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), sendTime: '09:00', every: 1, unit: 'WEEK', weekdays: [1] },
     goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3 },
     budget: { expected: 0, max: null },
+    // R1 (SRS 3.2.1.4.1): người dùng tự nhập giới hạn chạy thử — không điền sẵn
+    testLimit: null,
+    eventTemplate: null,
   }
 }
 
@@ -105,6 +114,8 @@ export default function CampaignWizardPage() {
   const [step, setStep] = React.useState<Step>('basics')
   const [done, setDone] = React.useState<Set<Step>>(new Set())
   const [error, setError] = React.useState<string | null>(null)
+  /** Lỗi 409 CAMPAIGN_NAME_DUPLICATE hiển thị ngay ở trường Tên (QA DEV-004) */
+  const [nameError, setNameError] = React.useState<string | null>(null)
   const loaded = React.useRef(false)
 
   React.useEffect(() => {
@@ -127,14 +138,28 @@ export default function CampaignWizardPage() {
   const setSchedule = (p: Partial<CampaignSchedule>) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...p } }))
   const segment = segments.data?.items.find((s) => s.id === draft.segmentId)
 
+  // QA DEV-015: khung giờ không gửi mặc định = cấu hình hệ thống (không gán cứng). Chiến dịch mới chưa chỉnh → luôn
+  // theo hệ thống (derive, không setState trong effect); chiến dịch đã lưu giữ giá trị của nó; đã lưu mà chưa có
+  // khung giờ → tắt, bật lên thì lấy giờ hệ thống. Không tải được cấu hình → hằng dự phòng.
+  const systemSilent = notif.data ? { enabled: notif.data.silentHoursEnabled, from: notif.data.silentFrom, to: notif.data.silentTo } : FALLBACK_SILENT
+  const silent = draft.schedule.silentHours ?? (editId ? { ...systemSilent, enabled: false } : systemSilent)
+  const setSilent = (p: Partial<typeof silent>) => setSchedule({ silentHours: { ...silent, ...p } })
+
   // Ước tính chi phí theo bảng giá đang khoá
   const unit = (type: string) => price.data?.items.find((i) => i.actionType === type)?.unitPrice ?? 0
-  const target = draft.mode === 'TEST' ? Math.min(segment?.totalUsers ?? 0, 1000) : (segment?.totalUsers ?? 0)
+  const target = draft.mode === 'TEST' ? Math.min(segment?.totalUsers ?? 0, Number(draft.testLimit) || 0) : (segment?.totalUsers ?? 0)
   const expected = Math.round(draft.actionGroups.reduce((s, g) => s + (g.isControl ? 0 : ((target * g.allocationPercent) / 100) * g.actions.reduce((x, a) => x + unit(a.type), 0)), 0))
 
   const validate = (s: Step): string | null => {
-    if (s === 'basics') return draft.name.trim().length < 3 ? 'campaign.wizard.err.name' : null
-    if (s === 'audience') return !draft.segmentId ? 'campaign.wizard.err.segment' : null
+    if (s === 'basics') {
+      if (draft.name.trim().length < 3) return 'campaign.wizard.err.name'
+      if (draft.type === 'EVENT' && !draft.eventTemplate) return 'campaign.wizard.err.eventTemplate'
+    }
+    if (s === 'audience') {
+      if (!draft.segmentId) return 'campaign.wizard.err.segment'
+      const n = Number(draft.testLimit)
+      if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= TEST_LIMIT_MAX)) return 'campaign.wizard.err.testLimit'
+    }
     if (s === 'actions') return validateActions(draft.actionGroups)
     if (s === 'schedule') {
       if (draft.schedule.type !== 'NOW' && !draft.schedule.startAt) return 'campaign.wizard.err.start'
@@ -167,6 +192,9 @@ export default function CampaignWizardPage() {
     const channels = [...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
     const payload: CampaignInput = {
       ...draft,
+      schedule: { ...draft.schedule, silentHours: silent },
+      testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
+      eventTemplate: draft.type === 'EVENT' ? draft.eventTemplate : null,
       channels,
       targetCount: target,
       startAt: draft.schedule.type === 'NOW' ? new Date().toISOString() : draft.schedule.startAt,
@@ -180,7 +208,17 @@ export default function CampaignWizardPage() {
           toast.success(submitForApproval ? t('campaign.wizard.submitted') : t('campaign.wizard.saved'))
           navigate(`/campaigns/${c.id}`, { replace: true })
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => {
+          // 409 tên trùng → về bước Thông tin chung, báo ngay ở trường Tên; bản nháp giữ nguyên
+          if (e instanceof ApiError && e.statusCode === 'CAMPAIGN_NAME_DUPLICATE') {
+            setNameError(e.message)
+            setStep('basics')
+            return
+          }
+          // 400 kèm errors (vd đầu số tắt, testLimit) → hiện chi tiết từng lỗi thay vì chỉ "Dữ liệu nhập không hợp lệ"
+          const detail = e instanceof ApiError && e.errors.length ? `: ${e.errors.map((x) => x.message).join('; ')}` : ''
+          toast.error(errorMessage(e) + detail)
+        },
       },
     )
   }
@@ -229,12 +267,21 @@ export default function CampaignWizardPage() {
                     <RadioCard value="EVENT" icon={<Zap className="size-5" />} title={t('campaign.type.EVENT')} description={t('campaign.type.EVENT_desc')} />
                   </RadioGroup>
                   <div className="grid gap-4 md:grid-cols-2">
-                    <Field label={t('campaign.wizard.name')} required className="md:col-span-2">
-                      <Input value={draft.name} onChange={(e) => set('name', e.target.value)} placeholder={t('campaign.wizard.namePh')} maxLength={150} />
+                    <Field label={t('campaign.wizard.name')} required className="md:col-span-2" error={nameError}>
+                      <Input
+                        value={draft.name}
+                        onChange={(e) => {
+                          set('name', e.target.value)
+                          setNameError(null)
+                        }}
+                        placeholder={t('campaign.wizard.namePh')}
+                        maxLength={150}
+                        aria-invalid={!!nameError}
+                      />
                     </Field>
                     {draft.type === 'EVENT' && (
                       <Field label={t('campaign.wizard.eventTemplate')} required>
-                        <Select value={draft.description?.startsWith('EVT:') ? draft.description.slice(4) : ''} onValueChange={(v) => set('description', `EVT:${v}`)} options={EVENT_TEMPLATES.map((e) => ({ value: e, label: t(`campaign.event.${e}`) }))} placeholder={t('common.choose')} />
+                        <Select value={draft.eventTemplate ?? ''} onValueChange={(v) => set('eventTemplate', v as EventTemplate)} options={EVENT_TEMPLATES.map((e) => ({ value: e, label: t(`campaign.event.${e}`) }))} placeholder={t('common.choose')} />
                       </Field>
                     )}
                     <Field label={t('campaign.wizard.group')}>
@@ -248,11 +295,9 @@ export default function CampaignWizardPage() {
                     <Field label={t('campaign.wizard.language')}>
                       <Select value={draft.language} onValueChange={(v) => set('language', v as CampaignInput['language'])} options={(['LO', 'EN', 'VI'] as const).map((l) => ({ value: l, label: t(`langName.${l}`) }))} />
                     </Field>
-                    {draft.type !== 'EVENT' && (
-                      <Field label={t('campaign.wizard.description')} className="md:col-span-2">
-                        <Textarea value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} rows={3} />
-                      </Field>
-                    )}
+                    <Field label={t('campaign.wizard.description')} className="md:col-span-2">
+                      <Textarea value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} rows={3} />
+                    </Field>
                   </div>
                 </div>
               )}
@@ -286,7 +331,11 @@ export default function CampaignWizardPage() {
                       {t('segment.create')}
                     </Link>
                   </p>
-                  {draft.mode === 'TEST' && <div className="rounded-xl border border-info/25 bg-info-soft px-4 py-3 text-sm text-info">{t('campaign.wizard.testLimit')}</div>}
+                  {draft.mode === 'TEST' && (
+                    <Field label={t('campaign.wizard.testLimit')} required hint={t('campaign.wizard.testLimitHint', { max: fmtNumber(TEST_LIMIT_MAX) })} className="max-w-sm">
+                      <Input type="number" min={1} max={TEST_LIMIT_MAX} step={1} value={draft.testLimit ?? ''} onChange={(e) => set('testLimit', e.target.value === '' ? null : Number(e.target.value))} />
+                    </Field>
+                  )}
                 </div>
               )}
 
@@ -343,16 +392,22 @@ export default function CampaignWizardPage() {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-4 rounded-xl border p-4">
-                    <Switch checked={draft.schedule.silentHours?.enabled ?? false} onCheckedChange={(on) => setSchedule({ silentHours: { from: draft.schedule.silentHours?.from ?? '21:00', to: draft.schedule.silentHours?.to ?? '07:00', enabled: on } })} />
+                    <Switch
+                      checked={silent.enabled}
+                      onCheckedChange={(on) =>
+                        // bật khi chiến dịch chưa có khung giờ riêng → lấy giờ hệ thống, không lấy hằng
+                        setSchedule({ silentHours: draft.schedule.silentHours ? { ...draft.schedule.silentHours, enabled: on } : { from: systemSilent.from, to: systemSilent.to, enabled: on } })
+                      }
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{t('campaign.wizard.silent')}</div>
-                      <div className="text-xs text-muted-foreground">{t('campaign.wizard.silentDesc', { from: notif.data?.silentFrom ?? '21:00', to: notif.data?.silentTo ?? '07:00' })}</div>
+                      <div className="text-xs text-muted-foreground">{t('campaign.wizard.silentDesc', { from: systemSilent.from, to: systemSilent.to })}</div>
                     </div>
-                    {draft.schedule.silentHours?.enabled && (
+                    {silent.enabled && (
                       <div className="flex items-center gap-2">
-                        <Input type="time" className="w-28" value={draft.schedule.silentHours.from} onChange={(e) => setSchedule({ silentHours: { ...draft.schedule.silentHours!, from: e.target.value } })} />
+                        <Input type="time" className="w-28" value={silent.from} onChange={(e) => setSilent({ from: e.target.value })} />
                         <span className="text-muted-foreground">→</span>
-                        <Input type="time" className="w-28" value={draft.schedule.silentHours.to} onChange={(e) => setSchedule({ silentHours: { ...draft.schedule.silentHours!, to: e.target.value } })} />
+                        <Input type="time" className="w-28" value={silent.to} onChange={(e) => setSilent({ to: e.target.value })} />
                       </div>
                     )}
                   </div>
@@ -407,7 +462,7 @@ export default function CampaignWizardPage() {
                     {[
                       [t('campaign.wizard.name'), draft.name],
                       [t('campaign.wizard.steps.basics'), `${t(`campaign.mode.${draft.mode}`)} · ${t(`campaign.type.${draft.type}`)}`],
-                      [t('campaign.wizard.steps.schedule'), `${t(`campaign.wizard.schedule.${draft.schedule.type}`)}${draft.schedule.silentHours?.enabled ? ` · ${t('campaign.wizard.silent')} ${draft.schedule.silentHours.from}–${draft.schedule.silentHours.to}` : ''}`],
+                      [t('campaign.wizard.steps.schedule'), `${t(`campaign.wizard.schedule.${draft.schedule.type}`)}${silent.enabled ? ` · ${t('campaign.wizard.silent')} ${silent.from}–${silent.to}` : ''}`],
                       [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${draft.goal.mode}`)],
                     ].map(([k, v]) => (
                       <div key={k}>

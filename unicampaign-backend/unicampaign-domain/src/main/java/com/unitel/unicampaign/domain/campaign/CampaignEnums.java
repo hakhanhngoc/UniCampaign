@@ -21,4 +21,10 @@ public final class CampaignEnums {
     public enum RecurUnit { DAY, WEEK, MONTH }
 
     public enum GoalMode { AUTO_OCS, MANUAL_FILE, NONE }
+
+    /**
+     * Template của chiến dịch sự kiện (QA DEV-006, SRS 3.2.1.6.1) — danh mục cố định, trùng hằng EVENT_TEMPLATES của
+     * FE. Danh mục / engine kích hoạt theo sự kiện thuộc đợt 3 (cột EVENT_TEMPLATE không CHECK để mở rộng).
+     */
+    public enum EventTemplate { SIM_ACTIVATION_D0, TOPUP_FIRST_TIME, PACKAGE_EXPIRING_D3, BIRTHDAY }
 }

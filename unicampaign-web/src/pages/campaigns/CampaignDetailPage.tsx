@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Copy,
+  FileText,
   FlaskConical,
   Goal,
   History,
@@ -19,6 +20,7 @@ import {
   Settings2,
   Users2,
   Wallet,
+  Zap,
 } from 'lucide-react'
 import type { ActionGroup, CampaignDetail } from '@/api/types'
 import { useCampaign, useCampaignReport } from '@/features/campaign/api'
@@ -256,6 +258,9 @@ function GroupBlock({ g }: { g: ActionGroup }) {
 function ConfigTab({ c }: { c: CampaignDetail }) {
   const { t } = useTranslation()
   const rows: [React.ElementType, string, React.ReactNode][] = [
+    // QA DEV-006: template sự kiện lưu riêng, mô tả hiển thị cho mọi loại chiến dịch
+    ...(c.type === 'EVENT' ? [[Zap, t('campaign.wizard.eventTemplate'), c.eventTemplate ? t(`campaign.event.${c.eventTemplate}`, { defaultValue: c.eventTemplate }) : '—'] as [React.ElementType, string, React.ReactNode]] : []),
+    ...(c.description ? [[FileText, t('campaign.wizard.description'), <span className="whitespace-pre-wrap">{c.description}</span>] as [React.ElementType, string, React.ReactNode]] : []),
     [Users2, t('campaign.wizard.steps.audience'), c.segmentId ? <Link className="text-link hover:underline" to={`/segments/${c.segmentId}`}>{c.segmentName}</Link> : '—'],
     [CalendarClock, t('campaign.wizard.steps.schedule'), `${t(`campaign.wizard.schedule.${c.schedule.type}`)} · ${fmtDateTime(c.schedule.startAt)}${c.schedule.endAt ? ' → ' + fmtDateTime(c.schedule.endAt) : ''}${c.schedule.silentHours?.enabled ? ` · ${t('campaign.wizard.silent')} ${c.schedule.silentHours.from}–${c.schedule.silentHours.to}` : ''}`],
     [Goal, t('campaign.wizard.steps.goal'), `${t(`campaign.wizard.goal.${c.goal.mode}`)} · ${t('campaign.wizard.window', { n: c.goal.attributionWindowDays })}`],

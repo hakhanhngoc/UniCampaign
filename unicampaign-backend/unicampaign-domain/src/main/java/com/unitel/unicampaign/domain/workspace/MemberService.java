@@ -18,7 +18,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Quản lý thành viên workspace. Quyền MEMBER_MANAGE/WORKSPACE_VIEW đã được {@code @perm} kiểm ở controller;
+ * Quản lý thành viên workspace. Quyền WORKSPACE_VIEW (xem) / MEMBER_ADD (thêm) / MEMBER_MANAGE (đổi vai trò, gỡ)
+ * đã được {@code @perm} kiểm ở controller;
  * service áp các quy tắc nghiệp vụ trong {@link MemberRules}.
  */
 @Service

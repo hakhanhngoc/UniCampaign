@@ -39,6 +39,7 @@ export const router = createBrowserRouter([
           { path: '/workspace/members', element: <RequirePermission perm="WORKSPACE_VIEW">{L(() => import('@/pages/workspace/MembersPage'))}</RequirePermission> },
           { path: '/price-quotes', element: L(() => import('@/pages/price/PriceQuotesPage')) },
           { path: '/audit-logs', element: <RequirePermission perm="REPORT_VIEW">{L(() => import('@/pages/audit/AuditLogPage'))}</RequirePermission> },
+          { path: '/admin/dashboard', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/AdminDashboardPage'))}</RequirePermission> },
           { path: '/admin/workspaces', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/AdminWorkspacesPage'))}</RequirePermission> },
           { path: '/admin/users', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/AdminUsersPage'))}</RequirePermission> },
           { path: '/admin/roles', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/RolesPage'))}</RequirePermission> },

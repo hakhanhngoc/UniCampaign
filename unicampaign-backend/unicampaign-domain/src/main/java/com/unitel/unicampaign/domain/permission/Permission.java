@@ -8,11 +8,15 @@ import java.util.Optional;
  * Danh mục permission (contract §2). Danh mục cố định trong code; ma trận role → permission
  * lưu ở LADS_ROLE_PERMISSION (SUPER_ADMIN sửa được). Mô tả i18n: key {@code permission.<CODE>}.
  * Thứ tự enum = thứ tự hiển thị.
+ *
+ * <p>QA DEV-003 (PO 28/11/2026, V6): tách {@link #MEMBER_ADD} (thêm thành viên — SRS 3.4.2) khỏi
+ * {@link #MEMBER_MANAGE} (nay chỉ còn đổi vai trò / gỡ thành viên — SRS 3.4.3, 3.4.4). Không đổi tên mã cũ.
  */
 public enum Permission {
     WORKSPACE_VIEW(PermissionGroup.WORKSPACE, "Xem thông tin workspace"),
     WORKSPACE_UPDATE(PermissionGroup.WORKSPACE, "Cập nhật thông tin workspace"),
-    MEMBER_MANAGE(PermissionGroup.MEMBER, "Quản lý thành viên"),
+    MEMBER_ADD(PermissionGroup.MEMBER, "Thêm thành viên"),
+    MEMBER_MANAGE(PermissionGroup.MEMBER, "Đổi vai trò / gỡ thành viên"),
     CAMPAIGN_VIEW(PermissionGroup.CAMPAIGN, "Xem chiến dịch"),
     CAMPAIGN_CREATE(PermissionGroup.CAMPAIGN, "Tạo chiến dịch"),
     CAMPAIGN_UPDATE(PermissionGroup.CAMPAIGN, "Sửa chiến dịch"),

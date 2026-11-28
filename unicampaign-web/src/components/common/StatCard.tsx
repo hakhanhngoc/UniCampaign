@@ -57,7 +57,7 @@ export function StatCard({
                 )}
               >
                 {growth > 0 ? <ArrowUpRight className="size-3.5" /> : growth < 0 ? <ArrowDownRight className="size-3.5" /> : <Minus className="size-3.5" />}
-                {growth > 0 ? t('stat.up') : growth < 0 ? t('stat.down') : t('stat.flat')} {Math.abs(growth).toFixed(1)}%
+                {growth > 0 ? t('stat.up') : growth < 0 ? t('stat.down') : t('stat.flat')} {fmtNumber(Math.abs(growth), 2)}%
               </span>
               <span>{t('stat.vsPrev')}</span>
             </>

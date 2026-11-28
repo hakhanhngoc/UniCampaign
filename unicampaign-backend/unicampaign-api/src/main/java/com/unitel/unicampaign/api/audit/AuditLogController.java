@@ -11,6 +11,7 @@ import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.domain.audit.AuditExcelService;
 import com.unitel.unicampaign.domain.audit.AuditFilter;
 import com.unitel.unicampaign.domain.audit.AuditService;
+import com.unitel.unicampaign.domain.audit.AuditStatus;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.common.Times;
@@ -54,7 +55,7 @@ public class AuditLogController {
     @GetMapping
     @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('REPORT_VIEW')")
     @Operation(summary = "Tra cứu nhật ký", description = "from/to: yyyy-MM-dd (giờ Lào, to tính hết ngày) "
-            + "hoặc ISO-8601. actor tìm 'chứa'. workspaceId chỉ có tác dụng với SUPER_ADMIN.")
+            + "hoặc ISO-8601. actor tìm 'chứa'. status SUCCESS | FAILED. workspaceId chỉ có tác dụng với SUPER_ADMIN.")
     public ApiResponse<List<AuditLogDto>> list(@RequestParam(required = false) Integer page,
                                                @RequestParam(required = false) Integer size,
                                                @RequestParam(required = false) String actor,
@@ -62,9 +63,10 @@ public class AuditLogController {
                                                @RequestParam(required = false) String entityType,
                                                @RequestParam(required = false) String from,
                                                @RequestParam(required = false) String to,
+                                               @RequestParam(required = false) AuditStatus status,
                                                @Parameter(description = "Chỉ SUPER_ADMIN")
                                                @RequestParam(required = false) Long workspaceId) {
-        AuditFilter f = filter(actor, actionType, entityType, from, to, workspaceId);
+        AuditFilter f = filter(actor, actionType, entityType, from, to, status, workspaceId);
         return ApiResponse.page(auditService.search(f, PageParams.of(page, size)), AuditLogDto::from);
     }
 
@@ -80,8 +82,9 @@ public class AuditLogController {
                                          @RequestParam(required = false) String entityType,
                                          @RequestParam(required = false) String from,
                                          @RequestParam(required = false) String to,
+                                         @RequestParam(required = false) AuditStatus status,
                                          @RequestParam(required = false) Long workspaceId) {
-        AuditFilter f = filter(actor, actionType, entityType, from, to, workspaceId);
+        AuditFilter f = filter(actor, actionType, entityType, from, to, status, workspaceId);
         byte[] body = excelService.export(f);
         String filename = "audit_log_" + LocalDateTime.now(Times.ZONE).format(FILE_TS) + ".xlsx";
         return ResponseEntity.ok()
@@ -91,10 +94,10 @@ public class AuditLogController {
     }
 
     private AuditFilter filter(String actor, String actionType, String entityType, String from, String to,
-                               Long workspaceIdParam) {
+                               AuditStatus status, Long workspaceIdParam) {
         AuthUser user = CurrentUser.require();
         Long ws = user.isSuperAdmin() ? workspaceIdParam : Long.valueOf(workspaceContext.requireWorkspaceId());
         return new AuditFilter(actor, actionType, entityType, ws,
-                DateParams.from("from", from), DateParams.to("to", to));
+                DateParams.from("from", from), DateParams.to("to", to), status);
     }
 }

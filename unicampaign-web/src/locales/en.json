@@ -27,7 +27,8 @@
     "status": "Status",
     "updatedAt": "Updated",
     "view": "View details",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "close": "Close"
   },
   "errors": {
     "network": "Cannot reach the server. Check your network or the backend.",
@@ -79,7 +80,8 @@
     "adminWorkspaces": "Workspaces",
     "adminUsers": "Users",
     "adminRoles": "Permissions",
-    "adminSending": "Sending settings"
+    "adminSending": "Sending settings",
+    "systemDashboard": "System overview"
   },
   "layout": {
     "workspace": "Workspace",
@@ -113,7 +115,7 @@
   "perm": {
     "WORKSPACE_VIEW": "View workspace",
     "WORKSPACE_UPDATE": "Edit workspace info",
-    "MEMBER_MANAGE": "Manage members",
+    "MEMBER_MANAGE": "Change roles / remove members",
     "CAMPAIGN_VIEW": "View campaigns",
     "CAMPAIGN_CREATE": "Create campaigns",
     "CAMPAIGN_UPDATE": "Edit / pause campaigns",
@@ -122,7 +124,8 @@
     "CAMPAIGN_DELETE": "Delete campaigns",
     "SEGMENT_MANAGE": "Manage audiences",
     "SECRET_KEY_MANAGE": "Manage secret keys",
-    "REPORT_VIEW": "View reports"
+    "REPORT_VIEW": "View reports",
+    "MEMBER_ADD": "Add members"
   },
   "permGroup": {
     "WORKSPACE": "Workspace",
@@ -320,7 +323,8 @@
     "quickApprove": "Quick approval",
     "quickApproveDesc": "Requests waiting for you",
     "noApprovePerm": "You can't approve campaigns in this workspace.",
-    "allClear": "Nothing waiting for approval"
+    "allClear": "Nothing waiting for approval",
+    "pendingTotal": "{{n}} campaigns awaiting approval"
   },
   "campaign": {
     "create": "Create campaign",
@@ -341,7 +345,8 @@
       "segment": "Audience",
       "channels": "Channels",
       "time": "Schedule",
-      "performance": "Performance"
+      "performance": "Performance",
+      "createdAt": "Created"
     },
     "mode": {
       "OFFICIAL": "Official",
@@ -440,7 +445,7 @@
       "description": "Description",
       "subs": "subscribers",
       "noSegment": "No suitable audience?",
-      "testLimit": "Test campaigns send to the first 1,000 customers of the audience only.",
+      "testLimit": "Test customer limit",
       "allocationHint": "Group allocations must add up to 100%.",
       "allocationTotal": "Total: {{n}}%",
       "groupName": "Group name",
@@ -528,12 +533,16 @@
         "amount": "Offer actions need an amount greater than 0.",
         "start": "Please choose a start time.",
         "endBeforeStart": "End time must be after start time.",
-        "budget": "Maximum budget is below the estimated cost."
+        "budget": "Maximum budget is below the estimated cost.",
+        "testLimit": "The test customer limit must be a whole number from 1 to 1,000.",
+        "eventTemplate": "Please choose an event template.",
+        "sender": "An SMS action has no sender ID selected."
       },
       "newGroup": "New group",
       "newGroupName": "Group name",
       "newGroupRequired": "Please enter a group name",
-      "groupCreated": "Campaign group created"
+      "groupCreated": "Campaign group created",
+      "testLimitHint": "1 to {{max}}. Test recipients = min(audience size, limit)."
     }
   },
   "approval": {
@@ -543,7 +552,6 @@
     "requestedBy": "Requested by",
     "approve": "Approve",
     "reject": "Reject",
-    "review": "Review",
     "preview": "Campaign preview",
     "contentPreview": "Content to be sent",
     "openDetail": "Open details",
@@ -555,7 +563,8 @@
     "approved": "Campaign approved",
     "rejected": "Campaign rejected",
     "emptyTitle": "No campaigns waiting",
-    "emptyDesc": "All requests have been handled."
+    "emptyDesc": "All requests have been handled.",
+    "selfNote": "You can't approve your own campaign"
   },
   "segment": {
     "desc": "Audiences are reusable across campaigns in this workspace.",
@@ -596,7 +605,8 @@
     "members": "Customer list",
     "phone": "Subscriber number",
     "notReady": "Audience not ready",
-    "notReadyDesc": "Still processing, or building failed."
+    "notReadyDesc": "Still processing, or building failed.",
+    "downloadTemplate": "Download template"
   },
   "workspace": {
     "name": "Workspace name",
@@ -631,7 +641,12 @@
     "remove": "Remove from workspace",
     "removeTitle": "Remove member?",
     "removeDesc": "{{name}} will lose access to this workspace. This can't be undone.",
-    "removed": "Member removed"
+    "removed": "Member removed",
+    "detailTitle": "Member details",
+    "fullName": "Full name",
+    "username": "Username",
+    "email": "Email",
+    "phone": "Phone"
   },
   "price": {
     "desc": "Unit prices per action type — used to estimate and charge campaign costs.",
@@ -667,7 +682,12 @@
     "summary": "Details",
     "actorPh": "Filter by actor…",
     "allActions": "All actions",
-    "allEntities": "All objects"
+    "allEntities": "All objects",
+    "view": "View log details",
+    "detailTitle": "System log details",
+    "workspaceId": "Workspace ID",
+    "errorCode": "Error code",
+    "detail": "Change details"
   },
   "auditAction": {
     "LOGIN": "Sign in",
@@ -681,17 +701,26 @@
     "SUBMIT": "Submit",
     "CHANGE_ROLE": "Change role",
     "RESET_PASSWORD": "Reset password",
-    "IMPORT": "Import"
+    "IMPORT": "Import",
+    "PAUSE": "Pause",
+    "RESUME": "Resume",
+    "CANCEL": "Cancel",
+    "CHANGE_PASSWORD": "Change password",
+    "EXPORT": "Export"
   },
   "auditEntity": {
-    "AUTH": "Sign in",
     "USER": "User",
     "WORKSPACE": "Workspace",
     "MEMBER": "Member",
-    "ROLE": "Role",
     "PRICE_QUOTE": "Price list",
     "CAMPAIGN": "Campaign",
-    "SEGMENT": "Audience"
+    "SEGMENT": "Audience",
+    "ROLE_PERMISSION": "Role permissions",
+    "CAMPAIGN_GROUP": "Campaign group",
+    "SENDER_NUMBER": "Sender ID",
+    "NOTIFICATION_SETTING": "Sending settings",
+    "AUDIT_LOG": "Audit log",
+    "DASHBOARD": "System overview"
   },
   "adminWs": {
     "desc": "Create a workspace per department and assign its owner.",
@@ -749,5 +778,24 @@
     "refund": "Refund deducted resources when sending fails",
     "silentDefault": "Enable default quiet hours",
     "defaultLang": "Default content language"
+  },
+  "auditStatus": {
+    "SUCCESS": "Success",
+    "FAILED": "Failed"
+  },
+  "adminDash": {
+    "desc": "System-wide figures compared with {{n}} days ago.",
+    "activeWorkspaces": "Active workspaces",
+    "runningCampaigns": "Running campaigns",
+    "totalCampaigns": "Total campaigns",
+    "totalUsers": "Total users",
+    "loadError": "Could not load data",
+    "topTitle": "Top workspaces by campaigns",
+    "topDesc": "Ranked by total campaigns (all statuses).",
+    "rank": "Rank",
+    "code": "Code",
+    "name": "Workspace name",
+    "campaignCount": "Campaigns",
+    "emptyTop": "No workspace has any campaign yet"
   }
 }

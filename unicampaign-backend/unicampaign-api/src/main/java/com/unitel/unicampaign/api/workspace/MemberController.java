@@ -32,6 +32,7 @@ import java.util.List;
 /**
  * Contract §5 — thành viên 🏢. {@code {id}} trong path phải trùng header X-Workspace-Id
  * (lệch → 400 INVALID_PARAM; thiếu header → 400 WORKSPACE_REQUIRED).
+ * Quyền (QA DEV-003, PO 28/11/2026): thêm = MEMBER_ADD; đổi vai trò / gỡ = MEMBER_MANAGE.
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/workspaces/{id}/members")
@@ -57,7 +58,7 @@ public class MemberController {
     }
 
     @PostMapping
-    @PreAuthorize("@perm.hasForPath(#id, 'MEMBER_MANAGE')")
+    @PreAuthorize("@perm.hasForPath(#id, 'MEMBER_ADD')")
     @Operation(summary = "Thêm thành viên", description = "404 USER_NOT_FOUND, 409 MEMBER_DUPLICATE, "
             + "403 OWNER_ONLY (gán OWNER khi không phải OWNER).")
     @Auditable(actionType = "CREATE", entityType = "MEMBER", workspaceId = "#id",

@@ -14,7 +14,7 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react'
-import type { ActionType, Channel } from '@/api/types'
+import type { ActionType, Channel, EventTemplate } from '@/api/types'
 
 const ICONS: Record<ActionType, LucideIcon> = {
   NOTIFICATION_SMS: MessageSquareText,
@@ -54,5 +54,6 @@ export const AMOUNT_UNIT: Partial<Record<ActionType, string>> = {
 }
 
 export const WA_TEMPLATES = ['unitel_promo_v3', 'unitel_welcome_v2', 'unitel_data_offer', 'unitel_umoney_kyc']
-export const EVENT_TEMPLATES = ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY']
+/** Danh mục template sự kiện — khớp đúng enum BE CampaignEnums.EventTemplate (QA DEV-006) */
+export const EVENT_TEMPLATES: EventTemplate[] = ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY']
 export const SMS_PARAMS = ['{{name}}', '{{isdn}}', '{{package}}', '{{link}}']

@@ -2,11 +2,13 @@ package com.unitel.unicampaign.domain.user;
 
 import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.auth.RefreshTokenRepository;
+import com.unitel.unicampaign.domain.common.CacheNames;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.common.Texts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -61,7 +63,11 @@ public class UserService {
         return saved;
     }
 
-    /** Không cho tự đổi system role của chính mình (tránh SUPER_ADMIN tự hạ quyền) → 400 CANNOT_CHANGE_SELF. */
+    /**
+     * Không cho tự đổi system role của chính mình (tránh SUPER_ADMIN tự hạ quyền) → 400 CANNOT_CHANGE_SELF.
+     * Evict {@value CacheNames#USER_STATE}: system role mới có hiệu lực từ request kế tiếp (QA DEV-002).
+     */
+    @CacheEvict(cacheNames = CacheNames.USER_STATE, key = "#id")
     @Transactional
     public AppUser update(long id, String fullName, String email, String phone, SystemRole systemRole,
                           AuthUser actor) {
@@ -79,7 +85,11 @@ public class UserService {
         return u;
     }
 
-    /** Không tự khoá mình → 400 CANNOT_LOCK_SELF. Khoá → thu hồi mọi refresh token. */
+    /**
+     * Không tự khoá mình → 400 CANNOT_LOCK_SELF. Khoá → thu hồi mọi refresh token; evict
+     * {@value CacheNames#USER_STATE} nên access token đang dùng bị từ chối (401) từ request kế tiếp (QA DEV-002).
+     */
+    @CacheEvict(cacheNames = CacheNames.USER_STATE, key = "#id")
     @Transactional
     public AppUser changeStatus(long id, UserStatus status, AuthUser actor) {
         AppUser u = get(id);

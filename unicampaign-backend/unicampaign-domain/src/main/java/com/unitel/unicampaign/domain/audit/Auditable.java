@@ -6,14 +6,17 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Đánh dấu method controller cần ghi LADS_AUDIT_LOG khi thành công (exception → không ghi).
- * AOP ở unicampaign-web ({@code AuditAspect}).
+ * Đánh dấu method controller cần ghi LADS_AUDIT_LOG. AOP ở unicampaign-web ({@code AuditAspect}), bọc NGOÀI
+ * {@code @PreAuthorize}: thành công → STATUS SUCCESS; method (hoặc kiểm tra quyền) ném exception → vẫn ghi
+ * STATUS FAILED + ERROR_CODE rồi ném lại exception nguyên vẹn (QA DEV-001). Khi FAILED, {@code #result} = null —
+ * biểu thức nên dùng {@code ?.} hoặc kiểm null.
  *
  * <p>Các thuộc tính {@code *Expr}/{@code entityId}/{@code workspaceId}/{@code summary}/{@code actor} là
  * biểu thức SpEL (rỗng = không dùng). Biến có sẵn:
  * <ul>
  *   <li>{@code #<tên tham số>} — tham số method (compile với {@code -parameters});</li>
- *   <li>{@code #result} — {@code data} của ApiResponse trả về (hoặc giá trị trả về nếu không phải envelope);</li>
+ *   <li>{@code #result} — {@code data} của ApiResponse trả về (hoặc giá trị trả về nếu không phải envelope);
+ *       null khi thao tác thất bại;</li>
  *   <li>{@code #currentUser} — AuthUser hiện tại (null nếu chưa đăng nhập);</li>
  *   <li>{@code #workspaceHeader} — giá trị số của header X-Workspace-Id (null nếu thiếu/sai).</li>
  * </ul>

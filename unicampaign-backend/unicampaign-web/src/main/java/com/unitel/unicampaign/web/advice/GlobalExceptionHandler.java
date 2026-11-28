@@ -229,7 +229,8 @@ public class GlobalExceptionHandler {
         return sb.toString();
     }
 
-    private static boolean isDbConnectionFailure(Throwable ex) {
+    /** Lỗi mất kết nối DB nằm đâu đó trong chuỗi cause (dùng chung với AuditAspect để ghi đúng mã lỗi). */
+    public static boolean isDbConnectionFailure(Throwable ex) {
         for (Throwable t = ex; t != null; t = t.getCause()) {
             if (t instanceof SQLTransientConnectionException || t instanceof JDBCConnectionException) {
                 return true;

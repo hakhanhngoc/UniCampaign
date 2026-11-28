@@ -30,6 +30,8 @@ export function validateActions(groups: ActionGroup[]): string | null {
   if (!groups.some((g) => !g.isControl && g.actions.length)) return 'campaign.wizard.err.noAction'
   for (const g of groups)
     for (const a of g.actions) {
+      // QA DEV-014: SMS bắt buộc chọn đầu số (BE đối chiếu danh mục đang bật khi gửi duyệt)
+      if (!g.isControl && a.type === 'NOTIFICATION_SMS' && !a.senderId?.trim()) return 'campaign.wizard.err.sender'
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
       if (a.type === 'NOTIFICATION_SMS' && (a.content?.length ?? 0) > 459) return 'campaign.wizard.err.smsLong'
       if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'

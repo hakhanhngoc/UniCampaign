@@ -9,7 +9,7 @@ Monorepo for **UniCampaign / UNICAMP** — Unitel Laos' multi-channel campaign p
 ```
 unicampaign/
 ├── unicampaign-backend/     Spring Boot 3.5.4 · Java 21 · Maven multi-module · PostgreSQL (own cluster)
-├── unicampaign-web/         React 19 · Vite 8 · TS 6 · Tailwind v4 · TanStack Query 5 · zustand · i18next (vi/en/lo) · MSW · recharts 3
+├── unicampaign-web/         React 19 · Vite 8 · TS 6 · Tailwind v4 · TanStack Query 5 · zustand · i18next (vi/en/lo) · recharts 3
 ├── docs/API_CONTRACT_V1.md        ← the FE↔BE contract (read before touching either side)
 ├── docs/DANH_GIA_KE_THUA_BOC.md   ← what was inherited from BOC + roadmap
 ├── docs/openapi.yaml              ← springdoc export, input of FE `gen:api`
@@ -26,12 +26,13 @@ The **source requirements** (SRS_LAOADS.docx ~67MB, the project-management sheet
 - **Envelope** (kept from the old LaoAds SRS, *not* BOC's ProblemDetail): `{ success, data, message, statusCode, metaData?, requestId?, errors? }`. Paging: page index from **0**, `metaData = { totalPages, currentPage, pageSize, totalItems }`.
 - Headers: `Authorization: Bearer`, **`X-Workspace-Id`** (required on workspace-scoped endpoints; missing → 400 `WORKSPACE_REQUIRED`), `Accept-Language: vi|en|lo` (picks `message` language).
 - Expired access token → 401 `TOKEN_EXPIRED` (FE refreshes once). Wrong old password on change-password → **400** `WRONG_PASSWORD` (not 401, so the FE doesn't auto-logout).
-- `docs/openapi.yaml` (springdoc export; identical copy in `unicampaign-backend/docs/`) → `npm run gen:api` in `unicampaign-web` → `src/api/schema.ts` (generated — never hand-edit). **Nothing imports `schema.ts` yet**: FE code uses the hand-written `src/api/types.ts`, whose *Core* section mirrors the contract and whose *Pending BE* section holds the SRS-shaped types of mocked endpoints. When a BE DTO changes: re-export, regenerate, then update `types.ts` by hand.
+- `docs/openapi.yaml` (springdoc export; identical copy in `unicampaign-backend/docs/`) → `npm run gen:api` in `unicampaign-web` → `src/api/schema.ts` (generated — never hand-edit). **Nothing imports `schema.ts` yet**: FE code uses the hand-written `src/api/types.ts`, whose *Core* section mirrors the contract and whose *Đợt 2* section holds the campaign/segment/settings types. When a BE DTO changes: re-export, regenerate, then update `types.ts` by hand.
 
 ## Authorization model (both sides must agree)
 
 - **System role** on the user: `SUPER_ADMIN | USER`. SUPER_ADMIN passes every check, even without workspace membership.
-- **Workspace role** on membership: `OWNER | ADMIN | MEMBER`, mapped to 12 permission codes via an editable matrix (`WORKSPACE_VIEW/UPDATE`, `MEMBER_MANAGE`, `CAMPAIGN_VIEW/CREATE/UPDATE/SUBMIT/APPROVE/DELETE`, `SEGMENT_MANAGE`, `SECRET_KEY_MANAGE`, `REPORT_VIEW`). Defaults are in the contract §2.
+- **Workspace role** on membership: `OWNER | ADMIN | MEMBER`, mapped to 13 permission codes via an editable matrix (`WORKSPACE_VIEW/UPDATE`, `MEMBER_ADD`, `MEMBER_MANAGE`, `CAMPAIGN_VIEW/CREATE/UPDATE/SUBMIT/APPROVE/DELETE`, `SEGMENT_MANAGE`, `SECRET_KEY_MANAGE`, `REPORT_VIEW`). Defaults are in the contract §2; since V6 (PO decision 2026-11-28) `MEMBER_ADD` = add members, `MEMBER_MANAGE` = change role / remove, and by default only OWNER has `MEMBER_MANAGE` + `WORKSPACE_UPDATE` (OWNER 13, ADMIN 10, MEMBER 7). A new permission code must also go into `DYNAMIC.perm` of `check-i18n.mjs`.
+- A campaign's creator can't approve/reject it (403 `SELF_APPROVAL_FORBIDDEN`) unless SUPER_ADMIN; the FE mirrors this in `src/features/campaign/selfApproval.ts`.
 - Member rules (SRS 3.4): only an OWNER may grant/revoke OWNER; nobody changes their own role; OWNER can't be removed; you can't remove yourself; no duplicate membership.
 - The FE hides UI by permission (`useCan()`, `<Can>`, `RequirePermission`) — that is UX only; the BE enforces with `@PreAuthorize("@perm.has('…')")`.
 - Permissions are resolved per request, not carried in the token: the JWT holds only `id`/`username`/`systemRole`/`sid`, and `PermissionEvaluator` looks up the caller's ACTIVE membership in an ACTIVE workspace, then maps role → permissions through the Caffeine cache `auth.role-permissions` (5-min TTL, evicted when the matrix is edited).
@@ -41,25 +42,18 @@ The **source requirements** (SRS_LAOADS.docx ~67MB, the project-management sheet
 
 ```bash
 npm install            # .npmrc sets legacy-peer-deps (openapi-typescript peers TS5; we use TS6 — same as BOC)
-npm run dev            # :5173, VITE_API_MODE=hybrid by default, /api proxied to :8095
-npm run dev:mock       # everything mocked — no BE/VPN needed (demo accounts on the login page)
+npm run dev            # :5173, /api proxied to :8095 (VITE_PROXY_TARGET) — needs a running BE
 npm run build          # tsc -b && vite build
 npm run lint           # 0 errors expected; ~13 react-refresh "only-export-components" warnings are accepted (shadcn-style files)
 node scripts/check-i18n.mjs   # every t('key') must exist in vi/en/lo — run after adding strings (--unused lists orphans)
 npm run gen:api        # ../docs/openapi.yaml → src/api/schema.ts
 ```
-There is no test runner in the FE. Verify UI changes by running `dev:mock` and looking at the page.
-
-`npm install` / `npm ci` re-copies `public/mockServiceWorker.js` (MSW postinstall, `msw.workerDirectory`); with `core.autocrlf=true` it then shows as modified with an empty diff — `git checkout` it unless you actually upgraded msw.
+There is no test runner in the FE. Verify UI changes against a running BE (local PostgreSQL or a throwaway cluster, see ⚠️ in Backend) and look at the page; headless Chrome via `puppeteer-core` + the installed Chrome works for scripted checks.
 
 The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) — otherwise the BE's CORS filter 403s whenever Vite auto-increments to a port outside the whitelist (BOC hit this as troubleshooting #3).
 
-### API modes (`VITE_API_MODE`) — the most important FE concept
-- `mock`: MSW mocks **core + pending** handlers.
-- `hybrid` (dev default): everything the BE implements hits the real BE; only **pending** handlers are mocked, with `onUnhandledRequest: 'bypass'`. Since đợt 2 (2026-11-28) `pending.ts` is **empty** — dashboard, campaigns, groups, approvals, segments and sending settings all have a real BE — so hybrid ≈ real.
-- `real` (Docker default): MSW is never loaded (`main.tsx` dynamic-imports `src/mocks/browser.ts` only when mode ≠ real, keeping ~470KB out of the main bundle).
-- `src/mocks/handlers/core.ts` (đợt 1) and `campaign.ts` (đợt 2: dashboard, campaigns, groups, approvals, segments incl. multipart `/segments/import`, sending settings) = endpoints the BE already implements (loaded only in `mock`); `pending.ts` = not yet (loaded in `mock` and `hybrid`). **When a BE module ships, move its handlers from `pending.ts` to `core.ts`** — left in `pending.ts`, hybrid keeps serving mock data and hides the real API; deleted outright, `dev:mock` loses them. Hooks for every pending domain (dashboard, campaigns, approvals, segments, sending settings) are in `src/features/campaign/api.ts`. Mock data lives in `src/mocks/db.ts` (in-memory, seeded PRNG, resets on reload) and must keep the contract/SRS shape.
-- In `hybrid` the pending handlers receive the BE's **real JWT**, not a `mock-access.<id>.<ts>` token. `guard()` / `actorName()` in `src/mocks/utils.ts` read its payload (`sub`, `sr`) and skip the mock permission lookup; the FE already gates on the real `/me`. Never let a pending handler return 401 for a JWT: `client.ts` answers a non-`TOKEN_EXPIRED` 401 with `forceLogout()`, so the user bounces back to `/login` right after a successful login (this happened once — fixed 2026-11-27).
+### No mock data (user decision 2026-11-28)
+MSW, `src/mocks/`, `public/mockServiceWorker.js`, `.env.mock`, `dev:mock` and `VITE_API_MODE` were **removed**: the FE always calls the real BE and every screen shows DB data. Don't reintroduce fixtures or fake numbers; where a backend source doesn't exist yet (sending engine, OCS/BI sync — đợt 3) the BE returns honest zeros/empty and the UI shows that. The only "demo" data is what `DevDataSeeder` writes into the DB (dev/uat profiles). Hooks for campaigns, approvals, segments, dashboard and sending settings live in `src/features/campaign/api.ts`.
 
 **Starting Vite on Windows:** start it from a cwd spelled `d:\…` (lowercase, as the VS Code terminal and `Set-Location 'd:\…'` give). Git Bash `cd /d/…` yields `D:\…`. The `@` alias (`import.meta.dirname`) and Vite's root then spell the same files differently, so Vite 8's dep optimizer bundles **two copies of React** and the page goes blank with "Invalid hook call". If that happens, restart from `d:\…` with `--force`.
 
@@ -95,7 +89,7 @@ Single `translation` namespace per language in `src/locales/{vi,en,lo}.json` (vi
 Reuses BOC's backend infrastructure — see BOC's CLAUDE.md "Critical: schema sharing & resilience patterns" for the reasoning behind each piece.
 
 ```bash
-./mvnw clean verify                              # build + ~110 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
+./mvnw clean verify                              # build + ~150 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
 ./mvnw -pl unicampaign-web -am spring-boot:run        # dev profile, :8095/api — non-web modules set spring-boot.run.skip, so -am is safe
 ./mvnw -pl unicampaign-domain test -Dtest=ClassName#method                                    # domain has no internal deps
 ./mvnw -pl unicampaign-web -am test -Dtest=JwtUtilTest -Dsurefire.failIfNoSpecifiedTests=false   # infra/api/web tests
@@ -134,7 +128,7 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
 - Keep `messages.properties` + `_vi` / `_en` / `_lo` in sync; parameterised messages need `''` for a literal quote.
 - Contract deviations the FE already handles: extra codes (the "Bổ sung" group in `ErrorCode.java`) `USER_LOCKED` 403, `DB_UNAVAILABLE` 503, `VSA_UNAVAILABLE` 503, `EXPORT_TOO_LARGE` 400 (returned as a JSON envelope *inside the blob* — `download()` parses it), `METHOD_NOT_ALLOWED` 405; every success is HTTP 200 (creates too); removing a member sets `REVOKED` and re-adding reactivates the same row; usernames are lowercased; workspace codes uppercased; BE minimum password length is 6 (FE asks for 8); paging params are clamped, not rejected.
 - VSA: CAS 2.0 `serviceValidate`; the VSA user must already exist locally (else 403 `VSA_USER_NOT_PROVISIONED`); `service` must start with the configured service-url. FE callback route: `/auth/vsa/callback`.
-- Dev seed (dev/uat only): `superadmin/superadmin`, `owner_bsd/owner`, `admin_bsd/admin`, `member_bsd/member`; workspaces `BSD`, `BCD` (BCD has no owner); a DRAFT price quote covering all 13 action types. Idempotent. The FE mock uses the same accounts.
+- Dev seed (dev/uat only): `superadmin/superadmin`, `owner_bsd/owner`, `admin_bsd/admin`, `member_bsd/member`; workspaces `BSD`, `BCD` (BCD has no owner); a DRAFT price quote covering all 13 action types. Idempotent. The login page lists them only in dev builds (`import.meta.env.DEV`).
 - The read-only Hikari pool (`readOnlyDataSource` / `readOnlyJdbc` JdbcTemplate beans) is configured for future OCS/segment reads but nothing uses it yet.
 - **Đợt 2 (V3, 2026-11-28) — campaigns, segments, sending settings**:
   - Packages `domain/{settings,segment,campaign}`, controllers in `api/{settings,segment,campaign}`. DTO field names mirror `src/api/types.ts`; the state machine copies what the old mock did (see `CampaignService` javadoc).
@@ -145,11 +139,11 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
   - `CampaignLifecycleJob` (infra, every minute) moves SCHEDULED → RUNNING → COMPLETED by time.
   - **No sending engine yet** (đợt 3): delivery stats, reports and dashboard send metrics are 0, and test-send returns FAILED "chưa kết nối gateway".
   - Expected cost uses the LOCKED price quote.
-  - Smoke-tested on PostgreSQL 18 (50/50 API checks + hybrid UI E2E incl. a real file import).
+  - Smoke-tested on PostgreSQL 18 (50/50 API checks + UI E2E against the real BE incl. a real file import).
 
 ## Deployment
 
-`docker-compose.yml` builds `unicampaign-be` (prod profile, :8080 in container, host port `UNICAMPAIGN_BE_PORT` default 8391) and `unicampaign-fe` (nginx :80, host port `UNICAMPAIGN_FE_PORT` default 8392; proxies `/api/` → `unicampaign-be:8080`, `client_max_body_size 25m`, 300s read timeout for Excel imports). Unitel servers have no internet: build locally, `docker save | gzip`, ship, `docker load` (BOC's `scripts/deploy_prod.py` is the reference for a scripted version). Prod env lives in a gitignored `.env.prod` at the repo root. `VITE_*` values are baked into the FE image at build time (`UNICAMPAIGN_FE_API_MODE` build arg, default `real`). `StartupValidator` refuses to start uat/prod with a missing or `DEV-ONLY-*` JWT secret, empty DB credentials, empty prod CORS origins, or VSA enabled without its URLs.
+`docker-compose.yml` builds `unicampaign-be` (prod profile, :8080 in container, host port `UNICAMPAIGN_BE_PORT` default 8391) and `unicampaign-fe` (nginx :80, host port `UNICAMPAIGN_FE_PORT` default 8392; proxies `/api/` → `unicampaign-be:8080`, `client_max_body_size 25m`, 300s read timeout for Excel imports). Unitel servers have no internet: build locally, `docker save | gzip`, ship, `docker load` (BOC's `scripts/deploy_prod.py` is the reference for a scripted version). Prod env lives in a gitignored `.env.prod` at the repo root. `VITE_*` values are baked into the FE image at build time. `StartupValidator` refuses to start uat/prod with a missing or `DEV-ONLY-*` JWT secret, empty DB credentials, empty prod CORS origins, or VSA enabled without its URLs.
 
 Per-server deploys live in `deploy/server-<IP>/`. The folder is **gitignored** because it holds internal IPs and accounts and this repo is public. It contains:
 - `docker-compose.yml`: images only, no `build:`. docker-compose v1 rejects missing build paths.
@@ -173,4 +167,36 @@ Two more modes:
   - Docker's official **static binaries** go to `/usr/local/bin`, alongside the compose plugin and systemd units.
   - `iptables-nft` RPMs are included because the CentOS 10 core group lacks `iptables`.
   - RPM `docker-ce` was tried and broke dependencies: it drags in rpm, selinux-policy and systemd upgrades when the server is older than the bundle.
-  - Rehearsed end to end in a `--network none` centos:stream10 container. Over plain `http://<IP>`, `VITE_API_MODE=hybrid` cannot work (service workers need HTTPS or localhost), so server builds use `real`.
+  - Rehearsed end to end in a `--network none` centos:stream10 container.
+
+### Runbook: build → deploy → read logs (agreed with the user 2026-11-28)
+
+The user runs the VPN part, because Claude has no internet while the VPN is up. Every `deploy.py` run writes its full output to `deploy/server-<IP>/dist/logs/deploy-<yyyyMMdd-HHmmss>-<mode>.log`. The last line is `[KẾT QUẢ] THÀNH CÔNG` / `THẤT BẠI (exit N)` / `NGƯỜI DÙNG HUỶ`. The SSH password goes through getpass and never reaches the log.
+
+**1. Claude, with internet:** build and package from the committed code. Check in this order:
+- Docker Desktop is running (start `C:\Program Files\Docker\Docker\Docker Desktop.exe` if not).
+- `python deploy.py --build-only`, run from PowerShell in `d:\…\deploy\server-<IP>`.
+- `dist/manifest.json` and `unicampaign-images.tar.gz` exist.
+- Optional local preflight: `docker compose -p uc-preflight up -d --no-build`, BE `healthy`, FE + `/api` liveness 200, then `down` and delete `logs/`.
+
+**2. User, on VPN.** Windows PowerShell. Each command asks for the SSH password. At yes/no prompts type `yes`. Turn the VPN off when done.
+```powershell
+cd D:\UniCampain\UniCampaign\deploy\server-<IP>
+python deploy.py --install-docker   # cài Docker offline nếu server chưa có (đã có thì tự bỏ qua)
+python deploy.py --push-only        # upload compose/nginx/.env.prod, docker load, compose up, smoke test
+python deploy.py --status           # chụp tình trạng server (chỉ đọc): container, health, log BE, mạng tới DB
+```
+
+**3. Claude, after the VPN is off:** read the newest logs in `dist/logs/`, in order install-docker → push-only → status.
+- **Success:** report the URL `http://<IP>:8392`, BE health (DB UP?), Flyway/migration lines and container status.
+- **Failure:** quote the failing step and its error line, explain the cause, and propose a concrete fix. The user should only need one more VPN round. Known failures and fixes:
+
+| Log line | Cause | Fix |
+|---|---|---|
+| `Không SSH được … timed out` | VPN off, or firewall blocks :22 | Reconnect VPN; if it persists, ask infra to open port 22 |
+| `Sai mật khẩu SSH` | Typo / paste with trailing newline | Retype; `confirm()` already drains leftover keys |
+| `chưa chạy được docker` / `docker: command not found` | Docker not installed | Run `--install-docker` first |
+| `không dùng được sudo` | Account lacks sudo | Infra runs `INSTALL_DOCKER_SCRIPT` as root |
+| `BE container: unhealthy` / `DB … KHÔNG tới được` | Server can't reach the DB VIP:5432, or pg_hba | Infra opens the route / pg_hba for the app server IP |
+| `permission denied for schema public` (BE log) | DB user lacks CREATE | `GRANT CREATE ON SCHEMA public TO <user>` |
+| `port is already allocated` | 8391/8392 busy on server | Change ports in compose + CORS in `.env.prod`, then `--push-only --update-env` |

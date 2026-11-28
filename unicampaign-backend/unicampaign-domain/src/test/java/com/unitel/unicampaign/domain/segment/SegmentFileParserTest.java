@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.segment;
 
+import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.segment.SegmentFileParser.ParseResult;
 import org.apache.poi.ss.usermodel.Row;
@@ -78,5 +79,31 @@ class SegmentFileParserTest {
     void unknownExtension() {
         assertThatThrownBy(() -> SegmentFileParser.parse(new ByteArrayInputStream(new byte[0]), "a.pdf"))
                 .isInstanceOf(UniCampaignException.class);
+    }
+
+    @Test
+    @DisplayName("File .txt (dù nội dung là số hợp lệ) → 400 SEGMENT_FILE_INVALID (QA DEV-012, SRS 3.5.1.1 BR2)")
+    void txtRejected() {
+        byte[] content = "isdn\n2055551234\n".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> SegmentFileParser.parse(new ByteArrayInputStream(content), "list.TXT"))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SEGMENT_FILE_INVALID));
+    }
+
+    @Test
+    @DisplayName("File mẫu tải về: tiêu đề ISDN + 2 số mẫu; import nguyên file mẫu → đúng 2 thuê bao (QA DEV-013)")
+    void templateImportsTwoIsdns() throws Exception {
+        byte[] xlsx = SegmentImportTemplate.xlsx();
+
+        ParseResult r = SegmentFileParser.parse(new ByteArrayInputStream(xlsx), SegmentImportTemplate.FILE_NAME);
+
+        assertThat(r.isdns()).hasSize(2).containsExactlyElementsOf(SegmentImportTemplate.SAMPLES);
+        assertThat(r.invalidRows()).isZero();
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+            assertThat(wb.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("ISDN");
+        }
+        for (String sample : SegmentImportTemplate.SAMPLES) {
+            assertThat(IsdnNormalizer.normalize(sample)).contains(sample);
+        }
     }
 }

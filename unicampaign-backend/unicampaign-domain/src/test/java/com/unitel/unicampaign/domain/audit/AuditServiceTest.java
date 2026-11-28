@@ -36,7 +36,7 @@ class AuditServiceTest {
     void nullTimeBoundsBecomeSentinels() {
         service.search(new AuditFilter(null, null, null, null, null, null), page);
 
-        verify(repo).search(isNull(), isNull(), isNull(), isNull(),
+        verify(repo).search(isNull(), isNull(), isNull(), isNull(), isNull(),
                 eq(AuditService.NO_LOWER_BOUND), eq(AuditService.NO_UPPER_BOUND), eq(page));
     }
 
@@ -48,6 +48,15 @@ class AuditServiceTest {
 
         service.search(new AuditFilter("Super", " LOGIN ", null, 7L, from, to), page);
 
-        verify(repo).search(eq("%super%"), eq("LOGIN"), isNull(), eq(7L), eq(from), eq(to), any());
+        verify(repo).search(eq("%super%"), eq("LOGIN"), isNull(), eq(7L), isNull(), eq(from), eq(to), any());
+    }
+
+    @Test
+    @DisplayName("Lọc theo trạng thái thao tác (QA DEV-001) → truyền nguyên giá trị FAILED")
+    void statusFilterPassThrough() {
+        service.search(new AuditFilter(null, null, null, null, null, null, AuditStatus.FAILED), page);
+
+        verify(repo).search(isNull(), isNull(), isNull(), isNull(), eq(AuditStatus.FAILED),
+                eq(AuditService.NO_LOWER_BOUND), eq(AuditService.NO_UPPER_BOUND), eq(page));
     }
 }

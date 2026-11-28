@@ -7,6 +7,7 @@ import com.unitel.unicampaign.domain.workspace.MemberStatus;
 import com.unitel.unicampaign.domain.workspace.WorkspaceMemberRepository;
 import com.unitel.unicampaign.domain.workspace.WorkspaceStatus;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -77,5 +78,30 @@ class PermissionEvaluatorTest {
     void effectivePermissionsForSuperAdminIsFullCatalog() {
         assertThat(evaluator.effectivePermissions(superAdmin, null)).containsExactlyElementsOf(Permission.allCodes());
         assertThat(evaluator.effectivePermissions(user, null)).isEmpty();
+    }
+
+    /** Ma trận mặc định của ADMIN sau V6 (QA DEV-003, PO 28/11/2026) — giữ khớp V6__split_member_permissions.sql. */
+    static final List<String> DEFAULT_ADMIN = List.of("WORKSPACE_VIEW", "MEMBER_ADD", "CAMPAIGN_VIEW", "CAMPAIGN_CREATE",
+            "CAMPAIGN_UPDATE", "CAMPAIGN_SUBMIT", "CAMPAIGN_APPROVE", "CAMPAIGN_DELETE", "SEGMENT_MANAGE", "REPORT_VIEW");
+
+    @Test
+    @DisplayName("Danh mục quyền có 13 mã, MEMBER_ADD thuộc nhóm MEMBER và đứng trước MEMBER_MANAGE")
+    void catalogHasMemberAdd() {
+        assertThat(Permission.allCodes()).hasSize(13).contains("MEMBER_ADD", "MEMBER_MANAGE");
+        assertThat(Permission.MEMBER_ADD.group()).isEqualTo(PermissionGroup.MEMBER);
+        assertThat(Permission.MEMBER_ADD.ordinal()).isLessThan(Permission.MEMBER_MANAGE.ordinal());
+    }
+
+    @Test
+    @DisplayName("ADMIN với ma trận mặc định mới: thêm thành viên được (MEMBER_ADD), đổi vai trò / gỡ / sửa workspace bị từ chối")
+    void adminDefaultMatrixAfterSplit() {
+        when(memberRepo.findRole(3L, 10L, MemberStatus.ACTIVE, WorkspaceStatus.ACTIVE)).thenReturn(Optional.of(MemberRole.ADMIN));
+        when(rolePermissions.permissionsOf(MemberRole.ADMIN)).thenReturn(DEFAULT_ADMIN);
+        AuthUser admin = new AuthUser(3L, "admin_bsd", SystemRole.USER, null);
+
+        assertThat(evaluator.hasPermission(admin, 10L, "MEMBER_ADD")).isTrue();       // POST …/members
+        assertThat(evaluator.hasPermission(admin, 10L, "MEMBER_MANAGE")).isFalse();   // PUT …/role, DELETE …/members/{id}
+        assertThat(evaluator.hasPermission(admin, 10L, "WORKSPACE_UPDATE")).isFalse(); // PUT /workspaces/{id}
+        assertThat(DEFAULT_ADMIN).hasSize(10);
     }
 }

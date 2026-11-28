@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,6 +29,17 @@ public class DashboardService {
     private final CampaignRepository repo;
 
     public record Metric(long total, Long previousTotal, Double growth) {
+
+        /**
+         * So sánh với kỳ trước (SRS 3.1.1 BR): growth = round((total − previous) × 100 / previous, 2) khi previous > 0;
+         * previous = 0 ⇒ growth null ("không có dữ liệu so sánh" — SRS TH2), không trả Infinity / NaN / 100%.
+         */
+        public static Metric compare(long total, long previous) {
+            Double growth = previous > 0
+                    ? BigDecimal.valueOf((total - previous) * 100.0 / previous).setScale(2, RoundingMode.HALF_UP).doubleValue()
+                    : null;
+            return new Metric(total, previous, growth);
+        }
     }
 
     public record Summary(Metric runningCampaigns, Metric pendingApprovals, Metric totalCampaigns, Metric reachedCustomers,
@@ -39,16 +52,23 @@ public class DashboardService {
     public record ChannelStat(Channel channel, long sent, long delivered, long opened, long clicked, long converted) {
     }
 
+    /**
+     * runningCampaigns so với số chiến dịch đang chạy tại T₀ = now − periodDays, dựng từ HISTORY bằng
+     * {@link CampaignRunState} (QA DEV-016); totalCampaigns so với số chiến dịch đã tạo trước T₀.
+     */
     @Transactional(readOnly = true)
     public Summary summary(long workspaceId, int periodDays) {
         int days = clamp(periodDays);
+        Instant t0 = Instant.now().minus(Duration.ofDays(days));
         long total = repo.countByWorkspaceId(workspaceId);
-        long before = repo.countByWorkspaceIdAndCreatedAtBefore(workspaceId, Instant.now().minus(Duration.ofDays(days)));
-        Double growth = before > 0 ? (total - before) * 100.0 / before : null;
+        long before = repo.countByWorkspaceIdAndCreatedAtBefore(workspaceId, t0);
+        long running = repo.countByWorkspaceIdAndStatus(workspaceId, CampaignStatus.RUNNING);
+        long runningBefore = CampaignRunState.countRunningAt(
+                repo.findRunStateCandidates(workspaceId, t0, CampaignRunState.MAY_HAVE_RUN), t0);
         return new Summary(
-                new Metric(repo.countByWorkspaceIdAndStatus(workspaceId, CampaignStatus.RUNNING), null, null),
+                Metric.compare(running, runningBefore),
                 new Metric(repo.countByWorkspaceIdAndStatus(workspaceId, CampaignStatus.PENDING_APPROVAL), null, null),
-                new Metric(total, before, growth),
+                Metric.compare(total, before),
                 new Metric(0, null, null),
                 days);
     }

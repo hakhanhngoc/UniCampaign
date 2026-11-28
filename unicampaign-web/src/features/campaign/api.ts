@@ -1,9 +1,9 @@
 /*
- * Chiến dịch / nhóm / phê duyệt / dashboard / tệp KH / cài đặt gửi tin — BE thật từ đợt 2 (hybrid/real gọi BE;
- * chế độ mock dùng src/mocks/handlers/campaign.ts). Chưa có engine gửi tin: tỉ lệ gửi/mở, báo cáo, dashboard gửi tin = 0.
+ * Chiến dịch / nhóm / phê duyệt / dashboard / tệp KH / cài đặt gửi tin — đọc từ BE thật (đợt 2).
+ * Chưa có engine gửi tin: tỉ lệ gửi/mở, báo cáo, dashboard gửi tin = 0.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { cleanParams, request, requestPage } from '@/api/client'
+import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
   CampaignDetail,
   CampaignGroup,
@@ -209,6 +209,10 @@ export function useImportSegment() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
   })
+}
+/** "Tải file mẫu" import tệp KH (QA DEV-013) — .xlsx tiêu đề ISDN + 2 số mẫu, import nguyên file → 2 thuê bao. */
+export function downloadSegmentTemplate() {
+  return download('/segments/import-template', {}, 'segment-template.xlsx')
 }
 export function useDeleteSegments() {
   const qc = useQueryClient()

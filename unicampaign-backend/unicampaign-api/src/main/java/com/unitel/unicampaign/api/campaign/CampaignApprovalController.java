@@ -10,6 +10,7 @@ import com.unitel.unicampaign.api.common.PageParams;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.domain.audit.Auditable;
+import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,7 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** Phê duyệt chiến dịch (CAMPAIGN_APPROVE). Duyệt: chạy ngay nếu lịch NOW / đã tới giờ, ngược lại Lên lịch. */
+/**
+ * Phê duyệt chiến dịch (CAMPAIGN_APPROVE). Duyệt: chạy ngay nếu lịch NOW / đã tới giờ, ngược lại Lên lịch.
+ * Người tạo chiến dịch không tự duyệt / từ chối (403 SELF_APPROVAL_FORBIDDEN), SUPER_ADMIN được miễn (QA DEV-010).
+ */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/campaign-approvals")
 @RequiredArgsConstructor
@@ -51,22 +55,26 @@ public class CampaignApprovalController {
 
     @PostMapping("/{id}/approve")
     @PreAuthorize("@perm.has('CAMPAIGN_APPROVE')")
-    @Operation(summary = "Duyệt", description = "Không ở Chờ duyệt → 409 INVALID_TRANSITION.")
+    @Operation(summary = "Duyệt", description = "Người tạo tự duyệt → 403 SELF_APPROVAL_FORBIDDEN (trừ SUPER_ADMIN); "
+            + "không ở Chờ duyệt → 409 INVALID_TRANSITION.")
     @Auditable(actionType = "APPROVE", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Duyệt chiến dịch ' + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> approve(@PathVariable Long id,
                                                   @RequestBody(required = false) ReasonRequest ignored) {
+        AuthUser me = CurrentUser.require();
         return ApiResponse.ok(CampaignDetailDto.from(service.approve(workspace.requireWorkspaceId(), id,
-                CurrentUser.require().username())));
+                me.username(), me.isSuperAdmin())));
     }
 
     @PostMapping("/{id}/reject")
     @PreAuthorize("@perm.has('CAMPAIGN_APPROVE')")
-    @Operation(summary = "Từ chối (bắt buộc lý do)", description = "Thiếu lý do → 400; không ở Chờ duyệt → 409 INVALID_TRANSITION.")
+    @Operation(summary = "Từ chối (bắt buộc lý do)", description = "Thiếu lý do → 400; người tạo tự từ chối → 403 "
+            + "SELF_APPROVAL_FORBIDDEN (trừ SUPER_ADMIN); không ở Chờ duyệt → 409 INVALID_TRANSITION.")
     @Auditable(actionType = "REJECT", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Từ chối chiến dịch ' + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> reject(@PathVariable Long id, @Valid @RequestBody(required = false) ReasonRequest req) {
+        AuthUser me = CurrentUser.require();
         return ApiResponse.ok(CampaignDetailDto.from(service.reject(workspace.requireWorkspaceId(), id,
-                req == null ? null : req.reason(), CurrentUser.require().username())));
+                req == null ? null : req.reason(), me.username(), me.isSuperAdmin())));
     }
 }

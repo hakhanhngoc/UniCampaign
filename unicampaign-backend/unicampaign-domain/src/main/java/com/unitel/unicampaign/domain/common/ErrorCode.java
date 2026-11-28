@@ -25,6 +25,8 @@ public enum ErrorCode {
     USER_LOCKED(403),
     VSA_UNAVAILABLE(503),
     EXPORT_TOO_LARGE(400),
+    /** QA DEV-010: người tạo chiến dịch không tự duyệt / từ chối chiến dịch của mình (trừ SUPER_ADMIN). */
+    SELF_APPROVAL_FORBIDDEN(403),
 
     // ===== Workspace / thành viên (contract §1, §4, §5) =====
     WORKSPACE_REQUIRED(400),
@@ -53,7 +55,9 @@ public enum ErrorCode {
     SEGMENT_FILE_INVALID(400),
     GROUP_NAME_DUPLICATE(409),
     CAMPAIGN_LOCKED(409),
-    INVALID_TRANSITION(409);
+    INVALID_TRANSITION(409),
+    /** QA DEV-004: tên chiến dịch trùng (không phân biệt hoa thường) trong cùng workspace. */
+    CAMPAIGN_NAME_DUPLICATE(409);
 
     private final int httpStatus;
 

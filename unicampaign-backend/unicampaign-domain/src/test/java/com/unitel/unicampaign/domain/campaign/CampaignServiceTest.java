@@ -2,19 +2,25 @@ package com.unitel.unicampaign.domain.campaign;
 
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.EventTemplate;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.common.ErrorCode;
+import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.pricing.ActionType;
+import com.unitel.unicampaign.domain.pricing.PriceQuote;
+import com.unitel.unicampaign.domain.pricing.PriceQuoteItem;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
+import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,11 +34,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,13 +54,39 @@ class CampaignServiceTest {
     @Mock CampaignGroupRepository groupRepo;
     @Mock SegmentRepository segmentRepo;
     @Mock PriceQuoteService priceQuotes;
+    @Mock SenderNumberRepository senderRepo;
 
     CampaignService service;
 
     @BeforeEach
     void setUp() {
-        service = new CampaignService(repo, groupRepo, segmentRepo, priceQuotes);
+        service = new CampaignService(repo, groupRepo, segmentRepo, priceQuotes, senderRepo);
         lenient().when(priceQuotes.active()).thenReturn(Optional.empty());
+    }
+
+    /** Lệnh tạo/sửa tối thiểu; test chỉnh mode / type / testLimit / template / nhóm hành động. */
+    static CampaignCommand cmd(String name, CampaignMode mode, CampaignType type, Integer testLimit,
+                               EventTemplate template, String description, List<ActionGroup> groups) {
+        return new CampaignCommand(name, description, mode, type, null, 9L, null, null, null, groups,
+                null, null, null, null, null, null, testLimit, template);
+    }
+
+    static ActionGroup smsGroup(String senderId) {
+        return new ActionGroup("g", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
+                List.of(new CampaignAction("a", ActionType.NOTIFICATION_SMS, 0, senderId, null, "nội dung", null, null, null)));
+    }
+
+    void readySegment(long users) {
+        lenient().when(segmentRepo.findByIdAndWorkspaceId(9L, 5L)).thenReturn(Optional.of(segment(SegmentStatus.READY, users)));
+        lenient().when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        lenient().when(repo.nextCodeNumber()).thenReturn(7L);
+    }
+
+    static void assertFields(ThrowingCallable call, String... fields) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(UniCampaignException.class, e -> {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+            assertThat(e.getErrors()).extracting(FieldViolation::field).containsExactly(fields);
+        });
     }
 
     static ActionGroup group(int pct, boolean control, ActionType... types) {
@@ -91,14 +128,15 @@ class CampaignServiceTest {
         when(repo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(i -> i.getArgument(0));
         CampaignCommand cmd = new CampaignCommand(" Ưu đãi ", null, CampaignMode.TEST, null, null, 9L, null, null,
                 List.of("020 5555 1234"), List.of(group(100, false, ActionType.NOTIFICATION_WHATSAPP, ActionType.ADD_DATA)),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, 1000, null);
 
         Campaign c = service.create(5L, cmd, true, "admin_bsd");
 
         assertThat(c.getCode()).isEqualTo("CP00042");
         assertThat(c.getName()).isEqualTo("Ưu đãi");
         assertThat(c.getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
-        assertThat(c.getTargetCount()).isEqualTo(1000);          // TEST: tối đa 1000
+        assertThat(c.getTargetCount()).isEqualTo(1000);          // TEST: min(5000, testLimit 1000)
+        assertThat(c.getTestLimit()).isEqualTo(1000);
         assertThat(c.getChannels()).containsExactly(Channel.WHATSAPP);
         assertThat(c.getTestIsdns()).containsExactly("8562055551234");
         assertThat(c.getHistory()).extracting(CampaignJson.HistoryEntry::action).containsExactly("CREATE", "SUBMIT");
@@ -110,7 +148,7 @@ class CampaignServiceTest {
         Campaign c = new Campaign();
         c.setActionGroups(List.of(group(60, false), group(10, true)));
         c.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null));
-        assertThatThrownBy(() -> CampaignService.validateForSubmit(c))
+        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, Set.of()))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(v -> v.messageKey())
                         .containsExactly("error.validation.campaignSegment", "error.validation.campaignNoAction",
@@ -121,20 +159,20 @@ class CampaignServiceTest {
     @DisplayName("Duyệt: lịch NOW → RUNNING; lịch tương lai → SCHEDULED")
     void approve() {
         Campaign now = stored(CampaignStatus.PENDING_APPROVAL);
-        assertThat(service.approve(5L, 1L, "owner").getStatus()).isEqualTo(CampaignStatus.RUNNING);
+        assertThat(service.approve(5L, 1L, "owner", false).getStatus()).isEqualTo(CampaignStatus.RUNNING);
 
         now.setStatus(CampaignStatus.PENDING_APPROVAL);
         now.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null));
         now.setStartAt(Instant.now().plusSeconds(3600));
-        assertThat(service.approve(5L, 1L, "owner").getStatus()).isEqualTo(CampaignStatus.SCHEDULED);
+        assertThat(service.approve(5L, 1L, "owner", false).getStatus()).isEqualTo(CampaignStatus.SCHEDULED);
     }
 
     @Test
     @DisplayName("Từ chối cần lý do; sai trạng thái → 409 INVALID_TRANSITION; sửa khi đang chạy → 409 CAMPAIGN_LOCKED")
     void guards() {
-        assertCode(() -> service.reject(5L, 1L, "  ", "owner"), ErrorCode.VALIDATION_ERROR);
+        assertCode(() -> service.reject(5L, 1L, "  ", "owner", false), ErrorCode.VALIDATION_ERROR);
         stored(CampaignStatus.RUNNING);
-        assertCode(() -> service.reject(5L, 1L, "nội dung sai", "owner"), ErrorCode.INVALID_TRANSITION);
+        assertCode(() -> service.reject(5L, 1L, "nội dung sai", "owner", false), ErrorCode.INVALID_TRANSITION);
         assertCode(() -> service.resume(5L, 1L, "owner"), ErrorCode.INVALID_TRANSITION);
         assertCode(() -> service.update(5L, 1L, null, false, "owner"), ErrorCode.CAMPAIGN_LOCKED);
         assertCode(() -> service.delete(5L, 1L, "owner"), ErrorCode.CAMPAIGN_LOCKED);
@@ -182,5 +220,201 @@ class CampaignServiceTest {
     void groupDuplicate() {
         when(groupRepo.existsName(anyLong(), org.mockito.ArgumentMatchers.eq("Data"))).thenReturn(true);
         assertCode(() -> service.createGroup(5L, " Data ", "admin"), ErrorCode.GROUP_NAME_DUPLICATE);
+    }
+
+    // ───────────── QA DEV-004: tên chiến dịch không trùng trong workspace ─────────────
+
+    @Test
+    @DisplayName("Tạo chiến dịch trùng tên (không phân biệt hoa thường) → 409 CAMPAIGN_NAME_DUPLICATE")
+    void createDuplicateName() {
+        readySegment(100);
+        when(repo.existsName(5L, "Ưu đãi Tết")).thenReturn(true);
+        assertCode(() -> service.create(5L, cmd(" Ưu đãi Tết ", null, null, null, null, null, List.of()), false, "admin"),
+                ErrorCode.CAMPAIGN_NAME_DUPLICATE);
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Sửa giữ nguyên tên (chỉ khác hoa thường) → không kiểm trùng, kể cả dữ liệu cũ đã trùng")
+    void updateKeepingNameIsAllowed() {
+        readySegment(100);
+        Campaign c = stored(CampaignStatus.DRAFT);
+        c.setName("Ưu đãi Tết");
+        lenient().when(repo.existsName(anyLong(), anyString())).thenReturn(true);
+
+        Campaign saved = service.update(5L, 1L, cmd("ưu đãi tết", null, null, null, null, null, List.of()), false, "admin");
+
+        assertThat(saved.getName()).isEqualTo("ưu đãi tết");
+        verify(repo, never()).existsName(anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("Sửa sang tên đã có trong workspace → 409 CAMPAIGN_NAME_DUPLICATE")
+    void updateToDuplicateName() {
+        readySegment(100);
+        stored(CampaignStatus.DRAFT).setName("Cũ");
+        when(repo.existsName(5L, "Khuyến mãi")).thenReturn(true);
+        assertCode(() -> service.update(5L, 1L, cmd("Khuyến mãi", null, null, null, null, null, List.of()), false, "admin"),
+                ErrorCode.CAMPAIGN_NAME_DUPLICATE);
+    }
+
+    @Test
+    @DisplayName("Nhân bản 2 lần: 'X (bản sao)' rồi 'X (bản sao 2)'; tên dài bị cắt nhưng giữ hậu tố, ≤ 255 ký tự")
+    void duplicateNames() {
+        Campaign src = stored(CampaignStatus.RUNNING);
+        src.setName("X");
+        when(repo.nextCodeNumber()).thenReturn(8L);
+        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(repo.existsName(5L, "X (bản sao)")).thenReturn(false);
+        assertThat(service.duplicate(5L, 1L, "admin").getName()).isEqualTo("X (bản sao)");
+
+        when(repo.existsName(5L, "X (bản sao)")).thenReturn(true);
+        when(repo.existsName(5L, "X (bản sao 2)")).thenReturn(false);
+        assertThat(service.duplicate(5L, 1L, "admin").getName()).isEqualTo("X (bản sao 2)");
+
+        String longName = "a".repeat(255);
+        String copy = service.copyName(5L, longName);
+        assertThat(copy).hasSize(255).endsWith(" (bản sao)");
+    }
+
+    // ───────────── QA DEV-005: giới hạn số KH chạy thử ─────────────
+
+    @Test
+    @DisplayName("TEST thiếu testLimit hoặc ngoài 1..1000 → 400 VALIDATION_ERROR field testLimit")
+    void testLimitRequiredAndBounded() {
+        readySegment(100);
+        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, null, null, null, List.of()), false, "a"),
+                "testLimit");
+        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, 0, null, null, List.of()), false, "a"),
+                "testLimit");
+        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, 1001, null, null, List.of()), false, "a"),
+                "testLimit");
+    }
+
+    @Test
+    @DisplayName("TEST testLimit 300, tệp 5000 thuê bao → targetCount 300, chi phí tính trên 300; nhân bản giữ testLimit")
+    void testLimitDrivesTargetAndCost() {
+        readySegment(5000);
+        PriceQuoteItem sms = new PriceQuoteItem();
+        sms.setActionType(ActionType.NOTIFICATION_SMS);
+        sms.setUnitPrice(new BigDecimal("100"));
+        PriceQuote quote = new PriceQuote();
+        quote.setItems(List.of(sms));
+        when(priceQuotes.active()).thenReturn(Optional.of(quote));
+
+        Campaign c = service.create(5L, cmd("T2", CampaignMode.TEST, null, 300, null, null,
+                List.of(smsGroup("118"))), false, "admin");
+
+        assertThat(c.getTestLimit()).isEqualTo(300);
+        assertThat(c.getTargetCount()).isEqualTo(300);
+        assertThat(c.getExpectedCost()).isEqualByComparingTo("30000");
+
+        c.setId(1L);
+        c.setStatus(CampaignStatus.DRAFT);
+        when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
+        assertThat(service.duplicate(5L, 1L, "admin").getTestLimit()).isEqualTo(300);
+    }
+
+    @Test
+    @DisplayName("OFFICIAL bỏ qua testLimit gửi lên (lưu null), target = toàn bộ tệp")
+    void officialIgnoresTestLimit() {
+        readySegment(5000);
+        Campaign c = service.create(5L, cmd("O1", CampaignMode.OFFICIAL, null, 50, null, null, List.of()), false, "a");
+        assertThat(c.getTestLimit()).isNull();
+        assertThat(c.getTargetCount()).isEqualTo(5000);
+    }
+
+    // ───────────── QA DEV-006: template chiến dịch sự kiện ─────────────
+
+    @Test
+    @DisplayName("EVENT thiếu template → 400 field eventTemplate; có template thì lưu riêng, mô tả độc lập")
+    void eventTemplate() {
+        readySegment(100);
+        assertFields(() -> service.create(5L, cmd("E1", null, CampaignType.EVENT, null, null, "mô tả", List.of()), false, "a"),
+                "eventTemplate");
+
+        Campaign c = service.create(5L, cmd("E2", null, CampaignType.EVENT, null, EventTemplate.BIRTHDAY, " Chúc mừng ",
+                List.of()), false, "a");
+        assertThat(c.getEventTemplate()).isEqualTo("BIRTHDAY");
+        assertThat(c.getDescription()).isEqualTo("Chúc mừng");
+
+        Campaign s = service.create(5L, cmd("S1", null, CampaignType.STATIC, null, EventTemplate.BIRTHDAY, "x", List.of()),
+                false, "a");
+        assertThat(s.getEventTemplate()).isNull();
+    }
+
+    // ───────────── QA DEV-014: đầu số SMS khi gửi duyệt ─────────────
+
+    @Test
+    @DisplayName("Gửi duyệt: SMS thiếu đầu số → 400 field actionGroups[0].actions[0].senderId (Chưa chọn đầu số gửi)")
+    void submitRequiresSender() {
+        readySegment(100);
+        when(senderRepo.findEnabledCodes()).thenReturn(List.of("118"));
+        assertThatThrownBy(() -> service.create(5L, cmd("S2", null, null, null, null, null, List.of(smsGroup("  "))), true, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::field, FieldViolation::messageKey)
+                        .containsExactly(org.assertj.core.groups.Tuple.tuple("actionGroups[0].actions[0].senderId",
+                                "error.validation.senderRequired")));
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt: đầu số đã tắt / không có trong danh mục → 400 (Đầu số không tồn tại hoặc đã bị tắt)")
+    void submitRejectsDisabledSender() {
+        readySegment(100);
+        when(senderRepo.findEnabledCodes()).thenReturn(List.of("118", "UNITEL"));
+        assertThatThrownBy(() -> service.create(5L, cmd("S3", null, null, null, null, null, List.of(smsGroup("209"))), true, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::messageKey).containsExactly("error.validation.senderInvalid"));
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt với đầu số đang bật (không phân biệt hoa thường) → PENDING_APPROVAL; lưu nháp thiếu đầu số vẫn được")
+    void validSenderAndDraftWithoutSender() {
+        readySegment(100);
+        when(senderRepo.findEnabledCodes()).thenReturn(List.of("UNITEL"));
+        assertThat(service.create(5L, cmd("S4", null, null, null, null, null, List.of(smsGroup("unitel"))), true, "a")
+                .getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
+
+        assertThat(service.create(5L, cmd("S5", null, null, null, null, null, List.of(smsGroup(null))), false, "a")
+                .getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    // ───────────── QA DEV-010: không tự duyệt / từ chối ─────────────
+
+    @Test
+    @DisplayName("Người tạo tự duyệt → 403 SELF_APPROVAL_FORBIDDEN, trạng thái và lịch sử không đổi")
+    void selfApprovalBlocked() {
+        Campaign c = stored(CampaignStatus.PENDING_APPROVAL);
+        c.setCreatedBy("admin_bsd");
+        assertCode(() -> service.approve(5L, 1L, "ADMIN_BSD", false), ErrorCode.SELF_APPROVAL_FORBIDDEN);
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
+        assertThat(c.getHistory()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Người tạo tự từ chối → 403 SELF_APPROVAL_FORBIDDEN")
+    void selfRejectBlocked() {
+        stored(CampaignStatus.PENDING_APPROVAL).setCreatedBy("admin_bsd");
+        assertCode(() -> service.reject(5L, 1L, "không đạt", "admin_bsd", false), ErrorCode.SELF_APPROVAL_FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("Người khác duyệt chiến dịch → OK; SUPER_ADMIN tự duyệt chiến dịch của mình → OK")
+    void otherOrSuperAdminCanApprove() {
+        Campaign c = stored(CampaignStatus.PENDING_APPROVAL);
+        c.setCreatedBy("admin_bsd");
+        assertThat(service.approve(5L, 1L, "owner_bsd", false).getStatus()).isEqualTo(CampaignStatus.RUNNING);
+
+        c.setStatus(CampaignStatus.PENDING_APPROVAL);
+        c.setCreatedBy("superadmin");
+        assertThat(service.approve(5L, 1L, "superadmin", true).getStatus()).isEqualTo(CampaignStatus.RUNNING);
+    }
+
+    @Test
+    @DisplayName("Thứ tự kiểm: tự duyệt (403) trước sai trạng thái (409)")
+    void selfCheckBeforeStatus() {
+        stored(CampaignStatus.RUNNING).setCreatedBy("admin_bsd");
+        assertCode(() -> service.approve(5L, 1L, "admin_bsd", false), ErrorCode.SELF_APPROVAL_FORBIDDEN);
+        assertCode(() -> service.approve(5L, 1L, "owner_bsd", false), ErrorCode.INVALID_TRANSITION);
     }
 }

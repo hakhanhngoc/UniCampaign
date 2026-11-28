@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   Building2,
+  ChartColumn,
   LayoutDashboard,
   Layers,
   Megaphone,
@@ -53,6 +54,7 @@ export const NAV: NavGroup[] = [
   {
     key: 'system',
     items: [
+      { key: 'systemDashboard', to: '/admin/dashboard', icon: ChartColumn, superAdmin: true },
       { key: 'adminWorkspaces', to: '/admin/workspaces', icon: Layers, superAdmin: true },
       { key: 'adminUsers', to: '/admin/users', icon: Users, superAdmin: true },
       { key: 'adminRoles', to: '/admin/roles', icon: ShieldCheck, superAdmin: true },

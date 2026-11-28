@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
-import type { AuditLog, PageQuery, Permission, PermissionDef, RoleDef, SystemRole, UserDto, WorkspaceRole } from '@/api/types'
+import type { AdminDashboardSummary, AuditLog, PageQuery, Permission, PermissionDef, RoleDef, SystemRole, TopWorkspace, UserDto, WorkspaceRole } from '@/api/types'
 import { meKey } from '@/features/auth/api'
 
 // ───── Người dùng ─────
@@ -76,6 +76,8 @@ export interface AuditQuery extends PageQuery {
   actor?: string
   actionType?: string
   entityType?: string
+  /** SUCCESS | FAILED (QA DEV-001) */
+  status?: string
   from?: string
   to?: string
 }
@@ -88,4 +90,21 @@ export function useAuditLogs(q: AuditQuery) {
 }
 export function exportAuditLogs(q: AuditQuery) {
   return download('/audit-logs/export', cleanParams({ ...q, page: undefined, size: undefined }), `nhat-ky-${Date.now()}.xlsx`)
+}
+
+// ───── Dashboard Super Admin — dữ liệu toàn hệ thống, query key không chứa workspace id (QA DEV-022) ─────
+export function useAdminDashboardSummary(periodDays = 7) {
+  return useQuery({
+    queryKey: ['admin', 'dashboard', 'summary', periodDays],
+    queryFn: () => request<AdminDashboardSummary>({ url: '/admin/dashboard/summary', params: { periodDays } }),
+  })
+}
+export function useTopWorkspaces(limit = 10) {
+  return useQuery({
+    queryKey: ['admin', 'dashboard', 'top-workspaces', limit],
+    queryFn: () => request<TopWorkspace[]>({ url: '/admin/dashboard/top-workspaces', params: { limit } }),
+  })
+}
+export function exportTopWorkspaces(limit = 10) {
+  return download('/admin/dashboard/export/top-workspaces', { limit }, 'top-workspaces.xlsx')
 }

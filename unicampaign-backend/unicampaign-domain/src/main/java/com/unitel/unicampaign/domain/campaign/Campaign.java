@@ -86,6 +86,17 @@ public class Campaign {
     @Column(name = "TARGET_COUNT", nullable = false)
     private long targetCount;
 
+    /** V5 (QA DEV-005): giới hạn số KH chạy thử — chỉ khi MODE = TEST (1..1000), OFFICIAL → null. */
+    @Column(name = "TEST_LIMIT")
+    private Integer testLimit;
+
+    /**
+     * V5 (QA DEV-006): mã template sự kiện ({@link CampaignEnums.EventTemplate}) — chỉ khi TYPE = EVENT. Lưu chuỗi
+     * (không @Enumerated) để dữ liệu cũ ngoài danh mục vẫn đọc được.
+     */
+    @Column(name = "EVENT_TEMPLATE", length = 64)
+    private String eventTemplate;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "CHANNELS", nullable = false, columnDefinition = "jsonb")
     private List<Channel> channels = new ArrayList<>();

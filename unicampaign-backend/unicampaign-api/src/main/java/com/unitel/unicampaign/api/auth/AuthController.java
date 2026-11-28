@@ -26,7 +26,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Contract §3 — Auth. */
+/**
+ * Contract §3 — Auth. Đăng nhập thất bại vẫn ghi nhật ký LOGIN/FAILED (QA DEV-001): actor = username đã nhập
+ * (chữ thường), VSA không xác định được user → actor {@code vsa}.
+ */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/auth")
 @RequiredArgsConstructor
@@ -41,7 +44,8 @@ public class AuthController {
     @Operation(summary = "Đăng nhập bằng username/mật khẩu",
             description = "Sai thông tin → 401 UNAUTHORIZED; tài khoản bị khoá → 403 USER_LOCKED.")
     @Auditable(actionType = "LOGIN", entityType = "USER",
-            actor = "#result.user.username", actorId = "#result.user.id", entityId = "#result.user.id",
+            actor = "#result != null ? #result.user.username : #req.username?.trim()?.toLowerCase()",
+            actorId = "#result?.user?.id", entityId = "#result?.user?.id",
             summary = "'Đăng nhập bằng mật khẩu'")
     public ApiResponse<AuthTokens> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
         return ApiResponse.ok(AuthTokens.from(authService.login(req.username(), req.password(),
@@ -76,7 +80,8 @@ public class AuthController {
     @Operation(summary = "Đăng nhập bằng ticket VSA (CAS 2.0)",
             description = "VSA tắt → 400 VSA_DISABLED; user VSA chưa có tài khoản ACTIVE → 403 VSA_USER_NOT_PROVISIONED.")
     @Auditable(actionType = "LOGIN", entityType = "USER",
-            actor = "#result.user.username", actorId = "#result.user.id", entityId = "#result.user.id",
+            actor = "#result != null ? #result.user.username : 'vsa'",
+            actorId = "#result?.user?.id", entityId = "#result?.user?.id",
             summary = "'Đăng nhập qua VSA'")
     public ApiResponse<AuthTokens> vsaLogin(@Valid @RequestBody VsaLoginRequest req, HttpServletRequest http) {
         return ApiResponse.ok(AuthTokens.from(authService.vsaLogin(req.ticket(), req.service(),

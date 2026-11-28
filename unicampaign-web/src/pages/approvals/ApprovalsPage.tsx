@@ -6,6 +6,7 @@ import { BadgeCheck, Check, ExternalLink, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { CampaignSummary } from '@/api/types'
 import { useApprovals, useCampaign, useReviewCampaign } from '@/features/campaign/api'
+import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
@@ -24,7 +25,9 @@ import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
 function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reject') => void }) {
   const { t } = useTranslation()
   const { data: c, isLoading } = useCampaign(id)
+  const isOwn = useIsOwnCampaign()
   if (isLoading || !c) return <Skeleton className="m-6 h-80" />
+  const own = isOwn(c.createdBy)
   return (
     <>
       <div className="border-b px-6 py-5 pr-12">
@@ -90,15 +93,18 @@ function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reje
             {t('approval.openDetail')}
           </Link>
         </Button>
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" className="text-danger hover:text-danger" onClick={() => onDecide('reject')}>
-            <X />
-            {t('approval.reject')}
-          </Button>
-          <Button onClick={() => onDecide('approve')}>
-            <Check />
-            {t('approval.approve')}
-          </Button>
+        <div className="ml-auto flex flex-col items-end gap-1">
+          <div className="flex gap-2" title={own ? t('approval.selfNote') : undefined}>
+            <Button variant="outline" className="text-danger hover:text-danger" disabled={own} onClick={() => onDecide('reject')}>
+              <X />
+              {t('approval.reject')}
+            </Button>
+            <Button disabled={own} onClick={() => onDecide('approve')}>
+              <Check />
+              {t('approval.approve')}
+            </Button>
+          </div>
+          {own && <p className="text-xs text-muted-foreground">{t('approval.selfNote')}</p>}
         </div>
       </div>
     </>
@@ -116,6 +122,8 @@ export default function ApprovalsPage() {
   const focus = Number(sp.get('focus')) || null
   const [decision, setDecision] = React.useState<null | { id: number; d: 'approve' | 'reject' }>(null)
   const [reason, setReason] = React.useState('')
+  // QA DEV-010 (PO 28/11/2026): người tạo không tự duyệt / từ chối, trừ SUPER_ADMIN — BE vẫn kiểm (403)
+  const isOwn = useIsOwnCampaign()
 
   const setFocus = (id: number | null) => {
     const n = new URLSearchParams(sp)
@@ -162,16 +170,22 @@ export default function ApprovalsPage() {
       key: 'act',
       header: '',
       align: 'right',
-      cell: (c) => (
-        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setDecision({ id: c.id, d: 'reject' })}>
-            {t('approval.reject')}
-          </Button>
-          <Button size="sm" variant="soft" onClick={() => setDecision({ id: c.id, d: 'approve' })}>
-            {t('approval.approve')}
-          </Button>
-        </div>
-      ),
+      cell: (c) => {
+        const own = isOwn(c.createdBy)
+        return (
+          <div className="flex flex-col items-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-end gap-1" title={own ? t('approval.selfNote') : undefined}>
+              <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={own} onClick={() => setDecision({ id: c.id, d: 'reject' })}>
+                {t('approval.reject')}
+              </Button>
+              <Button size="sm" variant="soft" disabled={own} onClick={() => setDecision({ id: c.id, d: 'approve' })}>
+                {t('approval.approve')}
+              </Button>
+            </div>
+            {own && <span className="text-[11px] whitespace-nowrap text-muted-foreground">{t('approval.selfNote')}</span>}
+          </div>
+        )
+      },
     },
   ]
 

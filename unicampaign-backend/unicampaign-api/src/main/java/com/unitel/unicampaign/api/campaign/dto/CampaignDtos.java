@@ -6,6 +6,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.EventTemplate;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
@@ -59,7 +60,8 @@ public final class CampaignDtos {
                                     double sentRate, double openRate, double conversionRate, Double uplift,
                                     String description, Language language, List<String> testIsdns,
                                     List<ActionGroup> actionGroups, CampaignSchedule schedule, CampaignGoal goal,
-                                    BudgetDto budget, String rejectReason, List<HistoryEntry> history) {
+                                    BudgetDto budget, String rejectReason, List<HistoryEntry> history,
+                                    Integer testLimit, String eventTemplate) {
 
         public static CampaignDetailDto from(Campaign c) {
             CampaignSummaryDto s = CampaignSummaryDto.from(c);
@@ -68,11 +70,15 @@ public final class CampaignDtos {
                     s.createdAt(), s.createdBy(), s.expectedCost(), s.sentRate(), s.openRate(), s.conversionRate(),
                     s.uplift(), c.getDescription(), c.getLanguage(), c.getTestIsdns(), c.getActionGroups(), c.getSchedule(),
                     c.getGoal(), new BudgetDto(money(c.getBudgetExpected()), money(c.getBudgetMax())), c.getRejectReason(),
-                    c.getHistory());
+                    c.getHistory(), c.getTestLimit(), c.getEventTemplate());
         }
     }
 
-    /** = FE CampaignInput. targetCount/startAt/endAt cấp ngoài: BE tự tính (startAt/endAt chỉ dự phòng khi schedule thiếu). */
+    /**
+     * = FE CampaignInput. targetCount/startAt/endAt cấp ngoài: BE tự tính (startAt/endAt chỉ dự phòng khi schedule thiếu).
+     * testLimit: bắt buộc 1..1000 khi mode = TEST (OFFICIAL bỏ qua); eventTemplate: bắt buộc khi type = EVENT — mã ngoài
+     * danh mục → 400 VALIDATION_ERROR (field eventTemplate).
+     */
     public record CampaignRequest(
             @NotBlank @Size(max = 255) String name,
             @Size(max = 2000) String description,
@@ -89,12 +95,14 @@ public final class CampaignDtos {
             @Size(max = 10) List<ActionGroup> actionGroups,
             CampaignSchedule schedule,
             CampaignGoal goal,
-            BudgetDto budget) {
+            BudgetDto budget,
+            Integer testLimit,
+            EventTemplate eventTemplate) {
 
         public CampaignCommand toCommand() {
             return new CampaignCommand(name, description, mode, type, groupId, segmentId, channels, language, testIsdns,
                     actionGroups, schedule, goal, budget == null ? null : budget.expected(),
-                    budget == null ? null : budget.max(), startAt, endAt);
+                    budget == null ? null : budget.max(), startAt, endAt, testLimit, eventTemplate);
         }
     }
 

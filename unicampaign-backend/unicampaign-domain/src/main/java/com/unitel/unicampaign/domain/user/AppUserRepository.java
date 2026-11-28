@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByUsername(String username);
 
     boolean existsByUsername(String username);
+
+    /** Số user đã có tại thời điểm {@code until} (Dashboard Super Admin — QA DEV-022). */
+    long countByCreatedAtLessThanEqual(Instant until);
 
     @Query("SELECT u FROM AppUser u WHERE LOWER(u.email) = :email ORDER BY u.id")
     List<AppUser> findByEmailLower(@Param("email") String emailLower);

@@ -22,7 +22,7 @@ Lỗi (HTTP status đúng ngữ nghĩa 400/401/403/404/409/500):
 { "success": false, "data": null, "message": "Thông báo đã dịch theo Accept-Language",
   "statusCode": "MEMBER_DUPLICATE", "requestId": "a1b2c3", "errors": [{ "field": "role", "message": "..." }] }
 ```
-`statusCode` lỗi chuẩn: `UNAUTHORIZED` (401), `TOKEN_EXPIRED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `VALIDATION_ERROR` (400, có `errors`), `INVALID_PARAM` (400), `BAD_REQUEST_BODY` (400), `CONFLICT` (409), `INTERNAL_ERROR` (500), cộng các mã nghiệp vụ ở từng mục.
+`statusCode` lỗi chuẩn: `UNAUTHORIZED` (401), `TOKEN_EXPIRED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `VALIDATION_ERROR` (400, có `errors`), `INVALID_PARAM` (400), `BAD_REQUEST_BODY` (400), `CONFLICT` (409), `INTERNAL_ERROR` (500), cộng các mã nghiệp vụ ở từng mục (mã thêm đợt QA 28/11/2026: `SELF_APPROVAL_FORBIDDEN` 403, `CAMPAIGN_NAME_DUPLICATE` 409 — §9).
 
 ### Header
 - `Authorization: Bearer <accessToken>` — mọi endpoint trừ `/auth/login`, `/auth/refresh`, `/auth/vsa/*`.
@@ -43,8 +43,9 @@ Lỗi (HTTP status đúng ngữ nghĩa 400/401/403/404/409/500):
 | Code | OWNER | ADMIN | MEMBER |
 |---|---|---|---|
 | `WORKSPACE_VIEW` | ✔ | ✔ | ✔ |
-| `WORKSPACE_UPDATE` | ✔ | ✔ | |
-| `MEMBER_MANAGE` | ✔ | ✔ | |
+| `WORKSPACE_UPDATE` | ✔ | | |
+| `MEMBER_ADD` — thêm thành viên | ✔ | ✔ | |
+| `MEMBER_MANAGE` — đổi vai trò / gỡ thành viên | ✔ | | |
 | `CAMPAIGN_VIEW` | ✔ | ✔ | ✔ |
 | `CAMPAIGN_CREATE` | ✔ | ✔ | ✔ |
 | `CAMPAIGN_UPDATE` | ✔ | ✔ | ✔ |
@@ -54,6 +55,8 @@ Lỗi (HTTP status đúng ngữ nghĩa 400/401/403/404/409/500):
 | `SEGMENT_MANAGE` | ✔ | ✔ | ✔ |
 | `SECRET_KEY_MANAGE` | ✔ | | |
 | `REPORT_VIEW` | ✔ | ✔ | ✔ |
+
+Theo quyết định PO ngày 28/11/2026 (QA DEV-003): chỉ OWNER đổi vai trò, gỡ thành viên, sửa workspace; ADMIN chỉ thêm thành viên vai trò ADMIN/MEMBER (SRS 3.3.4, 3.4.2–3.4.4). Ma trận mặc định áp dụng qua migration V6 (OWNER 13 quyền, ADMIN 10, MEMBER 7); SUPER_ADMIN vẫn sửa được ma trận. Workspace không có OWNER thì chỉ SUPER_ADMIN đổi vai trò / gỡ / sửa workspace được.
 
 Quy tắc thành viên (SRS 3.4): chỉ OWNER được gán/thu hồi vai trò OWNER; không đổi vai trò của chính mình; không gỡ OWNER; không tự gỡ mình; không thêm trùng.
 
@@ -79,6 +82,7 @@ MyWorkspace = { id: number; code: string; name: string; status: 'ACTIVE' | 'LOCK
                 permissions: string[] /* SUPER_ADMIN: toàn bộ */ }
 ```
 Access token 30 phút; refresh token 7 ngày (lưu hash). 401 `TOKEN_EXPIRED` khi access token hết hạn → FE gọi `/auth/refresh` một lần rồi gửi lại request.
+Khoá tài khoản / đổi `systemRole` có hiệu lực từ request kế tiếp: trạng thái và system role đọc theo DB mỗi request (cache ≤ 60 giây, evict ngay khi SUPER_ADMIN đổi), token cũ của user bị khoá / không còn tồn tại → 401 `UNAUTHORIZED` (QA DEV-002). DB không truy cập được → tạm dùng claim trong token.
 
 ## 4. Workspace
 
@@ -102,7 +106,7 @@ Workspace = { id: number; code: string; name: string; description: string | null
 | Method | Path | Quyền | Body / Query |
 |---|---|---|---|
 | GET | `/workspaces/{id}/members` | `WORKSPACE_VIEW` | `?page&size&query&role&status` — query tìm theo tên/username/email |
-| POST | `/workspaces/{id}/members` | `MEMBER_MANAGE` | `{ identifier /* username, email hoặc SĐT */, role }` → 404 `USER_NOT_FOUND`, 409 `MEMBER_DUPLICATE`, 403 `OWNER_ONLY` |
+| POST | `/workspaces/{id}/members` | `MEMBER_ADD` | `{ identifier /* username, email hoặc SĐT */, role }` → 404 `USER_NOT_FOUND`, 409 `MEMBER_DUPLICATE`, 403 `OWNER_ONLY` (ADMIN gán OWNER) |
 | PUT | `/workspaces/{id}/members/{memberId}/role` | `MEMBER_MANAGE` | `{ role }` → 400 `CANNOT_CHANGE_SELF`, 403 `OWNER_ONLY` |
 | DELETE | `/workspaces/{id}/members/{memberId}` | `MEMBER_MANAGE` | → 400 `CANNOT_REMOVE_OWNER` / `CANNOT_REMOVE_SELF` |
 
@@ -151,14 +155,17 @@ PriceQuote = { id: number; name: string; note: string | null; status: 'DRAFT' | 
 
 | Method | Path | Quyền |
 |---|---|---|
-| GET | `/audit-logs?page&size&actor&actionType&entityType&from&to` | SUPER_ADMIN: tất cả; còn lại cần `REPORT_VIEW` + 🏢 (chỉ log của workspace đó) |
-| GET | `/audit-logs/export?…cùng filter` | như trên; trả file `.xlsx` (không bọc envelope) |
+| GET | `/audit-logs?page&size&actor&actionType&entityType&status&from&to` | SUPER_ADMIN: tất cả; còn lại cần `REPORT_VIEW` + 🏢 (chỉ log của workspace đó) |
+| GET | `/audit-logs/export?…cùng filter` | như trên; trả file `.xlsx` (không bọc envelope), có cột Trạng thái và Mã lỗi |
 
 ```ts
 AuditLog = { id: number; actor: string; actionType: string; entityType: string; entityId: string | null;
-             summary: string | null; detailJson: string | null; workspaceId: number | null; ip: string | null; createdAt: string }
+             summary: string | null; detailJson: string | null; workspaceId: number | null; ip: string | null; createdAt: string;
+             status: 'SUCCESS' | 'FAILED'; errorCode: string | null /* statusCode client nhận khi FAILED */ }
 ```
-`actionType`: `LOGIN | CREATE | UPDATE | DELETE | LOCK | UNLOCK | APPROVE | REJECT | SUBMIT | RESET_PASSWORD | IMPORT | EXPORT | CHANGE_ROLE | ...`
+- `status` (QA DEV-001, migration V4): thao tác `@Auditable` thất bại vẫn được ghi một bản `FAILED` kèm `errorCode` = `statusCode` client nhận — gồm lỗi nghiệp vụ, bị từ chối quyền (`FORBIDDEN`), `@perm` trả 400 (`WORKSPACE_REQUIRED`, `INVALID_PARAM`), đăng nhập sai (`UNAUTHORIZED`, actor = username đã nhập) / tài khoản khoá (`USER_LOCKED`); VSA thất bại actor = `vsa`. Lỗi `@Valid` (400 trước khi vào method) không ghi. Bản ghi cũ trước V4 = `SUCCESS`. `status` sai giá trị → 400 `INVALID_PARAM`.
+- `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT`.
+- `entityType`: `USER | WORKSPACE | MEMBER | ROLE_PERMISSION | PRICE_QUOTE | CAMPAIGN | CAMPAIGN_GROUP | SEGMENT | SENDER_NUMBER | NOTIFICATION_SETTING | AUDIT_LOG | DASHBOARD` (đăng nhập ghi `USER`, sửa ma trận ghi `ROLE_PERMISSION`).
 
 ## 9. Đợt 2 — chiến dịch, tệp khách hàng, cài đặt gửi tin (BE có từ 2026-11-28, migration V3)
 
@@ -167,6 +174,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | Nhóm | Endpoint | Quyền |
 |---|---|---|
 | Tổng quan | GET `/dashboard/summary?periodDays`, `/dashboard/trend?days`, `/dashboard/channels` | REPORT_VIEW |
+| | `summary.runningCampaigns` có `previousTotal` = số đang chạy tại T₀ = now − periodDays (dựng từ lịch sử chiến dịch) và `growth`; `totalCampaigns` như cũ — công thức `growth` như §10 (QA DEV-016) | |
 | Nhóm | GET / POST `/campaign-groups` | VIEW / CREATE |
 | Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report` | CAMPAIGN_VIEW / REPORT_VIEW |
 | | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
@@ -174,10 +182,41 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | | POST `/campaigns/test-send` `{campaignId?, isdns[1..20]}` | CREATE |
 | Phê duyệt | GET `/campaign-approvals`; POST `/campaign-approvals/{id}/approve` · `/reject` `{reason}` (bắt buộc) | CAMPAIGN_APPROVE |
 | Tệp KH | GET `/segment-attributes`; GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
-| | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
+| | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB — đuôi khác, kể cả `.txt`, → 400 `SEGMENT_FILE_INVALID`), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
+| | GET `/segments/import-template` — file mẫu `.xlsx` (không bọc envelope, `Content-Disposition: attachment; filename=segment-template.xlsx`): sheet đầu, dòng 1 `ISDN`, 2 số mẫu hợp lệ; import nguyên file → 2 thuê bao (QA DEV-013) | SEGMENT_MANAGE |
 | Cài đặt | GET `/settings/sender-numbers`, GET `/settings/notification` | đăng nhập |
 | | POST / PUT `/settings/sender-numbers[/{id}]`, PUT `/settings/notification` | SUPER_ADMIN |
 
-Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
+Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%, mỗi hành động `NOTIFICATION_SMS` ở nhóm không đối chứng có đầu số; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
 Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_DUPLICATE` (409), `SEGMENT_NOT_READY` (409), `SEGMENT_FILE_INVALID` (400), `CAMPAIGN_LOCKED`, `INVALID_TRANSITION` (409).
+
+Bổ sung đợt QA 28/11/2026 (migration V5):
+- **Tên chiến dịch** (QA DEV-004): trùng (đã trim, không phân biệt hoa thường) với chiến dịch khác **cùng workspace** → 409 `CAMPAIGN_NAME_DUPLICATE` khi tạo; khi sửa chỉ kiểm nếu tên đổi (giữ nguyên tên thì không chặn, kể cả dữ liệu cũ đã trùng). Workspace khác không chặn. Nhân bản đặt tên `X (bản sao)`, đã có thì `X (bản sao 2)`, `X (bản sao 3)`… (cắt tên gốc để ≤ 255 ký tự, giữ hậu tố).
+- **`testLimit`** (QA DEV-005, `CampaignInput` / `CampaignDetail`): `mode = TEST` bắt buộc số nguyên 1..1000, thiếu / ngoài khoảng → 400 `VALIDATION_ERROR` `errors[{field: "testLimit"}]`; `OFFICIAL` → lưu `null`. `targetCount` TEST = min(tổng thuê bao của tệp, `testLimit`), `expectedCost` tính trên `targetCount` đó. Chiến dịch TEST có trước V5 nhận 1000.
+- **`eventTemplate`** (QA DEV-006): `'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'`; `type = EVENT` bắt buộc (thiếu → 400 `errors[{field: "eventTemplate"}]`, mã ngoài danh mục → 400 `VALIDATION_ERROR`), `STATIC` → `null`. `description` độc lập với template. Dữ liệu cũ `description = 'EVT:<mã>'` đã được V5 chuyển sang `eventTemplate`. Danh mục / engine sự kiện thuộc đợt 3.
+- **Đầu số SMS** (QA DEV-014): kiểm **khi gửi duyệt** (`?submit=true` hoặc `/submit`), không kiểm khi lưu nháp. `senderId` rỗng → 400 `errors[{field: "actionGroups[i].actions[j].senderId", message: "Chưa chọn đầu số gửi"}]`; không khớp (không phân biệt hoa thường) mã một đầu số **đang bật** → cùng field, "Đầu số không tồn tại hoặc đã bị tắt". Đầu số bị tắt **sau khi** đã gửi duyệt / đã duyệt không bị chặn ở đợt 2 — engine gửi tin đợt 3 xử lý tại thời điểm gửi (bỏ qua / đánh dấu lỗi bước đó).
+- **Không tự duyệt** (QA DEV-010, PO 28/11/2026): `POST /campaign-approvals/{id}/approve` · `/reject` khi `createdBy` (bản nhân bản = người nhân bản) = người gọi và người gọi không phải SUPER_ADMIN → 403 `SELF_APPROVAL_FORBIDDEN`; trạng thái / lịch sử không đổi. Thứ tự kiểm: quyền `CAMPAIGN_APPROVE` (403 `FORBIDDEN`) → lý do từ chối (400) → tồn tại (404) → tự duyệt (403) → trạng thái (409). `GET /campaign-approvals` vẫn trả cả chiến dịch do chính mình tạo.
 Giới hạn hiện tại: chưa có engine gửi tin / gateway (đợt 3) → tỉ lệ gửi/mở/chuyển đổi, báo cáo, số liệu gửi ở dashboard = 0, bắn thử trả FAILED; tệp QUERY đếm trên `LADS_SUBSCRIBER_PROFILE`, bảng này trống tới khi có job đồng bộ OCS/BI.
+
+## 10. Dashboard Super Admin (BE có từ 2026-11-29 — QA DEV-022 + DEV-016, quyết định PO 28/11/2026)
+
+SRS 3.1.1–3.1.4, 3.1.6, 3.1.7 ("Công ty" = Workspace). Tất cả `hasRole('SUPER_ADMIN')`, **không** cần `X-Workspace-Id`; user khác (kể cả OWNER) → 403 `FORBIDDEN`. FE: trang `/admin/dashboard` ("Tổng quan hệ thống").
+
+| Method | Path | Trả về `data` |
+|---|---|---|
+| GET | `/admin/dashboard/summary?periodDays=7` | `AdminDashboardSummary` |
+| GET | `/admin/dashboard/top-workspaces?limit=10` | `TopWorkspace[]` |
+| GET | `/admin/dashboard/export/top-workspaces?limit=10` | file `.xlsx` (không bọc envelope), `Content-Disposition: attachment; filename=top-workspaces.xlsx` |
+
+```ts
+Metric = { total: number; previousTotal: number | null; growth: number | null }
+AdminDashboardSummary = { activeWorkspaces: Metric; runningCampaigns: Metric; totalCampaigns: Metric; totalUsers: Metric; periodDays: number }
+TopWorkspace = { rank: number; id: number; code: string; name: string; status: 'ACTIVE' | 'LOCKED'; campaignCount: number }
+```
+- `periodDays` mặc định 7, kẹp 1–365; `limit` mặc định 10, kẹp 1–50 (không báo lỗi). T₀ = now − `periodDays` ngày.
+- `growth = round((total − previousTotal) × 100 / previousTotal, 2)` khi `previousTotal > 0`; `previousTotal = 0` ⇒ `growth = null` ("không có dữ liệu so sánh", SRS TH2) — không trả Infinity / NaN / 100%.
+- `totalUsers` / `totalCampaigns`: tổng hiện tại (mọi trạng thái) vs số bản ghi có `createdAt ≤ T₀` (chiến dịch đã xoá cứng không đếm lại được).
+- `activeWorkspaces`: số workspace `ACTIVE` hiện tại vs số workspace tạo tới T₀ mà sự kiện nhật ký `WORKSPACE` `LOCK`/`UNLOCK` `SUCCESS` mới nhất ≤ T₀ không phải `LOCK` (không có sự kiện ⇒ ACTIVE).
+- `runningCampaigns`: số `RUNNING` hiện tại vs số đang chạy tại T₀, dựng từ lịch sử chiến dịch: mục mới nhất ≤ T₀ là `START`/`RESUME` ⇒ chạy; `APPROVE` ⇒ chạy nếu lịch NOW / `startAt` null / `startAt ≤` lúc duyệt; `PAUSE`/`CANCEL`/`COMPLETE`/`REJECT`/`SUBMIT`/`CREATE` hoặc không có mục ⇒ không chạy. Cùng hàm dùng cho `/dashboard/summary` của workspace (§9).
+- Top: chỉ workspace có ≥ 1 chiến dịch (gồm cả LOCKED), giảm dần theo số chiến dịch, hoà theo `code` tăng dần, `rank` 1, 2, 3…; không có ⇒ `[]`. Excel: đúng danh sách đó (cùng `limit`), cột Hạng / Mã workspace / Tên workspace / Trạng thái / Số chiến dịch (tiêu đề theo `Accept-Language`), không có dữ liệu ⇒ chỉ dòng tiêu đề. Xuất Excel ghi nhật ký `EXPORT` / `DASHBOARD`.
+- DB lỗi ⇒ 503 `DB_UNAVAILABLE`; FE báo lỗi trên từng khối, không hiện số sai (SRS TH1).

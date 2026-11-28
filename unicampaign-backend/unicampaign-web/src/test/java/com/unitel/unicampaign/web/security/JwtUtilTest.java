@@ -5,6 +5,8 @@ import com.unitel.unicampaign.domain.auth.IssuedAccessToken;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.user.AppUser;
 import com.unitel.unicampaign.domain.user.SystemRole;
+import com.unitel.unicampaign.domain.user.UserStateService;
+import com.unitel.unicampaign.domain.user.UserStatus;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.AfterEach;
@@ -15,9 +17,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class JwtUtilTest {
 
@@ -30,6 +36,14 @@ class JwtUtilTest {
 
     private static JwtUtil jwt(Duration accessTtl) {
         return new JwtUtil(new JwtProperties(SECRET, accessTtl, Duration.ofDays(7), "unicampaign-unitel"));
+    }
+
+    /** User ACTIVE, role USER — trạng thái DB khớp claim trong token. */
+    static UserStateService activeUserState() {
+        UserStateService states = mock(UserStateService.class);
+        when(states.find(anyLong())).thenReturn(Optional.of(
+                new UserStateService.UserState(UserStatus.ACTIVE, SystemRole.USER)));
+        return states;
     }
 
     private static AppUser user() {
@@ -78,7 +92,7 @@ class JwtUtilTest {
     void filterMarksExpiredTokenAndLeavesContextEmpty() throws Exception {
         JwtUtil expired = jwt(Duration.ofMinutes(-5));
         String token = expired.issueAccessToken(user(), 1L).token();
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwt(Duration.ofMinutes(30)));
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwt(Duration.ofMinutes(30)), mock(UserStateService.class));
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/me");
         req.addHeader("Authorization", "Bearer " + token);
 
@@ -92,7 +106,7 @@ class JwtUtilTest {
     void filterAuthenticatesValidToken() throws Exception {
         JwtUtil util = jwt(Duration.ofMinutes(30));
         String token = util.issueAccessToken(user(), 9L).token();
-        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(util);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(util, activeUserState());
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/me");
         req.addHeader("Authorization", "Bearer " + token);
         MockFilterChain chain = new MockFilterChain() {

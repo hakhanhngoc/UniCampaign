@@ -27,7 +27,8 @@
     "status": "Trạng thái",
     "updatedAt": "Cập nhật",
     "view": "Xem chi tiết",
-    "viewAll": "Xem tất cả"
+    "viewAll": "Xem tất cả",
+    "close": "Đóng"
   },
   "errors": {
     "network": "Không kết nối được máy chủ. Kiểm tra mạng hoặc BE.",
@@ -79,7 +80,8 @@
     "adminWorkspaces": "Quản lý workspace",
     "adminUsers": "Người dùng",
     "adminRoles": "Phân quyền",
-    "adminSending": "Cấu hình gửi tin"
+    "adminSending": "Cấu hình gửi tin",
+    "systemDashboard": "Tổng quan hệ thống"
   },
   "layout": {
     "workspace": "Workspace",
@@ -113,7 +115,7 @@
   "perm": {
     "WORKSPACE_VIEW": "Xem workspace",
     "WORKSPACE_UPDATE": "Sửa thông tin workspace",
-    "MEMBER_MANAGE": "Quản lý thành viên",
+    "MEMBER_MANAGE": "Đổi vai trò / gỡ thành viên",
     "CAMPAIGN_VIEW": "Xem chiến dịch",
     "CAMPAIGN_CREATE": "Tạo chiến dịch",
     "CAMPAIGN_UPDATE": "Sửa / tạm dừng chiến dịch",
@@ -122,7 +124,8 @@
     "CAMPAIGN_DELETE": "Xoá chiến dịch",
     "SEGMENT_MANAGE": "Quản lý tệp khách hàng",
     "SECRET_KEY_MANAGE": "Quản lý secret key",
-    "REPORT_VIEW": "Xem báo cáo"
+    "REPORT_VIEW": "Xem báo cáo",
+    "MEMBER_ADD": "Thêm thành viên"
   },
   "permGroup": {
     "WORKSPACE": "Workspace",
@@ -320,7 +323,8 @@
     "quickApprove": "Phê duyệt nhanh",
     "quickApproveDesc": "Yêu cầu đang chờ bạn xử lý",
     "noApprovePerm": "Bạn không có quyền phê duyệt trong workspace này.",
-    "allClear": "Không còn yêu cầu nào chờ duyệt"
+    "allClear": "Không còn yêu cầu nào chờ duyệt",
+    "pendingTotal": "{{n}} chiến dịch đang chờ duyệt"
   },
   "campaign": {
     "create": "Tạo chiến dịch",
@@ -341,7 +345,8 @@
       "segment": "Tệp khách hàng",
       "channels": "Kênh",
       "time": "Thời gian",
-      "performance": "Hiệu quả"
+      "performance": "Hiệu quả",
+      "createdAt": "Ngày tạo"
     },
     "mode": {
       "OFFICIAL": "Chính thức",
@@ -440,7 +445,7 @@
       "description": "Mô tả",
       "subs": "thuê bao",
       "noSegment": "Chưa có tệp phù hợp?",
-      "testLimit": "Chiến dịch thử nghiệm chỉ gửi tối đa 1.000 khách hàng đầu tiên trong tệp.",
+      "testLimit": "Giới hạn số khách hàng chạy thử",
       "allocationHint": "Tổng tỷ lệ phân bổ của các nhóm phải bằng 100%.",
       "allocationTotal": "Tổng: {{n}}%",
       "groupName": "Tên nhóm",
@@ -528,12 +533,16 @@
         "amount": "Hành động ưu đãi cần số lượng lớn hơn 0.",
         "start": "Vui lòng chọn thời gian bắt đầu.",
         "endBeforeStart": "Thời gian kết thúc phải sau thời gian bắt đầu.",
-        "budget": "Ngân sách tối đa thấp hơn chi phí dự kiến."
+        "budget": "Ngân sách tối đa thấp hơn chi phí dự kiến.",
+        "testLimit": "Giới hạn số khách hàng chạy thử phải là số nguyên từ 1 đến 1.000.",
+        "eventTemplate": "Vui lòng chọn template sự kiện.",
+        "sender": "Có hành động SMS chưa chọn đầu số gửi."
       },
       "newGroup": "Tạo nhóm mới",
       "newGroupName": "Tên nhóm",
       "newGroupRequired": "Vui lòng nhập tên nhóm",
-      "groupCreated": "Đã tạo nhóm chiến dịch"
+      "groupCreated": "Đã tạo nhóm chiến dịch",
+      "testLimitHint": "Từ 1 đến {{max}}. Số khách hàng nhận tin thử = min(số thuê bao của tệp, giới hạn)."
     }
   },
   "approval": {
@@ -543,7 +552,6 @@
     "requestedBy": "Người gửi",
     "approve": "Duyệt",
     "reject": "Từ chối",
-    "review": "Xem xét",
     "preview": "Xem trước chiến dịch",
     "contentPreview": "Nội dung sẽ gửi",
     "openDetail": "Mở chi tiết",
@@ -555,7 +563,8 @@
     "approved": "Đã duyệt chiến dịch",
     "rejected": "Đã từ chối chiến dịch",
     "emptyTitle": "Không có chiến dịch chờ duyệt",
-    "emptyDesc": "Mọi yêu cầu đã được xử lý."
+    "emptyDesc": "Mọi yêu cầu đã được xử lý.",
+    "selfNote": "Không thể tự duyệt chiến dịch của bạn"
   },
   "segment": {
     "desc": "Tệp khách hàng dùng lại cho nhiều chiến dịch trong workspace.",
@@ -596,7 +605,8 @@
     "members": "Danh sách khách hàng",
     "phone": "Số thuê bao",
     "notReady": "Tệp chưa sẵn sàng",
-    "notReadyDesc": "Hệ thống đang xử lý hoặc tạo tệp thất bại."
+    "notReadyDesc": "Hệ thống đang xử lý hoặc tạo tệp thất bại.",
+    "downloadTemplate": "Tải file mẫu"
   },
   "workspace": {
     "name": "Tên workspace",
@@ -631,7 +641,12 @@
     "remove": "Gỡ khỏi workspace",
     "removeTitle": "Gỡ thành viên?",
     "removeDesc": "{{name}} sẽ mất quyền truy cập workspace. Thao tác không thể hoàn tác.",
-    "removed": "Đã gỡ thành viên"
+    "removed": "Đã gỡ thành viên",
+    "detailTitle": "Thông tin thành viên",
+    "fullName": "Họ tên",
+    "username": "Tên đăng nhập",
+    "email": "Email",
+    "phone": "Số điện thoại"
   },
   "price": {
     "desc": "Đơn giá từng loại hành động — dùng để ước tính và tính chi phí chiến dịch.",
@@ -667,7 +682,12 @@
     "summary": "Nội dung",
     "actorPh": "Lọc theo người thực hiện…",
     "allActions": "Tất cả hành động",
-    "allEntities": "Tất cả đối tượng"
+    "allEntities": "Tất cả đối tượng",
+    "view": "Xem chi tiết nhật ký",
+    "detailTitle": "Chi tiết nhật ký hệ thống",
+    "workspaceId": "Workspace ID",
+    "errorCode": "Mã lỗi",
+    "detail": "Nội dung thay đổi"
   },
   "auditAction": {
     "LOGIN": "Đăng nhập",
@@ -681,17 +701,26 @@
     "SUBMIT": "Gửi duyệt",
     "CHANGE_ROLE": "Đổi vai trò",
     "RESET_PASSWORD": "Đặt lại mật khẩu",
-    "IMPORT": "Import"
+    "IMPORT": "Import",
+    "PAUSE": "Tạm dừng",
+    "RESUME": "Tiếp tục",
+    "CANCEL": "Huỷ",
+    "CHANGE_PASSWORD": "Đổi mật khẩu",
+    "EXPORT": "Xuất Excel"
   },
   "auditEntity": {
-    "AUTH": "Đăng nhập",
     "USER": "Người dùng",
     "WORKSPACE": "Workspace",
     "MEMBER": "Thành viên",
-    "ROLE": "Vai trò",
     "PRICE_QUOTE": "Bảng giá",
     "CAMPAIGN": "Chiến dịch",
-    "SEGMENT": "Tệp khách hàng"
+    "SEGMENT": "Tệp khách hàng",
+    "ROLE_PERMISSION": "Vai trò – quyền",
+    "CAMPAIGN_GROUP": "Nhóm chiến dịch",
+    "SENDER_NUMBER": "Đầu số gửi",
+    "NOTIFICATION_SETTING": "Cài đặt gửi tin",
+    "AUDIT_LOG": "Nhật ký hệ thống",
+    "DASHBOARD": "Tổng quan hệ thống"
   },
   "adminWs": {
     "desc": "Tạo workspace cho từng phòng ban và gán chủ sở hữu.",
@@ -749,5 +778,24 @@
     "refund": "Hoàn tài nguyên đã trừ khi gửi thất bại",
     "silentDefault": "Bật khung giờ không gửi mặc định",
     "defaultLang": "Ngôn ngữ nội dung mặc định"
+  },
+  "auditStatus": {
+    "SUCCESS": "Thành công",
+    "FAILED": "Thất bại"
+  },
+  "adminDash": {
+    "desc": "Số liệu toàn hệ thống, so sánh với {{n}} ngày trước.",
+    "activeWorkspaces": "Workspace hoạt động",
+    "runningCampaigns": "Chiến dịch đang chạy",
+    "totalCampaigns": "Tổng chiến dịch",
+    "totalUsers": "Tổng người dùng",
+    "loadError": "Không tải được số liệu",
+    "topTitle": "Top workspace theo số chiến dịch",
+    "topDesc": "Xếp hạng theo tổng số chiến dịch (mọi trạng thái).",
+    "rank": "Hạng",
+    "code": "Mã",
+    "name": "Tên workspace",
+    "campaignCount": "Số chiến dịch",
+    "emptyTop": "Chưa có workspace nào phát sinh chiến dịch"
   }
 }

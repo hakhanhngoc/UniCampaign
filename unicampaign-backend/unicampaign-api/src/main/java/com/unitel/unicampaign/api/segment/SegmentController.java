@@ -20,6 +20,7 @@ import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentAttribute;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentType;
+import com.unitel.unicampaign.domain.segment.SegmentImportTemplate;
 import com.unitel.unicampaign.domain.segment.SegmentService;
 import com.unitel.unicampaign.domain.segment.SegmentService.BulkDeleteResult;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,7 +28,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +55,9 @@ import java.util.Map;
 @WorkspaceScoped
 @Tag(name = "segment", description = "Tệp khách hàng")
 public class SegmentController {
+
+    private static final MediaType XLSX =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final SegmentService service;
     private final WorkspaceContext workspace;
@@ -129,6 +135,18 @@ public class SegmentController {
             return ApiResponse.ok(dto(service.importFile(workspace.requireWorkspaceId(), name, description,
                     file.getOriginalFilename(), in, CurrentUser.require().username())));
         }
+    }
+
+    @GetMapping("/segments/import-template")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Tải file mẫu import tệp khách hàng (.xlsx, không bọc envelope)",
+            description = "Sheet đầu, dòng 1 tiêu đề ISDN, 2 số mẫu hợp lệ — import nguyên file → 2 thuê bao.")
+    public ResponseEntity<byte[]> importTemplate() {
+        workspace.requireWorkspaceId();
+        return ResponseEntity.ok()
+                .contentType(XLSX)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + SegmentImportTemplate.FILE_NAME)
+                .body(SegmentImportTemplate.xlsx());
     }
 
     @PostMapping("/segments/estimate")

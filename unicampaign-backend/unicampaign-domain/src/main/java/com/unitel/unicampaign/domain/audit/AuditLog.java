@@ -2,6 +2,8 @@ package com.unitel.unicampaign.domain.audit;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -61,4 +63,13 @@ public class AuditLog {
 
     @Column(name = "CREATED_AT", nullable = false)
     private Instant createdAt;
+
+    /** V4 (QA DEV-001): kết quả thao tác. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "STATUS", nullable = false, length = 16)
+    private AuditStatus status;
+
+    /** statusCode client nhận khi FAILED; null khi SUCCESS. */
+    @Column(name = "ERROR_CODE", length = 64)
+    private String errorCode;
 }

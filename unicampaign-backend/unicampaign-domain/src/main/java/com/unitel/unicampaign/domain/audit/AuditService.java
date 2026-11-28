@@ -22,13 +22,14 @@ public class AuditService {
 
     private final AuditLogRepository repo;
 
-    /** actor tìm "chứa" (không phân biệt hoa thường); actionType/entityType so khớp chính xác. */
+    /** actor tìm "chứa" (không phân biệt hoa thường); actionType/entityType/status so khớp chính xác. */
     @Transactional(readOnly = true)
     public Page<AuditLog> search(AuditFilter f, Pageable pageable) {
         return repo.search(Texts.likePattern(f.actor()),
                 Texts.trimToNull(f.actionType()),
                 Texts.trimToNull(f.entityType()),
                 f.workspaceId(),
+                f.status(),
                 f.from() == null ? NO_LOWER_BOUND : f.from(),
                 f.to() == null ? NO_UPPER_BOUND : f.to(),
                 pageable);

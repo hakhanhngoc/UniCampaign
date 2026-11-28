@@ -1,41 +1,137 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Download, ScrollText } from 'lucide-react'
+import { Download, Eye, ScrollText } from 'lucide-react'
 import { errorMessage } from '@/api/client'
-import type { AuditLog } from '@/api/types'
+import type { AuditLog, AuditStatus } from '@/api/types'
 import { exportAuditLogs, useAuditLogs } from '@/features/admin/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Button } from '@/components/ui/button'
-import { Badge, type BadgeVariant } from '@/components/ui/badge'
+import { Badge, StatusDot, type BadgeVariant } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fmtDateTime } from '@/lib/format'
 
-const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'LOCK', 'UNLOCK', 'APPROVE', 'REJECT', 'SUBMIT', 'CHANGE_ROLE', 'RESET_PASSWORD', 'IMPORT']
-const ENTITIES = ['AUTH', 'USER', 'WORKSPACE', 'MEMBER', 'ROLE', 'PRICE_QUOTE', 'CAMPAIGN', 'SEGMENT']
-const TONE: Record<string, BadgeVariant> = { CREATE: 'success', APPROVE: 'success', UNLOCK: 'success', DELETE: 'danger', REJECT: 'danger', LOCK: 'warning', UPDATE: 'info', CHANGE_ROLE: 'info', SUBMIT: 'brand' }
+// Đúng các mã BE đang ghi (QA DEV-009) — giữ đồng bộ với DYNAMIC.auditAction / auditEntity của check-i18n.mjs và CT §8
+const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT']
+const ENTITIES = ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'AUDIT_LOG', 'DASHBOARD']
+const STATUSES: AuditStatus[] = ['SUCCESS', 'FAILED']
+const TONE: Record<string, BadgeVariant> = {
+  CREATE: 'success',
+  APPROVE: 'success',
+  UNLOCK: 'success',
+  RESUME: 'success',
+  DELETE: 'danger',
+  REJECT: 'danger',
+  CANCEL: 'danger',
+  LOCK: 'warning',
+  PAUSE: 'warning',
+  RESET_PASSWORD: 'warning',
+  UPDATE: 'info',
+  CHANGE_ROLE: 'info',
+  CHANGE_PASSWORD: 'info',
+  SUBMIT: 'brand',
+}
+
+function AuditStatusBadge({ status }: { status: AuditStatus }) {
+  const { t } = useTranslation()
+  return <StatusDot variant={status === 'FAILED' ? 'danger' : 'success'}>{t(`auditStatus.${status}`)}</StatusDot>
+}
+
+/** detailJson pretty-print; không parse được thì hiện nguyên chuỗi. */
+function prettyJson(raw: string | null) {
+  if (!raw) return '—'
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2)
+  } catch {
+    return raw
+  }
+}
+
+/** Popup chỉ đọc — dữ liệu lấy từ dòng đã tải, không gọi thêm API (SRS 3.1.9, QA DEV-008). */
+function AuditDetailDialog({ log, onClose }: { log: AuditLog | null; onClose: () => void }) {
+  const { t } = useTranslation()
+  const rows: [string, React.ReactNode][] = log
+    ? [
+        [t('audit.time'), fmtDateTime(log.createdAt)],
+        [t('audit.actor'), log.actor],
+        ['IP', log.ip ?? '—'],
+        [t('audit.action'), t(`auditAction.${log.actionType}`, { defaultValue: log.actionType })],
+        [t('audit.entity'), `${t(`auditEntity.${log.entityType}`, { defaultValue: log.entityType })}${log.entityId ? ` #${log.entityId}` : ''}`],
+        [t('audit.workspaceId'), log.workspaceId ?? '—'],
+        [t('common.status'), <AuditStatusBadge status={log.status} />],
+        [t('audit.errorCode'), log.errorCode ? <span className="font-mono">{log.errorCode}</span> : '—'],
+      ]
+    : []
+  return (
+    <Dialog open={!!log} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-2xl" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t('audit.detailTitle')}</DialogTitle>
+        </DialogHeader>
+        {log && (
+          <div className="grid gap-4 text-sm">
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              {rows.map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="mt-0.5 font-medium break-words">{v}</dd>
+                </div>
+              ))}
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-muted-foreground">{t('audit.summary')}</dt>
+                <dd className="mt-0.5">{log.summary ?? '—'}</dd>
+              </div>
+            </dl>
+            <div>
+              <div className="mb-1.5 text-xs text-muted-foreground">{t('audit.detail')}</div>
+              <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap break-all scrollbar-thin">{prettyJson(log.detailJson)}</pre>
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t('common.close')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export default function AuditLogPage() {
   const { t } = useTranslation()
   const [page, setPage] = React.useState(0)
-  const [f, setF] = React.useState({ actor: '', actionType: '', entityType: '', from: '', to: '' })
+  const [f, setF] = React.useState({ actor: '', actionType: '', entityType: '', status: '', from: '', to: '' })
   const set = (k: keyof typeof f, v: string) => {
     setF((x) => ({ ...x, [k]: v }))
     setPage(0)
   }
   const list = useAuditLogs({ page, size: 20, ...f })
   const [exporting, setExporting] = React.useState(false)
+  const [viewing, setViewing] = React.useState<AuditLog | null>(null)
 
   const columns: Column<AuditLog>[] = [
     { key: 'time', header: t('audit.time'), cell: (a) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDateTime(a.createdAt)}</span> },
     { key: 'actor', header: t('audit.actor'), cell: (a) => <span className="font-medium">{a.actor}</span> },
     { key: 'action', header: t('audit.action'), cell: (a) => <Badge variant={TONE[a.actionType] ?? 'neutral'}>{t(`auditAction.${a.actionType}`, { defaultValue: a.actionType })}</Badge> },
     { key: 'entity', header: t('audit.entity'), cell: (a) => <span className="text-[13px] text-muted-foreground">{t(`auditEntity.${a.entityType}`, { defaultValue: a.entityType })}{a.entityId && <span className="font-mono"> #{a.entityId}</span>}</span> },
+    { key: 'status', header: t('common.status'), cell: (a) => <AuditStatusBadge status={a.status} /> },
     { key: 'summary', header: t('audit.summary'), cell: (a) => <span className="text-[13px]">{a.summary}</span> },
     { key: 'ip', header: 'IP', cell: (a) => <span className="font-mono text-xs text-muted-foreground">{a.ip}</span> },
+    {
+      key: 'view',
+      header: '',
+      width: '48px',
+      cell: (a) => (
+        <Button variant="ghost" size="icon-sm" aria-label={t('audit.view')} title={t('audit.view')} onClick={() => setViewing(a)}>
+          <Eye />
+        </Button>
+      ),
+    },
   ]
 
   return (
@@ -70,7 +166,8 @@ export default function AuditLogPage() {
           <>
             <SearchInput value={f.actor} onChange={(v) => set('actor', v)} placeholder={t('audit.actorPh')} className="sm:w-56" />
             <Select className="w-40" value={f.actionType} onValueChange={(v) => set('actionType', v)} allLabel={t('audit.allActions')} options={ACTIONS.map((a) => ({ value: a, label: t(`auditAction.${a}`) }))} />
-            <Select className="w-40" value={f.entityType} onValueChange={(v) => set('entityType', v)} allLabel={t('audit.allEntities')} options={ENTITIES.map((a) => ({ value: a, label: t(`auditEntity.${a}`) }))} />
+            <Select className="w-44" value={f.entityType} onValueChange={(v) => set('entityType', v)} allLabel={t('audit.allEntities')} options={ENTITIES.map((a) => ({ value: a, label: t(`auditEntity.${a}`) }))} />
+            <Select className="w-40" value={f.status} onValueChange={(v) => set('status', v)} allLabel={t('common.allStatus')} options={STATUSES.map((s) => ({ value: s, label: t(`auditStatus.${s}`) }))} aria-label={t('common.status')} />
             <div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
               <Input type="date" className="w-40" value={f.from} onChange={(e) => set('from', e.target.value)} aria-label={t('common.from')} />
               →
@@ -86,6 +183,7 @@ export default function AuditLogPage() {
         meta={list.data?.meta}
         onPageChange={setPage}
       />
+      <AuditDetailDialog log={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

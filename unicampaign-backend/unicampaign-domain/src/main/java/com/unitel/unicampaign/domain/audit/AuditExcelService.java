@@ -47,6 +47,8 @@ public class AuditExcelService {
             {"audit.export.entityType", "Đối tượng"},
             {"audit.export.entityId", "ID đối tượng"},
             {"audit.export.workspace", "Workspace"},
+            {"audit.export.status", "Trạng thái"},
+            {"audit.export.errorCode", "Mã lỗi"},
             {"audit.export.summary", "Tóm tắt"},
             {"audit.export.ip", "IP"},
             {"audit.export.detail", "Chi tiết"}
@@ -76,16 +78,19 @@ public class AuditExcelService {
             int r = 1;
             for (AuditLog a : rows) {
                 Row out = sheet.createRow(r++);
-                out.createCell(0).setCellValue(formatTs(a.getCreatedAt()));
-                out.createCell(1).setCellValue(nullSafe(a.getActor()));
-                out.createCell(2).setCellValue(nullSafe(a.getActionType()));
-                out.createCell(3).setCellValue(nullSafe(a.getEntityType()));
-                out.createCell(4).setCellValue(nullSafe(a.getEntityId()));
-                out.createCell(5).setCellValue(a.getWorkspaceId() == null ? "" : String.valueOf(a.getWorkspaceId()));
-                out.createCell(6).setCellValue(nullSafe(a.getSummary()));
-                out.createCell(7).setCellValue(nullSafe(a.getClientIp()));
+                int c = 0;
+                out.createCell(c++).setCellValue(formatTs(a.getCreatedAt()));
+                out.createCell(c++).setCellValue(nullSafe(a.getActor()));
+                out.createCell(c++).setCellValue(nullSafe(a.getActionType()));
+                out.createCell(c++).setCellValue(nullSafe(a.getEntityType()));
+                out.createCell(c++).setCellValue(nullSafe(a.getEntityId()));
+                out.createCell(c++).setCellValue(a.getWorkspaceId() == null ? "" : String.valueOf(a.getWorkspaceId()));
+                out.createCell(c++).setCellValue(a.getStatus() == null ? "" : a.getStatus().name());
+                out.createCell(c++).setCellValue(nullSafe(a.getErrorCode()));
+                out.createCell(c++).setCellValue(nullSafe(a.getSummary()));
+                out.createCell(c++).setCellValue(nullSafe(a.getClientIp()));
                 String detail = nullSafe(a.getDetailJson());
-                out.createCell(8).setCellValue(detail.length() > EXCEL_CELL_MAX
+                out.createCell(c).setCellValue(detail.length() > EXCEL_CELL_MAX
                         ? detail.substring(0, EXCEL_CELL_MAX) : detail);
             }
             try (ByteArrayOutputStream bos = new ByteArrayOutputStream()) {

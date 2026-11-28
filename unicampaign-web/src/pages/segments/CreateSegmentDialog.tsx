@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Calculator, FileSpreadsheet, Filter, Plus, Trash2, UploadCloud } from 'lucide-react'
+import { Calculator, FileDown, FileSpreadsheet, Filter, Plus, Trash2, UploadCloud } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentCondition } from '@/api/types'
-import { useCreateSegment, useEstimateSegment, useImportSegment, useSegmentAttributes } from '@/features/campaign/api'
+import { downloadSegmentTemplate, useCreateSegment, useEstimateSegment, useImportSegment, useSegmentAttributes } from '@/features/campaign/api'
 import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +29,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
   const [file, setFile] = React.useState<File | null>(null)
   const [drag, setDrag] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
+  const [downloading, setDownloading] = React.useState(false)
   // State form được làm mới mỗi lần mở: SegmentsPage chỉ mount dialog khi open=true
 
   const upd = (i: number, p: Partial<SegmentCondition>) => {
@@ -159,6 +160,28 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
               <span className="text-xs text-muted-foreground">{t('segment.fileRule')}</span>
               <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0])} />
             </label>
+            {/* SRS 3.5.1.1.1 TH1 + BR4 (QA DEV-013) */}
+            <div className="mt-2 flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                loading={downloading}
+                onClick={async () => {
+                  setDownloading(true)
+                  try {
+                    await downloadSegmentTemplate()
+                  } catch (e) {
+                    toast.error(errorMessage(e))
+                  } finally {
+                    setDownloading(false)
+                  }
+                }}
+              >
+                <FileDown />
+                {t('segment.downloadTemplate')}
+              </Button>
+            </div>
           </TabsContent>
         </Tabs>
         {err && <p className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}

@@ -34,7 +34,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Đọc danh sách thuê bao từ file tải lên (.csv / .txt / .xlsx / .xls). Lấy cột có tiêu đề giống ISDN
+ * Đọc danh sách thuê bao từ file tải lên (.csv / .xlsx / .xls — SRS 3.5.1.1 BR2; đuôi khác, kể cả .txt, → 400
+ * SEGMENT_FILE_INVALID, QA DEV-012). Lấy cột có tiêu đề giống ISDN
  * (isdn, msisdn, phone, sdt, số điện thoại…) nếu dòng đầu là tiêu đề, ngược lại lấy cột đầu tiên.
  * .xlsx đọc kiểu streaming (SAX) để file lớn không làm đầy heap; .xls (tối đa 65.536 dòng) đọc thường.
  * Số trùng chỉ tính một lần; dòng không phải số điện thoại hợp lệ được đếm vào {@code invalidRows}.
@@ -54,7 +55,7 @@ public final class SegmentFileParser {
     public static ParseResult parse(InputStream in, String fileName) throws IOException {
         String lower = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
         Collector col = new Collector();
-        if (lower.endsWith(".csv") || lower.endsWith(".txt")) {
+        if (lower.endsWith(".csv")) {
             readCsv(in, col);
         } else if (lower.endsWith(".xlsx")) {
             readXlsx(in, col);

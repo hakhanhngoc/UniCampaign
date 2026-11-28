@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { MoreHorizontal, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react'
+import { Eye, MoreHorizontal, Pencil, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { Member, WorkspaceRole } from '@/api/types'
 import { useMe } from '@/features/auth/api'
@@ -17,10 +17,12 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { initials } from '@/lib/utils'
 import { fmtDate } from '@/lib/format'
 
 const ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER']
+const MEMBER_STATUSES: Member['status'][] = ['ACTIVE', 'REVOKED']
 
 export default function MembersPage() {
   const { t } = useTranslation()
@@ -32,7 +34,9 @@ export default function MembersPage() {
   const [page, setPage] = React.useState(0)
   const [query, setQuery] = React.useState('')
   const [role, setRole] = React.useState<WorkspaceRole | ''>('')
-  const list = useMembers(ws?.id ?? null, { page, size: 10, query, role })
+  // SRS 3.4.4.1 / 3.4.1.1 TH2 (QA DEV-011): mặc định chỉ thành viên đang hoạt động; '' = tất cả
+  const [status, setStatus] = React.useState<Member['status'] | ''>('ACTIVE')
+  const list = useMembers(ws?.id ?? null, { page, size: 10, query, role, status })
   const add = useAddMember(wsId)
   const changeRole = useChangeMemberRole(wsId)
   const remove = useRemoveMember(wsId)
@@ -41,12 +45,28 @@ export default function MembersPage() {
   const [roleTarget, setRoleTarget] = React.useState<Member | null>(null)
   const [newRole, setNewRole] = React.useState<WorkspaceRole>('MEMBER')
   const [removeTarget, setRemoveTarget] = React.useState<Member | null>(null)
+  const [viewTarget, setViewTarget] = React.useState<Member | null>(null)
 
+  // QA DEV-003 (PO 28/11/2026): thêm = MEMBER_ADD; đổi vai trò / gỡ = MEMBER_MANAGE
+  const canAdd = can('MEMBER_ADD')
   const manage = can('MEMBER_MANAGE')
   const iAmOwner = ws?.role === 'OWNER' || isSa
   // SRS 3.4: chỉ Owner được gán vai trò Chủ sở hữu
   const assignable = ROLES.filter((r) => r !== 'OWNER' || iAmOwner)
   const onErr = (e: unknown) => toast.error(errorMessage(e))
+  /** Điều kiện hiện nút Sửa/Gỡ — dùng chung cho dòng và popup chi tiết (SRS 3.4.5). */
+  const rowOps = (m: Member) => {
+    const self = m.userId === me?.user.id
+    const active = m.status === 'ACTIVE'
+    return {
+      canRole: active && manage && !self && (m.role !== 'OWNER' || iAmOwner),
+      canRemove: active && manage && !self && m.role !== 'OWNER',
+    }
+  }
+  const openRole = (m: Member) => {
+    setRoleTarget(m)
+    setNewRole(m.role)
+  }
 
   const columns: Column<Member>[] = [
     {
@@ -72,46 +92,45 @@ export default function MembersPage() {
     {
       key: 'menu',
       header: '',
-      width: '48px',
+      width: '88px',
       cell: (m) => {
-        const self = m.userId === me?.user.id
-        // Thành viên đã gỡ (REVOKED) vẫn hiện trong danh sách; thêm lại = kích hoạt lại cùng bản ghi
-        const active = m.status === 'ACTIVE'
-        const canRole = active && manage && !self && (m.role !== 'OWNER' || iAmOwner)
-        const canRemove = active && manage && !self && m.role !== 'OWNER'
-        if (!canRole && !canRemove) return null
+        // Thành viên đã gỡ (REVOKED) chỉ hiện khi lọc "Đã thu hồi"/"Tất cả"; thêm lại = kích hoạt lại cùng bản ghi
+        const { canRole, canRemove } = rowOps(m)
         return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={t('common.actions')}>
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {canRole && (
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setRoleTarget(m)
-                    setNewRole(m.role)
-                  }}
-                >
-                  <ShieldCheck />
-                  {t('members.changeRole')}
-                </DropdownMenuItem>
-              )}
-              {canRole && canRemove && <DropdownMenuSeparator />}
-              {canRemove && (
-                <DropdownMenuItem variant="destructive" onSelect={() => setRemoveTarget(m)}>
-                  <Trash2 />
-                  {t('members.remove')}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex justify-end gap-0.5">
+            <Button variant="ghost" size="icon-sm" aria-label={t('common.view')} title={t('common.view')} onClick={() => setViewTarget(m)}>
+              <Eye />
+            </Button>
+            {(canRole || canRemove) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label={t('common.actions')}>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canRole && (
+                    <DropdownMenuItem onSelect={() => openRole(m)}>
+                      <ShieldCheck />
+                      {t('members.changeRole')}
+                    </DropdownMenuItem>
+                  )}
+                  {canRole && canRemove && <DropdownMenuSeparator />}
+                  {canRemove && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setRemoveTarget(m)}>
+                      <Trash2 />
+                      {t('members.remove')}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         )
       },
     },
   ]
+  const viewOps = viewTarget ? rowOps(viewTarget) : { canRole: false, canRemove: false }
 
   return (
     <>
@@ -121,7 +140,7 @@ export default function MembersPage() {
         title={t('nav.members')}
         description={t('members.desc', { ws: ws?.name ?? '' })}
         actions={
-          manage && (
+          canAdd && (
             <Button onClick={() => setAddOpen(true)}>
               <UserPlus />
               {t('members.add')}
@@ -134,6 +153,7 @@ export default function MembersPage() {
           <>
             <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(0) }} placeholder={t('members.searchPh')} />
             <Select className="ml-auto w-44" value={role} onValueChange={(v) => { setRole(v as WorkspaceRole | ''); setPage(0) }} allLabel={t('members.allRoles')} options={ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
+            <Select className="w-44" aria-label={t('common.status')} value={status} onValueChange={(v) => { setStatus(v as Member['status'] | ''); setPage(0) }} allLabel={t('common.allStatus')} options={MEMBER_STATUSES.map((s) => ({ value: s, label: t(`activeStatus.${s}`) }))} />
           </>
         }
         columns={columns}
@@ -195,6 +215,62 @@ export default function MembersPage() {
           <Select value={newRole} onValueChange={(v) => setNewRole(v as WorkspaceRole)} options={assignable.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
         </Field>
       </FormDialog>
+
+      {/* Popup chỉ đọc (SRS 3.4.5, QA DEV-021) — dữ liệu lấy từ dòng đã tải, không gọi thêm API */}
+      <Dialog open={!!viewTarget} onOpenChange={(o) => !o && setViewTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('members.detailTitle')}</DialogTitle>
+            <DialogDescription>@{viewTarget?.username}</DialogDescription>
+          </DialogHeader>
+          {viewTarget && (
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              {(
+                [
+                  [t('members.fullName'), viewTarget.fullName ?? '—'],
+                  [t('members.username'), viewTarget.username],
+                  [t('members.email'), viewTarget.email ?? '—'],
+                  [t('members.phone'), viewTarget.phone ?? '—'],
+                  [t('members.role'), <Badge variant={viewTarget.role === 'OWNER' ? 'brand' : viewTarget.role === 'ADMIN' ? 'info' : 'neutral'}>{t(`role.${viewTarget.role}`)}</Badge>],
+                  [t('common.status'), <ActiveBadge status={viewTarget.status} />],
+                  [t('members.joined'), fmtDate(viewTarget.joinedAt)],
+                ] as [string, React.ReactNode][]
+              ).map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="mt-0.5 font-medium break-words">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <DialogFooter>
+            {viewTarget && viewOps.canRemove && (
+              <Button
+                variant="outline"
+                className="text-danger hover:text-danger"
+                onClick={() => {
+                  setRemoveTarget(viewTarget)
+                  setViewTarget(null)
+                }}
+              >
+                <Trash2 />
+                {t('members.remove')}
+              </Button>
+            )}
+            {viewTarget && viewOps.canRole && (
+              <Button
+                onClick={() => {
+                  openRole(viewTarget)
+                  setViewTarget(null)
+                }}
+              >
+                <Pencil />
+                {t('common.edit')}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!removeTarget}

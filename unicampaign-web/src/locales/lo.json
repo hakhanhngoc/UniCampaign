@@ -27,7 +27,8 @@
     "status": "ສະຖານະ",
     "updatedAt": "ອັບເດດ",
     "view": "ເບິ່ງລາຍລະອຽດ",
-    "viewAll": "ເບິ່ງທັງໝົດ"
+    "viewAll": "ເບິ່ງທັງໝົດ",
+    "close": "ປິດ"
   },
   "errors": {
     "network": "ບໍ່ສາມາດເຊື່ອມຕໍ່ເຊີບເວີໄດ້. ກວດສອບເຄືອຂ່າຍ ຫຼື BE.",
@@ -79,7 +80,8 @@
     "adminWorkspaces": "ຈັດການ workspace",
     "adminUsers": "ຜູ້ໃຊ້",
     "adminRoles": "ການກຳນົດສິດ",
-    "adminSending": "ຕັ້ງຄ່າການສົ່ງຂໍ້ຄວາມ"
+    "adminSending": "ຕັ້ງຄ່າການສົ່ງຂໍ້ຄວາມ",
+    "systemDashboard": "ພາບລວມລະບົບ"
   },
   "layout": {
     "workspace": "Workspace",
@@ -113,7 +115,7 @@
   "perm": {
     "WORKSPACE_VIEW": "ເບິ່ງ workspace",
     "WORKSPACE_UPDATE": "ແກ້ໄຂຂໍ້ມູນ workspace",
-    "MEMBER_MANAGE": "ຈັດການສະມາຊິກ",
+    "MEMBER_MANAGE": "ປ່ຽນບົດບາດ / ລຶບສະມາຊິກ",
     "CAMPAIGN_VIEW": "ເບິ່ງແຄມເປນ",
     "CAMPAIGN_CREATE": "ສ້າງແຄມເປນ",
     "CAMPAIGN_UPDATE": "ແກ້ໄຂ / ຢຸດແຄມເປນຊົ່ວຄາວ",
@@ -122,7 +124,8 @@
     "CAMPAIGN_DELETE": "ລຶບແຄມເປນ",
     "SEGMENT_MANAGE": "ຈັດການກຸ່ມລູກຄ້າ",
     "SECRET_KEY_MANAGE": "ຈັດການ secret key",
-    "REPORT_VIEW": "ເບິ່ງລາຍງານ"
+    "REPORT_VIEW": "ເບິ່ງລາຍງານ",
+    "MEMBER_ADD": "ເພີ່ມສະມາຊິກ"
   },
   "permGroup": {
     "WORKSPACE": "Workspace",
@@ -320,7 +323,8 @@
     "quickApprove": "ອະນຸມັດດ່ວນ",
     "quickApproveDesc": "ຄຳຮ້ອງທີ່ລໍຖ້າທ່ານ",
     "noApprovePerm": "ທ່ານບໍ່ມີສິດອະນຸມັດໃນ workspace ນີ້.",
-    "allClear": "ບໍ່ມີຄຳຮ້ອງລໍຖ້າອະນຸມັດ"
+    "allClear": "ບໍ່ມີຄຳຮ້ອງລໍຖ້າອະນຸມັດ",
+    "pendingTotal": "{{n}} ແຄມເປນລໍຖ້າອະນຸມັດ"
   },
   "campaign": {
     "create": "ສ້າງແຄມເປນ",
@@ -341,7 +345,8 @@
       "segment": "ກຸ່ມລູກຄ້າ",
       "channels": "ຊ່ອງທາງ",
       "time": "ເວລາ",
-      "performance": "ປະສິດທິພາບ"
+      "performance": "ປະສິດທິພາບ",
+      "createdAt": "ວັນທີສ້າງ"
     },
     "mode": {
       "OFFICIAL": "ທາງການ",
@@ -440,7 +445,7 @@
       "description": "ລາຍລະອຽດ",
       "subs": "ເລກໝາຍ",
       "noSegment": "ຍັງບໍ່ມີກຸ່ມທີ່ເໝາະສົມ?",
-      "testLimit": "ແຄມເປນທົດລອງສົ່ງສູງສຸດ 1.000 ລູກຄ້າທຳອິດໃນກຸ່ມເທົ່ານັ້ນ.",
+      "testLimit": "ຈຳກັດຈຳນວນລູກຄ້າທົດລອງ",
       "allocationHint": "ຜົນລວມອັດຕາແບ່ງຂອງທຸກກຸ່ມຕ້ອງເທົ່າກັບ 100%.",
       "allocationTotal": "ລວມ: {{n}}%",
       "groupName": "ຊື່ກຸ່ມ",
@@ -528,12 +533,16 @@
         "amount": "ການກະທຳໂປຣຕ້ອງມີຈຳນວນຫຼາຍກວ່າ 0.",
         "start": "ກະລຸນາເລືອກເວລາເລີ່ມ.",
         "endBeforeStart": "ເວລາສິ້ນສຸດຕ້ອງຫຼັງເວລາເລີ່ມ.",
-        "budget": "ງົບປະມານສູງສຸດຕ່ຳກວ່າຄ່າໃຊ້ຈ່າຍຄາດຄະເນ."
+        "budget": "ງົບປະມານສູງສຸດຕ່ຳກວ່າຄ່າໃຊ້ຈ່າຍຄາດຄະເນ.",
+        "testLimit": "ຈຳກັດຈຳນວນລູກຄ້າທົດລອງຕ້ອງເປັນຈຳນວນຖ້ວນ 1 ຫາ 1.000.",
+        "eventTemplate": "ກະລຸນາເລືອກແມ່ແບບເຫດການ.",
+        "sender": "ມີການສົ່ງ SMS ທີ່ຍັງບໍ່ໄດ້ເລືອກເລກໝາຍຜູ້ສົ່ງ."
       },
       "newGroup": "ສ້າງກຸ່ມໃໝ່",
       "newGroupName": "ຊື່ກຸ່ມ",
       "newGroupRequired": "ກະລຸນາປ້ອນຊື່ກຸ່ມ",
-      "groupCreated": "ສ້າງກຸ່ມແຄມເປນແລ້ວ"
+      "groupCreated": "ສ້າງກຸ່ມແຄມເປນແລ້ວ",
+      "testLimitHint": "1 ຫາ {{max}}. ຈຳນວນຜູ້ຮັບທົດລອງ = min(ຈຳນວນໃນກຸ່ມ, ຂີດຈຳກັດ)."
     }
   },
   "approval": {
@@ -543,7 +552,6 @@
     "requestedBy": "ຜູ້ສົ່ງ",
     "approve": "ອະນຸມັດ",
     "reject": "ປະຕິເສດ",
-    "review": "ກວດສອບ",
     "preview": "ເບິ່ງຕົວຢ່າງແຄມເປນ",
     "contentPreview": "ເນື້ອຫາທີ່ຈະສົ່ງ",
     "openDetail": "ເປີດລາຍລະອຽດ",
@@ -555,7 +563,8 @@
     "approved": "ອະນຸມັດແຄມເປນແລ້ວ",
     "rejected": "ປະຕິເສດແຄມເປນແລ້ວ",
     "emptyTitle": "ບໍ່ມີແຄມເປນລໍຖ້າອະນຸມັດ",
-    "emptyDesc": "ທຸກຄຳຮ້ອງຖືກຈັດການແລ້ວ."
+    "emptyDesc": "ທຸກຄຳຮ້ອງຖືກຈັດການແລ້ວ.",
+    "selfNote": "ບໍ່ສາມາດອະນຸມັດແຄມເປນຂອງທ່ານເອງ"
   },
   "segment": {
     "desc": "ກຸ່ມລູກຄ້າໃຊ້ຊ້ຳໄດ້ໃນຫຼາຍແຄມເປນຂອງ workspace.",
@@ -596,7 +605,8 @@
     "members": "ລາຍຊື່ລູກຄ້າ",
     "phone": "ເລກໝາຍ",
     "notReady": "ກຸ່ມຍັງບໍ່ພ້ອມ",
-    "notReadyDesc": "ລະບົບກຳລັງປະມວນຜົນ ຫຼື ສ້າງກຸ່ມລົ້ມເຫຼວ."
+    "notReadyDesc": "ລະບົບກຳລັງປະມວນຜົນ ຫຼື ສ້າງກຸ່ມລົ້ມເຫຼວ.",
+    "downloadTemplate": "ດາວໂຫຼດໄຟລ໌ຕົວຢ່າງ"
   },
   "workspace": {
     "name": "ຊື່ workspace",
@@ -631,7 +641,12 @@
     "remove": "ເອົາອອກຈາກ workspace",
     "removeTitle": "ເອົາສະມາຊິກອອກ?",
     "removeDesc": "{{name}} ຈະເສຍສິດເຂົ້າ workspace. ບໍ່ສາມາດຍົກເລີກໄດ້.",
-    "removed": "ເອົາສະມາຊິກອອກແລ້ວ"
+    "removed": "ເອົາສະມາຊິກອອກແລ້ວ",
+    "detailTitle": "ຂໍ້ມູນສະມາຊິກ",
+    "fullName": "ຊື່ ແລະ ນາມສະກຸນ",
+    "username": "ຊື່ຜູ້ໃຊ້",
+    "email": "ອີເມວ",
+    "phone": "ເບີໂທ"
   },
   "price": {
     "desc": "ລາຄາຕໍ່ໜ່ວຍຂອງແຕ່ລະການກະທຳ — ໃຊ້ຄາດຄະເນ ແລະ ຄິດໄລ່ຄ່າໃຊ້ຈ່າຍແຄມເປນ.",
@@ -667,7 +682,12 @@
     "summary": "ເນື້ອຫາ",
     "actorPh": "ກອງຕາມຜູ້ດຳເນີນການ…",
     "allActions": "ທຸກການກະທຳ",
-    "allEntities": "ທຸກວັດຖຸ"
+    "allEntities": "ທຸກວັດຖຸ",
+    "view": "ເບິ່ງລາຍລະອຽດບັນທຶກ",
+    "detailTitle": "ລາຍລະອຽດບັນທຶກລະບົບ",
+    "workspaceId": "ID workspace",
+    "errorCode": "ລະຫັດຂໍ້ຜິດພາດ",
+    "detail": "ລາຍລະອຽດການປ່ຽນແປງ"
   },
   "auditAction": {
     "LOGIN": "ເຂົ້າສູ່ລະບົບ",
@@ -681,17 +701,26 @@
     "SUBMIT": "ສົ່ງອະນຸມັດ",
     "CHANGE_ROLE": "ປ່ຽນບົດບາດ",
     "RESET_PASSWORD": "ຕັ້ງລະຫັດຜ່ານໃໝ່",
-    "IMPORT": "ນຳເຂົ້າ"
+    "IMPORT": "ນຳເຂົ້າ",
+    "PAUSE": "ຢຸດຊົ່ວຄາວ",
+    "RESUME": "ສືບຕໍ່",
+    "CANCEL": "ຍົກເລີກ",
+    "CHANGE_PASSWORD": "ປ່ຽນລະຫັດຜ່ານ",
+    "EXPORT": "ສົ່ງອອກ Excel"
   },
   "auditEntity": {
-    "AUTH": "ເຂົ້າສູ່ລະບົບ",
     "USER": "ຜູ້ໃຊ້",
     "WORKSPACE": "Workspace",
     "MEMBER": "ສະມາຊິກ",
-    "ROLE": "ບົດບາດ",
     "PRICE_QUOTE": "ຕາຕະລາງລາຄາ",
     "CAMPAIGN": "ແຄມເປນ",
-    "SEGMENT": "ກຸ່ມລູກຄ້າ"
+    "SEGMENT": "ກຸ່ມລູກຄ້າ",
+    "ROLE_PERMISSION": "ສິດຂອງບົດບາດ",
+    "CAMPAIGN_GROUP": "ກຸ່ມແຄມເປນ",
+    "SENDER_NUMBER": "ເລກໝາຍຜູ້ສົ່ງ",
+    "NOTIFICATION_SETTING": "ຕັ້ງຄ່າການສົ່ງຂໍ້ຄວາມ",
+    "AUDIT_LOG": "ບັນທຶກລະບົບ",
+    "DASHBOARD": "ພາບລວມລະບົບ"
   },
   "adminWs": {
     "desc": "ສ້າງ workspace ສຳລັບແຕ່ລະພະແນກ ແລະ ກຳນົດເຈົ້າຂອງ.",
@@ -749,5 +778,24 @@
     "refund": "ຄືນຊັບພະຍາກອນທີ່ຫັກໄປເມື່ອສົ່ງບໍ່ສຳເລັດ",
     "silentDefault": "ເປີດຊ່ວງເວລາບໍ່ສົ່ງເລີ່ມຕົ້ນ",
     "defaultLang": "ພາສາເນື້ອຫາເລີ່ມຕົ້ນ"
+  },
+  "auditStatus": {
+    "SUCCESS": "ສຳເລັດ",
+    "FAILED": "ລົ້ມເຫຼວ"
+  },
+  "adminDash": {
+    "desc": "ຕົວເລກທົ່ວລະບົບ ທຽບກັບ {{n}} ມື້ກ່ອນ.",
+    "activeWorkspaces": "Workspace ທີ່ເຄື່ອນໄຫວ",
+    "runningCampaigns": "ແຄມເປນທີ່ກຳລັງດຳເນີນ",
+    "totalCampaigns": "ແຄມເປນທັງໝົດ",
+    "totalUsers": "ຜູ້ໃຊ້ທັງໝົດ",
+    "loadError": "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນ",
+    "topTitle": "Workspace ອັນດັບຕົ້ນຕາມຈຳນວນແຄມເປນ",
+    "topDesc": "ຈັດອັນດັບຕາມຈຳນວນແຄມເປນທັງໝົດ (ທຸກສະຖານະ).",
+    "rank": "ອັນດັບ",
+    "code": "ລະຫັດ",
+    "name": "ຊື່ workspace",
+    "campaignCount": "ຈຳນວນແຄມເປນ",
+    "emptyTop": "ຍັງບໍ່ມີ workspace ໃດມີແຄມເປນ"
   }
 }
