@@ -6,6 +6,7 @@ import { useMe } from '@/features/auth/api'
 import { useCan, useIsSuperAdmin } from '@/features/auth/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
+import { firstAllowedPath } from './nav'
 
 export function FullScreenLoader() {
   return (
@@ -50,4 +51,11 @@ export function RequirePermission({ perm, superAdmin, children }: { perm?: Permi
   const ok = superAdmin ? isSa : perm ? can(perm) : true
   if (!ok) return <Navigate to="/403" replace />
   return <>{children}</>
+}
+
+/** Route "/" (sau đăng nhập, chọn / đổi workspace, nút "Về tổng quan"): tới trang đầu tiên có quyền — QA DEV-103. */
+export function HomeRedirect() {
+  const can = useCan()
+  const isSa = useIsSuperAdmin()
+  return <Navigate to={firstAllowedPath(can, isSa)} replace />
 }

@@ -30,4 +30,11 @@ class MemberControllerPermissionTest {
         assertThat(preAuthorize(MemberController.class, "remove")).isEqualTo("@perm.hasForPath(#id, 'MEMBER_MANAGE')");
         assertThat(preAuthorize(WorkspaceController.class, "update")).isEqualTo("@perm.hasIn(#id, 'WORKSPACE_UPDATE')");
     }
+
+    @Test
+    @DisplayName("QA DEV-102: GET workspace theo ma trận WORKSPACE_VIEW (như danh sách thành viên), không chỉ 'là thành viên'")
+    void viewWorkspaceFollowsMatrix() {
+        assertThat(preAuthorize(WorkspaceController.class, "get")).isEqualTo("@perm.hasIn(#id, 'WORKSPACE_VIEW')");
+        assertThat(preAuthorize(MemberController.class, "list")).contains("'WORKSPACE_VIEW'");
+    }
 }

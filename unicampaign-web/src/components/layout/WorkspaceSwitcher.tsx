@@ -29,7 +29,7 @@ export function WorkspaceSwitcher({ collapsed }: { collapsed?: boolean }) {
     setWs(id)
     // Dữ liệu theo workspace phải tải lại với X-Workspace-Id mới
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'auth' })
-    navigate('/dashboard')
+    navigate('/')
   }
 
   const trigger = (

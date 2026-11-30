@@ -99,3 +99,11 @@ logging:
     com.unitel.unicampaign: INFO
     org.hibernate.SQL: WARN
     org.springframework.security: WARN
+
+# QA DEV-105: không công khai mô tả API ở prod (/v3/api-docs, Swagger UI vẫn nằm trong PUBLIC_PATHS của
+# SecurityConfig). Export spec bằng profile dev (scripts/export-openapi.sh).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

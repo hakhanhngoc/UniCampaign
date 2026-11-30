@@ -62,3 +62,16 @@ export const NAV: NavGroup[] = [
     ],
   },
 ]
+
+/**
+ * Trang chủ theo quyền (QA DEV-103): mục menu đầu tiên người dùng được vào, theo đúng thứ tự sidebar — thay cho
+ * '/dashboard' gán cứng (Tổng quan cần REPORT_VIEW; ma trận có thể bỏ quyền này). Bảng giá không cần quyền nên luôn có.
+ */
+export function firstAllowedPath(can: (p: Permission) => boolean, isSuperAdmin: boolean): string {
+  for (const group of NAV) {
+    for (const item of group.items) {
+      if (item.superAdmin ? isSuperAdmin : !item.perm || can(item.perm)) return item.to
+    }
+  }
+  return '/price-quotes'
+}

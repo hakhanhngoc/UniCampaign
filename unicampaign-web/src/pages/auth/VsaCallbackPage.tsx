@@ -19,7 +19,7 @@ export default function VsaCallbackPage() {
     if (!ticket || started.current) return
     started.current = true
     const service = `${location.origin}${location.pathname}`
-    vsa.mutate({ ticket, service }, { onSuccess: () => navigate('/dashboard', { replace: true }) })
+    vsa.mutate({ ticket, service }, { onSuccess: () => navigate('/', { replace: true }) })
   }, [ticket, vsa, navigate])
 
   return (

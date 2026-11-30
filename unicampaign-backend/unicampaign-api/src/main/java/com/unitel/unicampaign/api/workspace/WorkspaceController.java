@@ -40,8 +40,9 @@ public class WorkspaceController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("@perm.isMemberOf(#id)")
-    @Operation(summary = "Chi tiết workspace — thành viên ACTIVE hoặc SUPER_ADMIN")
+    // QA DEV-102: theo ma trận (WORKSPACE_VIEW) như danh sách thành viên — trước đây chỉ kiểm "là thành viên"
+    @PreAuthorize("@perm.hasIn(#id, 'WORKSPACE_VIEW')")
+    @Operation(summary = "Chi tiết workspace — thành viên ACTIVE có WORKSPACE_VIEW hoặc SUPER_ADMIN")
     public ApiResponse<WorkspaceDto> get(@PathVariable Long id) {
         Workspace w = workspaceService.get(id);
         return ApiResponse.ok(WorkspaceDto.from(w, workspaceService.memberCount(id)));

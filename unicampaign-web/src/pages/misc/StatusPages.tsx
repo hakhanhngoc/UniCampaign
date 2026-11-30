@@ -14,7 +14,7 @@ export function ForbiddenPage() {
         description={t('status.forbiddenDesc')}
         action={
           <Button asChild variant="outline">
-            <Link to="/dashboard">{t('status.backHome')}</Link>
+            <Link to="/">{t('status.backHome')}</Link>
           </Button>
         }
       />
@@ -32,7 +32,7 @@ export function NotFoundPage() {
         description={t('status.notFoundDesc')}
         action={
           <Button asChild variant="outline">
-            <Link to="/dashboard">{t('status.backHome')}</Link>
+            <Link to="/">{t('status.backHome')}</Link>
           </Button>
         }
       />

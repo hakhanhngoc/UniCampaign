@@ -1,7 +1,7 @@
 import * as React from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { FullScreenLoader, RequireAuth, RequirePermission } from '@/components/layout/guards'
+import { FullScreenLoader, HomeRedirect, RequireAuth, RequirePermission } from '@/components/layout/guards'
 import { ForbiddenPage, NotFoundPage } from '@/pages/misc/StatusPages'
 
 const L = (f: () => Promise<{ default: React.ComponentType }>) => {
@@ -26,7 +26,7 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <Navigate to="/dashboard" replace /> },
+          { index: true, element: <HomeRedirect /> },
           { path: '/dashboard', element: <RequirePermission perm="REPORT_VIEW">{L(() => import('@/pages/dashboard/DashboardPage'))}</RequirePermission> },
           { path: '/campaigns', element: <RequirePermission perm="CAMPAIGN_VIEW">{L(() => import('@/pages/campaigns/CampaignsPage'))}</RequirePermission> },
           { path: '/campaigns/new', element: <RequirePermission perm="CAMPAIGN_CREATE">{L(() => import('@/pages/campaigns/wizard/CampaignWizardPage'))}</RequirePermission> },

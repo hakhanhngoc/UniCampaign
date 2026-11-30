@@ -96,7 +96,7 @@ export default function LoginPage() {
   const [username, setUsername] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [show, setShow] = React.useState(false)
-  const redirect = params.get('redirect') || '/dashboard'
+  const redirect = params.get('redirect') || '/'
 
   if (token && !login.isPending) return <Navigate to={redirect} replace />
 

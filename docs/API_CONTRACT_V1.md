@@ -89,7 +89,7 @@ Khoá tài khoản / đổi `systemRole` có hiệu lực từ request kế ti�
 | Method | Path | Quyền | Ghi chú |
 |---|---|---|---|
 | GET | `/workspaces/my` | đăng nhập | = `MeResponse.workspaces` (chỉ ACTIVE) |
-| GET | `/workspaces/{id}` | thành viên hoặc SUPER_ADMIN | `Workspace` |
+| GET | `/workspaces/{id}` | `WORKSPACE_VIEW` (theo ma trận, như danh sách thành viên — QA DEV-102) hoặc SUPER_ADMIN | `Workspace` |
 | PUT | `/workspaces/{id}` | `WORKSPACE_UPDATE` | body `{ name, description, contactName, contactEmail, contactPhone }` |
 | GET | `/admin/workspaces?page&size&query&status` | SUPER_ADMIN | page `Workspace` (+ `memberCount`) |
 | POST | `/admin/workspaces` | SUPER_ADMIN | `{ code, name, description?, ownerUsername }` → tạo + gán OWNER. Trùng code → 409 `WORKSPACE_CODE_DUPLICATE` |

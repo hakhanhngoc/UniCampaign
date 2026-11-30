@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import type { ActionGroup, CampaignDetail } from '@/api/types'
 import { useCampaign, useCampaignReport } from '@/features/campaign/api'
+import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { ChartCard } from '@/components/common/ChartCard'
 import { CampaignStatusBadge, CHANNEL_META } from '@/components/common/status'
@@ -327,6 +328,8 @@ export default function CampaignDetailPage() {
   const cid = Number(id)
   const { data: c, isLoading, isError } = useCampaign(Number.isFinite(cid) ? cid : null)
   const { ops, run, setConfirm, dialogs, pending } = useCampaignOps(c ?? { id: cid, name: '', status: 'DRAFT' })
+  // QA DEV-104: báo cáo cần REPORT_VIEW (BE trả 403) — không có quyền thì ẩn tab, mở thẳng tab Cấu hình
+  const canReport = useCan()('REPORT_VIEW')
 
   if (isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
   if (isError || !c) return <EmptyState icon={<Megaphone />} title={t('status.notFoundTitle')} />
@@ -404,12 +407,14 @@ export default function CampaignDetailPage() {
           {t('campaign.detail.pendingNote')}
         </div>
       )}
-      <Tabs defaultValue="report">
+      <Tabs defaultValue={canReport ? 'report' : 'config'}>
         <TabsList variant="underline" className="mb-6">
-          <TabsTrigger value="report">
-            <Megaphone />
-            {t('campaign.detail.tabReport')}
-          </TabsTrigger>
+          {canReport && (
+            <TabsTrigger value="report">
+              <Megaphone />
+              {t('campaign.detail.tabReport')}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="config">
             <Settings2 />
             {t('campaign.detail.tabConfig')}
@@ -419,9 +424,11 @@ export default function CampaignDetailPage() {
             {t('campaign.detail.tabHistory')}
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="report">
-          <ReportTab c={c} />
-        </TabsContent>
+        {canReport && (
+          <TabsContent value="report">
+            <ReportTab c={c} />
+          </TabsContent>
+        )}
         <TabsContent value="config">
           <ConfigTab c={c} />
         </TabsContent>

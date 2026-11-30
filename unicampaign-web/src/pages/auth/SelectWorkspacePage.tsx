@@ -21,7 +21,7 @@ export default function SelectWorkspacePage() {
   const choose = (id: number) => {
     setWs(id)
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'auth' })
-    navigate('/dashboard', { replace: true })
+    navigate('/', { replace: true })
   }
 
   return (
