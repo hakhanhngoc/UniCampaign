@@ -14,7 +14,22 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react'
-import type { ActionType, Channel, EventTemplate } from '@/api/types'
+import type { ActionGroup, ActionType, Channel, EventTemplate, SenderChannel } from '@/api/types'
+
+/** Kênh đầu số của hành động: SMS / USSD chọn đầu số, WhatsApp chọn brand. */
+export const SENDER_CHANNEL_OF: Partial<Record<ActionType, SenderChannel>> = { NOTIFICATION_SMS: 'SMS', NOTIFICATION_USSD: 'USSD', NOTIFICATION_WHATSAPP: 'WHATSAPP' }
+
+/** Mã trong danh sách khớp `id` — không phân biệt hoa thường, như BE đối chiếu khi gửi duyệt; null nếu không có. */
+export function matchSender(codes: string[], id: string | null | undefined): string | null {
+  const key = id?.trim().toUpperCase()
+  return (key && codes.find((c) => c.toUpperCase() === key)) || null
+}
+
+/** Hành động SMS chưa chọn đầu số → đầu số SMS mặc định (đầu số đầu tiên workspace được dùng). */
+export function withDefaultSender(groups: ActionGroup[], defaultSms: string | null): ActionGroup[] {
+  if (!defaultSms) return groups
+  return groups.map((g) => ({ ...g, actions: g.actions.map((a) => (a.type === 'NOTIFICATION_SMS' && !a.senderId?.trim() ? { ...a, senderId: defaultSms } : a)) }))
+}
 
 const ICONS: Record<ActionType, LucideIcon> = {
   NOTIFICATION_SMS: MessageSquareText,

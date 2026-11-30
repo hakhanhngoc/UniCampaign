@@ -21,6 +21,7 @@ import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
+import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +70,8 @@ public class CampaignService {
     static final int MAX_NAME = 255;
     static final int MAX_TEST_ISDNS = 20;
     static final Set<CampaignStatus> EDITABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED);
+    /** Chưa kết thúc / huỷ — còn chạy được nên chặn xoá đầu số đang dùng (kể cả Nháp, Bị từ chối). */
+    static final Set<CampaignStatus> NOT_FINISHED = EnumSet.complementOf(EnumSet.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED));
     static final Set<CampaignStatus> DELETABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED, CampaignStatus.CANCELLED);
     static final Set<CampaignStatus> CANCELLABLE = EnumSet.of(CampaignStatus.PENDING_APPROVAL, CampaignStatus.SCHEDULED,
             CampaignStatus.RUNNING, CampaignStatus.PAUSED);
@@ -376,32 +379,68 @@ public class CampaignService {
     }
 
     void doSubmit(Campaign c, String actor) {
-        validateForSubmit(c, hasSmsAction(c) ? enabledSenderCodes() : Set.of());
+        validateForSubmit(c, senderCheck(c.getWorkspaceId()));
         c.setStatus(CampaignStatus.PENDING_APPROVAL);
         c.setRejectReason(null);
         c.addHistory(actor, "SUBMIT", null);
     }
 
-    /** Mã đầu số đang bật, chữ hoa (mã lưu chữ hoa — SenderNumberService.normalize). */
-    private Set<String> enabledSenderCodes() {
-        return senderRepo.findEnabledCodes().stream()
-                .map(code -> code.toUpperCase(Locale.ROOT))
-                .collect(Collectors.toSet());
+    /** Đầu số {@code code} có dùng được cho kênh {@code channel} (null = hành động không thuộc kênh nhắn tin) không. */
+    @FunctionalInterface
+    interface SenderCheck {
+        boolean usable(String code, Channel channel);
     }
 
-    private static boolean hasSmsAction(Campaign c) {
-        return c.getActionGroups().stream()
-                .filter(g -> g != null && !g.isControl() && g.actions() != null)
-                .flatMap(g -> g.actions().stream())
-                .anyMatch(a -> a != null && a.type() == ActionType.NOTIFICATION_SMS);
+    /**
+     * Theo cấu hình từng đầu số (V7): tồn tại, đang bật, workspace được phép dùng và hỗ trợ kênh của hành động.
+     * Mã so không phân biệt hoa thường (mã lưu chữ hoa). Danh mục đọc một lần cho cả chiến dịch.
+     */
+    private SenderCheck senderCheck(long workspaceId) {
+        Map<String, SenderNumber> byCode = senderRepo.findAll().stream()
+                .collect(Collectors.toMap(s -> s.getCode().toUpperCase(Locale.ROOT), s -> s, (x, y) -> x));
+        return (code, channel) -> {
+            SenderNumber s = byCode.get(code.toUpperCase(Locale.ROOT));
+            return s != null && s.isEnabled() && s.allowedFor(workspaceId) && (channel == null || s.supports(channel));
+        };
+    }
+
+    /**
+     * Mã các chiến dịch chưa kết thúc (mọi workspace, kể cả Nháp / Bị từ chối) có hành động dùng đầu số này — chặn xoá
+     * đầu số. Đầu số được tham chiếu bằng mã trong JSON hành động, không có khoá ngoại.
+     */
+    @Transactional(readOnly = true)
+    public List<String> codesUsingSender(String senderCode) {
+        return repo.findByStatusIn(NOT_FINISHED).stream()
+                .filter(c -> c.getActionGroups() != null && c.getActionGroups().stream()
+                        .filter(g -> g != null && g.actions() != null)
+                        .flatMap(g -> g.actions().stream())
+                        .anyMatch(a -> a != null && a.senderId() != null && a.senderId().trim().equalsIgnoreCase(senderCode)))
+                .map(Campaign::getCode)
+                .sorted()
+                .toList();
+    }
+
+    /** Kênh nhắn tin của loại hành động; null với hành động viễn thông (nạp tiền, tặng gói…). */
+    static Channel channelOf(ActionType type) {
+        if (type == null) {
+            return null;
+        }
+        return switch (type) {
+            case NOTIFICATION_SMS -> Channel.SMS;
+            case NOTIFICATION_EMAIL -> Channel.EMAIL;
+            case NOTIFICATION_WHATSAPP -> Channel.WHATSAPP;
+            case NOTIFICATION_USSD -> Channel.USSD;
+            default -> null;
+        };
     }
 
     /**
      * Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, lịch hợp lệ,
-     * và mỗi hành động SMS (nhóm không đối chứng) có đầu số thuộc danh mục đang bật — {@code enabledSenderCodes} chữ
-     * hoa (QA DEV-014). Đầu số bị tắt SAU khi đã gửi duyệt không bị chặn ở đây (engine đợt 3 xử lý lúc gửi).
+     * hành động SMS (nhóm không đối chứng) phải chọn đầu số (QA DEV-014), và mọi đầu số đã chọn phải dùng được theo
+     * {@code senders} (đang bật, workspace được phép, hỗ trợ kênh — V7). Đầu số bị tắt SAU khi đã gửi duyệt không bị
+     * chặn ở đây (engine đợt 3 xử lý lúc gửi).
      */
-    static void validateForSubmit(Campaign c, Set<String> enabledSenderCodes) {
+    static void validateForSubmit(Campaign c, SenderCheck senders) {
         List<FieldViolation> errors = new ArrayList<>();
         Segment s = c.getSegment();
         if (s == null) {
@@ -428,14 +467,13 @@ public class CampaignService {
             errors.add(new FieldViolation("schedule.endAt", "error.validation.endBeforeStart",
                     "Thời gian kết thúc phải sau thời gian bắt đầu"));
         }
-        validateSenders(groups, enabledSenderCodes, errors);
+        validateSenders(groups, senders, errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
     }
 
-    private static void validateSenders(List<ActionGroup> groups, Set<String> enabledSenderCodes,
-                                        List<FieldViolation> errors) {
+    private static void validateSenders(List<ActionGroup> groups, SenderCheck senders, List<FieldViolation> errors) {
         for (int i = 0; i < groups.size(); i++) {
             ActionGroup g = groups.get(i);
             if (g == null || g.isControl() || g.actions() == null) {
@@ -443,16 +481,19 @@ public class CampaignService {
             }
             for (int j = 0; j < g.actions().size(); j++) {
                 CampaignAction a = g.actions().get(j);
-                if (a == null || a.type() != ActionType.NOTIFICATION_SMS) {
+                if (a == null || a.type() == null) {
                     continue;
                 }
                 String field = "actionGroups[" + i + "].actions[" + j + "].senderId";
                 String sender = Texts.trimToNull(a.senderId());
                 if (sender == null) {
-                    errors.add(new FieldViolation(field, "error.validation.senderRequired", "Chưa chọn đầu số gửi"));
-                } else if (!enabledSenderCodes.contains(sender.toUpperCase(Locale.ROOT))) {
-                    errors.add(new FieldViolation(field, "error.validation.senderInvalid",
-                            "Đầu số không tồn tại hoặc đã bị tắt", sender));
+                    if (a.type() == ActionType.NOTIFICATION_SMS) {
+                        errors.add(new FieldViolation(field, "error.validation.senderRequired", "Chưa chọn đầu số gửi"));
+                    }
+                } else if (!senders.usable(sender, channelOf(a.type()))) {
+                    errors.add(new FieldViolation(field, "error.validation.senderUnavailable",
+                            "Đầu số " + sender + " không dùng được cho hành động này (đã tắt, không hỗ trợ kênh hoặc "
+                                    + "workspace không được phép dùng)", sender));
                 }
             }
         }
@@ -560,16 +601,9 @@ public class CampaignService {
                     continue;
                 }
                 for (CampaignAction a : g.actions()) {
-                    if (a == null || a.type() == null) {
-                        continue;
-                    }
-                    switch (a.type()) {
-                        case NOTIFICATION_SMS -> out.add(Channel.SMS);
-                        case NOTIFICATION_EMAIL -> out.add(Channel.EMAIL);
-                        case NOTIFICATION_WHATSAPP -> out.add(Channel.WHATSAPP);
-                        case NOTIFICATION_USSD -> out.add(Channel.USSD);
-                        default -> {
-                        }
+                    Channel ch = a == null ? null : channelOf(a.type());
+                    if (ch != null) {
+                        out.add(ch);
                     }
                 }
             }

@@ -39,19 +39,26 @@ const DYNAMIC = {
   'campaign.wizard.schedule': ['NOW', 'ONCE', 'RECURRING', 'NOW_desc', 'ONCE_desc', 'RECURRING_desc'],
   'campaign.wizard.unit': ['DAY', 'WEEK', 'MONTH'],
   'campaign.wizard.goal': ['AUTO_OCS', 'MANUAL_FILE', 'NONE', 'AUTO_OCS_desc', 'MANUAL_FILE_desc', 'NONE_desc'],
-  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender'],
+  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender', 'senderUnavailable'],
   weekday: ['0', '1', '2', '3', '4', '5', '6'],
   langName: ['LO', 'EN', 'VI'],
   op: ['EQ', 'NEQ', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN', 'IN', 'IS_NULL'],
   attr: ['province_code_active', 'customer_age', 'gender', 'tenure', 'act_status', 'device_type', 'infras_data_4g', 'is_smartphone', 'real_package_data', 'data_package', 'g_volume', 't_org_charge', 'laostv_total_volume', 'login_superapp', 'active_umoney', 'balance_basic', 'province', 'package', 'g_volume_gb'],
   // = mã BE thực ghi (QA DEV-009, CT §8) — giữ khớp ACTIONS / ENTITIES của AuditLogPage
-  auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT'],
+  auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST'],
   auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'AUDIT_LOG', 'DASHBOARD'],
   auditStatus: ['SUCCESS', 'FAILED'],
   'sending.kind': ['SHORTCODE', 'BRANDNAME'],
+  'sending.status': ['enabled', 'disabled'],
+  'sending.sheet.tab': ['info', 'connection', 'scope', 'policy'],
+  'sending.protocol': ['NONE', 'SMPP', 'HTTP', 'NONE_desc', 'SMPP_desc', 'HTTP_desc'],
+  'sending.test': ['OK', 'TIMEOUT', 'REFUSED', 'UNKNOWN_HOST', 'AUTH_FAILED', 'REJECTED', 'PROTOCOL_ERROR', 'ERROR'],
+  'sending.pol.silentMode': ['INHERIT', 'CUSTOM', 'OFF'],
   chart: ['chart', 'table'],
   // key nằm trong biểu thức điều kiện, regex không bắt được
   dashboard: ['morning', 'afternoon', 'evening'],
+  sending: ['toggledOn', 'toggledOff'],
+  'campaign.wizard': ['noBrand', 'noSender', 'brandDefault', 'senderNone'],
   adminWs: ['lockDesc', 'unlockDesc'],
 }
 

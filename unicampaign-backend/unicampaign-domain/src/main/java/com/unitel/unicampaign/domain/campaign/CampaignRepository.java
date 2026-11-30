@@ -42,6 +42,9 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     long countByStatus(CampaignStatus status);
 
+    /** Mọi workspace — dò chiến dịch còn dùng một đầu số trước khi xoá đầu số (SenderNumberService.delete). */
+    List<Campaign> findByStatusIn(Collection<CampaignStatus> statuses);
+
     long countByCreatedAtLessThanEqual(Instant until);
 
     /**

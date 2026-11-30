@@ -91,6 +91,13 @@ unicampaign:
     allowed-methods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
     allowed-headers: ["*"]
     allow-credentials: true
+  # Khoá mã hoá bí mật lưu trong DB (mật khẩu gateway của đầu số, SecretCipher AES-GCM). Bỏ trống → suy ra từ JWT
+  # secret (có cảnh báo): khi đó đổi UNICAMPAIGN_JWT_SECRET sẽ phải nhập lại mật khẩu gateway. uat/prod nên đặt riêng.
+  secrets:
+    key: ${UNICAMPAIGN_SECRETS_KEY:}
+  # Thời gian chờ tối đa khi "Kiểm tra kết nối" gateway của đầu số (SMPP bind / HTTP GET)
+  gateway:
+    probe-timeout: PT5S
   # SSO VSA (CAS 2.0) — tắt mặc định
   vsa:
     enabled: ${UNICAMPAIGN_VSA_ENABLED:false}

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
-import { useCampaign, useCampaignGroups, useEnabledSenderCodes, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
+import { useAvailableSenderCodes, useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
 import { useActivePriceQuote } from '@/features/price/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Field } from '@/components/common/dialogs'
@@ -20,7 +20,7 @@ import { fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
 import { NewGroupButton } from './NewGroupButton'
-import { ACTION_CHANNEL, EVENT_TEMPLATES } from './actionMeta'
+import { ACTION_CHANNEL, EVENT_TEMPLATES, withDefaultSender } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
 type Step = (typeof STEPS)[number]
@@ -130,10 +130,13 @@ export default function CampaignWizardPage() {
   const segments = useSegments({ page: 0, size: 100, status: 'READY' })
   const price = useActivePriceQuote()
   const notif = useNotificationSettings()
-  const enabledSenders = useEnabledSenderCodes()
+  const availableSenders = useAvailableSenderCodes()
   const save = useSaveCampaign()
   const testSend = useTestSend()
   const [testList, setTestList] = React.useState('')
+  // Hành động SMS chưa chọn đầu số dùng đầu số SMS đầu tiên workspace được dùng (điền khi kiểm tra / lưu)
+  const defaultSms = availableSenders.SMS?.[0] ?? null
+  const actionGroups = withDefaultSender(draft.actionGroups, defaultSms)
 
   const set = <K extends keyof CampaignInput>(k: K, v: CampaignInput[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const setSchedule = (p: Partial<CampaignSchedule>) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...p } }))
@@ -161,7 +164,7 @@ export default function CampaignWizardPage() {
       const n = Number(draft.testLimit)
       if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= TEST_LIMIT_MAX)) return 'campaign.wizard.err.testLimit'
     }
-    if (s === 'actions') return validateActions(draft.actionGroups, enabledSenders)
+    if (s === 'actions') return validateActions(actionGroups, availableSenders)
     if (s === 'schedule') {
       if (draft.schedule.type !== 'NOW' && !draft.schedule.startAt) return 'campaign.wizard.err.start'
       if (draft.schedule.endAt && draft.schedule.startAt && draft.schedule.endAt <= draft.schedule.startAt) return 'campaign.wizard.err.endBeforeStart'
@@ -193,6 +196,7 @@ export default function CampaignWizardPage() {
     const channels = [...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
     const payload: CampaignInput = {
       ...draft,
+      actionGroups,
       schedule: { ...draft.schedule, silentHours: silent },
       testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
       eventTemplate: draft.type === 'EVENT' ? draft.eventTemplate : null,
@@ -340,7 +344,7 @@ export default function CampaignWizardPage() {
                 </div>
               )}
 
-              {step === 'actions' && <ActionsStep groups={draft.actionGroups} onChange={(g) => set('actionGroups', g)} />}
+              {step === 'actions' && <ActionsStep groups={draft.actionGroups} defaultSms={defaultSms} onChange={(g) => set('actionGroups', g)} />}
 
               {step === 'schedule' && (
                 <div className="grid gap-6">

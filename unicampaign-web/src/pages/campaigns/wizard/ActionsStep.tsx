@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, GripVertical, Plus, Trash2 } from 'lucide-react'
-import type { ActionGroup, ActionType, CampaignAction } from '@/api/types'
+import type { ActionGroup, ActionType, CampaignAction, SenderChannel } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
-import { useEnabledSenderCodes, useSenderNumbers } from '@/features/campaign/api'
+import { useAvailableSenders, type AvailableSenderCodes } from '@/features/campaign/api'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -12,33 +12,39 @@ import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/common/dialogs'
 import { cn } from '@/lib/utils'
-import { actionIcon, AMOUNT_UNIT, NEEDS_AMOUNT, NEEDS_CONTENT, SMS_PARAMS, WA_TEMPLATES } from './actionMeta'
+import { actionIcon, AMOUNT_UNIT, matchSender, NEEDS_AMOUNT, NEEDS_CONTENT, SENDER_CHANNEL_OF, SMS_PARAMS, WA_TEMPLATES } from './actionMeta'
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
-export function newAction(type: ActionType): CampaignAction {
-  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? '118' : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null }
+/** `smsSender`: đầu số SMS mặc định (đầu tiên workspace được dùng); null = để trống, wizard tự điền khi kiểm tra / lưu. */
+export function newAction(type: ActionType, smsSender: string | null = null): CampaignAction {
+  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null }
 }
-export function newGroup(name: string, allocationPercent: number, isControl = false): ActionGroup {
-  return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS')] }
+export function newGroup(name: string, allocationPercent: number, isControl = false, smsSender: string | null = null): ActionGroup {
+  return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS', smsSender)] }
 }
-
-/** Đầu số dùng được: có giá trị và (khi đã tải danh mục) nằm trong danh sách đang bật — QA F1. */
-const senderOk = (senderId: string | null | undefined, enabled: string[] | undefined) =>
-  !!senderId?.trim() && (enabled == null || enabled.includes(senderId))
 
 /**
- * Kiểm tra cấu hình hành động; trả về key lỗi i18n hoặc null. `enabledSenders` chưa có (đang tải) thì chỉ kiểm
- * "đã chọn" — BE vẫn đối chiếu danh mục khi gửi duyệt (QA DEV-014).
+ * Kiểm tra cấu hình hành động; trả về key lỗi i18n hoặc null.
+ * `available`: mã đầu số workspace được dùng theo kênh — kênh chưa tải xong thì chỉ kiểm "đã chọn"; BE vẫn đối chiếu
+ * (tồn tại, đang bật, trong phạm vi workspace, hỗ trợ kênh) khi gửi duyệt (QA DEV-014).
  */
-export function validateActions(groups: ActionGroup[], enabledSenders?: string[]): string | null {
+export function validateActions(groups: ActionGroup[], available: AvailableSenderCodes = {}): string | null {
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
   if (total !== 100) return 'campaign.wizard.err.allocation'
   if (!groups.some((g) => !g.isControl && g.actions.length)) return 'campaign.wizard.err.noAction'
   for (const g of groups)
     for (const a of g.actions) {
-      // QA DEV-014 + F1: SMS bắt buộc chọn đầu số; đầu số đã tắt (vd mặc định '118' bị tắt) coi như chưa chọn
-      if (!g.isControl && a.type === 'NOTIFICATION_SMS' && !senderOk(a.senderId, enabledSenders)) return 'campaign.wizard.err.sender'
+      const channel = SENDER_CHANNEL_OF[a.type]
+      if (!g.isControl && channel) {
+        // QA F1: đầu số không còn trong danh sách được dùng của kênh (tắt, xoá, ngoài phạm vi) coi như chưa chọn
+        const id = a.senderId?.trim()
+        const list = available[channel]
+        const ok = !!id && (list == null || matchSender(list, id) != null)
+        // QA DEV-014: SMS bắt buộc chọn đầu số; USSD / WhatsApp không bắt buộc nhưng đã chọn thì phải còn dùng được
+        if (channel === 'SMS' && !ok) return 'campaign.wizard.err.sender'
+        if (channel !== 'SMS' && id && !ok) return 'campaign.wizard.err.senderUnavailable'
+      }
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
       if (a.type === 'NOTIFICATION_SMS' && (a.content?.length ?? 0) > 459) return 'campaign.wizard.err.smsLong'
       if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'
@@ -47,10 +53,54 @@ export function validateActions(groups: ActionGroup[], enabledSenders?: string[]
   return null
 }
 
-function ActionEditor({ a, index, sequential, onChange, onRemove }: { a: CampaignAction; index: number; sequential: boolean; onChange: (a: CampaignAction) => void; onRemove: () => void }) {
+/** Chọn đầu số cho hành động SMS (bắt buộc) / USSD, brand WhatsApp (không bắt buộc) — chỉ đầu số workspace được dùng. */
+function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction; channel: SenderChannel; defaultSms: string | null; onChange: (a: CampaignAction) => void }) {
   const { t } = useTranslation()
-  const senders = useSenderNumbers()
-  const enabledSenders = useEnabledSenderCodes()
+  const list = useAvailableSenders(channel)
+  const required = channel === 'SMS'
+  const brand = channel === 'WHATSAPP'
+  const stored = a.senderId?.trim() || null
+  const available = (list.data ?? []).map((s) => ({ value: s.code, label: `${s.code} — ${s.description ?? t(`sending.kind.${s.kind}`)}` }))
+  const matched = stored ? matchSender(available.map((o) => o.value), stored) : null
+  // Đầu số đã lưu nhưng không còn dùng được (bị tắt, xoá, ra khỏi phạm vi) — vẫn hiện để người dùng thấy và đổi
+  const unavailable = !!stored && !!list.data && !matched
+  const options =
+    stored && !matched ? [{ value: stored, label: unavailable ? `${stored} (${t('campaign.wizard.senderUnavailable')})` : stored }, ...available] : available
+  return (
+    <Field
+      label={brand ? t('campaign.wizard.brand') : t('campaign.wizard.sender')}
+      required={required}
+      error={unavailable ? t('campaign.wizard.senderUnavailableHint') : null}
+      hint={list.data && !list.data.length ? t(brand ? 'campaign.wizard.noBrand' : 'campaign.wizard.noSender') : undefined}
+    >
+      <Select
+        value={matched ?? stored ?? (required ? defaultSms : null) ?? ''}
+        onValueChange={(v) => onChange({ ...a, senderId: v || null })}
+        options={options}
+        allLabel={required ? undefined : t(brand ? 'campaign.wizard.brandDefault' : 'campaign.wizard.senderNone')}
+        placeholder={t('campaign.wizard.senderPh')}
+      />
+    </Field>
+  )
+}
+
+function ActionEditor({
+  a,
+  index,
+  sequential,
+  defaultSms,
+  onChange,
+  onRemove,
+}: {
+  a: CampaignAction
+  index: number
+  sequential: boolean
+  defaultSms: string | null
+  onChange: (a: CampaignAction) => void
+  onRemove: () => void
+}) {
+  const { t } = useTranslation()
+  const senderChannel = SENDER_CHANNEL_OF[a.type]
   const smsLen = a.content?.length ?? 0
   const segments = smsLen <= 160 ? 1 : Math.ceil(smsLen / 153)
   const insert = (p: string) => onChange({ ...a, content: `${a.content ?? ''}${a.content && !a.content.endsWith(' ') ? ' ' : ''}${p}` })
@@ -76,11 +126,7 @@ function ActionEditor({ a, index, sequential, onChange, onRemove }: { a: Campaig
         </Button>
       </div>
       <div className="grid gap-4 p-4">
-        {a.type === 'NOTIFICATION_SMS' && (
-          <Field label={t('campaign.wizard.sender')} required>
-            <Select value={senderOk(a.senderId, enabledSenders) ? a.senderId! : ''} onValueChange={(v) => onChange({ ...a, senderId: v })} options={(senders.data ?? []).filter((s) => s.enabled).map((s) => ({ value: s.code, label: `${s.code} — ${s.description ?? ''}` }))} placeholder={t('campaign.wizard.senderPh')} />
-          </Field>
-        )}
+        {senderChannel && <SenderSelect a={a} channel={senderChannel} defaultSms={defaultSms} onChange={onChange} />}
         {a.type === 'NOTIFICATION_EMAIL' && (
           <Field label={t('campaign.wizard.subject')} required>
             <Input value={a.subject ?? ''} onChange={(e) => onChange({ ...a, subject: e.target.value })} />
@@ -164,7 +210,7 @@ function AddActionMenu({ onAdd }: { onAdd: (t: ActionType) => void }) {
   )
 }
 
-export function ActionsStep({ groups, onChange }: { groups: ActionGroup[]; onChange: (g: ActionGroup[]) => void }) {
+export function ActionsStep({ groups, defaultSms, onChange }: { groups: ActionGroup[]; defaultSms: string | null; onChange: (g: ActionGroup[]) => void }) {
   const { t } = useTranslation()
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
   const update = (id: string, patch: Partial<ActionGroup>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)))
@@ -215,13 +261,14 @@ export function ActionsStep({ groups, onChange }: { groups: ActionGroup[]; onCha
                     a={a}
                     index={i}
                     sequential={g.mode === 'SEQUENTIAL'}
+                    defaultSms={defaultSms}
                     onChange={(na) => update(g.id, { actions: g.actions.map((x) => (x.id === a.id ? na : x)) })}
                     onRemove={() => update(g.id, { actions: g.actions.filter((x) => x.id !== a.id) })}
                   />
                 </div>
               ))}
               <div className="pt-2">
-                <AddActionMenu onAdd={(type) => update(g.id, { actions: [...g.actions, newAction(type)] })} />
+                <AddActionMenu onAdd={(type) => update(g.id, { actions: [...g.actions, newAction(type, defaultSms)] })} />
               </div>
             </div>
           )}
@@ -230,7 +277,7 @@ export function ActionsStep({ groups, onChange }: { groups: ActionGroup[]; onCha
       ))}
 
       <div className="flex flex-wrap gap-2">
-        <Button variant="soft" onClick={() => onChange([...groups, newGroup(`${t('campaign.wizard.group')} ${String.fromCharCode(65 + groups.filter((x) => !x.isControl).length)}`, 0)])}>
+        <Button variant="soft" onClick={() => onChange([...groups, newGroup(`${t('campaign.wizard.group')} ${String.fromCharCode(65 + groups.filter((x) => !x.isControl).length)}`, 0, false, defaultSms)])}>
           <Plus />
           {t('campaign.wizard.addGroup')}
         </Button>

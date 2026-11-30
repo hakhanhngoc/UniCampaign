@@ -20,6 +20,7 @@ import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
+import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -148,7 +149,7 @@ class CampaignServiceTest {
         Campaign c = new Campaign();
         c.setActionGroups(List.of(group(60, false), group(10, true)));
         c.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null));
-        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, Set.of()))
+        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> false))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(v -> v.messageKey())
                         .containsExactly("error.validation.campaignSegment", "error.validation.campaignNoAction",
@@ -343,13 +344,24 @@ class CampaignServiceTest {
         assertThat(s.getEventTemplate()).isNull();
     }
 
-    // ───────────── QA DEV-014: đầu số SMS khi gửi duyệt ─────────────
+    // ───────────── QA DEV-014 + cấu hình từng đầu số (V7): đầu số khi gửi duyệt ─────────────
+
+    /** Đầu số trong danh mục; {@code workspaceIds} rỗng = mọi workspace. */
+    private static SenderNumber sender(String code, boolean enabled, Set<Long> workspaceIds, Channel... channels) {
+        SenderNumber s = new SenderNumber();
+        s.setCode(code);
+        s.setEnabled(enabled);
+        s.setAllWorkspaces(workspaceIds.isEmpty());
+        s.setWorkspaceIds(new java.util.HashSet<>(workspaceIds));
+        s.setChannelSet(channels.length == 0 ? Set.of(Channel.SMS) : Set.of(channels));
+        return s;
+    }
 
     @Test
     @DisplayName("Gửi duyệt: SMS thiếu đầu số → 400 field actionGroups[0].actions[0].senderId (Chưa chọn đầu số gửi)")
     void submitRequiresSender() {
         readySegment(100);
-        when(senderRepo.findEnabledCodes()).thenReturn(List.of("118"));
+        when(senderRepo.findAll()).thenReturn(List.of(sender("118", true, Set.of())));
         assertThatThrownBy(() -> service.create(5L, cmd("S2", null, null, null, null, null, List.of(smsGroup("  "))), true, "a"))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(FieldViolation::field, FieldViolation::messageKey)
@@ -358,20 +370,53 @@ class CampaignServiceTest {
     }
 
     @Test
-    @DisplayName("Gửi duyệt: đầu số đã tắt / không có trong danh mục → 400 (Đầu số không tồn tại hoặc đã bị tắt)")
-    void submitRejectsDisabledSender() {
+    @DisplayName("Gửi duyệt: đầu số không có / đã tắt / workspace không được dùng / không hỗ trợ SMS → 400 senderUnavailable")
+    void submitRejectsUnusableSender() {
         readySegment(100);
-        when(senderRepo.findEnabledCodes()).thenReturn(List.of("118", "UNITEL"));
-        assertThatThrownBy(() -> service.create(5L, cmd("S3", null, null, null, null, null, List.of(smsGroup("209"))), true, "a"))
-                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
-                        .extracting(FieldViolation::messageKey).containsExactly("error.validation.senderInvalid"));
+        when(senderRepo.findAll()).thenReturn(List.of(
+                sender("118", true, Set.of()),
+                sender("OFF", false, Set.of()),
+                sender("OTHERWS", true, Set.of(9L)),
+                sender("USSDONLY", true, Set.of(), Channel.USSD)));
+        for (String code : List.of("209", "off", "OTHERWS", "USSDONLY")) {
+            assertThatThrownBy(() -> service.create(5L, cmd("S3" + code, null, null, null, null, null, List.of(smsGroup(code))), true, "a"))
+                    .as(code)
+                    .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                            .extracting(FieldViolation::messageKey).containsExactly("error.validation.senderUnavailable"));
+        }
+    }
+
+    @Test
+    @DisplayName("Đầu số chỉ mở cho một số workspace: đúng workspace thì gửi duyệt được")
+    void scopedSenderAllowedForItsWorkspace() {
+        readySegment(100);
+        when(senderRepo.findAll()).thenReturn(List.of(sender("BSD_ONLY", true, Set.of(5L))));
+        assertThat(service.create(5L, cmd("S6", null, null, null, null, null, List.of(smsGroup("bsd_only"))), true, "a")
+                .getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
+    }
+
+    @Test
+    @DisplayName("Chiến dịch chưa kết thúc dùng đầu số (không phân biệt hoa thường) → liệt kê mã, sắp xếp; đã huỷ / hoàn thành bỏ qua")
+    void codesUsingSender() {
+        java.util.function.BiFunction<String, String, Campaign> campaign = (code, sender) -> {
+            Campaign c = new Campaign();
+            c.setCode(code);
+            c.setActionGroups(List.of(smsGroup(sender)));
+            return c;
+        };
+        when(repo.findByStatusIn(CampaignService.NOT_FINISHED)).thenReturn(List.of(
+                campaign.apply("CP00002", "unitel"), campaign.apply("CP00001", "UNITEL"), campaign.apply("CP00003", "118")));
+
+        assertThat(service.codesUsingSender("UNITEL")).containsExactly("CP00001", "CP00002");
+        assertThat(CampaignService.NOT_FINISHED).doesNotContain(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED)
+                .contains(CampaignStatus.DRAFT, CampaignStatus.REJECTED, CampaignStatus.RUNNING);
     }
 
     @Test
     @DisplayName("Gửi duyệt với đầu số đang bật (không phân biệt hoa thường) → PENDING_APPROVAL; lưu nháp thiếu đầu số vẫn được")
     void validSenderAndDraftWithoutSender() {
         readySegment(100);
-        when(senderRepo.findEnabledCodes()).thenReturn(List.of("UNITEL"));
+        when(senderRepo.findAll()).thenReturn(List.of(sender("UNITEL", true, Set.of())));
         assertThat(service.create(5L, cmd("S4", null, null, null, null, null, List.of(smsGroup("unitel"))), true, "a")
                 .getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
 

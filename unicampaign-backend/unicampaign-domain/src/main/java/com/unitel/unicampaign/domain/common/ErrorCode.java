@@ -50,6 +50,8 @@ public enum ErrorCode {
 
     // ===== Đợt 2: cài đặt gửi tin, tệp khách hàng, chiến dịch =====
     SENDER_CODE_DUPLICATE(409),
+    /** Còn chiến dịch chưa kết thúc dùng đầu số — tắt đầu số thay vì xoá. */
+    SENDER_IN_USE(409),
     SEGMENT_NAME_DUPLICATE(409),
     SEGMENT_NOT_READY(409),
     SEGMENT_FILE_INVALID(400),
