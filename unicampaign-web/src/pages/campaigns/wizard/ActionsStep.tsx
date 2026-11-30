@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, GripVertical, Plus, Trash2 } from 'lucide-react'
 import type { ActionGroup, ActionType, CampaignAction } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
-import { useSenderNumbers } from '@/features/campaign/api'
+import { useEnabledSenderCodes, useSenderNumbers } from '@/features/campaign/api'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -23,15 +23,22 @@ export function newGroup(name: string, allocationPercent: number, isControl = fa
   return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS')] }
 }
 
-/** Kiểm tra cấu hình hành động; trả về key lỗi i18n hoặc null. */
-export function validateActions(groups: ActionGroup[]): string | null {
+/** Đầu số dùng được: có giá trị và (khi đã tải danh mục) nằm trong danh sách đang bật — QA F1. */
+const senderOk = (senderId: string | null | undefined, enabled: string[] | undefined) =>
+  !!senderId?.trim() && (enabled == null || enabled.includes(senderId))
+
+/**
+ * Kiểm tra cấu hình hành động; trả về key lỗi i18n hoặc null. `enabledSenders` chưa có (đang tải) thì chỉ kiểm
+ * "đã chọn" — BE vẫn đối chiếu danh mục khi gửi duyệt (QA DEV-014).
+ */
+export function validateActions(groups: ActionGroup[], enabledSenders?: string[]): string | null {
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
   if (total !== 100) return 'campaign.wizard.err.allocation'
   if (!groups.some((g) => !g.isControl && g.actions.length)) return 'campaign.wizard.err.noAction'
   for (const g of groups)
     for (const a of g.actions) {
-      // QA DEV-014: SMS bắt buộc chọn đầu số (BE đối chiếu danh mục đang bật khi gửi duyệt)
-      if (!g.isControl && a.type === 'NOTIFICATION_SMS' && !a.senderId?.trim()) return 'campaign.wizard.err.sender'
+      // QA DEV-014 + F1: SMS bắt buộc chọn đầu số; đầu số đã tắt (vd mặc định '118' bị tắt) coi như chưa chọn
+      if (!g.isControl && a.type === 'NOTIFICATION_SMS' && !senderOk(a.senderId, enabledSenders)) return 'campaign.wizard.err.sender'
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
       if (a.type === 'NOTIFICATION_SMS' && (a.content?.length ?? 0) > 459) return 'campaign.wizard.err.smsLong'
       if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'
@@ -43,6 +50,7 @@ export function validateActions(groups: ActionGroup[]): string | null {
 function ActionEditor({ a, index, sequential, onChange, onRemove }: { a: CampaignAction; index: number; sequential: boolean; onChange: (a: CampaignAction) => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const senders = useSenderNumbers()
+  const enabledSenders = useEnabledSenderCodes()
   const smsLen = a.content?.length ?? 0
   const segments = smsLen <= 160 ? 1 : Math.ceil(smsLen / 153)
   const insert = (p: string) => onChange({ ...a, content: `${a.content ?? ''}${a.content && !a.content.endsWith(' ') ? ' ' : ''}${p}` })
@@ -70,7 +78,7 @@ function ActionEditor({ a, index, sequential, onChange, onRemove }: { a: Campaig
       <div className="grid gap-4 p-4">
         {a.type === 'NOTIFICATION_SMS' && (
           <Field label={t('campaign.wizard.sender')} required>
-            <Select value={a.senderId ?? ''} onValueChange={(v) => onChange({ ...a, senderId: v })} options={(senders.data ?? []).filter((s) => s.enabled).map((s) => ({ value: s.code, label: `${s.code} — ${s.description ?? ''}` }))} placeholder={t('campaign.wizard.senderPh')} />
+            <Select value={senderOk(a.senderId, enabledSenders) ? a.senderId! : ''} onValueChange={(v) => onChange({ ...a, senderId: v })} options={(senders.data ?? []).filter((s) => s.enabled).map((s) => ({ value: s.code, label: `${s.code} — ${s.description ?? ''}` }))} placeholder={t('campaign.wizard.senderPh')} />
           </Field>
         )}
         {a.type === 'NOTIFICATION_EMAIL' && (

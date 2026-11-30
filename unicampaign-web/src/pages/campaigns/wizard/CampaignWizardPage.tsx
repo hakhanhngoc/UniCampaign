@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
-import { useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
+import { useCampaign, useCampaignGroups, useEnabledSenderCodes, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
 import { useActivePriceQuote } from '@/features/price/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Field } from '@/components/common/dialogs'
@@ -130,6 +130,7 @@ export default function CampaignWizardPage() {
   const segments = useSegments({ page: 0, size: 100, status: 'READY' })
   const price = useActivePriceQuote()
   const notif = useNotificationSettings()
+  const enabledSenders = useEnabledSenderCodes()
   const save = useSaveCampaign()
   const testSend = useTestSend()
   const [testList, setTestList] = React.useState('')
@@ -160,7 +161,7 @@ export default function CampaignWizardPage() {
       const n = Number(draft.testLimit)
       if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= TEST_LIMIT_MAX)) return 'campaign.wizard.err.testLimit'
     }
-    if (s === 'actions') return validateActions(draft.actionGroups)
+    if (s === 'actions') return validateActions(draft.actionGroups, enabledSenders)
     if (s === 'schedule') {
       if (draft.schedule.type !== 'NOW' && !draft.schedule.startAt) return 'campaign.wizard.err.start'
       if (draft.schedule.endAt && draft.schedule.startAt && draft.schedule.endAt <= draft.schedule.startAt) return 'campaign.wizard.err.endBeforeStart'

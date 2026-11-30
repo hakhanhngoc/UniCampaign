@@ -2,6 +2,7 @@
  * Chiến dịch / nhóm / phê duyệt / dashboard / tệp KH / cài đặt gửi tin — đọc từ BE thật (đợt 2).
  * Chưa có engine gửi tin: tỉ lệ gửi/mở, báo cáo, dashboard gửi tin = 0.
  */
+import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
@@ -225,6 +226,11 @@ export function useDeleteSegments() {
 // ───── Cài đặt gửi tin ─────
 export function useSenderNumbers() {
   return useQuery({ queryKey: ['settings', 'senders'], queryFn: () => request<SenderNumber[]>({ url: '/settings/sender-numbers' }) })
+}
+/** Mã đầu số đang bật; `undefined` khi danh mục chưa tải xong (QA F1). */
+export function useEnabledSenderCodes(): string[] | undefined {
+  const { data } = useSenderNumbers()
+  return React.useMemo(() => data?.filter((s) => s.enabled).map((s) => s.code), [data])
 }
 export function useSaveSender() {
   const qc = useQueryClient()
