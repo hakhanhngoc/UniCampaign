@@ -531,3 +531,172 @@ export interface NotificationSettings {
   silentTo: string
   defaultLanguage: 'LO' | 'EN' | 'VI'
 }
+
+// ───────────── Đồng bộ dữ liệu — /admin/sync (chỉ SUPER_ADMIN, chuyển từ BOC, contract §12) ─────────────
+/** Loại CSDL nguồn — mỗi loại chỉ nhận URL JDBC có tiền tố tương ứng. MYSQL = BCCS3. */
+export type SyncSourceType = 'ORACLE' | 'HIVE' | 'POSTGRES' | 'MYSQL' | 'MARIADB'
+export const SYNC_SOURCE_TYPES: SyncSourceType[] = ['ORACLE', 'HIVE', 'POSTGRES', 'MYSQL', 'MARIADB']
+/** TRUNCATE_LOAD = thay toàn bộ · APPEND_SNAPSHOT = thay các dòng snapshot_date hôm nay · APPEND_ALL = nạp thêm */
+export type SyncLoadStrategy = 'TRUNCATE_LOAD' | 'APPEND_SNAPSHOT' | 'APPEND_ALL'
+export const SYNC_LOAD_STRATEGIES: SyncLoadStrategy[] = ['TRUNCATE_LOAD', 'APPEND_SNAPSHOT', 'APPEND_ALL']
+/** BLOCKED = không chạy vì tiến trình phụ thuộc chưa SUCCESS trong khoảng lookback */
+export type SyncRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'BLOCKED'
+export const SYNC_RUN_STATUSES: SyncRunStatus[] = ['RUNNING', 'SUCCESS', 'FAILED', 'BLOCKED']
+export type SyncRunBy = 'SCHEDULER' | 'MANUAL'
+
+/** DbConnectionDto — mật khẩu không bao giờ trả về, chỉ hasPassword. */
+export interface SyncDatabase {
+  id: number
+  name: string
+  sourceType: SyncSourceType
+  connectionUrl: string
+  username: string | null
+  hasPassword: boolean
+  description: string | null
+  enabled: boolean
+  lastTestAt: string | null
+  lastTestStatus: 'OK' | 'FAILED' | null
+  lastTestMessage: string | null
+  /** Số tiến trình gắn với CSDL (kể cả đã lưu trữ) / đang hoạt động */
+  usedByProcesses: number
+  activeUsedByProcesses: number
+  archived: boolean
+  archivedAt: string | null
+  archivedBy: string | null
+  createdAt: string
+  createdBy: string | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** DbConnectionRequest — password trống/null = giữ mật khẩu đã lưu; clearPassword = xoá. */
+export interface SyncDatabaseInput {
+  name: string
+  sourceType: SyncSourceType
+  connectionUrl: string
+  username: string | null
+  password?: string | null
+  clearPassword?: boolean
+  description: string | null
+  enabled: boolean
+}
+/** ConnectionTestDto — luôn HTTP 200, kết quả nằm trong ok/message. */
+export interface SyncConnectionTest {
+  ok: boolean
+  message: string | null
+  testedAt: string
+}
+
+/** SyncProcessDto — lastStatus = RUNNING khi đang có lần chạy; scheduled = đang có lịch Quartz. */
+export interface SyncProcess {
+  id: number
+  name: string
+  databaseId: number
+  databaseName: string | null
+  sourceType: SyncSourceType | null
+  /** null = chỉ chạy tay */
+  scheduleCron: string | null
+  targetTable: string
+  enabled: boolean
+  loadStrategy: SyncLoadStrategy
+  lastRunAt: string | null
+  lastStatus: SyncRunStatus | null
+  /** Số dòng của lần SUCCESS gần nhất */
+  rowsLast: number | null
+  scheduled: boolean
+  archived: boolean
+  archivedAt: string | null
+  createdAt: string
+  createdBy: string | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** SyncProcessDetailDto */
+export interface SyncProcessDetail extends SyncProcess {
+  connectionUrl: string | null
+  username: string | null
+  databaseArchived: boolean
+  sqlCommand: string
+  /** 5 lần chạy gần nhất, mới nhất trước */
+  recentRuns: SyncRun[]
+  /** Thượng nguồn: tiến trình này phụ thuộc */
+  dependencies: SyncDependency[]
+  /** Hạ nguồn: tiến trình đang phụ thuộc tiến trình này */
+  dependents: SyncDependency[]
+}
+/** SyncProcessRequest — dependencies chỉ dùng khi tạo (sửa qua /processes/{id}/dependencies). */
+export interface SyncProcessInput {
+  name: string
+  databaseId: number
+  sqlCommand: string
+  targetTable: string
+  /** null/rỗng = chỉ chạy tay */
+  scheduleCron: string | null
+  loadStrategy: SyncLoadStrategy
+  enabled: boolean
+  dependencies?: SyncDependencyInput[]
+}
+/** DependencyDto */
+export interface SyncDependency {
+  id: number
+  processId: number
+  processName: string | null
+  dependsOnId: number
+  dependsOnName: string | null
+  lookbackHours: number
+}
+/** DependencyRequest — lookbackHours 1..720 */
+export interface SyncDependencyInput {
+  dependsOnId: number
+  lookbackHours: number
+}
+/** SyncRunDto — rows = tiến độ khi RUNNING (cập nhật mỗi 50.000 dòng), tổng số dòng khi SUCCESS. */
+export interface SyncRun {
+  id: number
+  processId: number
+  processName: string | null
+  startedAt: string
+  endedAt: string | null
+  status: SyncRunStatus
+  rows: number | null
+  durationSec: number | null
+  runBy: SyncRunBy
+  runByUser: string | null
+  errorMessage: string | null
+  /** yyyy-MM-dd */
+  snapshotDate: string | null
+  retryOf: number | null
+  blockedReason: string | null
+  insertSql: string | null
+  cleanupSql: string | null
+}
+/** SyncEngine.ColumnInfo — existsInTarget null khi bảng đích chưa có; meta = run_id / snapshot_date do engine ghi. */
+export interface SyncColumnInfo {
+  name: string
+  typeLabel: string
+  existsInTarget: boolean | null
+  meta: boolean
+}
+/** SyncEngine.SqlPreview */
+export interface SyncSqlPreview {
+  insertSql: string
+  cleanupSql: string | null
+  mapping: SyncColumnInfo[]
+  strategy: SyncLoadStrategy
+  targetExists: boolean
+  createTableDdl: string | null
+  canCreateTarget: boolean
+  cannotCreateReason: string | null
+}
+/** CronPreviewDto — giờ Lào */
+export interface SyncCronPreview {
+  valid: boolean
+  message: string | null
+  nextRuns: string[]
+}
+export interface SyncHistoryQuery extends PageQuery {
+  processId?: number | ''
+  status?: SyncRunStatus | ''
+  /** yyyy-MM-dd */
+  from?: string
+  to?: string
+}

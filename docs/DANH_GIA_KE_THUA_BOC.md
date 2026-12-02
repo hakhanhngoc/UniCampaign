@@ -25,7 +25,7 @@ Ngày lập: 15/11/2026. Nguồn: tài liệu trong `D:\laoads` (SRS_LAOADS, Lu�
 | Xác thực | JWT, filter, SecurityConfig, đổi mật khẩu | + refresh token, + VSA | ~70% |
 | Phân quyền | 1 role/user + UserScope + ScopeGuard thủ công | role theo workspace + ma trận permission | Giữ pattern, viết lại (`@PreAuthorize("@perm.has(..)")`) |
 | Audit | `@Auditable` + AOP + Excel | Nhật ký hệ thống + export | Dùng nguyên, + `workspace_id` |
-| Sync engine + Hive JDBC | có | kéo dữ liệu BI/OCS, danh mục gói | ~80% (đợt sau) |
+| Sync engine + Hive JDBC | có | kéo dữ liệu BI/OCS, danh mục gói | **Đã kế thừa (02/12/2026, V8)** — đủ tính năng BOC; viết lại cho đích PostgreSQL, đọc nguồn theo luồng (bảng triệu dòng), mã hoá mật khẩu nguồn, cron theo giờ Lào. Xem contract §12 |
 | SqlGuard | có | sinh SQL từ điều kiện lọc segment | Dùng nguyên (đợt sau) |
 | Error handler | ProblemDetail | envelope SRS | Đổi format |
 | Excel, bulk delete, Caffeine, i18n vi/en/lo, Docker, deploy script | có | giống | Dùng nguyên |

@@ -59,6 +59,13 @@ spring:
   flyway:
     # DB thật chứa dữ liệu nghiệp vụ — TUYỆT ĐỐI không cho flyway clean
     clean-disabled: true
+  # Lịch đồng bộ dữ liệu (chuyển từ BOC): Quartz RAM store — trigger được đăng ký lại từ LADS_SYNC_PROCESS mỗi lần
+  # DB sẵn sàng (SyncBootstrap), nên không cần bảng QRTZ_*. 4 luồng = tối đa 4 tiến trình chạy theo lịch cùng lúc.
+  quartz:
+    job-store-type: memory
+    scheduler-name: unicampaign-sync
+    properties:
+      org.quartz.threadPool.threadCount: 4
 
 server:
   port: ${SERVER_PORT:8080}

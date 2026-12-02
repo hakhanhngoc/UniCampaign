@@ -41,8 +41,16 @@ public final class SegmentSqlBuilder {
     private SegmentSqlBuilder() {
     }
 
-    /** WHERE (không kèm chữ WHERE) + tham số theo đúng thứ tự dấu {@code ?}. */
-    public record SqlFilter(String where, List<Object> params) {
+    /**
+     * WHERE (không kèm chữ WHERE) + tham số theo đúng thứ tự dấu {@code ?}. {@code readable} là cùng WHERE đó với giá
+     * trị đã điền sẵn thành literal, mỗi điều kiện một dòng — CHỈ để người dùng xem, không bao giờ đem chạy.
+     */
+    public record SqlFilter(String where, List<Object> params, String readable) {
+    }
+
+    /** Câu SELECT tương ứng điều kiện (giá trị điền sẵn) để hiển thị. Không cần DB; điều kiện sai → 400 như {@link #build}. */
+    public static String preview(List<SegmentCondition> conditions) {
+        return "SELECT isdn\nFROM lads_subscriber_profile\nWHERE " + build(conditions).readable();
     }
 
     public static SqlFilter build(List<SegmentCondition> conditions) {
@@ -56,6 +64,7 @@ public final class SegmentSqlBuilder {
                     "Tối đa " + MAX_CONDITIONS + " điều kiện", MAX_CONDITIONS)));
         }
         StringBuilder where = new StringBuilder();
+        StringBuilder readable = new StringBuilder();
         List<Object> params = new ArrayList<>();
         for (int i = 0; i < conditions.size(); i++) {
             SegmentCondition c = conditions.get(i);
@@ -85,14 +94,42 @@ public final class SegmentSqlBuilder {
                 continue;
             }
             if (!where.isEmpty()) {
-                where.append(c.join() == ConditionJoin.OR ? " OR " : " AND ");
+                boolean or = c.join() == ConditionJoin.OR;
+                where.append(or ? " OR " : " AND ");
+                readable.append(or ? "\n   OR " : "\n  AND ");
             }
             where.append('(').append(expr).append(')');
+            readable.append('(').append(inline(expr, params.subList(mark, params.size()))).append(')');
         }
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
-        return new SqlFilter(where.toString(), List.copyOf(params));
+        return new SqlFilter(where.toString(), List.copyOf(params), readable.toString());
+    }
+
+    /** Thay từng {@code ?} trong biểu thức bằng literal. An toàn vì biểu thức chỉ gồm tên cột, phép so sánh và dấu {@code ?}. */
+    private static String inline(String expr, List<Object> values) {
+        StringBuilder sb = new StringBuilder(expr.length() + 16 * values.size());
+        int k = 0;
+        for (int i = 0; i < expr.length(); i++) {
+            char ch = expr.charAt(i);
+            if (ch == '?') {
+                sb.append(literal(values.get(k++)));
+            } else {
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
+    }
+
+    static String literal(Object v) {
+        return switch (v) {
+            case String s -> "'" + s.replace("'", "''") + "'";
+            case BigDecimal n -> n.toPlainString();
+            case Boolean b -> b ? "TRUE" : "FALSE";
+            case LocalDate d -> "DATE '" + d + "'";
+            default -> throw new IllegalStateException("Kiểu tham số không hỗ trợ: " + v.getClass());
+        };
     }
 
     private static String expression(SegmentAttribute a, ConditionOperator op, SegmentCondition c, List<Object> params) {

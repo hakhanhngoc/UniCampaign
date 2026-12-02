@@ -1,0 +1,55 @@
+package com.unitel.unicampaign.domain.sync;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import static com.unitel.unicampaign.domain.sync.SyncValueCoercer.coerce;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SyncValueCoercerTest {
+
+    @Test
+    @DisplayName("Chuỗi từ Hive → số / true-false / ngày theo kiểu cột đích; chuỗi rỗng ở cột không phải chữ = NULL")
+    void stringsFromHive() {
+        assertThat(coerce("42", "integer")).isEqualTo(42L);
+        assertThat(coerce(" 1500.25 ", "numeric")).isEqualTo(new BigDecimal("1500.25"));
+        assertThat(coerce("0", "boolean")).isEqualTo(false);
+        assertThat(coerce("TRUE", "boolean")).isEqualTo(true);
+        assertThat(coerce("19900215", "date")).isEqualTo(LocalDate.of(1990, 2, 15));
+        assertThat(coerce("2026-12-01 23:59:58", "date")).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(coerce("2026-12-01 08:30:00.5", "timestamp without time zone"))
+                .isEqualTo(LocalDateTime.of(2026, 12, 1, 8, 30, 0, 500_000_000));
+        assertThat(coerce("", "integer")).isNull();
+        assertThat(coerce("", "character varying")).isEqualTo("");
+    }
+
+    @Test
+    @DisplayName("Số từ Oracle → cờ boolean / chữ; số lẻ vào cột nguyên làm tròn như PostgreSQL")
+    void numbersFromOracle() {
+        assertThat(coerce(new BigDecimal("1"), "boolean")).isEqualTo(true);
+        assertThat(coerce(new BigDecimal("0"), "boolean")).isEqualTo(false);
+        assertThat(coerce(new BigDecimal("856201234567"), "character varying")).isEqualTo("856201234567");
+        assertThat(coerce(new BigDecimal("1E+3"), "text")).isEqualTo("1000");
+        assertThat(coerce(3.6d, "bigint")).isEqualTo(4L);
+        assertThat(coerce(Timestamp.valueOf("2026-01-31 10:00:00"), "date")).isEqualTo(LocalDate.of(2026, 1, 31));
+        assertThat(coerce(java.sql.Date.valueOf("2026-01-31"), "timestamp without time zone"))
+                .isEqualTo(LocalDateTime.of(2026, 1, 31, 0, 0));
+    }
+
+    @Test
+    @DisplayName("Không đổi được kiểu → báo lỗi kèm giá trị; kiểu đích lạ giữ nguyên giá trị")
+    void invalid() {
+        assertThatThrownBy(() -> coerce("abc", "integer")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("abc");
+        assertThatThrownBy(() -> coerce("maybe", "boolean")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> coerce("31/12/2026", "date")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(coerce("{\"a\":1}", "jsonb")).isEqualTo("{\"a\":1}");
+        assertThat(coerce(null, "integer")).isNull();
+    }
+}

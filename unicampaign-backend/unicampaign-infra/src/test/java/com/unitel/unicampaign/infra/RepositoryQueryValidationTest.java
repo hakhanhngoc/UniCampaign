@@ -64,7 +64,11 @@ class RepositoryQueryValidationTest {
             com.unitel.unicampaign.domain.settings.NotificationSettingRepository.class,
             com.unitel.unicampaign.domain.segment.SegmentRepository.class,
             com.unitel.unicampaign.domain.campaign.CampaignGroupRepository.class,
-            com.unitel.unicampaign.domain.campaign.CampaignRepository.class
+            com.unitel.unicampaign.domain.campaign.CampaignRepository.class,
+            com.unitel.unicampaign.domain.sync.DbConnectionRepository.class,
+            com.unitel.unicampaign.domain.sync.SyncProcessRepository.class,
+            com.unitel.unicampaign.domain.sync.SyncRunHistoryRepository.class,
+            com.unitel.unicampaign.domain.sync.SyncDependencyRepository.class
     })
     void repositoryQueriesAreValid(Class<?> repositoryInterface) {
         EntityManager em = SharedEntityManagerCreator.createSharedEntityManager(emf);

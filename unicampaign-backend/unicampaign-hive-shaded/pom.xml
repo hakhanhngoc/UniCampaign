@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.unitel.unicampaign</groupId>
+        <artifactId>unicampaign-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>unicampaign-hive-shaded</artifactId>
+    <name>unicampaign-hive-shaded</name>
+    <description>
+        Driver Hive JDBC cho đồng bộ dữ liệu (nguồn OCS) — chép từ boc-hive-shaded của BOC.
+        hive-jdbc:4.0.1:standalone tự đóng gói một bản org.slf4j.* đè lên Logback của Spring Boot (BE khởi động
+        lỗi lặp lại) và đăng ký StAX provider không tồn tại (Hibernate không nạp được XML mapping). Module này
+        đóng gói lại hive-jdbc, bỏ các class / service provider đó.
+    </description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.apache.hive</groupId>
+            <artifactId>hive-jdbc</artifactId>
+            <version>4.0.1</version>
+            <classifier>standalone</classifier>
+            <!-- compile để shade plugin gom class vào jar; optional để không lan xuống unicampaign-infra
+                 (trong reactor, module dưới đọc pom gốc chứ không phải dependency-reduced-pom). -->
+            <optional>true</optional>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-log4j12</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>log4j</groupId>
+                    <artifactId>log4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>jdk.tools</groupId>
+                    <artifactId>jdk.tools</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>true</createDependencyReducedPom>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <minimizeJar>false</minimizeJar>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <!-- slf4j tự đóng gói trong Hive standalone — đè class của Spring Boot -->
+                                        <exclude>org/slf4j/**</exclude>
+                                        <exclude>META-INF/services/org.slf4j.spi.SLF4JServiceProvider</exclude>
+                                        <exclude>META-INF/maven/org.slf4j/**</exclude>
+                                        <!-- StAX provider trỏ tới class đã bị đổi package → Hibernate lỗi khi khởi động -->
+                                        <exclude>META-INF/services/javax.xml.stream.XMLEventFactory</exclude>
+                                        <exclude>META-INF/services/javax.xml.stream.XMLInputFactory</exclude>
+                                        <exclude>META-INF/services/javax.xml.stream.XMLOutputFactory</exclude>
+                                        <exclude>META-INF/services/org.codehaus.stax2.validation.XMLValidationSchemaFactory*</exclude>
+                                        <!-- chữ ký của jar gốc không còn đúng sau khi đóng gói lại -->
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

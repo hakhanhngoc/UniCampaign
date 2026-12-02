@@ -32,6 +32,9 @@ tags:
   description: Chiến dịch
 - name: admin-permission
   description: Ma trận quyền (SUPER_ADMIN)
+- name: sync
+  description: Đồng bộ dữ liệu từ CSDL nguồn (Oracle / Hive / PostgreSQL / MySQL /
+    MariaDB)
 - name: workspace
   description: Workspace của tôi
 - name: campaign-group
@@ -49,7 +52,7 @@ paths:
     get:
       tags:
       - workspace
-      summary: Chi tiết workspace — thành viên ACTIVE hoặc SUPER_ADMIN
+      summary: Chi tiết workspace — thành viên ACTIVE có WORKSPACE_VIEW hoặc SUPER_ADMIN
       operationId: get
       parameters:
       - name: id
@@ -553,6 +556,270 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseUserDto"
+  /v1/admin/sync/processes/{id}:
+    get:
+      tags:
+      - sync
+      summary: Chi tiết tiến trình
+      description: "Kèm 5 lần chạy gần nhất, phụ thuộc (thượng nguồn) và tiến trì\
+        nh phụ thuộc nó."
+      operationId: getProcess
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncProcessDetailDto"
+    put:
+      tags:
+      - sync
+      summary: Sửa tiến trình
+      description: Bỏ qua trường dependencies. Tiến trình đã lưu trữ → 409 SYNC_ARCHIVED.
+      operationId: updateProcess
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncProcessRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncProcessDto"
+    delete:
+      tags:
+      - sync
+      summary: Lưu trữ tiến trình (xoá mềm)
+      description: Tắt và gỡ lịch; lịch sử chạy giữ nguyên.
+      operationId: archiveProcess
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncProcessDto"
+  /v1/admin/sync/processes/{id}/dependencies/{depId}:
+    put:
+      tags:
+      - sync
+      summary: Đổi số giờ hiệu lực của phụ thuộc
+      operationId: updateDependency
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: depId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DependencyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDependencyDto"
+    delete:
+      tags:
+      - sync
+      summary: Bỏ phụ thuộc
+      operationId: removeDependency
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: depId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseVoid"
+  /v1/admin/sync/databases/{id}:
+    get:
+      tags:
+      - sync
+      summary: Chi tiết CSDL nguồn
+      operationId: getDatabase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDbConnectionDto"
+    put:
+      tags:
+      - sync
+      summary: Sửa CSDL nguồn
+      description: password bỏ trống = giữ mật khẩu đã lưu. Đổi URL / tài khoản /
+        mật khẩu thì xoá kết quả kiểm tra kết nối cũ. CSDL đã lưu trữ → 409 SYNC_ARCHIVED.
+      operationId: updateDatabase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DbConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDbConnectionDto"
+    delete:
+      tags:
+      - sync
+      summary: Lưu trữ CSDL nguồn (xoá mềm)
+      description: Tiến trình đang gắn vẫn chạy được.
+      operationId: archiveDatabase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDbConnectionDto"
   /v1/admin/roles/{code}/permissions:
     put:
       tags:
@@ -895,6 +1162,45 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/sql-preview:
+    post:
+      tags:
+      - segment
+      summary: Xem câu SQL của điều kiện lọc
+      description: Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE
+        với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy
+        vấn DB. Điều kiện sai → 400 kèm từng trường.
+      operationId: sqlPreview
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EstimateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSqlPreviewResponse"
   /v1/segments/import:
     post:
       tags:
@@ -1972,6 +2278,353 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseVoid"
+  /v1/admin/sync/processes:
+    get:
+      tags:
+      - sync
+      summary: Danh sách tiến trình đồng bộ
+      operationId: listProcesses
+      parameters:
+      - name: includeArchived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListSyncProcessDto"
+    post:
+      tags:
+      - sync
+      summary: Thêm tiến trình
+      description: "sqlCommand phải là SELECT / WITH; bảng đích không được là bảng\
+        \ hệ thống lads_* (trừ lads_subscriber_profile, lads_stg_*); cron sai → 400\
+        \ VALIDATION_ERROR."
+      operationId: createProcess
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncProcessRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncProcessDto"
+  /v1/admin/sync/processes/{id}/unarchive:
+    post:
+      tags:
+      - sync
+      summary: Khôi phục tiến trình
+      description: Khôi phục ở trạng thái TẮT — bật lại thủ công.
+      operationId: unarchiveProcess
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncProcessDto"
+  /v1/admin/sync/processes/{id}/run:
+    post:
+      tags:
+      - sync
+      summary: Chạy ngay / chạy lại lần lỗi
+      description: "Trả về ngay lần chạy RUNNING (nạp nền — theo dõi GET /history/{id})\
+        \ hoặc BLOCKED nếu phụ thuộc chưa thoả. retryOf: chạy lại lần FAILED/BLOCKED\
+        \ (dùng lại ngày dữ liệu của lần đó). force: bỏ qua kiểm tra phụ thuộc và\
+        \ thay lần chạy RUNNING đang treo. Đang chạy → 409 SYNC_ALREADY_RUNNING."
+      operationId: run
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: retryOf
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: force
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncRunDto"
+  /v1/admin/sync/processes/{id}/dependencies:
+    get:
+      tags:
+      - sync
+      summary: Các tiến trình mà tiến trình này phụ thuộc
+      operationId: listDependencies
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListDependencyDto"
+    post:
+      tags:
+      - sync
+      summary: Thêm phụ thuộc
+      description: Tự trỏ / trùng / tạo vòng lặp → 409 SYNC_DEPENDENCY_INVALID.
+      operationId: addDependency
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DependencyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDependencyDto"
+  /v1/admin/sync/processes/{id}/create-target-table:
+    post:
+      tags:
+      - sync
+      summary: Tạo bảng đích theo cột nguồn
+      description: Bảng đã có → 400 SYNC_TARGET_INVALID.
+      operationId: createTargetTable
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSqlPreview"
+  /v1/admin/sync/databases:
+    get:
+      tags:
+      - sync
+      summary: Danh sách CSDL nguồn
+      description: includeArchived=true để thấy cả CSDL đã lưu trữ.
+      operationId: listDatabases
+      parameters:
+      - name: includeArchived
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListDbConnectionDto"
+    post:
+      tags:
+      - sync
+      summary: Thêm CSDL nguồn
+      description: URL phải đúng tiền tố của loại nguồn; tên trùng → 409 SYNC_NAME_DUPLICATE.
+      operationId: createDatabase
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DbConnectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDbConnectionDto"
+  /v1/admin/sync/databases/{id}/unarchive:
+    post:
+      tags:
+      - sync
+      summary: Khôi phục CSDL nguồn đã lưu trữ
+      operationId: unarchiveDatabase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseDbConnectionDto"
+  /v1/admin/sync/databases/{id}/test-connection:
+    post:
+      tags:
+      - sync
+      summary: Kiểm tra kết nối CSDL nguồn
+      description: Luôn 200; kết quả trong ok/message và lưu vào CSDL nguồn.
+      operationId: testDatabase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseConnectionTestDto"
   /v1/settings/sender-numbers/{id}/enabled:
     patch:
       tags:
@@ -2725,6 +3378,248 @@ paths:
               schema:
                 type: string
                 format: byte
+  /v1/admin/sync/processes/{id}/sql-preview:
+    get:
+      tags:
+      - sync
+      summary: Xem trước SQL (không nạp)
+      description: "Đọc metadata cột của câu SELECT trên nguồn: câu INSERT, câu dọ\
+        n theo cách nạp, ánh xạ cột, DDL tạo bảng nếu bảng đích chưa có. Nguồn lỗ\
+        i → 400 SYNC_SOURCE_ERROR."
+      operationId: preview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSqlPreview"
+  /v1/admin/sync/processes/{id}/dependents:
+    get:
+      tags:
+      - sync
+      summary: Các tiến trình đang phụ thuộc tiến trình này
+      operationId: listDependents
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListDependencyDto"
+  /v1/admin/sync/history:
+    get:
+      tags:
+      - sync
+      summary: Lịch sử chạy
+      description: "from/to: yyyy-MM-dd (giờ Lào, to tính hết ngày) hoặc ISO-8601.\
+        \ status RUNNING | SUCCESS | FAILED | BLOCKED. Mới nhất trước."
+      operationId: history
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: processId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - BLOCKED
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListSyncRunDto"
+  /v1/admin/sync/history/{runId}:
+    get:
+      tags:
+      - sync
+      summary: Một lần chạy
+      description: FE gọi lặp để theo dõi lần chạy đang RUNNING (rows = tiến độ).
+      operationId: historyItem
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSyncRunDto"
+  /v1/admin/sync/history/export:
+    get:
+      tags:
+      - sync
+      summary: "Xuất Excel lịch sử chạy (.xlsx, không bọc envelope)"
+      description: "Cùng bộ lọc với /history, tối đa 10.000 dòng — vượt → 400 EXPORT_TOO_LARGE\
+        \ (JSON envelope)."
+      operationId: exportHistory
+      parameters:
+      - name: processId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - BLOCKED
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+  /v1/admin/sync/cron/preview:
+    get:
+      tags:
+      - sync
+      summary: Kiểm tra cron + các lần chạy tới (giờ Lào)
+      description: "Cú pháp Quartz: giây phút giờ ngày tháng thứ [năm]."
+      operationId: previewCron
+      parameters:
+      - name: expr
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: count
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 5
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCronPreviewDto"
   /v1/admin/roles:
     get:
       tags:
@@ -3837,6 +4732,294 @@ components:
         createdAt:
           type: string
           format: date-time
+    DependencyRequest:
+      type: object
+      properties:
+        dependsOnId:
+          type: integer
+          format: int64
+        lookbackHours:
+          type: integer
+          format: int32
+          maximum: 720
+          minimum: 1
+      required:
+      - dependsOnId
+    SyncProcessRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        databaseId:
+          type: integer
+          format: int64
+        sqlCommand:
+          type: string
+          minLength: 1
+        targetTable:
+          type: string
+          maxLength: 63
+          minLength: 0
+        scheduleCron:
+          type: string
+          maxLength: 120
+          minLength: 0
+        loadStrategy:
+          type: string
+          enum:
+          - TRUNCATE_LOAD
+          - APPEND_SNAPSHOT
+          - APPEND_ALL
+        enabled:
+          type: boolean
+        dependencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependencyRequest"
+          maxItems: 20
+          minItems: 0
+      required:
+      - databaseId
+      - name
+      - sqlCommand
+      - targetTable
+    ApiResponseSyncProcessDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SyncProcessDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SyncProcessDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        databaseId:
+          type: integer
+          format: int64
+        databaseName:
+          type: string
+        sourceType:
+          type: string
+          enum:
+          - ORACLE
+          - HIVE
+          - POSTGRES
+          - MYSQL
+          - MARIADB
+        scheduleCron:
+          type: string
+        targetTable:
+          type: string
+        enabled:
+          type: boolean
+        loadStrategy:
+          type: string
+          enum:
+          - TRUNCATE_LOAD
+          - APPEND_SNAPSHOT
+          - APPEND_ALL
+        lastRunAt:
+          type: string
+          format: date-time
+        lastStatus:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - BLOCKED
+        rowsLast:
+          type: integer
+          format: int64
+        scheduled:
+          type: boolean
+        archived:
+          type: boolean
+        archivedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+    ApiResponseDependencyDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/DependencyDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    DependencyDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        processName:
+          type: string
+        dependsOnId:
+          type: integer
+          format: int64
+        dependsOnName:
+          type: string
+        lookbackHours:
+          type: integer
+          format: int32
+    DbConnectionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        sourceType:
+          type: string
+          enum:
+          - ORACLE
+          - HIVE
+          - POSTGRES
+          - MYSQL
+          - MARIADB
+        connectionUrl:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        username:
+          type: string
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+        clearPassword:
+          type: boolean
+        description:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        enabled:
+          type: boolean
+      required:
+      - connectionUrl
+      - name
+      - sourceType
+    ApiResponseDbConnectionDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/DbConnectionDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    DbConnectionDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        sourceType:
+          type: string
+          enum:
+          - ORACLE
+          - HIVE
+          - POSTGRES
+          - MYSQL
+          - MARIADB
+        connectionUrl:
+          type: string
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+        description:
+          type: string
+        enabled:
+          type: boolean
+        lastTestAt:
+          type: string
+          format: date-time
+        lastTestStatus:
+          type: string
+          enum:
+          - OK
+          - FAILED
+        lastTestMessage:
+          type: string
+        usedByProcesses:
+          type: integer
+          format: int64
+        activeUsedByProcesses:
+          type: integer
+          format: int64
+        archived:
+          type: boolean
+        archivedAt:
+          type: string
+          format: date-time
+        archivedBy:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     RolePermissionsRequest:
       type: object
       properties:
@@ -4052,6 +5235,30 @@ components:
           minItems: 1
       required:
       - conditions
+    ApiResponseSqlPreviewResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SqlPreviewResponse"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SqlPreviewResponse:
+      type: object
+      properties:
+        sql:
+          type: string
     ApiResponseEstimateResponse:
       type: object
       properties:
@@ -4393,6 +5600,160 @@ components:
           minLength: 6
       required:
       - newPassword
+    ApiResponseSyncRunDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SyncRunDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SyncRunDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        processName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - BLOCKED
+        rows:
+          type: integer
+          format: int64
+        durationSec:
+          type: integer
+          format: int64
+        runBy:
+          type: string
+          enum:
+          - SCHEDULER
+          - MANUAL
+        runByUser:
+          type: string
+        errorMessage:
+          type: string
+        snapshotDate:
+          type: string
+          format: date
+        retryOf:
+          type: integer
+          format: int64
+        blockedReason:
+          type: string
+        insertSql:
+          type: string
+        cleanupSql:
+          type: string
+    ApiResponseSqlPreview:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SqlPreview"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ColumnInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        typeLabel:
+          type: string
+        existsInTarget:
+          type: boolean
+        meta:
+          type: boolean
+    SqlPreview:
+      type: object
+      properties:
+        insertSql:
+          type: string
+        cleanupSql:
+          type: string
+        mapping:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColumnInfo"
+        strategy:
+          type: string
+          enum:
+          - TRUNCATE_LOAD
+          - APPEND_SNAPSHOT
+          - APPEND_ALL
+        targetExists:
+          type: boolean
+        createTableDdl:
+          type: string
+        canCreateTarget:
+          type: boolean
+        cannotCreateReason:
+          type: string
+    ApiResponseConnectionTestDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ConnectionTestDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ConnectionTestDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+        testedAt:
+          type: string
+          format: date-time
     EnabledRequest:
       type: object
       properties:
@@ -5149,6 +6510,223 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListSyncProcessDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncProcessDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseSyncProcessDetailDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SyncProcessDetailDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SyncProcessDetailDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        databaseId:
+          type: integer
+          format: int64
+        databaseName:
+          type: string
+        sourceType:
+          type: string
+          enum:
+          - ORACLE
+          - HIVE
+          - POSTGRES
+          - MYSQL
+          - MARIADB
+        connectionUrl:
+          type: string
+        username:
+          type: string
+        databaseArchived:
+          type: boolean
+        scheduleCron:
+          type: string
+        targetTable:
+          type: string
+        enabled:
+          type: boolean
+        loadStrategy:
+          type: string
+          enum:
+          - TRUNCATE_LOAD
+          - APPEND_SNAPSHOT
+          - APPEND_ALL
+        lastRunAt:
+          type: string
+          format: date-time
+        lastStatus:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCESS
+          - FAILED
+          - BLOCKED
+        rowsLast:
+          type: integer
+          format: int64
+        scheduled:
+          type: boolean
+        sqlCommand:
+          type: string
+        archived:
+          type: boolean
+        archivedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+        recentRuns:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRunDto"
+        dependencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependencyDto"
+        dependents:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependencyDto"
+    ApiResponseListDependencyDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DependencyDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListSyncRunDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRunDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListDbConnectionDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DbConnectionDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseCronPreviewDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CronPreviewDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    CronPreviewDto:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        message:
+          type: string
+        nextRuns:
+          type: array
+          items:
+            type: string
+            format: date-time
     ApiResponseListRoleDef:
       type: object
       properties:

@@ -6,6 +6,8 @@ WORKDIR /workspace
 COPY pom.xml ./
 COPY .mvn .mvn
 COPY mvnw ./
+# unicampaign-hive-shaded chỉ có pom (đóng gói lại hive-jdbc) — không có src
+COPY unicampaign-hive-shaded/pom.xml unicampaign-hive-shaded/
 COPY unicampaign-domain/pom.xml unicampaign-domain/
 COPY unicampaign-infra/pom.xml unicampaign-infra/
 COPY unicampaign-api/pom.xml unicampaign-api/

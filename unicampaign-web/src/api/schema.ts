@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chi tiết workspace — thành viên ACTIVE hoặc SUPER_ADMIN */
+        /** Chi tiết workspace — thành viên ACTIVE có WORKSPACE_VIEW hoặc SUPER_ADMIN */
         get: operations["get"];
         /** Cập nhật thông tin workspace — cần WORKSPACE_UPDATE */
         put: operations["update"];
@@ -158,6 +158,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/sync/processes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết tiến trình
+         * @description Kèm 5 lần chạy gần nhất, phụ thuộc (thượng nguồn) và tiến trình phụ thuộc nó.
+         */
+        get: operations["getProcess"];
+        /**
+         * Sửa tiến trình
+         * @description Bỏ qua trường dependencies. Tiến trình đã lưu trữ → 409 SYNC_ARCHIVED.
+         */
+        put: operations["updateProcess"];
+        post?: never;
+        /**
+         * Lưu trữ tiến trình (xoá mềm)
+         * @description Tắt và gỡ lịch; lịch sử chạy giữ nguyên.
+         */
+        delete: operations["archiveProcess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/dependencies/{depId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Đổi số giờ hiệu lực của phụ thuộc */
+        put: operations["updateDependency"];
+        post?: never;
+        /** Bỏ phụ thuộc */
+        delete: operations["removeDependency"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/databases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chi tiết CSDL nguồn */
+        get: operations["getDatabase"];
+        /**
+         * Sửa CSDL nguồn
+         * @description password bỏ trống = giữ mật khẩu đã lưu. Đổi URL / tài khoản / mật khẩu thì xoá kết quả kiểm tra kết nối cũ. CSDL đã lưu trữ → 409 SYNC_ARCHIVED.
+         */
+        put: operations["updateDatabase"];
+        post?: never;
+        /**
+         * Lưu trữ CSDL nguồn (xoá mềm)
+         * @description Tiến trình đang gắn vẫn chạy được.
+         */
+        delete: operations["archiveDatabase"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/roles/{code}/permissions": {
         parameters: {
             query?: never;
@@ -261,6 +332,26 @@ export interface paths {
          * @description Trả về BUILDING; danh sách thuê bao được dựng nền rồi chuyển READY/FAILED. Tệp FILE dùng POST /segments/import.
          */
         post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/segments/sql-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xem câu SQL của điều kiện lọc
+         * @description Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
+         */
+        post: operations["sqlPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -711,6 +802,169 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/sync/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách tiến trình đồng bộ */
+        get: operations["listProcesses"];
+        put?: never;
+        /**
+         * Thêm tiến trình
+         * @description sqlCommand phải là SELECT / WITH; bảng đích không được là bảng hệ thống lads_* (trừ lads_subscriber_profile, lads_stg_*); cron sai → 400 VALIDATION_ERROR.
+         */
+        post: operations["createProcess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khôi phục tiến trình
+         * @description Khôi phục ở trạng thái TẮT — bật lại thủ công.
+         */
+        post: operations["unarchiveProcess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy ngay / chạy lại lần lỗi
+         * @description Trả về ngay lần chạy RUNNING (nạp nền — theo dõi GET /history/{id}) hoặc BLOCKED nếu phụ thuộc chưa thoả. retryOf: chạy lại lần FAILED/BLOCKED (dùng lại ngày dữ liệu của lần đó). force: bỏ qua kiểm tra phụ thuộc và thay lần chạy RUNNING đang treo. Đang chạy → 409 SYNC_ALREADY_RUNNING.
+         */
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Các tiến trình mà tiến trình này phụ thuộc */
+        get: operations["listDependencies"];
+        put?: never;
+        /**
+         * Thêm phụ thuộc
+         * @description Tự trỏ / trùng / tạo vòng lặp → 409 SYNC_DEPENDENCY_INVALID.
+         */
+        post: operations["addDependency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/create-target-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo bảng đích theo cột nguồn
+         * @description Bảng đã có → 400 SYNC_TARGET_INVALID.
+         */
+        post: operations["createTargetTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách CSDL nguồn
+         * @description includeArchived=true để thấy cả CSDL đã lưu trữ.
+         */
+        get: operations["listDatabases"];
+        put?: never;
+        /**
+         * Thêm CSDL nguồn
+         * @description URL phải đúng tiền tố của loại nguồn; tên trùng → 409 SYNC_NAME_DUPLICATE.
+         */
+        post: operations["createDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/databases/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Khôi phục CSDL nguồn đã lưu trữ */
+        post: operations["unarchiveDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/databases/{id}/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra kết nối CSDL nguồn
+         * @description Luôn 200; kết quả trong ok/message và lưu vào CSDL nguồn.
+         */
+        post: operations["testDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/sender-numbers/{id}/enabled": {
         parameters: {
             query?: never;
@@ -1050,6 +1304,123 @@ export interface paths {
          * @description Vượt 10.000 dòng → 400 EXPORT_TOO_LARGE (JSON envelope).
          */
         get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/sql-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem trước SQL (không nạp)
+         * @description Đọc metadata cột của câu SELECT trên nguồn: câu INSERT, câu dọn theo cách nạp, ánh xạ cột, DDL tạo bảng nếu bảng đích chưa có. Nguồn lỗi → 400 SYNC_SOURCE_ERROR.
+         */
+        get: operations["preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/processes/{id}/dependents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Các tiến trình đang phụ thuộc tiến trình này */
+        get: operations["listDependents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lịch sử chạy
+         * @description from/to: yyyy-MM-dd (giờ Lào, to tính hết ngày) hoặc ISO-8601. status RUNNING | SUCCESS | FAILED | BLOCKED. Mới nhất trước.
+         */
+        get: operations["history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/history/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Một lần chạy
+         * @description FE gọi lặp để theo dõi lần chạy đang RUNNING (rows = tiến độ).
+         */
+        get: operations["historyItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/history/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xuất Excel lịch sử chạy (.xlsx, không bọc envelope)
+         * @description Cùng bộ lọc với /history, tối đa 10.000 dòng — vượt → 400 EXPORT_TOO_LARGE (JSON envelope).
+         */
+        get: operations["exportHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/sync/cron/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kiểm tra cron + các lần chạy tới (giờ Lào)
+         * @description Cú pháp Quartz: giây phút giờ ngày tháng thứ [năm].
+         */
+        get: operations["previewCron"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1582,6 +1953,136 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        DependencyRequest: {
+            /** Format: int64 */
+            dependsOnId: number;
+            /** Format: int32 */
+            lookbackHours?: number;
+        };
+        SyncProcessRequest: {
+            name: string;
+            /** Format: int64 */
+            databaseId: number;
+            sqlCommand: string;
+            targetTable: string;
+            scheduleCron?: string;
+            /** @enum {string} */
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            enabled?: boolean;
+            dependencies?: components["schemas"]["DependencyRequest"][];
+        };
+        ApiResponseSyncProcessDto: {
+            success?: boolean;
+            data?: components["schemas"]["SyncProcessDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SyncProcessDto: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+            /** Format: int64 */
+            databaseId?: number;
+            databaseName?: string;
+            /** @enum {string} */
+            sourceType?: "ORACLE" | "HIVE" | "POSTGRES" | "MYSQL" | "MARIADB";
+            scheduleCron?: string;
+            targetTable?: string;
+            enabled?: boolean;
+            /** @enum {string} */
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            /** Format: date-time */
+            lastRunAt?: string;
+            /** @enum {string} */
+            lastStatus?: "RUNNING" | "SUCCESS" | "FAILED" | "BLOCKED";
+            /** Format: int64 */
+            rowsLast?: number;
+            scheduled?: boolean;
+            archived?: boolean;
+            /** Format: date-time */
+            archivedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
+        ApiResponseDependencyDto: {
+            success?: boolean;
+            data?: components["schemas"]["DependencyDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        DependencyDto: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            processId?: number;
+            processName?: string;
+            /** Format: int64 */
+            dependsOnId?: number;
+            dependsOnName?: string;
+            /** Format: int32 */
+            lookbackHours?: number;
+        };
+        DbConnectionRequest: {
+            name: string;
+            /** @enum {string} */
+            sourceType: "ORACLE" | "HIVE" | "POSTGRES" | "MYSQL" | "MARIADB";
+            connectionUrl: string;
+            username?: string;
+            password?: string;
+            clearPassword?: boolean;
+            description?: string;
+            enabled?: boolean;
+        };
+        ApiResponseDbConnectionDto: {
+            success?: boolean;
+            data?: components["schemas"]["DbConnectionDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        DbConnectionDto: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+            /** @enum {string} */
+            sourceType?: "ORACLE" | "HIVE" | "POSTGRES" | "MYSQL" | "MARIADB";
+            connectionUrl?: string;
+            username?: string;
+            hasPassword?: boolean;
+            description?: string;
+            enabled?: boolean;
+            /** Format: date-time */
+            lastTestAt?: string;
+            /** @enum {string} */
+            lastTestStatus?: "OK" | "FAILED";
+            lastTestMessage?: string;
+            /** Format: int64 */
+            usedByProcesses?: number;
+            /** Format: int64 */
+            activeUsedByProcesses?: number;
+            archived?: boolean;
+            /** Format: date-time */
+            archivedAt?: string;
+            archivedBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
         RolePermissionsRequest: {
             permissions: string[];
         };
@@ -1665,6 +2166,18 @@ export interface components {
         };
         EstimateRequest: {
             conditions: components["schemas"]["SegmentCondition"][];
+        };
+        ApiResponseSqlPreviewResponse: {
+            success?: boolean;
+            data?: components["schemas"]["SqlPreviewResponse"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SqlPreviewResponse: {
+            sql?: string;
         };
         ApiResponseEstimateResponse: {
             success?: boolean;
@@ -1808,6 +2321,84 @@ export interface components {
         };
         ResetPasswordRequest: {
             newPassword: string;
+        };
+        ApiResponseSyncRunDto: {
+            success?: boolean;
+            data?: components["schemas"]["SyncRunDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SyncRunDto: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            processId?: number;
+            processName?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            /** @enum {string} */
+            status?: "RUNNING" | "SUCCESS" | "FAILED" | "BLOCKED";
+            /** Format: int64 */
+            rows?: number;
+            /** Format: int64 */
+            durationSec?: number;
+            /** @enum {string} */
+            runBy?: "SCHEDULER" | "MANUAL";
+            runByUser?: string;
+            errorMessage?: string;
+            /** Format: date */
+            snapshotDate?: string;
+            /** Format: int64 */
+            retryOf?: number;
+            blockedReason?: string;
+            insertSql?: string;
+            cleanupSql?: string;
+        };
+        ApiResponseSqlPreview: {
+            success?: boolean;
+            data?: components["schemas"]["SqlPreview"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ColumnInfo: {
+            name?: string;
+            typeLabel?: string;
+            existsInTarget?: boolean;
+            meta?: boolean;
+        };
+        SqlPreview: {
+            insertSql?: string;
+            cleanupSql?: string;
+            mapping?: components["schemas"]["ColumnInfo"][];
+            /** @enum {string} */
+            strategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            targetExists?: boolean;
+            createTableDdl?: string;
+            canCreateTarget?: boolean;
+            cannotCreateReason?: string;
+        };
+        ApiResponseConnectionTestDto: {
+            success?: boolean;
+            data?: components["schemas"]["ConnectionTestDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ConnectionTestDto: {
+            ok?: boolean;
+            message?: string;
+            /** Format: date-time */
+            testedAt?: string;
         };
         EnabledRequest: {
             enabled: boolean;
@@ -2166,6 +2757,103 @@ export interface components {
             metaData?: components["schemas"]["PageMeta"];
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseListSyncProcessDto: {
+            success?: boolean;
+            data?: components["schemas"]["SyncProcessDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseSyncProcessDetailDto: {
+            success?: boolean;
+            data?: components["schemas"]["SyncProcessDetailDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SyncProcessDetailDto: {
+            /** Format: int64 */
+            id?: number;
+            name?: string;
+            /** Format: int64 */
+            databaseId?: number;
+            databaseName?: string;
+            /** @enum {string} */
+            sourceType?: "ORACLE" | "HIVE" | "POSTGRES" | "MYSQL" | "MARIADB";
+            connectionUrl?: string;
+            username?: string;
+            databaseArchived?: boolean;
+            scheduleCron?: string;
+            targetTable?: string;
+            enabled?: boolean;
+            /** @enum {string} */
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            /** Format: date-time */
+            lastRunAt?: string;
+            /** @enum {string} */
+            lastStatus?: "RUNNING" | "SUCCESS" | "FAILED" | "BLOCKED";
+            /** Format: int64 */
+            rowsLast?: number;
+            scheduled?: boolean;
+            sqlCommand?: string;
+            archived?: boolean;
+            /** Format: date-time */
+            archivedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+            recentRuns?: components["schemas"]["SyncRunDto"][];
+            dependencies?: components["schemas"]["DependencyDto"][];
+            dependents?: components["schemas"]["DependencyDto"][];
+        };
+        ApiResponseListDependencyDto: {
+            success?: boolean;
+            data?: components["schemas"]["DependencyDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseListSyncRunDto: {
+            success?: boolean;
+            data?: components["schemas"]["SyncRunDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseListDbConnectionDto: {
+            success?: boolean;
+            data?: components["schemas"]["DbConnectionDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseCronPreviewDto: {
+            success?: boolean;
+            data?: components["schemas"]["CronPreviewDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        CronPreviewDto: {
+            valid?: boolean;
+            message?: string;
+            nextRuns?: string[];
         };
         ApiResponseListRoleDef: {
             success?: boolean;
@@ -2616,6 +3304,212 @@ export interface operations {
             };
         };
     };
+    getProcess: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncProcessDetailDto"];
+                };
+            };
+        };
+    };
+    updateProcess: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncProcessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncProcessDto"];
+                };
+            };
+        };
+    };
+    archiveProcess: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncProcessDto"];
+                };
+            };
+        };
+    };
+    updateDependency: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+                depId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDependencyDto"];
+                };
+            };
+        };
+    };
+    removeDependency: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+                depId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDbConnectionDto"];
+                };
+            };
+        };
+    };
+    updateDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDbConnectionDto"];
+                };
+            };
+        };
+    };
+    archiveDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDbConnectionDto"];
+                };
+            };
+        };
+    };
     updateRole: {
         parameters: {
             query?: never;
@@ -2832,6 +3726,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSegmentDto"];
+                };
+            };
+        };
+    };
+    sqlPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstimateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSqlPreviewResponse"];
                 };
             };
         };
@@ -3598,6 +4520,281 @@ export interface operations {
             };
         };
     };
+    listProcesses: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListSyncProcessDto"];
+                };
+            };
+        };
+    };
+    createProcess: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncProcessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncProcessDto"];
+                };
+            };
+        };
+    };
+    unarchiveProcess: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncProcessDto"];
+                };
+            };
+        };
+    };
+    run: {
+        parameters: {
+            query?: {
+                retryOf?: number;
+                force?: boolean;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncRunDto"];
+                };
+            };
+        };
+    };
+    listDependencies: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDependencyDto"];
+                };
+            };
+        };
+    };
+    addDependency: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDependencyDto"];
+                };
+            };
+        };
+    };
+    createTargetTable: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSqlPreview"];
+                };
+            };
+        };
+    };
+    listDatabases: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDbConnectionDto"];
+                };
+            };
+        };
+    };
+    createDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DbConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDbConnectionDto"];
+                };
+            };
+        };
+    };
+    unarchiveDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDbConnectionDto"];
+                };
+            };
+        };
+    };
+    testDatabase: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseConnectionTestDto"];
+                };
+            };
+        };
+    };
     setEnabled: {
         parameters: {
             query?: never;
@@ -4097,6 +5294,159 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSqlPreview"];
+                };
+            };
+        };
+    };
+    listDependents: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDependencyDto"];
+                };
+            };
+        };
+    };
+    history: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                processId?: number;
+                status?: "RUNNING" | "SUCCESS" | "FAILED" | "BLOCKED";
+                from?: string;
+                to?: string;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListSyncRunDto"];
+                };
+            };
+        };
+    };
+    historyItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                runId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSyncRunDto"];
+                };
+            };
+        };
+    };
+    exportHistory: {
+        parameters: {
+            query?: {
+                processId?: number;
+                status?: "RUNNING" | "SUCCESS" | "FAILED" | "BLOCKED";
+                from?: string;
+                to?: string;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    previewCron: {
+        parameters: {
+            query: {
+                expr: string;
+                count?: number;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCronPreviewDto"];
                 };
             };
         };

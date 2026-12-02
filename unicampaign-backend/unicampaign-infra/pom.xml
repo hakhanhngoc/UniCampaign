@@ -12,7 +12,7 @@
 
     <artifactId>unicampaign-infra</artifactId>
     <name>unicampaign-infra</name>
-    <description>DataSource bootstrap, Flyway, Caffeine cache, VSA (CAS) client</description>
+    <description>DataSource bootstrap, Flyway, Caffeine cache, VSA (CAS) client, lịch đồng bộ dữ liệu (Quartz)</description>
 
     <dependencies>
         <dependency>
@@ -44,6 +44,30 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Đồng bộ dữ liệu (chuyển từ BOC): lịch cron Quartz (RAM store) + driver các CSDL nguồn.
+             Engine mở kết nối nguồn bằng DriverManager nên driver chỉ cần có lúc chạy. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-quartz</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc8</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- MySQL (BCCS3) và MariaDB dùng chung driver MariaDB; URL jdbc:mysql:// được engine thêm permitMysqlScheme -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- Hive (OCS: all_report_stl_new…) — xem unicampaign-hive-shaded/pom.xml -->
+        <dependency>
+            <groupId>com.unitel.unicampaign</groupId>
+            <artifactId>unicampaign-hive-shaded</artifactId>
             <scope>runtime</scope>
         </dependency>
 

@@ -1,20 +1,31 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Calculator, FileDown, FileSpreadsheet, Filter, Plus, Trash2, UploadCloud } from 'lucide-react'
+import { Calculator, Code, Copy, FileDown, FileSpreadsheet, Filter, Plus, Trash2, UploadCloud } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentCondition } from '@/api/types'
-import { downloadSegmentTemplate, useCreateSegment, useEstimateSegment, useImportSegment, useSegmentAttributes } from '@/features/campaign/api'
+import {
+  downloadSegmentTemplate,
+  useCreateSegment,
+  useEstimateSegment,
+  useImportSegment,
+  useSegmentAttributes,
+  useSegmentSqlPreview,
+} from '@/features/campaign/api'
 import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
+import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const OPS: SegmentCondition['operator'][] = ['EQ', 'NEQ', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN', 'IN', 'IS_NULL']
+
+/** Điều kiện đã nhập đủ giá trị (BETWEEN cần cả hai đầu). */
+const isComplete = (c: SegmentCondition) =>
+  !!c.field && (c.operator === 'IS_NULL' || (c.value !== '' && (c.operator !== 'BETWEEN' || !!c.valueTo)))
 
 export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t } = useTranslation()
@@ -30,6 +41,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
   const [drag, setDrag] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
   const [downloading, setDownloading] = React.useState(false)
+  const [showSql, setShowSql] = React.useState(false)
   // State form được làm mới mỗi lần mở: SegmentsPage chỉ mount dialog khi open=true
 
   const upd = (i: number, p: Partial<SegmentCondition>) => {
@@ -49,7 +61,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
 
   const submit = () => {
     if (!name.trim()) return setErr(t('segment.nameRequired'))
-    if (tab === 'QUERY' && !conds.every((c) => c.field && (c.operator === 'IS_NULL' || c.value !== ''))) return setErr(t('segment.condInvalid'))
+    if (tab === 'QUERY' && !conds.every(isComplete)) return setErr(t('segment.condInvalid'))
     if (tab === 'FILE' && !file) return setErr(t('segment.fileRequired'))
     const handlers = {
       onSuccess: () => {
@@ -133,6 +145,10 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
                       {t('segment.estimated')}: <b className="tabular">{fmtNumber(estimate.data.estimatedCount)}</b>
                     </span>
                   )}
+                  <Button variant={showSql ? 'soft' : 'ghost'} size="sm" aria-pressed={showSql} aria-controls="segment-sql" onClick={() => setShowSql((v) => !v)}>
+                    <Code />
+                    {t('segment.viewSql')}
+                  </Button>
                   <Button variant="outline" size="sm" loading={estimate.isPending} onClick={() => estimate.mutate(conds)}>
                     <Calculator />
                     {t('segment.estimate')}
@@ -140,6 +156,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
                 </div>
               </div>
             </div>
+            {showSql && <SqlPreview conditions={conds} />}
           </TabsContent>
           <TabsContent value="FILE" className="mt-4">
             <label
@@ -195,5 +212,78 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = React.useState(value)
+  React.useEffect(() => {
+    const id = setTimeout(() => setV(value), ms)
+    return () => clearTimeout(id)
+  }, [value, ms])
+  return v
+}
+
+/**
+ * Câu SQL của điều kiện lọc, cập nhật theo điều kiện (trễ 400ms). BE sinh từ đúng bộ dựng WHERE sẽ chạy, nên khớp
+ * thứ tự ưu tiên AND/OR thật; chỉ khác là giá trị điền sẵn thay cho tham số.
+ */
+function SqlPreview({ conditions }: { conditions: SegmentCondition[] }) {
+  const { t } = useTranslation()
+  const debounced = useDebounced(conditions, 400)
+  const complete = debounced.every(isComplete)
+  const q = useSegmentSqlPreview(debounced, complete)
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  const sql = complete && !q.isError ? q.data?.sql : undefined
+
+  const copy = async () => {
+    if (!sql) return
+    try {
+      // clipboard API chỉ có ở HTTPS/localhost — server nội bộ chạy http nên cần cách cũ.
+      // Textarea tạm đặt trong hộp thoại: đặt ngoài thì bẫy focus của Dialog cướp lại focus, mất vùng chọn.
+      if (window.isSecureContext && navigator.clipboard) await navigator.clipboard.writeText(sql)
+      else {
+        const ta = document.createElement('textarea')
+        ta.value = sql
+        ta.setAttribute('readonly', '')
+        ta.className = 'fixed top-0 left-0 opacity-0'
+        boxRef.current!.appendChild(ta)
+        ta.select()
+        const ok = document.execCommand('copy')
+        ta.remove()
+        if (!ok) throw new Error('copy')
+      }
+      toast.success(t('segment.sqlCopied'))
+    } catch {
+      toast.error(t('segment.sqlCopyFailed'))
+    }
+  }
+
+  return (
+    <div id="segment-sql" ref={boxRef} className="mt-3 overflow-hidden rounded-xl border">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-3 py-1.5">
+        <span className="text-xs font-medium">{t('segment.sqlTitle')}</span>
+        <span className="text-xs text-muted-foreground">{t('segment.sqlNote')}</span>
+        <Button variant="ghost" size="sm" className="ml-auto" disabled={!sql} onClick={copy}>
+          <Copy />
+          {t('segment.copySql')}
+        </Button>
+      </div>
+      {!complete ? (
+        <p className="px-3 py-3 text-xs text-muted-foreground">{t('segment.sqlIncomplete')}</p>
+      ) : q.isError ? (
+        <p className="px-3 py-3 text-xs text-danger">{errorMessage(q.error)}</p>
+      ) : sql ? (
+        <pre aria-label={t('segment.sqlTitle')} className={cn('max-h-56 overflow-auto px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre scrollbar-thin', q.isPlaceholderData && 'opacity-60')}>
+          {sql}
+        </pre>
+      ) : (
+        <div className="grid gap-2 px-3 py-3">
+          <Skeleton className="h-3 w-1/3" />
+          <Skeleton className="h-3 w-1/2" />
+          <Skeleton className="h-3 w-2/5" />
+        </div>
+      )}
+    </div>
   )
 }

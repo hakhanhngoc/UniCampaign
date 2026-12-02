@@ -24,7 +24,7 @@ const DYNAMIC = {
   perm: ['WORKSPACE_VIEW', 'WORKSPACE_UPDATE', 'MEMBER_ADD', 'MEMBER_MANAGE', 'CAMPAIGN_VIEW', 'CAMPAIGN_CREATE', 'CAMPAIGN_UPDATE', 'CAMPAIGN_SUBMIT', 'CAMPAIGN_APPROVE', 'CAMPAIGN_DELETE', 'SEGMENT_MANAGE', 'SECRET_KEY_MANAGE', 'REPORT_VIEW'],
   permGroup: ['WORKSPACE', 'MEMBER', 'CAMPAIGN', 'SEGMENT', 'SECRET_KEY', 'REPORT'],
   'nav.group': ['operate', 'workspace', 'system'],
-  nav: ['dashboard', 'campaigns', 'approvals', 'segments', 'workspaceInfo', 'members', 'priceQuotes', 'auditLogs', 'systemDashboard', 'adminWorkspaces', 'adminUsers', 'adminRoles', 'adminSending'],
+  nav: ['dashboard', 'campaigns', 'approvals', 'segments', 'workspaceInfo', 'members', 'priceQuotes', 'auditLogs', 'systemDashboard', 'adminWorkspaces', 'adminUsers', 'adminRoles', 'adminSending', 'sync'],
   'layout.themes': ['light', 'dark', 'system'],
   metric: ['sent', 'opens', 'clicks', 'conversions'],
   'campaign.mode': ['OFFICIAL', 'TEST', 'OFFICIAL_desc', 'TEST_desc'],
@@ -45,8 +45,8 @@ const DYNAMIC = {
   op: ['EQ', 'NEQ', 'GT', 'GTE', 'LT', 'LTE', 'BETWEEN', 'IN', 'IS_NULL'],
   attr: ['province_code_active', 'customer_age', 'gender', 'tenure', 'act_status', 'device_type', 'infras_data_4g', 'is_smartphone', 'real_package_data', 'data_package', 'g_volume', 't_org_charge', 'laostv_total_volume', 'login_superapp', 'active_umoney', 'balance_basic', 'province', 'package', 'g_volume_gb'],
   // = mã BE thực ghi (QA DEV-009, CT §8) — giữ khớp ACTIONS / ENTITIES của AuditLogPage
-  auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST'],
-  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'AUDIT_LOG', 'DASHBOARD'],
+  auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'ARCHIVE', 'UNARCHIVE', 'RUN'],
+  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN'],
   auditStatus: ['SUCCESS', 'FAILED'],
   'sending.kind': ['SHORTCODE', 'BRANDNAME'],
   'sending.status': ['enabled', 'disabled'],
@@ -55,11 +55,23 @@ const DYNAMIC = {
   'sending.test': ['OK', 'TIMEOUT', 'REFUSED', 'UNKNOWN_HOST', 'AUTH_FAILED', 'REJECTED', 'PROTOCOL_ERROR', 'ERROR'],
   'sending.pol.silentMode': ['INHERIT', 'CUSTOM', 'OFF'],
   chart: ['chart', 'table'],
+  'sync.runStatus': ['RUNNING', 'SUCCESS', 'FAILED', 'BLOCKED'],
+  'sync.runBy': ['SCHEDULER', 'MANUAL'],
+  'sync.sourceType': ['ORACLE', 'HIVE', 'POSTGRES', 'MYSQL', 'MARIADB'],
+  'sync.strategy': ['TRUNCATE_LOAD', 'APPEND_SNAPSHOT', 'APPEND_ALL', 'TRUNCATE_LOAD_desc', 'APPEND_SNAPSHOT_desc', 'APPEND_ALL_desc'],
+  'sync.tabs': ['processes', 'databases', 'history'],
+  'sync.cron.mode': ['MANUAL', 'DAILY', 'WEEKLY', 'MONTHLY', 'HOURS', 'MINUTES', 'CUSTOM'],
+  'sync.cron.dow': ['1', '2', '3', '4', '5', '6', '7'],
+  'sync.run.title': ['run', 'force', 'retry'],
+  'sync.run.confirm': ['run', 'force', 'retry'],
+  'sync.run.effect': ['TRUNCATE_LOAD', 'APPEND_SNAPSHOT', 'APPEND_ALL'],
   // key nằm trong biểu thức điều kiện, regex không bắt được
   dashboard: ['morning', 'afternoon', 'evening'],
   sending: ['toggledOn', 'toggledOff'],
   'campaign.wizard': ['noBrand', 'noSender', 'brandDefault', 'senderNone'],
   adminWs: ['lockDesc', 'unlockDesc'],
+  sync: ['on', 'off'],
+  'sync.db': ['testOk', 'testFailed', 'testOkShort', 'testFailedShort'],
 }
 
 function walk(dir) {

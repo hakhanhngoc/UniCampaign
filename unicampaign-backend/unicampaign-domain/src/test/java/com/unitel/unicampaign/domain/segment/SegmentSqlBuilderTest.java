@@ -55,6 +55,44 @@ class SegmentSqlBuilderTest {
     }
 
     @Test
+    @DisplayName("Xem SQL: cùng WHERE với bản chạy thật, giá trị điền sẵn đúng kiểu, mỗi điều kiện một dòng")
+    void previewInlinesValues() {
+        String sql = SegmentSqlBuilder.preview(List.of(
+                c("act_status", ConditionOperator.EQ, "00", null, ConditionJoin.AND),
+                c("t_org_charge", ConditionOperator.BETWEEN, "50000", "30000.5", ConditionJoin.AND),
+                c("province_code_active", ConditionOperator.IN, "VTE, LPB", null, ConditionJoin.OR),
+                c("infras_data_4g", ConditionOperator.EQ, "true", null, ConditionJoin.AND),
+                c("gender", ConditionOperator.IS_NULL, null, null, ConditionJoin.AND)));
+        assertThat(sql).isEqualTo("""
+                SELECT isdn
+                FROM lads_subscriber_profile
+                WHERE (act_status = '00')
+                  AND (t_org_charge BETWEEN 30000.5 AND 50000)
+                   OR (province_code_active IN ('VTE', 'LPB'))
+                  AND (infras_data_4g = TRUE)
+                  AND (gender IS NULL)""");
+    }
+
+    @Test
+    @DisplayName("Xem SQL: dấu nháy trong giá trị được nhân đôi, ngày thành DATE '…', số không ra dạng mũ")
+    void previewEscapesLiterals() {
+        String sql = SegmentSqlBuilder.preview(List.of(
+                c("gender", ConditionOperator.NEQ, "x' OR '1'='1", null, ConditionJoin.AND)));
+        assertThat(sql).endsWith("WHERE (gender IS DISTINCT FROM 'x'' OR ''1''=''1')");
+        assertThat(SegmentSqlBuilder.literal(java.time.LocalDate.of(2026, 1, 31))).isEqualTo("DATE '2026-01-31'");
+        assertThat(SegmentSqlBuilder.literal(new BigDecimal("1E+3"))).isEqualTo("1000");
+    }
+
+    @Test
+    @DisplayName("Xem SQL: điều kiện sai → 400 kèm từng trường như khi tạo tệp")
+    void previewRejectsInvalid() {
+        assertThatThrownBy(() -> SegmentSqlBuilder.preview(List.of(
+                c("g_volume", ConditionOperator.GT, "", null, ConditionJoin.AND))))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(v -> v.field()).containsExactly("conditions[0].value"));
+    }
+
+    @Test
     @DisplayName("Danh sách điều kiện rỗng → 400")
     void rejectsEmpty() {
         assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of())).isInstanceOf(UniCampaignException.class);

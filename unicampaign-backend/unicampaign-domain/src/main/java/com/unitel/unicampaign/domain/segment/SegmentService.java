@@ -110,6 +110,11 @@ public class SegmentService {
         return members.countProfiles(SegmentSqlBuilder.build(conditions));
     }
 
+    /** Câu SQL của điều kiện lọc (giá trị điền sẵn) để người dùng xem — không chạm DB nên dùng được cả khi DB chết. */
+    public String previewSql(List<SegmentCondition> conditions) {
+        return SegmentSqlBuilder.preview(conditions);
+    }
+
     @Transactional(readOnly = true)
     public Page<MemberRow> members(long workspaceId, long id, Pageable pageable) {
         Segment s = get(workspaceId, id);

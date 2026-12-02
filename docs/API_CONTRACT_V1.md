@@ -183,6 +183,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | Phê duyệt | GET `/campaign-approvals`; POST `/campaign-approvals/{id}/approve` · `/reject` `{reason}` (bắt buộc) | CAMPAIGN_APPROVE |
 | Tệp KH | GET `/segment-attributes`; GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
 | | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB — đuôi khác, kể cả `.txt`, → 400 `SEGMENT_FILE_INVALID`), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
+| | POST `/segments/sql-preview` — cùng body với `/estimate` (`{conditions}`), trả `{sql}`: câu `SELECT isdn FROM lads_subscriber_profile WHERE …` do chính bộ dựng WHERE sinh ra, giá trị điền sẵn thành literal (chuỗi `'…'` nhân đôi nháy, số, `TRUE/FALSE`, `DATE '…'`), mỗi điều kiện một dòng. Chỉ để xem — khi chạy thật BE luôn bind tham số. Không truy vấn DB; điều kiện sai → 400 `VALIDATION_ERROR` kèm `errors[{field: "conditions[i]…"}]` như khi tạo tệp | SEGMENT_MANAGE |
 | | GET `/segments/import-template` — file mẫu `.xlsx` (không bọc envelope, `Content-Disposition: attachment; filename=segment-template.xlsx`): sheet đầu, dòng 1 `ISDN`, 2 số mẫu hợp lệ; import nguyên file → 2 thuê bao (QA DEV-013) | SEGMENT_MANAGE |
 | Cài đặt | GET `/settings/notification` (chính sách gửi chung) | đăng nhập |
 | | PUT `/settings/notification` | SUPER_ADMIN |
@@ -266,3 +267,60 @@ Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
 Mật khẩu gateway mã hoá AES-256-GCM trong DB (`GW_PASSWORD_ENC`, định dạng `v1:…`). Khoá lấy từ `UNICAMPAIGN_SECRETS_KEY`; nếu bỏ trống thì suy ra từ JWT secret (BE log cảnh báo — đổi JWT secret sẽ phải nhập lại mật khẩu gateway). Không giải mã được → kết quả kiểm tra `ERROR` "nhập lại mật khẩu". Chính sách riêng / giới hạn tin/ngày / TPS sẽ được engine gửi tin (đợt 3) áp dụng; hiện chỉ lưu cấu hình.
 
 Mã lỗi mới: `SENDER_IN_USE` (409).
+
+## 12. Đồng bộ dữ liệu (BE có từ 2026-12-02 — migration V8, chuyển từ BOC module Sync)
+
+Kéo dữ liệu từ CSDL nguồn (OCS / BI / BCCS3…) vào bảng của UniCampaign theo lịch. Dùng chính: đồng bộ OCS `all_report_stl_new` vào `lads_subscriber_profile` (bảng tệp QUERY đọc), các bảng nguồn khác (`f013_vas_month_stream`, `mtx_items_stream`, `sale_trans`…) vào bảng `stg_*` / `lads_stg_*` riêng.
+
+- **CSDL nguồn** (`LADS_DB_CONNECTION`): `sourceType` `ORACLE | HIVE | POSTGRES | MYSQL | MARIADB`; URL phải đúng tiền tố (`jdbc:oracle:`, `jdbc:hive2:`, `jdbc:postgresql:`, `jdbc:mysql:`/`jdbc:mariadb:`). URL chứa tham số cho phép driver nạp class / file / giải tuần tự (`autoDeserialize`, `allowLoadLocalInfile`, `socketFactory`…) → 400. Mật khẩu mã hoá như mật khẩu gateway (§11), không bao giờ trả về (`hasPassword`).
+- **Tiến trình** (`LADS_SYNC_PROCESS`): `sqlCommand` (chỉ `SELECT` / `WITH`; `;` cuối câu bị bỏ) chạy trên nguồn → nạp vào `targetTable` (bảng PostgreSQL trong schema hiện hành, lưu chữ thường). Tên cột kết quả (alias) phải trùng tên cột đích; nhãn `bảng.cột` của Hive được bỏ tiền tố. Bảng đích **không được** là bảng hệ thống `lads_*`, trừ `lads_subscriber_profile` và `lads_stg_*`. `scheduleCron` cú pháp Quartz (giây phút giờ ngày tháng thứ [năm]) theo **giờ Lào**; trống = chỉ chạy tay.
+- **Cách nạp** (`loadStrategy`) — xoá + INSERT trong **một transaction** trên bảng đích (lỗi giữa chừng = rollback, người đọc thấy dữ liệu cũ tới lúc commit):
+  - `TRUNCATE_LOAD`: `DELETE FROM` toàn bảng rồi nạp lại (không dùng `TRUNCATE` để không khoá người đọc).
+  - `APPEND_SNAPSHOT`: xoá dòng `snapshot_date` = ngày chạy (giờ Lào) rồi nạp; bảng đích bắt buộc có cột `snapshot_date`. Chạy lại lần lỗi dùng lại ngày của lần gốc.
+  - `APPEND_ALL`: nạp thêm; nếu bảng có `run_id` thì dọn dữ liệu của các lần FAILED sau lần SUCCESS gần nhất.
+  - Bảng đích có cột `run_id` / `snapshot_date` thì engine tự ghi (cột cùng tên trong SELECT bị bỏ qua).
+- Giá trị được đổi theo kiểu cột đích (chuỗi `'0'/'1'` → boolean, chuỗi số → số, `yyyyMMdd` → date…); không đổi được → lần chạy FAILED "Dòng n, cột x: …".
+- **Phụ thuộc** (`LADS_SYNC_DEPENDENCY`): A chỉ chạy khi mọi tiến trình nó phụ thuộc có lần SUCCESS bắt đầu trong `lookbackHours` (1–720, mặc định 24) giờ gần nhất; không thoả → lần chạy `BLOCKED` kèm `blockedReason`. Tự trỏ / trùng / tạo vòng lặp → 409 `SYNC_DEPENDENCY_INVALID`.
+- **Lần chạy** (`LADS_SYNC_RUN_HISTORY`): `RUNNING → SUCCESS | FAILED`, hoặc `BLOCKED`. Mỗi tiến trình tối đa 1 lần RUNNING (index một phần). Chạy tay trả về ngay, nạp nền; `rows` tăng dần (mỗi 50 000 dòng) rồi là tổng khi xong. BE khởi động lại → lần RUNNING dở dang chuyển FAILED. Lưu lại câu INSERT / câu dọn đã dùng.
+- Lưu trữ (DELETE) là **xoá mềm**: tiến trình bị tắt + gỡ lịch, khôi phục vẫn ở trạng thái tắt; CSDL nguồn lưu trữ thì tiến trình cũ vẫn chạy, nhưng không gắn mới được (409 `SYNC_ARCHIVED`).
+
+Mọi endpoint: SUPER_ADMIN, tiền tố `/admin/sync`.
+
+| Endpoint | Ghi chú |
+|---|---|
+| GET `/databases?includeArchived=` · GET `/databases/{id}` | `DbConnectionDto` |
+| POST `/databases` · PUT `/databases/{id}` | `DbConnectionRequest`; `password` rỗng = giữ, `clearPassword` = xoá; đổi URL / tài khoản / mật khẩu → xoá kết quả kiểm tra cũ; trùng tên → 409 `SYNC_NAME_DUPLICATE` |
+| DELETE `/databases/{id}` · POST `/databases/{id}/unarchive` | lưu trữ / khôi phục (audit `ARCHIVE` / `UNARCHIVE`) |
+| POST `/databases/{id}/test-connection` | luôn 200 `{ok, message, testedAt}`, lưu vào CSDL nguồn; timeout kết nối 15 s |
+| GET `/processes?includeArchived=` · GET `/processes/{id}` | `SyncProcessDto` (đang chạy → `lastStatus = RUNNING`); chi tiết thêm `sqlCommand`, `recentRuns` (5), `dependencies`, `dependents` |
+| POST `/processes` · PUT `/processes/{id}` | `SyncProcessRequest`; `dependencies` chỉ dùng khi tạo; cron sai / câu không phải SELECT → 400 `VALIDATION_ERROR`; bảng đích sai / bảng hệ thống → 400 `SYNC_TARGET_INVALID` |
+| DELETE `/processes/{id}` · POST `/processes/{id}/unarchive` | lưu trữ / khôi phục |
+| POST `/processes/{id}/run?retryOf=&force=` | → `SyncRunDto` `RUNNING` (nạp nền) hoặc `BLOCKED`. Đang chạy → 409 `SYNC_ALREADY_RUNNING`. `retryOf`: lần FAILED/BLOCKED của chính tiến trình (khác → 409 `SYNC_RETRY_INVALID`). `force`: bỏ qua phụ thuộc và thay lần RUNNING đang treo (lần cũ → FAILED). Audit `RUN` |
+| GET `/processes/{id}/sql-preview` | `SqlPreview` — chỉ đọc metadata cột trên nguồn (không nạp); nguồn lỗi → 400 `SYNC_SOURCE_ERROR` |
+| POST `/processes/{id}/create-target-table` | tạo bảng đích theo cột nguồn (+ `run_id BIGINT`, `snapshot_date DATE`); đã có → 400 `SYNC_TARGET_INVALID` |
+| GET `/processes/{id}/dependencies` · `/dependents` | `DependencyDto[]` |
+| POST `/processes/{id}/dependencies` · PUT/DELETE `/processes/{id}/dependencies/{depId}` | `{dependsOnId, lookbackHours}` |
+| GET `/cron/preview?expr=&count=` | `{valid, message, nextRuns[]}` (giờ Lào, tối đa 10) |
+| GET `/history?processId&status&from&to&page&size` · GET `/history/{runId}` | `SyncRunDto` (mới nhất trước; `from`/`to` như nhật ký §8) |
+| GET `/history/export?…` | `.xlsx` (không bọc envelope), tối đa 10 000 dòng → 400 `EXPORT_TOO_LARGE` |
+
+```ts
+DbConnectionDto = { id; name; sourceType: 'ORACLE'|'HIVE'|'POSTGRES'|'MYSQL'|'MARIADB'; connectionUrl; username; hasPassword: boolean;
+                    description; enabled; lastTestAt; lastTestStatus: 'OK'|'FAILED'|null; lastTestMessage;
+                    usedByProcesses: number; activeUsedByProcesses: number; archived; archivedAt; archivedBy; createdAt; createdBy; updatedAt; updatedBy }
+DbConnectionRequest = { name; sourceType; connectionUrl; username?; password?; clearPassword?; description?; enabled? }
+SyncProcessDto  = { id; name; databaseId; databaseName; sourceType; scheduleCron: string | null; targetTable;
+                    enabled; loadStrategy: 'TRUNCATE_LOAD'|'APPEND_SNAPSHOT'|'APPEND_ALL'; lastRunAt; lastStatus: 'RUNNING'|'SUCCESS'|'FAILED'|null;
+                    rowsLast: number | null; scheduled: boolean; archived; archivedAt; createdAt; createdBy; updatedAt; updatedBy }
+SyncProcessDetailDto = SyncProcessDto & { connectionUrl; username; databaseArchived: boolean; sqlCommand;
+                    recentRuns: SyncRunDto[]; dependencies: DependencyDto[]; dependents: DependencyDto[] }
+SyncProcessRequest = { name; databaseId; sqlCommand; targetTable; scheduleCron?; loadStrategy?; enabled?;
+                    dependencies?: { dependsOnId: number; lookbackHours?: number }[] }
+DependencyDto   = { id; processId; processName; dependsOnId; dependsOnName; lookbackHours }
+SyncRunDto      = { id; processId; processName; startedAt; endedAt; status: 'RUNNING'|'SUCCESS'|'FAILED'|'BLOCKED'; rows: number | null;
+                    durationSec; runBy: 'SCHEDULER'|'MANUAL'; runByUser; errorMessage; snapshotDate; retryOf; blockedReason; insertSql; cleanupSql }
+SqlPreview      = { insertSql; cleanupSql; mapping: { name; typeLabel; existsInTarget: boolean | null; meta: boolean }[];
+                    strategy; targetExists: boolean; createTableDdl: string | null; canCreateTarget: boolean; cannotCreateReason: string | null }
+```
+
+Mã lỗi mới: `SYNC_NAME_DUPLICATE`, `SYNC_ARCHIVED`, `SYNC_ALREADY_RUNNING`, `SYNC_DEPENDENCY_INVALID`, `SYNC_RETRY_INVALID` (409), `SYNC_SOURCE_ERROR`, `SYNC_TARGET_INVALID` (400). Thông báo lỗi trong lịch sử chạy là tiếng Việt cố định (như tóm tắt nhật ký).

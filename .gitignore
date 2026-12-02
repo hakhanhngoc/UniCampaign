@@ -17,6 +17,7 @@
 node_modules/
 dist/
 target/
+dependency-reduced-pom.xml
 logs/
 *.log
 .idea/

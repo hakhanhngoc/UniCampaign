@@ -13,6 +13,7 @@
     <description>Nền tảng chiến dịch/quảng cáo UniCampaign — Unitel Lào (Viettel)</description>
 
     <modules>
+        <module>unicampaign-hive-shaded</module>
         <module>unicampaign-domain</module>
         <module>unicampaign-infra</module>
         <module>unicampaign-api</module>
@@ -35,6 +36,9 @@
         <testcontainers.version>1.20.4</testcontainers.version>
         <poi.version>5.3.0</poi.version>
         <commons-compress.version>1.27.1</commons-compress.version>
+        <!-- Driver nguồn đồng bộ dữ liệu — cùng phiên bản BOC (ojdbc8 21.x chạy được với Oracle 11.2) -->
+        <ojdbc.version>21.15.0.0</ojdbc.version>
+        <mariadb.version>3.4.1</mariadb.version>
 
         <!-- `mvnw -pl unicampaign-web -am spring-boot:run`: chỉ module web chạy app,
              các module còn lại skip goal run (unicampaign-web override = false). -->
@@ -67,6 +71,23 @@
                 <groupId>com.unitel.unicampaign</groupId>
                 <artifactId>unicampaign-api</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.unitel.unicampaign</groupId>
+                <artifactId>unicampaign-hive-shaded</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!-- Driver JDBC nguồn cho đồng bộ dữ liệu -->
+            <dependency>
+                <groupId>com.oracle.database.jdbc</groupId>
+                <artifactId>ojdbc8</artifactId>
+                <version>${ojdbc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.mariadb.jdbc</groupId>
+                <artifactId>mariadb-java-client</artifactId>
+                <version>${mariadb.version}</version>
             </dependency>
 
             <!-- JWT -->

@@ -92,7 +92,7 @@ Single `translation` namespace per language in `src/locales/{vi,en,lo}.json` (vi
 Reuses BOC's backend infrastructure — see BOC's CLAUDE.md "Critical: schema sharing & resilience patterns" for the reasoning behind each piece.
 
 ```bash
-./mvnw clean verify                              # build + ~160 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
+./mvnw clean verify                              # build + ~200 unit tests (JUnit 5 + Mockito; no DB or Docker needed)
 ./mvnw -pl unicampaign-web -am spring-boot:run        # dev profile, :8095/api — non-web modules set spring-boot.run.skip, so -am is safe
 ./mvnw -pl unicampaign-domain test -Dtest=ClassName#method                                    # domain has no internal deps
 ./mvnw -pl unicampaign-web -am test -Dtest=JwtUtilTest -Dsurefire.failIfNoSpecifiedTests=false   # infra/api/web tests
@@ -104,7 +104,8 @@ Outside `unicampaign-domain`, a single test needs `-am`: the sibling SNAPSHOT mo
 
 Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `domain`; `web` depends on both:
 - `unicampaign-domain` — entities, repositories, services, `PermissionEvaluator` + `RolePermissionService`, `ErrorCode` / `UniCampaignException`, the `@Auditable` annotation, `CacheNames`, the `VsaClient` port. No spring-web dependency.
-- `unicampaign-infra` — `DatabaseBootstrap`, Caffeine `CacheConfig`, `SchedulingConfig` (no-op Flyway startup strategy), `CasVsaClient`, `RefreshTokenCleanupJob`, Flyway `db/migration`.
+- `unicampaign-infra` — `DatabaseBootstrap`, Caffeine `CacheConfig`, `SchedulingConfig` (no-op Flyway startup strategy), `CasVsaClient`, `RefreshTokenCleanupJob`, Flyway `db/migration`, the Quartz sync scheduler, and the source JDBC drivers (ojdbc8, MariaDB, Hive) at runtime scope.
+- `unicampaign-hive-shaded` — pom only, no `src`: re-shades `hive-jdbc:4.0.1:standalone` without its bundled `org.slf4j` and StAX service files, which otherwise break Logback/Hibernate at startup (copied from BOC `boc-hive-shaded`). Its jar only exists after `package`, so `spring-boot:run -am` and reactor `test` runs have no Hive driver — use the packaged jar to test Hive sources. The BE `Dockerfile` copies its pom.
 - `unicampaign-api` — controllers + DTOs, the `ApiResponse` envelope, and in `api/common` the `@perm` bean (`PermissionGuard`), request-scoped `WorkspaceContext`, `CurrentUser`, `PageParams`, `@WorkspaceScoped`.
 - `unicampaign-web` — `UniCampaignApplication`, security (JWT filter, `EnvelopeAuthHandler`), `GlobalExceptionHandler`, `AuditAspect`, request-id / workspace-header filters, both DataSource beans, `StartupValidator`, `DevDataSeeder`, health, `application*.yml`, `messages*.properties`.
 
@@ -153,6 +154,14 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
   - `GatewayConnectionProbe` (infra/gateway, port `ConnectionProbe` in domain) does a raw SMPP `bind_transceiver`/`unbind` or an HTTP GET with `unicampaign.gateway.probe-timeout` (default 5 s); it is called outside any transaction.
   - On submit, `CampaignService.validateForSubmit(c, SenderCheck)` requires every non-empty `senderId` to exist, be enabled, be allowed for the campaign's workspace, and support the action's channel (`channelOf(ActionType)`); an empty one is only an error for SMS. The wizard reads `/available` per channel and auto-fills the workspace's first SMS sender.
   - Not ported (needs the đợt-3 sending engine): `SenderPolicy`/`SenderThrottle`/dispatcher use of the policy, TPS and daily limit. `sentToday` is always 0. Also still only in `D:\laoads`: Audience API segments, `{{isdn}}`/`{{package}}` content params, WhatsApp template catalogue.
+- **Data sync (V8, 2026-12-02 — ported from the BOC Sync module, contract §12)**:
+  - Packages `domain/sync`, `infra/sync`, `api/sync` (`/admin/sync/**`, SUPER_ADMIN). Source DBs (`LADS_DB_CONNECTION`, password via `SecretCipher`) feed processes (`LADS_SYNC_PROCESS`: a SELECT on the source → a UniCampaign table, Quartz cron in **Lao time**, load strategy) with dependencies and run history. Main use: OCS `all_report_stl_new` → `lads_subscriber_profile`, which QUERY segments read.
+  - `SyncEngine` is rewritten, not copied: BOC loaded the whole result into RAM. It streams (fetch size 2000, batches of 1000, progress every 50 000 rows), runs cleanup + INSERT in one target transaction, coerces values to the target column type (`SyncValueCoercer` — Hive returns flags/dates as strings), and closes runs with conditional UPDATEs. A `save()` of the entity loaded at run start would overwrite edits made during a long run (BOC bug).
+  - `TRUNCATE_LOAD` runs `DELETE FROM`, not `TRUNCATE`. On PostgreSQL, TRUNCATE holds ACCESS EXCLUSIVE until commit, which would block every segment estimate for the whole load. The target connection raises its network timeout to 2 h, because the main pool's `socketTimeout` is 30 s.
+  - Targets: `SyncSql.normalizeTarget` rejects every `lads_*` table except `lads_subscriber_profile` and `lads_stg_*`. Source SQL must start with SELECT/WITH: the PG driver executes a DELETE before reporting "no results".
+  - `SyncRunner` uses its own thread pool, not `@Async`: adding another `Executor` bean makes Spring Boot drop `applicationTaskExecutor`, which `AuditWriter` uses. Scheduled runs execute on Quartz threads (RAM store, 4 threads).
+  - `SyncBootstrap` re-registers triggers and fails leftover RUNNING runs on `DatabaseReadyEvent`. The partial unique index `LADS_SYNC_HIST_ONE_RUNNING_UX` allows one RUNNING run per process.
+  - Smoke-test with a second database on the throwaway cluster as the "source" (e.g. `createdb ocs`, then add it as a POSTGRES source). Oracle / Hive / MySQL sources have not been tested against real servers yet.
 
 ## Deployment
 

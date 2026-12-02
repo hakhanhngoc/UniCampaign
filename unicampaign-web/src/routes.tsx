@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { FullScreenLoader, HomeRedirect, RequireAuth, RequirePermission } from '@/components/layout/guards'
 import { ForbiddenPage, NotFoundPage } from '@/pages/misc/StatusPages'
@@ -44,6 +44,14 @@ export const router = createBrowserRouter([
           { path: '/admin/users', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/AdminUsersPage'))}</RequirePermission> },
           { path: '/admin/roles', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/RolesPage'))}</RequirePermission> },
           { path: '/admin/sending', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/SendingSettingsPage'))}</RequirePermission> },
+          { path: '/admin/sync', element: <Navigate to="/admin/sync/processes" replace /> },
+          { path: '/admin/sync/processes', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncProcessesPage'))}</RequirePermission> },
+          { path: '/admin/sync/processes/new', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncProcessFormPage'))}</RequirePermission> },
+          { path: '/admin/sync/processes/:id', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncProcessDetailPage'))}</RequirePermission> },
+          { path: '/admin/sync/processes/:id/edit', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncProcessFormPage'))}</RequirePermission> },
+          { path: '/admin/sync/databases', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncDatabasesPage'))}</RequirePermission> },
+          { path: '/admin/sync/history', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncHistoryPage'))}</RequirePermission> },
+          { path: '/admin/sync/history/:runId', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncRunDetailPage'))}</RequirePermission> },
           { path: '/profile', element: L(() => import('@/pages/profile/ProfilePage')) },
           { path: '/403', element: <ForbiddenPage /> },
           { path: '*', element: <NotFoundPage /> },

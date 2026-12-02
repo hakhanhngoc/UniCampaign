@@ -193,6 +193,16 @@ export function useEstimateSegment() {
       request<{ estimatedCount: number }>({ url: '/segments/estimate', method: 'POST', data: { conditions } }),
   })
 }
+/** Câu SQL BE sinh từ điều kiện (cùng bộ dựng WHERE sẽ chạy, giá trị điền sẵn) — chỉ để xem. Hàm thuần nên cache mãi. */
+export function useSegmentSqlPreview(conditions: SegmentCondition[], enabled: boolean) {
+  return useQuery({
+    queryKey: ['segment-sql', useWs(), conditions],
+    queryFn: () => request<{ sql: string }>({ url: '/segments/sql-preview', method: 'POST', data: { conditions } }),
+    enabled,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  })
+}
 export function useCreateSegment() {
   const qc = useQueryClient()
   return useMutation({

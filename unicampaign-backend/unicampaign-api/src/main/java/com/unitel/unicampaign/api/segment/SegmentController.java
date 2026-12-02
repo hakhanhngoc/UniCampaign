@@ -13,6 +13,7 @@ import com.unitel.unicampaign.api.segment.dto.SegmentDtos.EstimateResponse;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentAttributeDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentMemberDto;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
@@ -155,6 +156,16 @@ public class SegmentController {
     public ApiResponse<EstimateResponse> estimate(@Valid @RequestBody EstimateRequest req) {
         workspace.requireWorkspaceId();
         return ApiResponse.ok(new EstimateResponse(service.estimate(req.conditions())));
+    }
+
+    @PostMapping("/segments/sql-preview")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Xem câu SQL của điều kiện lọc",
+            description = "Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền "
+                    + "sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.")
+    public ApiResponse<SqlPreviewResponse> sqlPreview(@Valid @RequestBody EstimateRequest req) {
+        workspace.requireWorkspaceId();
+        return ApiResponse.ok(new SqlPreviewResponse(service.previewSql(req.conditions())));
     }
 
     @PostMapping("/segments/bulk-delete")

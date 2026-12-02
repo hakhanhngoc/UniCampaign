@@ -59,7 +59,23 @@ public enum ErrorCode {
     CAMPAIGN_LOCKED(409),
     INVALID_TRANSITION(409),
     /** QA DEV-004: tên chiến dịch trùng (không phân biệt hoa thường) trong cùng workspace. */
-    CAMPAIGN_NAME_DUPLICATE(409);
+    CAMPAIGN_NAME_DUPLICATE(409),
+
+    // ===== Đồng bộ dữ liệu (chuyển từ BOC, contract §12) =====
+    /** Tên CSDL nguồn / tiến trình trùng (không phân biệt hoa thường). */
+    SYNC_NAME_DUPLICATE(409),
+    /** Dùng / sửa / chạy CSDL nguồn hoặc tiến trình đã lưu trữ; lưu trữ lại hoặc khôi phục sai trạng thái. */
+    SYNC_ARCHIVED(409),
+    /** Tiến trình đang có lần chạy RUNNING. */
+    SYNC_ALREADY_RUNNING(409),
+    /** Không kết nối / đăng nhập / đọc được CSDL nguồn (xem trước SQL, tạo bảng đích). */
+    SYNC_SOURCE_ERROR(400),
+    /** Bảng đích sai tên, là bảng hệ thống, thiếu cột, đã tồn tại / chưa tồn tại… */
+    SYNC_TARGET_INVALID(400),
+    /** Phụ thuộc tự trỏ, trùng hoặc tạo vòng lặp. */
+    SYNC_DEPENDENCY_INVALID(409),
+    /** Chạy lại lần chạy không thuộc tiến trình hoặc không ở trạng thái FAILED / BLOCKED. */
+    SYNC_RETRY_INVALID(409);
 
     private final int httpStatus;
 

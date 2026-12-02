@@ -94,6 +94,10 @@ public final class SegmentDtos {
     public record EstimateResponse(long estimatedCount) {
     }
 
+    /** Câu SELECT của điều kiện lọc, giá trị đã điền sẵn — chỉ để xem (BE luôn chạy bản bind tham số). */
+    public record SqlPreviewResponse(String sql) {
+    }
+
     public record BulkDeleteRequest(@NotEmpty @Size(max = 200) List<@NotNull Long> ids) {
     }
 }

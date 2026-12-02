@@ -2,6 +2,7 @@ import {
   BadgeCheck,
   Building2,
   ChartColumn,
+  DatabaseZap,
   LayoutDashboard,
   Layers,
   Megaphone,
@@ -59,6 +60,7 @@ export const NAV: NavGroup[] = [
       { key: 'adminUsers', to: '/admin/users', icon: Users, superAdmin: true },
       { key: 'adminRoles', to: '/admin/roles', icon: ShieldCheck, superAdmin: true },
       { key: 'adminSending', to: '/admin/sending', icon: Send, superAdmin: true },
+      { key: 'sync', to: '/admin/sync', icon: DatabaseZap, superAdmin: true },
     ],
   },
 ]
