@@ -724,6 +724,7 @@
     "CHANGE_PASSWORD": "Change password",
     "EXPORT": "Export",
     "TEST": "Test",
+    "TEST_SEND": "Test send",
     "ARCHIVE": "Archive",
     "UNARCHIVE": "Restore",
     "RUN": "Run"
@@ -858,7 +859,9 @@
       "HTTP": "HTTP API",
       "NONE_desc": "Use the system default gateway",
       "SMPP_desc": "Connect to the SMSC over SMPP 3.4 (bind transceiver)",
-      "HTTP_desc": "Call the provider's HTTP API"
+      "HTTP_desc": "Call the provider's HTTP API",
+      "SOAP": "SOAP sendMT",
+      "SOAP_desc": "Call the SMS gateway web service's sendMT method (ASMX)"
     },
     "conn": {
       "host": "SMSC host / IP",
@@ -870,22 +873,36 @@
       "smppPasswordHint": "Up to 64 ASCII characters (SMPP 3.4 allows 8; some SMSCs issue longer ones).",
       "smppPasswordLong": "Longer than the 8 characters of SMPP 3.4 — fine if the SMSC issued it. Save, then use “Test connection” to confirm.",
       "url": "API URL",
+      "soapUrl": "Web service URL",
+      "soapUrlHint": "The Service.asmx address. The connection test downloads the WSDL (adds ?WSDL) and looks for sendMT.",
+      "serviceId": "ServiceId",
+      "serviceIdHint": "Service code the SMS gateway team assigns to the account.",
       "username": "Username",
       "token": "Password / token",
       "tps": "Max rate (messages/second)",
       "tpsHint": "Leave empty for no limit.",
-      "noneNote": "This sender goes through the system's default gateway. Choose SMPP or HTTP API to give it its own connection.",
+      "noneNote": "This sender goes through the system's default gateway. Choose SMPP, HTTP API or SOAP to give it its own connection.",
       "lastTest": "Last check",
       "neverTested": "Not checked yet",
       "test": "Test connection",
       "testCreateFirst": "Save the sender before testing the connection.",
       "testSaveFirst": "Save your changes first — the test uses the saved configuration.",
       "latency": "{{ms}} ms",
-      "simulatedNote": "The sending engine is not available yet (phase 3): the configuration is saved and the connection test is real, but no messages go out through it yet, so today’s sent count stays at 0.",
+      "simulatedNote": "The campaign sending engine is not available yet (phase 3): the configuration is saved and the connection test is real, but campaigns don’t send through it yet, so today’s sent count stays at 0. SOAP senders can already send a test message.",
       "passwordSaved": "Saved — leave empty to keep it",
       "passwordWillClear": "The saved password will be removed when you save.",
       "undo": "Undo",
       "clearPassword": "Remove saved password"
+    },
+    "testSend": {
+      "title": "Send a test message",
+      "desc": "Sends one message through sendMT to check the account, ServiceId and brandname, which the WSDL download can’t verify. The recipient and text are recorded in the audit log.",
+      "isdn": "Recipient",
+      "isdnHint": "Lao number: 020 5555 1234, 030 555 1234 or 856…",
+      "content": "Message",
+      "warn": "A real SMS goes to this number under the sender’s brandname and may be charged. Only send to your own number or one that agreed to receive tests.",
+      "send": "Send test",
+      "sent": "The gateway accepted the message to {{receiver}}"
     },
     "test": {
       "OK": "Connected",

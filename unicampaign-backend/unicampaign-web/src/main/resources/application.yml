@@ -102,9 +102,11 @@ unicampaign:
   # secret (có cảnh báo): khi đó đổi UNICAMPAIGN_JWT_SECRET sẽ phải nhập lại mật khẩu gateway. uat/prod nên đặt riêng.
   secrets:
     key: ${UNICAMPAIGN_SECRETS_KEY:}
-  # Thời gian chờ tối đa khi "Kiểm tra kết nối" gateway của đầu số (SMPP bind / HTTP GET)
+  # Thời gian chờ tối đa khi "Kiểm tra kết nối" gateway của đầu số (SMPP bind / HTTP GET / SOAP tải WSDL)
+  # và khi "Gửi tin thử" qua SOAP sendMT
   gateway:
     probe-timeout: PT5S
+    send-timeout: PT15S
   # SSO VSA (CAS 2.0) — tắt mặc định
   vsa:
     enabled: ${UNICAMPAIGN_VSA_ENABLED:false}

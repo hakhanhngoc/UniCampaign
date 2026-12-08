@@ -7,6 +7,7 @@ import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.SecretCipher;
 import com.unitel.unicampaign.domain.common.Texts;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.workspace.Workspace;
 import com.unitel.unicampaign.domain.workspace.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -48,11 +50,14 @@ public class SenderNumberService {
 
     // ───── Đầu vào (controller map từ request) ─────
 
-    /** protocol: NONE | SMPP | HTTP. password: null/rỗng = giữ; khác rỗng = thay; clearPassword = xoá. */
+    /**
+     * protocol: NONE | SMPP | HTTP | SOAP. password: null/rỗng = giữ; khác rỗng = thay; clearPassword = xoá.
+     * serviceId: chỉ dùng cho SOAP sendMT.
+     */
     public record GatewayInput(String protocol, String host, Integer port, String systemType, String url,
-                               String username, String password, boolean clearPassword, Integer tps) {
+                               String username, String password, boolean clearPassword, Integer tps, String serviceId) {
 
-        public static final GatewayInput NONE = new GatewayInput("NONE", null, null, null, null, null, null, false, null);
+        public static final GatewayInput NONE = new GatewayInput("NONE", null, null, null, null, null, null, false, null, null);
     }
 
     public record PolicyInput(Integer retryMaxAttempts, Integer retryIntervalMinutes, Boolean silentHoursEnabled,
@@ -72,11 +77,23 @@ public class SenderNumberService {
         }
     }
 
+    /** Kết quả "Gửi tin thử": receiver = số đã chuẩn hoá (856…). */
+    public record TestSendOutcome(ConnectionTestCode code, String detail, Long latencyMs, Instant sentAt, String receiver) {
+
+        public boolean ok() {
+            return code == ConnectionTestCode.OK;
+        }
+    }
+
+    /** Độ dài tối đa nội dung tin thử — như giới hạn tin SMS của wizard chiến dịch. */
+    static final int TEST_SEND_MAX = 459;
+
     private final SenderNumberRepository repo;
     private final WorkspaceRepository workspaceRepo;
     private final CampaignService campaignService;
     private final SecretCipher cipher;
     private final ConnectionProbe probe;
+    private final MtGateway mtGateway;
 
     // ───────────── Đọc ─────────────
 
@@ -187,6 +204,47 @@ public class SenderNumberService {
         return new TestOutcome(r.code(), r.detail(), r.latencyMs(), now);
     }
 
+    /**
+     * Gửi một tin thật tới một số thuê bao qua gateway ĐÃ LƯU của đầu số, để xác nhận đầu-cuối (tin đến máy).
+     * Hiện chỉ hỗ trợ SOAP sendMT; nguồn gửi (Sender) là mã đầu số. Không chạy trong transaction (gọi ra mạng),
+     * không ghi DB — nhật ký thao tác ghi lại lần gửi.
+     */
+    public TestSendOutcome testSend(long id, String isdn, String content, String actor) {
+        SenderNumber s = repo.findById(id).orElseThrow(() -> notFound(id));
+        List<FieldViolation> errors = new ArrayList<>();
+        if (s.getGwProtocol() != GatewayProtocol.SOAP) {
+            errors.add(new FieldViolation("gateway.protocol", "error.validation.testSendSoapOnly",
+                    "Gửi tin thử hiện chỉ hỗ trợ kết nối SOAP sendMT"));
+        }
+        Optional<String> receiver = IsdnNormalizer.normalize(isdn);
+        if (receiver.isEmpty()) {
+            String raw = isdn == null ? "" : isdn.trim();
+            errors.add(new FieldViolation("isdn", "error.validation.isdn", "Số thuê bao không hợp lệ: " + raw, raw));
+        }
+        String text = content == null ? "" : content.strip();
+        if (text.isEmpty()) {
+            errors.add(required("content"));
+        } else if (text.length() > TEST_SEND_MAX) {
+            errors.add(maxLength("content", TEST_SEND_MAX));
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+        String password;
+        try {
+            password = cipher.decrypt(s.getGwPasswordEnc());
+        } catch (IllegalStateException e) {
+            return new TestSendOutcome(ConnectionTestCode.ERROR, "Không giải mã được mật khẩu đã lưu — nhập lại mật khẩu",
+                    null, Instant.now(), receiver.get());
+        }
+        MtGateway.SendResult r = mtGateway.sendMt(
+                new MtGateway.SoapTarget(s.getGwUrl(), s.getGwUsername(), password, s.getGwServiceId()),
+                s.getCode(), receiver.get(), text);
+        log.info("[SENDER] {} gửi tin thử qua đầu số {} tới {}: {} {}", actor, s.getCode(),
+                IsdnNormalizer.mask(receiver.get()), r.code(), r.detail());
+        return new TestSendOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), Instant.now(), receiver.get());
+    }
+
     // ───────────── Kiểm tra + áp dụng đầu vào ─────────────
 
     private void apply(SenderNumber s, SenderInput in, boolean creating) {
@@ -239,6 +297,7 @@ public class SenderNumberService {
         String url = Texts.trimToNull(gw.url());
         String username = Texts.trimToNull(gw.username());
         String systemType = Texts.trimToNull(gw.systemType());
+        String serviceId = Texts.trimToNull(gw.serviceId());
         String newPassword = gw.password() == null || gw.password().isEmpty() ? null : gw.password();
         if (protocol == GatewayProtocol.SMPP) {
             if (host == null) {
@@ -287,6 +346,36 @@ public class SenderNumberService {
             if (newPassword != null && newPassword.length() > 256) {
                 errors.add(maxLength("gateway.password", 256));
             }
+        } else if (protocol == GatewayProtocol.SOAP) {
+            if (url == null) {
+                errors.add(required("gateway.url"));
+            } else if (url.length() > 1000 || !validHttpUrl(url)) {
+                errors.add(new FieldViolation("gateway.url", "error.validation.urlInvalid",
+                        "URL phải bắt đầu bằng http:// hoặc https://"));
+            }
+            if (username == null) {
+                errors.add(required("gateway.username"));
+            } else if (username.length() > 128) {
+                errors.add(maxLength("gateway.username", 128));
+            }
+            if (newPassword != null && newPassword.length() > 256) {
+                errors.add(maxLength("gateway.password", 256));
+            }
+            if (serviceId == null) {
+                errors.add(required("gateway.serviceId"));
+            } else if (serviceId.length() > 64) {
+                errors.add(maxLength("gateway.serviceId", 64));
+            }
+            // Đi vào phần tử XML của request: ký tự điều khiển không hợp lệ trong XML 1.0
+            if (!asciiOrNull(username)) {
+                errors.add(invalid("gateway.username"));
+            }
+            if (!asciiOrNull(serviceId)) {
+                errors.add(invalid("gateway.serviceId"));
+            }
+            if (newPassword != null && newPassword.chars().anyMatch(c -> c < 0x20 || c == 0x7F)) {
+                errors.add(invalid("gateway.password"));
+            }
         }
         if (protocol != null && gw.tps() != null && (gw.tps() < 1 || gw.tps() > 10_000)) {
             errors.add(range("gateway.tps", 1, 10_000));
@@ -327,7 +416,7 @@ public class SenderNumberService {
         if (!in.allWorkspaces()) {
             s.getWorkspaceIds().addAll(workspaceIds);
         }
-        applyGateway(s, protocol, host, url, username, systemType, newPassword, gw);
+        applyGateway(s, protocol, host, url, username, systemType, serviceId, newPassword, gw);
         s.setRetryMax(p.retryMaxAttempts());
         s.setRetryIntervalMin(p.retryIntervalMinutes());
         s.setSilentEnabled(p.silentHoursEnabled());
@@ -337,11 +426,15 @@ public class SenderNumberService {
     }
 
     private void applyGateway(SenderNumber s, GatewayProtocol protocol, String host, String url, String username,
-                              String systemType, String newPassword, GatewayInput gw) {
+                              String systemType, String serviceId, String newPassword, GatewayInput gw) {
+        boolean smpp = protocol == GatewayProtocol.SMPP;
+        boolean withUrl = protocol == GatewayProtocol.HTTP || protocol == GatewayProtocol.SOAP;
+        boolean soap = protocol == GatewayProtocol.SOAP;
         boolean endpointChanged = protocol != s.getGwProtocol()
-                || !Objects.equals(protocol == GatewayProtocol.SMPP ? host : null, s.getGwHost())
-                || !Objects.equals(protocol == GatewayProtocol.SMPP ? gw.port() : null, s.getGwPort())
-                || !Objects.equals(protocol == GatewayProtocol.HTTP ? url : null, s.getGwUrl())
+                || !Objects.equals(smpp ? host : null, s.getGwHost())
+                || !Objects.equals(smpp ? gw.port() : null, s.getGwPort())
+                || !Objects.equals(withUrl ? url : null, s.getGwUrl())
+                || !Objects.equals(soap ? serviceId : null, s.getGwServiceId())
                 || !Objects.equals(protocol == null ? null : username, s.getGwUsername())
                 || newPassword != null || gw.clearPassword();
         if (protocol == null) {
@@ -350,15 +443,17 @@ public class SenderNumberService {
             s.setGwPort(null);
             s.setGwSystemType(null);
             s.setGwUrl(null);
+            s.setGwServiceId(null);
             s.setGwUsername(null);
             s.setGwPasswordEnc(null);
             s.setGwTps(null);
         } else {
             s.setGwProtocol(protocol);
-            s.setGwHost(protocol == GatewayProtocol.SMPP ? host : null);
-            s.setGwPort(protocol == GatewayProtocol.SMPP ? gw.port() : null);
-            s.setGwSystemType(protocol == GatewayProtocol.SMPP ? systemType : null);
-            s.setGwUrl(protocol == GatewayProtocol.HTTP ? url : null);
+            s.setGwHost(smpp ? host : null);
+            s.setGwPort(smpp ? gw.port() : null);
+            s.setGwSystemType(smpp ? systemType : null);
+            s.setGwUrl(withUrl ? url : null);
+            s.setGwServiceId(soap ? serviceId : null);
             s.setGwUsername(username);
             if (gw.clearPassword()) {
                 s.setGwPasswordEnc(null);

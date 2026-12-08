@@ -431,7 +431,8 @@ export type SenderKind = 'SHORTCODE' | 'BRANDNAME'
 /** WHATSAPP = brand / tài khoản WhatsApp chính thức (chỉ loại BRANDNAME); USSD chỉ loại SHORTCODE */
 export type SenderChannel = 'SMS' | 'USSD' | 'WHATSAPP'
 export const SENDER_CHANNELS: SenderChannel[] = ['SMS', 'USSD', 'WHATSAPP']
-export type GatewayProtocol = 'NONE' | 'SMPP' | 'HTTP'
+/** SOAP = web service sendMT của SMS gateway Unitel (…/Service.asmx, AuthHeader + ServiceId) */
+export type GatewayProtocol = 'NONE' | 'SMPP' | 'HTTP' | 'SOAP'
 export type ConnectionTestCode = 'OK' | 'TIMEOUT' | 'REFUSED' | 'UNKNOWN_HOST' | 'AUTH_FAILED' | 'REJECTED' | 'PROTOCOL_ERROR' | 'ERROR'
 /** TestResultDto */
 export interface ConnectionTestResult {
@@ -448,15 +449,27 @@ export interface SenderGateway {
   host: string | null
   port: number | null
   systemType: string | null
-  /** HTTP */
+  /** HTTP: URL API; SOAP: URL endpoint …/Service.asmx */
   url: string | null
-  /** SMPP system_id (≤ 15 ký tự) / HTTP user (≤ 128) */
+  /** SMPP system_id (≤ 15 ký tự) / HTTP user / SOAP Username của AuthHeader (≤ 128) */
   username: string | null
   /** Mật khẩu không bao giờ trả về — chỉ biết đã lưu hay chưa */
   hasPassword: boolean
   /** null = không giới hạn */
   tps: number | null
+  /** SOAP sendMT: ServiceId gateway cấp */
+  serviceId: string | null
   lastTest: ConnectionTestResult | null
+}
+/** TestSendResultDto — "Gửi tin thử" (chỉ SOAP). ok = gateway đã nhận yêu cầu; detail kèm sendMTResult. */
+export interface SenderTestSendResult {
+  ok: boolean
+  code: ConnectionTestCode
+  detail: string | null
+  latencyMs: number | null
+  sentAt: string
+  /** số đã chuẩn hoá 856… */
+  receiver: string
 }
 /** PolicyDto — mọi trường null = theo chính sách chung (/settings/notification). */
 export interface SenderPolicy {
@@ -501,6 +514,8 @@ export interface SenderGatewayInput {
   /** true = xoá mật khẩu đã lưu */
   clearPassword?: boolean
   tps: number | null
+  /** SOAP sendMT */
+  serviceId: string | null
 }
 /** SenderRequest — POST / PUT gửi đầy đủ */
 export interface SenderNumberInput {

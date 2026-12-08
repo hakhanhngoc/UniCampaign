@@ -1027,6 +1027,44 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSenderDto"
+  /v1/settings/sender-numbers/{id}/test-send:
+    post:
+      tags:
+      - sender-number
+      summary: Gửi một tin thật tới một số thuê bao qua gateway đã lưu của đầu số
+      description: "Chỉ hỗ trợ SOAP sendMT; nguồn gửi = mã đầu số. Kết nối khác →\
+        \ 400 VALIDATION_ERROR (gateway.protocol). ok = gateway đã nhận yêu cầu (HTTP\
+        \ 200, không SOAP Fault); detail kèm sendMTResult."
+      operationId: sendTestMessage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SenderTestSendRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSenderTestSendResultDto"
   /v1/settings/sender-numbers/{id}/test-connection:
     post:
       tags:
@@ -3991,6 +4029,8 @@ components:
         tps:
           type: integer
           format: int32
+        serviceId:
+          type: string
     PolicyDto:
       type: object
       properties:
@@ -4085,6 +4125,8 @@ components:
         tps:
           type: integer
           format: int32
+        serviceId:
+          type: string
         lastTest:
           $ref: "#/components/schemas/TestResultDto"
     SenderDto:
@@ -5079,6 +5121,64 @@ components:
       required:
       - identifier
       - role
+    SenderTestSendRequest:
+      type: object
+      properties:
+        isdn:
+          type: string
+          maxLength: 32
+          minLength: 0
+        content:
+          type: string
+          minLength: 1
+      required:
+      - content
+      - isdn
+    ApiResponseSenderTestSendResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SenderTestSendResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SenderTestSendResultDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: string
+          enum:
+          - OK
+          - TIMEOUT
+          - REFUSED
+          - UNKNOWN_HOST
+          - AUTH_FAILED
+          - REJECTED
+          - PROTOCOL_ERROR
+          - ERROR
+        detail:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        sentAt:
+          type: string
+          format: date-time
+        receiver:
+          type: string
     ApiResponseTestResultDto:
       type: object
       properties:

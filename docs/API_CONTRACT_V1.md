@@ -164,7 +164,7 @@ AuditLog = { id: number; actor: string; actionType: string; entityType: string; 
              status: 'SUCCESS' | 'FAILED'; errorCode: string | null /* statusCode client nhận khi FAILED */ }
 ```
 - `status` (QA DEV-001, migration V4): thao tác `@Auditable` thất bại vẫn được ghi một bản `FAILED` kèm `errorCode` = `statusCode` client nhận — gồm lỗi nghiệp vụ, bị từ chối quyền (`FORBIDDEN`), `@perm` trả 400 (`WORKSPACE_REQUIRED`, `INVALID_PARAM`), đăng nhập sai (`UNAUTHORIZED`, actor = username đã nhập) / tài khoản khoá (`USER_LOCKED`); VSA thất bại actor = `vsa`. Lỗi `@Valid` (400 trước khi vào method) không ghi. Bản ghi cũ trước V4 = `SUCCESS`. `status` sai giá trị → 400 `INVALID_PARAM`.
-- `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT | TEST` (`TEST` = kiểm tra kết nối gateway của đầu số, §11).
+- `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT | TEST | TEST_SEND` (`TEST` = kiểm tra kết nối gateway của đầu số, `TEST_SEND` = gửi tin thử qua đầu số, §11).
 - `entityType`: `USER | WORKSPACE | MEMBER | ROLE_PERMISSION | PRICE_QUOTE | CAMPAIGN | CAMPAIGN_GROUP | SEGMENT | SENDER_NUMBER | NOTIFICATION_SETTING | AUDIT_LOG | DASHBOARD` (đăng nhập ghi `USER`, sửa ma trận ghi `ROLE_PERMISSION`).
 
 ## 9. Đợt 2 — chiến dịch, tệp khách hàng, cài đặt gửi tin (BE có từ 2026-11-28, migration V3)
@@ -225,7 +225,7 @@ TopWorkspace = { rank: number; id: number; code: string; name: string; status: '
 
 ## 11. Cấu hình từng đầu số (BE có từ 2026-11-30 — migration V7, chuyển từ LaoAds commit `fc8d3c9`)
 
-Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | WHATSAPP`), **kết nối gateway** (SMPP 3.4 hoặc HTTP API, kèm "kiểm tra kết nối"), **phạm vi workspace** (mọi workspace hoặc danh sách) và **chính sách gửi riêng** (trường `null` = theo chính sách chung `/settings/notification`). Đầu số có trước V7 giữ hành vi cũ: kênh SMS, mọi workspace, chưa cấu hình gateway, theo chính sách chung.
+Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | WHATSAPP`), **kết nối gateway** (SMPP 3.4, HTTP API hoặc SOAP `sendMT` — SOAP từ V9, 2026-12-08; kèm "kiểm tra kết nối"), **phạm vi workspace** (mọi workspace hoặc danh sách) và **chính sách gửi riêng** (trường `null` = theo chính sách chung `/settings/notification`). Đầu số có trước V7 giữ hành vi cũ: kênh SMS, mọi workspace, chưa cấu hình gateway, theo chính sách chung.
 
 | Endpoint | Quyền | Ghi chú |
 |---|---|---|
@@ -235,21 +235,24 @@ Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | W
 | PUT `/settings/sender-numbers/{id}` | SUPER_ADMIN | body `SenderRequest` **đầy đủ**; `gateway.password` rỗng = giữ mật khẩu đã lưu |
 | PATCH `/settings/sender-numbers/{id}/enabled` | SUPER_ADMIN | `{enabled}` → `SenderDto` |
 | DELETE `/settings/sender-numbers/{id}` | SUPER_ADMIN | còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số → 409 `SENDER_IN_USE` (message nêu ≤ 5 mã chiến dịch) — khi đó tắt đầu số |
-| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**; SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu); chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
+| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**; SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu), SOAP: `GET <url>?WSDL` (≤ 2 MB, không gửi tài khoản) — có `sendMT` → `OK`, không có → `PROTOCOL_ERROR`, 401/403 → `AUTH_FAILED`, HTTP khác 200 → `REJECTED`; tài khoản / ServiceId chỉ được kiểm khi gửi tin thử; chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
+| POST `/settings/sender-numbers/{id}/test-send` | SUPER_ADMIN | body `{isdn, content}` → `TestSendResultDto`; **gửi một tin thật** qua cấu hình đã lưu — hiện chỉ SOAP (khác → 400 field `gateway.protocol`, `testSendSoapOnly`). `isdn` chuẩn hoá như import tệp (`IsdnNormalizer`, sai → 400 field `isdn`), `content` bắt buộc, ≤ 459 ký tự sau khi bỏ khoảng trắng hai đầu (field `content`). Không cần đầu số đang bật; không ghi DB (không đổi `lastTest`); audit `TEST_SEND` (detail có số nhận + nội dung). Lỗi gateway vẫn trả 200 với `ok = false` |
 | GET `/settings/sender-numbers/available?channel=` | CAMPAIGN_VIEW + `X-Workspace-Id` | `AvailableSenderDto[]` — đầu số đang bật, trong phạm vi workspace, hỗ trợ kênh (bỏ `channel` = mọi kênh; kênh lạ → 400); thứ tự theo `id` (phần tử đầu = đầu số mặc định của wizard) |
 
 ```ts
 TestResultDto = { ok: boolean; code: 'OK'|'TIMEOUT'|'REFUSED'|'UNKNOWN_HOST'|'AUTH_FAILED'|'REJECTED'|'PROTOCOL_ERROR'|'ERROR';
                   detail: string | null; latencyMs: number | null; testedAt: string }
-GatewayDto    = { protocol: 'NONE'|'SMPP'|'HTTP'; host; port; systemType; url; username; hasPassword: boolean /* không bao giờ trả mật khẩu */;
-                  tps: number | null; lastTest: TestResultDto | null }
+TestSendResultDto = { ok: boolean; code: /* như TestResultDto */; detail: string | null; latencyMs: number | null; sentAt: string;
+                  receiver: string /* số đã chuẩn hoá 856… */ }
+GatewayDto    = { protocol: 'NONE'|'SMPP'|'HTTP'|'SOAP'; host; port; systemType; url; username; hasPassword: boolean /* không bao giờ trả mật khẩu */;
+                  tps: number | null; serviceId: string | null /* chỉ SOAP */; lastTest: TestResultDto | null }
 PolicyDto     = { retryMaxAttempts; retryIntervalMinutes; silentHoursEnabled: boolean | null; silentFrom; silentTo; dailyLimit }  // null = theo chung
 SenderDto     = { id; code; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; channels: string[]; allWorkspaces: boolean; workspaceIds: number[];
                   gateway: GatewayDto; policy: PolicyDto; sentToday: number /* 0 tới khi có engine gửi tin (đợt 3) */;
                   createdAt; createdBy; updatedAt; updatedBy }
 AvailableSenderDto = { id; code; kind; description; channels: string[] }
 SenderRequest = { code; kind; description; enabled; channels: string[]; allWorkspaces: boolean; workspaceIds: number[];
-                  gateway: { protocol; host; port; systemType; url; username; password /* rỗng = giữ */; clearPassword?: boolean; tps } | null;
+                  gateway: { protocol; host; port; systemType; url; username; password /* rỗng = giữ */; clearPassword?: boolean; tps; serviceId } | null;
                   policy: PolicyDto | null }
 ```
 
@@ -260,11 +263,14 @@ Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
 - `gateway.*`:
   - SMPP: cần `host` + `port` 1–65535 + `username` ≤ 15; `systemType` ≤ 12; mật khẩu ≤ 64 (chuẩn SMPP 3.4 là 8, nhưng SMSC Unitel cấp mật khẩu dài hơn); chỉ ASCII.
   - HTTP: cần `url` http/https; `username` ≤ 128; mật khẩu ≤ 256.
+  - SOAP: cần `url` http/https (địa chỉ `Service.asmx`, ≤ 1000) + `username` ≤ 128 + `serviceId` ≤ 64 (cả hai chỉ ASCII); mật khẩu ≤ 256, không ký tự điều khiển. `serviceId` chỉ lưu cho SOAP (giao thức khác → `null`).
   - `tps` 1–10 000.
-  - Đổi endpoint hoặc mật khẩu → xoá `lastTest` cũ.
+  - Đổi endpoint (kể cả `serviceId`) hoặc mật khẩu → xoá `lastTest` cũ.
 - `policy.*`: `retryMaxAttempts` 0–10, `retryIntervalMinutes` 1–1440; `silentFrom/To` dạng `HH:mm` khi `silentHoursEnabled = true` (`false` = đầu số này không chặn giờ); `dailyLimit` 1–100 000 000.
 
 Mật khẩu gateway mã hoá AES-256-GCM trong DB (`GW_PASSWORD_ENC`, định dạng `v1:…`). Khoá lấy từ `UNICAMPAIGN_SECRETS_KEY`; nếu bỏ trống thì suy ra từ JWT secret (BE log cảnh báo — đổi JWT secret sẽ phải nhập lại mật khẩu gateway). Không giải mã được → kết quả kiểm tra `ERROR` "nhập lại mật khẩu". Chính sách riêng / giới hạn tin/ngày / TPS sẽ được engine gửi tin (đợt 3) áp dụng; hiện chỉ lưu cấu hình.
+
+SOAP `sendMT` (web service ASMX, namespace `http://tempuri.org/`): `POST <url>`, `Content-Type: text/xml; charset=utf-8`, `SOAPAction: "http://tempuri.org/sendMT"`; header SOAP `AuthHeader{Username, Password}`; body `sendMT{SessionId=0, ServiceId, Sender=<mã đầu số>, Receiver=856…, ContentType=1, Content=<hex UTF-16BE chữ thường, 4 chữ số / ký tự>, Status=1}`. Timeout kết nối + chờ phản hồi `unicampaign.gateway.send-timeout` (mặc định 15 s mỗi bước). Kết quả: 401/403 → `AUTH_FAILED`; có `faultstring` → `REJECTED` "SOAP Fault: …"; HTTP khác 200 → `REJECTED`; 200 không có `sendMTResponse` → `PROTOCOL_ERROR`; còn lại `OK` "Gateway đã nhận yêu cầu, sendMTResult=…" (giá trị `sendMTResult` chưa được đội SMS gateway giải thích — `OK` chỉ nghĩa là gateway nhận yêu cầu). Nếu WSDL khai `soapAction` khác, kết quả kiểm tra kết nối nêu rõ giá trị đó.
 
 Mã lỗi mới: `SENDER_IN_USE` (409).
 

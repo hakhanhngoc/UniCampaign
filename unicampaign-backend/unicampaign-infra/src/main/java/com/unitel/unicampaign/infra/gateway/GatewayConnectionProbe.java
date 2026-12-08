@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
@@ -28,6 +29,8 @@ import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Kiểm tra kết nối gateway thật (chỉ Super Admin gọi được, qua API kiểm tra kết nối của đầu số):
@@ -35,6 +38,7 @@ import java.util.Base64;
  *   <li>SMPP 3.4: mở TCP, gửi {@code bind_transceiver}, đọc {@code bind_transceiver_resp} → OK / sai tài khoản / bị từ chối,
  *       rồi {@code unbind} và đóng. Không gửi tin nào.</li>
  *   <li>HTTP: {@code GET} URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu/token), không theo redirect.</li>
+ *   <li>SOAP sendMT: {@code GET <url>?WSDL}, cần có hàm {@code sendMT}. Không gửi tin nào.</li>
  * </ul>
  */
 @Component
@@ -48,6 +52,9 @@ public class GatewayConnectionProbe implements ConnectionProbe {
     static final int ESME_RINVPASWD = 0x0000000E;
     static final int ESME_RINVSYSID = 0x0000000F;
     private static final byte INTERFACE_VERSION_34 = 0x34;
+    /** WSDL của ASMX vài chục KB — đọc tối đa 2 MB là đủ để tìm sendMT. */
+    private static final int MAX_WSDL_BYTES = 2 * 1024 * 1024;
+    private static final Pattern SEND_MT_ACTION = Pattern.compile("soapAction=\"([^\"]*sendMT)\"");
 
     private final Duration timeout;
 
@@ -59,7 +66,11 @@ public class GatewayConnectionProbe implements ConnectionProbe {
     public Result probe(Target t) {
         long start = System.nanoTime();
         try {
-            Result r = t.protocol() == GatewayProtocol.HTTP ? http(t, start) : smpp(t, start);
+            Result r = switch (t.protocol()) {
+                case HTTP -> http(t, start);
+                case SOAP -> soapWsdl(t, start);
+                case SMPP -> smpp(t, start);
+            };
             log.info("[GW-PROBE] {} → {} {}", t, r.code(), r.detail());
             return r;
         } catch (UnknownHostException | UnresolvedAddressException e) {
@@ -187,6 +198,53 @@ public class GatewayConnectionProbe implements ConnectionProbe {
         } catch (HttpConnectTimeoutException e) {
             return fail(ConnectionTestCode.TIMEOUT, "Quá " + timeout.toSeconds() + " giây không kết nối được", start);
         }
+    }
+
+    // ───────────── SOAP sendMT ─────────────
+
+    /**
+     * Tải WSDL của web service ({@code <url>?WSDL}) và xem có hàm {@code sendMT} — kiểm tra được mạng + dịch vụ,
+     * KHÔNG gửi tin nên chưa kiểm tra được tài khoản (AuthHeader chỉ được xét khi gọi sendMT).
+     */
+    private Result soapWsdl(Target t, long start) throws IOException, InterruptedException {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(timeout)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(wsdlUrl(t.url()))).timeout(timeout).GET().build();
+        try {
+            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            String body;
+            try (InputStream in = res.body()) {
+                body = new String(in.readNBytes(MAX_WSDL_BYTES), StandardCharsets.UTF_8);
+            }
+            return interpretWsdl(res.statusCode(), body, elapsed(start));
+        } catch (HttpConnectTimeoutException e) {
+            return fail(ConnectionTestCode.TIMEOUT, "Quá " + timeout.toSeconds() + " giây không kết nối được", start);
+        }
+    }
+
+    static String wsdlUrl(String url) {
+        return url.contains("?") ? url : url + "?WSDL";
+    }
+
+    static Result interpretWsdl(int status, String body, long latencyMs) {
+        if (status == 401 || status == 403) {
+            return new Result(ConnectionTestCode.AUTH_FAILED, "HTTP " + status + " khi tải WSDL", latencyMs);
+        }
+        if (status != 200) {
+            return new Result(ConnectionTestCode.REJECTED, "HTTP " + status + " khi tải WSDL", latencyMs);
+        }
+        if (body == null || !body.contains("sendMT")) {
+            return new Result(ConnectionTestCode.PROTOCOL_ERROR, "WSDL không có hàm sendMT", latencyMs);
+        }
+        Matcher m = SEND_MT_ACTION.matcher(body);
+        String action = m.find() ? m.group(1) : null;
+        String detail = "WSDL có hàm sendMT — tài khoản chỉ được kiểm tra khi gửi tin thử";
+        if (action != null && !action.equals(SoapSendMtClient.SOAP_ACTION)) {
+            detail += "; soapAction trong WSDL là " + action + ", khác " + SoapSendMtClient.SOAP_ACTION + " UniCampaign gửi";
+        }
+        return new Result(ConnectionTestCode.OK, detail, latencyMs);
     }
 
     static Result interpretHttpStatus(int status, long latencyMs) {

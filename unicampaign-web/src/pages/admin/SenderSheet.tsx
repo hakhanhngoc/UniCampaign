@@ -1,17 +1,17 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Ban, CheckCircle2, CircleDashed, Globe, Hash, Info, LayoutGrid, ListChecks, PlugZap, Server, Tag, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, CircleDashed, FileCode, Globe, Hash, Info, LayoutGrid, ListChecks, PlugZap, Send, Server, Tag, Trash2, XCircle } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
-import type { NotificationSettings, SenderNumber } from '@/api/types'
+import type { NotificationSettings, SenderNumber, SenderTestSendResult } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
-import { useNotificationSettings, useSaveSender, useSenderNumber, useTestSenderConnection } from '@/features/campaign/api'
+import { useNotificationSettings, useSaveSender, useSenderNumber, useTestSendSender, useTestSenderConnection } from '@/features/campaign/api'
 import { useAdminWorkspaces } from '@/features/workspace/api'
 import { Field } from '@/components/common/dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogTitle, SheetContent } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
 import { Checkbox, RadioCard, RadioGroup, Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
@@ -276,7 +276,7 @@ function InfoTab({ form, set, err, live }: TabProps & { live: SenderNumber | nul
 }
 
 // ───────────── Kết nối ─────────────
-const PROTOCOL_ICON = { NONE: Ban, SMPP: Server, HTTP: Globe } as const
+const PROTOCOL_ICON = { NONE: Ban, SMPP: Server, HTTP: Globe, SOAP: FileCode } as const
 /** Chuẩn SMPP 3.4: mật khẩu ≤ 8 ký tự. BE nhận tới 64 vì SMSC Unitel cấp mật khẩu dài hơn — chỉ cảnh báo. */
 const SMPP_SPEC_PASSWORD = 8
 
@@ -295,7 +295,7 @@ function ConnectionTab({
   const last = live?.gateway.lastTest ?? null
   return (
     <>
-      <RadioGroup value={form.protocol} onValueChange={(v) => set({ protocol: v as SenderForm['protocol'] })} className="grid gap-3 sm:grid-cols-3">
+      <RadioGroup value={form.protocol} onValueChange={(v) => set({ protocol: v as SenderForm['protocol'] })} className="grid gap-3 sm:grid-cols-2">
         {PROTOCOLS.map((p) => (
           <RadioCard key={p} value={p} icon={React.createElement(PROTOCOL_ICON[p], { className: 'size-5' })} title={t(`sending.protocol.${p}`)} description={t(`sending.protocol.${p}_desc`)} className="p-3" />
         ))}
@@ -340,6 +340,25 @@ function ConnectionTab({
           <TpsField form={form} set={set} err={err} />
         </div>
       )}
+      {form.protocol === 'SOAP' && (
+        <div className="grid gap-4">
+          <Field label={t('sending.conn.soapUrl')} required error={err('gateway.url')} hint={t('sending.conn.soapUrlHint')}>
+            <Input type="url" value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder="http://smsgw.example.com/vasp/Service.asmx" className="font-mono" maxLength={1000} />
+          </Field>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <Field label={t('sending.conn.username')} required error={err('gateway.username')}>
+              <Input value={form.username} onChange={(e) => set({ username: e.target.value })} className="font-mono" maxLength={128} autoComplete="off" />
+            </Field>
+            <Field label={t('sending.conn.serviceId')} required error={err('gateway.serviceId')} hint={t('sending.conn.serviceIdHint')}>
+              <Input value={form.serviceId} onChange={(e) => set({ serviceId: e.target.value })} className="font-mono" maxLength={64} autoComplete="off" />
+            </Field>
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-[1fr_8rem]">
+            <PasswordField form={form} set={set} err={err} hasPassword={hasPassword} label={t('sending.conn.password')} maxLength={256} />
+            <TpsField form={form} set={set} err={err} />
+          </div>
+        </div>
+      )}
       {form.protocol === 'NONE' && (
         <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{t('sending.conn.noneNote')}</p>
       )}
@@ -376,11 +395,100 @@ function ConnectionTab({
           {testHint && <p className="text-xs text-muted-foreground">{testHint}</p>}
         </section>
       )}
+      {form.protocol === 'SOAP' && <TestSendSection live={live} canSend={canTest && live?.gateway.protocol === 'SOAP'} hint={testHint} />}
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         {t('sending.conn.simulatedNote')}
       </p>
     </>
+  )
+}
+
+/** Độ dài tối đa nội dung tin thử — khớp `SenderNumberService.TEST_SEND_MAX` (3 tin SMS ghép). */
+const TEST_SEND_MAX = 459
+
+/** Gửi một tin thật qua sendMT để kiểm tra tài khoản / ServiceId / brandname — WSDL không kiểm tra được những thứ đó. */
+function TestSendSection({ live, canSend, hint }: { live: SenderNumber | null; canSend: boolean; hint: string | null }) {
+  const { t } = useTranslation()
+  const send = useTestSendSender()
+  const [isdn, setIsdn] = React.useState('')
+  const [content, setContent] = React.useState('')
+  const [errors, setErrors] = React.useState<Record<string, string>>({})
+  const [result, setResult] = React.useState<SenderTestSendResult | null>(null)
+  const ready = canSend && isdn.trim() !== '' && content.trim() !== '' && content.length <= TEST_SEND_MAX
+
+  const submit = () => {
+    if (!live || !ready) return
+    setErrors({})
+    send.mutate(
+      { id: live.id, isdn: isdn.trim(), content },
+      {
+        onSuccess: (r) => {
+          setResult(r)
+          const msg = `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`
+          if (r.ok) toast.success(t('sending.testSend.sent', { receiver: r.receiver }))
+          else toast.error(msg)
+        },
+        onError: (e) => {
+          if (e instanceof ApiError && e.errors.length) setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.message])))
+          toast.error(errorMessage(e))
+        },
+      },
+    )
+  }
+
+  return (
+    <section className="grid gap-4 rounded-xl border p-4">
+      <div>
+        <h4 className="text-sm font-semibold">{t('sending.testSend.title')}</h4>
+        <p className="mt-1 text-xs text-muted-foreground">{t('sending.testSend.desc')}</p>
+      </div>
+      <Field label={t('sending.testSend.isdn')} required error={errors.isdn ?? null} hint={t('sending.testSend.isdnHint')}>
+        <Input value={isdn} onChange={(e) => setIsdn(e.target.value)} inputMode="tel" className="font-mono sm:max-w-60" maxLength={32} autoComplete="off" disabled={!canSend} />
+      </Field>
+      <Field
+        label={
+          <span className="flex w-full items-center justify-between gap-2">
+            {/* dấu * đặt cạnh nhãn — `required` của Field sẽ đặt nó sau bộ đếm */}
+            <span className="flex items-center gap-1.5">
+              {t('sending.testSend.content')}
+              <span className="text-brand-600">*</span>
+            </span>
+            <span className={cn('text-xs font-normal tabular', content.length > TEST_SEND_MAX ? 'text-danger' : 'text-muted-foreground')}>
+              {content.length}/{TEST_SEND_MAX}
+            </span>
+          </span>
+        }
+        error={errors.content ?? null}
+      >
+        <Textarea value={content} onChange={(e) => setContent(e.target.value)} rows={3} disabled={!canSend} />
+      </Field>
+      {errors['gateway.protocol'] && <p className="text-xs text-danger">{errors['gateway.protocol']}</p>}
+      <p className="flex items-start gap-2 rounded-lg bg-warning-soft p-3 text-xs text-warning">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+        {t('sending.testSend.warn')}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" onClick={submit} disabled={!ready} loading={send.isPending}>
+          <Send />
+          {t('sending.testSend.send')}
+        </Button>
+        {!canSend && hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      </div>
+      {result && (
+        <p className={cn('flex items-start gap-1.5 text-sm', result.ok ? 'text-success' : 'text-danger')}>
+          {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
+          <span>
+            {t(`sending.test.${result.code}`)}
+            {result.detail && <span className="text-muted-foreground"> — {result.detail}</span>}
+            <span className="block text-xs text-muted-foreground tabular">
+              {fmtDateTime(result.sentAt)} · <span className="font-mono">{result.receiver}</span>
+              {result.latencyMs != null && ` · ${t('sending.conn.latency', { ms: result.latencyMs })}`}
+            </span>
+          </span>
+        </p>
+      )}
+    </section>
   )
 }
 

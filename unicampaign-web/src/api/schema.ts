@@ -297,6 +297,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/sender-numbers/{id}/test-send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi một tin thật tới một số thuê bao qua gateway đã lưu của đầu số
+         * @description Chỉ hỗ trợ SOAP sendMT; nguồn gửi = mã đầu số. Kết nối khác → 400 VALIDATION_ERROR (gateway.protocol). ok = gateway đã nhận yêu cầu (HTTP 200, không SOAP Fault); detail kèm sendMTResult.
+         */
+        post: operations["sendTestMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/sender-numbers/{id}/test-connection": {
         parameters: {
             query?: never;
@@ -1634,6 +1654,7 @@ export interface components {
             clearPassword?: boolean;
             /** Format: int32 */
             tps?: number;
+            serviceId?: string;
         };
         PolicyDto: {
             /** Format: int32 */
@@ -1678,6 +1699,7 @@ export interface components {
             hasPassword?: boolean;
             /** Format: int32 */
             tps?: number;
+            serviceId?: string;
             lastTest?: components["schemas"]["TestResultDto"];
         };
         SenderDto: {
@@ -2105,6 +2127,30 @@ export interface components {
             identifier: string;
             /** @enum {string} */
             role: "OWNER" | "ADMIN" | "MEMBER";
+        };
+        SenderTestSendRequest: {
+            isdn: string;
+            content: string;
+        };
+        ApiResponseSenderTestSendResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["SenderTestSendResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SenderTestSendResultDto: {
+            ok?: boolean;
+            /** @enum {string} */
+            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
+            detail?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            /** Format: date-time */
+            sentAt?: string;
+            receiver?: string;
         };
         ApiResponseTestResultDto: {
             success?: boolean;
@@ -3644,6 +3690,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSenderDto"];
+                };
+            };
+        };
+    };
+    sendTestMessage: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SenderTestSendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSenderTestSendResultDto"];
                 };
             };
         };

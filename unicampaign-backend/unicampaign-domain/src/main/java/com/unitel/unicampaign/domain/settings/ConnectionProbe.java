@@ -1,8 +1,8 @@
 package com.unitel.unicampaign.domain.settings;
 
 /**
- * Port kiểm tra kết nối gateway của một đầu số (cài đặt thật ở unicampaign-infra: SMPP bind_transceiver / HTTP GET).
- * Gọi ra mạng, có thể mất vài giây — không gọi trong transaction.
+ * Port kiểm tra kết nối gateway của một đầu số (cài đặt thật ở unicampaign-infra: SMPP bind_transceiver / HTTP GET /
+ * SOAP tải WSDL). Gọi ra mạng, có thể mất vài giây — không gọi trong transaction.
  */
 public interface ConnectionProbe {
 
@@ -12,7 +12,7 @@ public interface ConnectionProbe {
         @Override
         public String toString() {
             // không để lộ mật khẩu vào log
-            return "Target[" + protocol + " " + (protocol == GatewayProtocol.HTTP ? url : host + ":" + port)
+            return "Target[" + protocol + " " + (protocol == GatewayProtocol.SMPP ? host + ":" + port : url)
                     + ", user=" + username + "]";
         }
     }

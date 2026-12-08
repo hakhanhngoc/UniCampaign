@@ -18,6 +18,7 @@ import com.unitel.unicampaign.domain.settings.SenderNumberService.GatewayInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.PolicyInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.TestOutcome;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.TestSendOutcome;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -58,9 +59,20 @@ public class SenderNumberController {
                                 OffsetDateTime testedAt) {
     }
 
-    /** protocol: NONE | SMPP | HTTP. Mật khẩu không bao giờ trả về — chỉ {@code hasPassword}. */
+    /**
+     * protocol: NONE | SMPP | HTTP | SOAP. url: HTTP API / endpoint SOAP; serviceId: chỉ SOAP sendMT.
+     * Mật khẩu không bao giờ trả về — chỉ {@code hasPassword}.
+     */
     public record GatewayDto(String protocol, String host, Integer port, String systemType, String url, String username,
-                             boolean hasPassword, Integer tps, TestResultDto lastTest) {
+                             boolean hasPassword, Integer tps, String serviceId, TestResultDto lastTest) {
+    }
+
+    /** "Gửi tin thử": receiver = số đã chuẩn hoá (856…). */
+    public record SenderTestSendResultDto(boolean ok, ConnectionTestCode code, String detail, Long latencyMs,
+                                          OffsetDateTime sentAt, String receiver) {
+    }
+
+    public record SenderTestSendRequest(@NotBlank @Size(max = 32) String isdn, @NotBlank String content) {
     }
 
     /** Mọi trường null = theo chính sách chung. */
@@ -78,9 +90,9 @@ public class SenderNumberController {
     public record AvailableSenderDto(Long id, String code, SenderKind kind, String description, List<String> channels) {
     }
 
-    /** password: null/rỗng = giữ mật khẩu đã lưu; khác rỗng = thay; clearPassword = xoá. */
+    /** password: null/rỗng = giữ mật khẩu đã lưu; khác rỗng = thay; clearPassword = xoá. serviceId: SOAP sendMT. */
     public record GatewayRequest(String protocol, String host, Integer port, String systemType, String url,
-                                 String username, String password, Boolean clearPassword, Integer tps) {
+                                 String username, String password, Boolean clearPassword, Integer tps, String serviceId) {
     }
 
     public record SenderRequest(@NotBlank @Size(max = 32) String code, @NotNull SenderKind kind,
@@ -92,7 +104,7 @@ public class SenderNumberController {
             GatewayInput gw = gateway == null ? GatewayInput.NONE
                     : new GatewayInput(gateway.protocol(), gateway.host(), gateway.port(), gateway.systemType(),
                     gateway.url(), gateway.username(), gateway.password(), Boolean.TRUE.equals(gateway.clearPassword()),
-                    gateway.tps());
+                    gateway.tps(), gateway.serviceId());
             PolicyInput p = policy == null ? PolicyInput.INHERIT
                     : new PolicyInput(policy.retryMaxAttempts(), policy.retryIntervalMinutes(),
                     policy.silentHoursEnabled(), policy.silentFrom(), policy.silentTo(), policy.dailyLimit());
@@ -172,6 +184,19 @@ public class SenderNumberController {
         return ApiResponse.ok(new TestResultDto(r.ok(), r.code(), r.detail(), r.latencyMs(), Times.toOffset(r.testedAt())));
     }
 
+    @PostMapping("/{id}/test-send")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Gửi một tin thật tới một số thuê bao qua gateway đã lưu của đầu số",
+            description = "Chỉ hỗ trợ SOAP sendMT; nguồn gửi = mã đầu số. Kết nối khác → 400 VALIDATION_ERROR (gateway.protocol). "
+                    + "ok = gateway đã nhận yêu cầu (HTTP 200, không SOAP Fault); detail kèm sendMTResult.")
+    @Auditable(actionType = "TEST_SEND", entityType = "SENDER_NUMBER", entityId = "#id",
+            summary = "'Gửi tin thử qua đầu số id=' + #id + ': ' + #result.code")
+    public ApiResponse<SenderTestSendResultDto> sendTestMessage(@PathVariable Long id, @Valid @RequestBody SenderTestSendRequest req) {
+        TestSendOutcome r = service.testSend(id, req.isdn(), req.content(), user());
+        return ApiResponse.ok(new SenderTestSendResultDto(r.ok(), r.code(), r.detail(), r.latencyMs(),
+                Times.toOffset(r.sentAt()), r.receiver()));
+    }
+
     // ───── Cho wizard chiến dịch (theo workspace) ─────
 
     @GetMapping("/available")
@@ -202,7 +227,7 @@ public class SenderNumberController {
                 s.getGwTestLatencyMs(), Times.toOffset(s.getGwTestAt()));
         GatewayDto gw = new GatewayDto(s.getGwProtocol() == null ? "NONE" : s.getGwProtocol().name(), s.getGwHost(),
                 s.getGwPort(), s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), s.getGwPasswordEnc() != null,
-                s.getGwTps(), lastTest);
+                s.getGwTps(), s.getGwServiceId(), lastTest);
         PolicyDto policy = new PolicyDto(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(),
                 s.getSilentFrom(), s.getSilentTo(), s.getDailyLimit());
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()

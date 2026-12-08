@@ -103,6 +103,45 @@ class GatewayConnectionProbeTest {
     }
 
     @Test
+    @DisplayName("SOAP: tải <url>?WSDL — có sendMT → OK (báo soapAction khác); không có sendMT → PROTOCOL_ERROR; 404 → REJECTED")
+    void soapWsdl() throws Exception {
+        AtomicReference<String> query = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/vasp/Service.asmx", ex -> {
+            query.set(ex.getRequestURI().getQuery());
+            byte[] wsdl = ("<wsdl:definitions><wsdl:operation name=\"sendMT\">"
+                    + "<soap:operation soapAction=\"http://tempuri.org/sendMT\" style=\"document\" /></wsdl:operation>"
+                    + "</wsdl:definitions>").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, wsdl.length);
+            ex.getResponseBody().write(wsdl);
+            ex.close();
+        });
+        server.createContext("/other.asmx", ex -> {
+            byte[] wsdl = "<wsdl:definitions><wsdl:operation name=\"receiverMO\"/></wsdl:definitions>".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, wsdl.length);
+            ex.getResponseBody().write(wsdl);
+            ex.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            Result ok = probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/vasp/Service.asmx", "u", "p"));
+            assertThat(ok.code()).isEqualTo(ConnectionTestCode.OK);
+            assertThat(ok.detail()).contains("sendMT").doesNotContain("khác");
+            assertThat(query.get()).isEqualTo("WSDL");
+            assertThat(probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/other.asmx", "u", "p")).code())
+                    .isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
+            assertThat(probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/missing.asmx", "u", "p")).code())
+                    .isEqualTo(ConnectionTestCode.REJECTED);
+        } finally {
+            server.stop(0);
+        }
+        assertThat(GatewayConnectionProbe.interpretWsdl(200,
+                "<soap:operation soapAction=\"urn:gw#sendMT\"/>", 1).detail()).contains("urn:gw#sendMT");
+        assertThat(GatewayConnectionProbe.wsdlUrl("http://h/s.asmx?wsdl")).isEqualTo("http://h/s.asmx?wsdl");
+    }
+
+    @Test
     @DisplayName("diễn giải phản hồi: generic_nack / PDU lạ → PROTOCOL_ERROR; status khác → REJECTED; HTTP 405 vẫn OK")
     void interpret() {
         assertThat(GatewayConnectionProbe.interpretBindResponse(0x80000000, 3, 1).code()).isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);

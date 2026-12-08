@@ -724,6 +724,7 @@
     "CHANGE_PASSWORD": "Đổi mật khẩu",
     "EXPORT": "Xuất Excel",
     "TEST": "Kiểm tra",
+    "TEST_SEND": "Gửi tin thử",
     "ARCHIVE": "Lưu trữ",
     "UNARCHIVE": "Khôi phục",
     "RUN": "Chạy"
@@ -858,7 +859,9 @@
       "HTTP": "HTTP API",
       "NONE_desc": "Dùng gateway mặc định của hệ thống",
       "SMPP_desc": "Kết nối SMSC qua SMPP 3.4 (bind transceiver)",
-      "HTTP_desc": "Gọi API HTTP của nhà cung cấp"
+      "HTTP_desc": "Gọi API HTTP của nhà cung cấp",
+      "SOAP": "SOAP sendMT",
+      "SOAP_desc": "Gọi hàm sendMT của web service SMS gateway (ASMX)"
     },
     "conn": {
       "host": "Host / IP SMSC",
@@ -870,22 +873,36 @@
       "smppPasswordHint": "Tối đa 64 ký tự ASCII (chuẩn SMPP 3.4 là 8, một số SMSC cấp dài hơn).",
       "smppPasswordLong": "Dài hơn 8 ký tự của chuẩn SMPP 3.4 — được nếu SMSC đã cấp như vậy. Lưu rồi bấm “Kiểm tra kết nối” để xác nhận.",
       "url": "URL API",
+      "soapUrl": "URL web service",
+      "soapUrlHint": "Địa chỉ Service.asmx. Kiểm tra kết nối sẽ tải WSDL (thêm ?WSDL) và tìm hàm sendMT.",
+      "serviceId": "ServiceId",
+      "serviceIdHint": "Mã dịch vụ đội SMS gateway cấp cho tài khoản.",
       "username": "Tài khoản",
       "token": "Mật khẩu / token",
       "tps": "Tốc độ tối đa (tin/giây)",
       "tpsHint": "Để trống = không giới hạn.",
-      "noneNote": "Đầu số gửi qua gateway mặc định của hệ thống. Chọn SMPP hoặc HTTP API để cấu hình kết nối riêng cho đầu số này.",
+      "noneNote": "Đầu số gửi qua gateway mặc định của hệ thống. Chọn SMPP, HTTP API hoặc SOAP để cấu hình kết nối riêng cho đầu số này.",
       "lastTest": "Kiểm tra gần nhất",
       "neverTested": "Chưa kiểm tra",
       "test": "Kiểm tra kết nối",
       "testCreateFirst": "Lưu đầu số trước rồi mới kiểm tra kết nối.",
       "testSaveFirst": "Lưu thay đổi trước khi kiểm tra — hệ thống kiểm tra cấu hình đã lưu.",
       "latency": "{{ms}} ms",
-      "simulatedNote": "Chưa có engine gửi tin (đợt 3): cấu hình được lưu và kiểm tra kết nối là thật, nhưng chưa có tin nào gửi qua cấu hình này, nên số tin đã gửi hôm nay luôn là 0.",
+      "simulatedNote": "Chưa có engine gửi tin chiến dịch (đợt 3): cấu hình được lưu và kiểm tra kết nối là thật, nhưng chiến dịch chưa gửi tin qua cấu hình này, nên số tin đã gửi hôm nay luôn là 0. Riêng đầu số SOAP đã gửi được tin thử.",
       "passwordSaved": "Đã lưu — để trống để giữ nguyên",
       "passwordWillClear": "Mật khẩu đã lưu sẽ bị xoá khi lưu.",
       "undo": "Hoàn tác",
       "clearPassword": "Xoá mật khẩu đã lưu"
+    },
+    "testSend": {
+      "title": "Gửi tin thử",
+      "desc": "Gửi một tin qua sendMT để kiểm tra tài khoản, ServiceId và brandname — những thứ tải WSDL không kiểm tra được. Số nhận và nội dung được ghi vào nhật ký kiểm toán.",
+      "isdn": "Số nhận",
+      "isdnHint": "Số Lào: 020 5555 1234, 030 555 1234 hoặc 856…",
+      "content": "Nội dung",
+      "warn": "Tin thật sẽ được gửi tới số này bằng brandname của đầu số và có thể bị tính cước. Chỉ gửi tới số của bạn hoặc số đã đồng ý nhận tin thử.",
+      "send": "Gửi tin thử",
+      "sent": "Gateway đã nhận tin gửi tới {{receiver}}"
     },
     "test": {
       "OK": "Kết nối thành công",

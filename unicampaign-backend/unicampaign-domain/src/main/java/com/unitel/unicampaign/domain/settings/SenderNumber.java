@@ -85,8 +85,13 @@ public class SenderNumber {
     @Column(name = "GW_SYSTEM_TYPE", length = 13)
     private String gwSystemType;
 
+    /** HTTP: URL API; SOAP: URL endpoint web service (…/Service.asmx). */
     @Column(name = "GW_URL", length = 1000)
     private String gwUrl;
+
+    /** SOAP sendMT: ServiceId gateway cấp (V9). */
+    @Column(name = "GW_SERVICE_ID", length = 64)
+    private String gwServiceId;
 
     @Column(name = "GW_USERNAME", length = 128)
     private String gwUsername;

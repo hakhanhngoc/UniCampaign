@@ -4,7 +4,7 @@ import { SENDER_CHANNELS } from '@/api/types'
 
 export type SilentMode = 'INHERIT' | 'CUSTOM' | 'OFF'
 export const SILENT_MODES: SilentMode[] = ['INHERIT', 'CUSTOM', 'OFF']
-export const PROTOCOLS: GatewayProtocol[] = ['NONE', 'SMPP', 'HTTP']
+export const PROTOCOLS: GatewayProtocol[] = ['NONE', 'SMPP', 'HTTP', 'SOAP']
 export type SenderTab = 'info' | 'connection' | 'scope' | 'policy'
 
 /** Brandname: SMS / brand WhatsApp, không USSD; đầu số ngắn: SMS / USSD, không WhatsApp (BE trả 400 field `channels`). */
@@ -27,6 +27,7 @@ export interface SenderForm {
   password: string
   clearPassword: boolean
   tps: string
+  serviceId: string
   retryOn: boolean
   retryMax: string
   intervalOn: boolean
@@ -61,6 +62,7 @@ export function formFromSender(s: SenderNumber | null): SenderForm {
     password: '',
     clearPassword: false,
     tps: str(g?.tps),
+    serviceId: str(g?.serviceId),
     retryOn: p?.retryMaxAttempts != null,
     retryMax: str(p?.retryMaxAttempts),
     intervalOn: p?.retryIntervalMinutes != null,
@@ -74,7 +76,7 @@ export function formFromSender(s: SenderNumber | null): SenderForm {
 
 export function formToInput(f: SenderForm): SenderNumberInput {
   const smpp = f.protocol === 'SMPP'
-  const http = f.protocol === 'HTTP'
+  const withUrl = f.protocol === 'HTTP' || f.protocol === 'SOAP'
   const none = f.protocol === 'NONE'
   return {
     // Giữ hoa thường: mã là brandname hiện trên máy người nhận, SMSC phân biệt hoa thường
@@ -91,11 +93,12 @@ export function formToInput(f: SenderForm): SenderNumberInput {
       host: smpp ? textOrNull(f.host) : null,
       port: smpp ? numOrNull(f.port) : null,
       systemType: smpp ? textOrNull(f.systemType) : null,
-      url: http ? textOrNull(f.url) : null,
+      url: withUrl ? textOrNull(f.url) : null,
       username: none ? null : textOrNull(f.username),
       password: none || f.clearPassword || f.password === '' ? null : f.password,
       clearPassword: none ? undefined : f.clearPassword || undefined,
       tps: none ? null : numOrNull(f.tps),
+      serviceId: f.protocol === 'SOAP' ? textOrNull(f.serviceId) : null,
     },
     policy: {
       retryMaxAttempts: f.retryOn ? numOrNull(f.retryMax) : null,

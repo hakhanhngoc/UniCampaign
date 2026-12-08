@@ -24,6 +24,7 @@ import type {
   SenderChannel,
   SenderNumber,
   SenderNumberInput,
+  SenderTestSendResult,
   TimePoint,
 } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -283,6 +284,16 @@ export function useTestSenderConnection() {
   return useMutation({
     mutationFn: (id: number) => request<ConnectionTestResult>({ url: `/settings/sender-numbers/${id}/test-connection`, method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'senders'] }),
+  })
+}
+/**
+ * Gửi MỘT TIN THẬT tới một số qua gateway ĐÃ LƯU của đầu số (chỉ SOAP sendMT; kết nối khác → 400 field gateway.protocol).
+ * BE chờ gateway tối đa 15 s kết nối + 15 s phản hồi — FE chờ 45 s.
+ */
+export function useTestSendSender() {
+  return useMutation({
+    mutationFn: ({ id, isdn, content }: { id: number; isdn: string; content: string }) =>
+      request<SenderTestSendResult>({ url: `/settings/sender-numbers/${id}/test-send`, method: 'POST', data: { isdn, content }, timeout: 45_000 }),
   })
 }
 /** Đầu số workspace hiện tại được dùng, đang bật, hỗ trợ kênh (bỏ trống = mọi kênh). Cần quyền CAMPAIGN_VIEW. */
