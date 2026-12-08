@@ -393,7 +393,9 @@ public class CampaignService {
 
     /**
      * Theo cấu hình từng đầu số (V7): tồn tại, đang bật, workspace được phép dùng và hỗ trợ kênh của hành động.
-     * Mã so không phân biệt hoa thường (mã lưu chữ hoa). Danh mục đọc một lần cho cả chiến dịch.
+     * Mã so không phân biệt hoa thường: chiến dịch cũ lưu mã đã bị viết hoa (trước 2026-12-08 mã đầu số luôn bị
+     * viết hoa), nay đầu số giữ đúng hoa thường. Engine gửi tin lấy source_addr từ đầu số, không từ JSON hành động.
+     * Danh mục đọc một lần cho cả chiến dịch.
      */
     private SenderCheck senderCheck(long workspaceId) {
         Map<String, SenderNumber> byCode = senderRepo.findAll().stream()

@@ -99,12 +99,12 @@ class SenderNumberServiceTest {
     class Valid {
 
         @Test
-        @DisplayName("SMPP: chuẩn hoá mã, lưu kênh, mã hoá mật khẩu (không lưu bản rõ)")
+        @DisplayName("SMPP: cắt khoảng trắng nhưng giữ hoa thường của mã (SMSC phân biệt), lưu kênh, mã hoá mật khẩu")
         void createSmpp() {
-            SenderNumber s = service.create(input(" 118x ", SenderKind.SHORTCODE, List.of("sms", "USSD"), smpp("pw123"),
+            SenderNumber s = service.create(input(" Unitel_x ", SenderKind.SHORTCODE, List.of("sms", "USSD"), smpp("pw123"),
                     new PolicyInput(2, 15, true, "21:30", "07:00", 1000L)), "superadmin");
 
-            assertThat(s.getCode()).isEqualTo("118X");
+            assertThat(s.getCode()).isEqualTo("Unitel_x");
             assertThat(s.channelSet()).containsExactlyInAnyOrder(Channel.SMS, Channel.USSD);
             assertThat(s.getGwProtocol()).isEqualTo(GatewayProtocol.SMPP);
             assertThat(s.getGwPasswordEnc()).startsWith("v1:").doesNotContain("pw123");
@@ -251,6 +251,17 @@ class SenderNumberServiceTest {
         void duplicate() {
             when(repo.existsByCodeIgnoreCase("118")).thenReturn(true);
             assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), GatewayInput.NONE,
+                    PolicyInput.INHERIT), "a"))
+                    .isInstanceOfSatisfying(UniCampaignException.class,
+                            e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SENDER_CODE_DUPLICATE));
+        }
+
+        @Test
+        @DisplayName("mã chỉ khác hoa thường với mã đã có (Unitel / UNITEL) vẫn là trùng — so không phân biệt hoa thường")
+        void duplicateIgnoringCase() {
+            when(repo.existsByCodeIgnoreCaseAndIdNot("Unitel", 2L)).thenReturn(true);
+            when(repo.findById(2L)).thenReturn(Optional.of(existing(2, "Unitel_old")));
+            assertThatThrownBy(() -> service.update(2, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), GatewayInput.NONE,
                     PolicyInput.INHERIT), "a"))
                     .isInstanceOfSatisfying(UniCampaignException.class,
                             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SENDER_CODE_DUPLICATE));

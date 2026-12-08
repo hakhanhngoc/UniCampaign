@@ -205,7 +205,7 @@ function InfoTab({ form, set, err, live }: TabProps & { live: SenderNumber | nul
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('sending.code')} required error={err('code')} hint={t('sending.codeHint')}>
-          <Input value={form.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} className="font-mono" maxLength={32} required autoFocus={!live} />
+          <Input value={form.code} onChange={(e) => set({ code: e.target.value })} className="font-mono" maxLength={32} required autoFocus={!live} />
         </Field>
         <Field label={t('sending.kindLabel')} error={err('kind')}>
           <Select

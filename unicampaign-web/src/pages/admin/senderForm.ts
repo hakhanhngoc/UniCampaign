@@ -77,7 +77,8 @@ export function formToInput(f: SenderForm): SenderNumberInput {
   const http = f.protocol === 'HTTP'
   const none = f.protocol === 'NONE'
   return {
-    code: f.code.trim().toUpperCase(),
+    // Giữ hoa thường: mã là brandname hiện trên máy người nhận, SMSC phân biệt hoa thường
+    code: f.code.trim(),
     kind: f.kind,
     description: textOrNull(f.description),
     enabled: f.enabled,

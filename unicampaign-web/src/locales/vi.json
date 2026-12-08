@@ -832,7 +832,7 @@
     "toggledOn": "Đã bật đầu số {{code}}",
     "toggledOff": "Đã tắt đầu số {{code}}",
     "policyOverrideNote": "Từng đầu số có thể ghi đè chính sách này trong tab Đầu số → Chính sách.",
-    "codeHint": "2–32 ký tự: chữ, số hoặc gạch dưới; tự viết hoa.",
+    "codeHint": "2–32 ký tự: chữ, số hoặc gạch dưới. Giữ nguyên chữ hoa/thường — brandname hiện trên máy người nhận đúng như nhập.",
     "description": "Mô tả",
     "channels": "Kênh sử dụng",
     "channelsHint": "Brandname dùng cho SMS hoặc brand WhatsApp, không dùng cho USSD. Đầu số ngắn không dùng cho WhatsApp.",

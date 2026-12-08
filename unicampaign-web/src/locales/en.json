@@ -832,7 +832,7 @@
     "toggledOn": "Sender {{code}} enabled",
     "toggledOff": "Sender {{code}} disabled",
     "policyOverrideNote": "Each sender can override this policy under Sender numbers → Policy.",
-    "codeHint": "2–32 characters: letters, digits or underscore; uppercased automatically.",
+    "codeHint": "2–32 characters: letters, digits or underscore. Case is kept as typed — the brandname appears on the recipient's phone exactly as entered.",
     "description": "Description",
     "channels": "Channels",
     "channelsHint": "Brandnames can send SMS or act as a WhatsApp brand, but not USSD. Short codes cannot be used for WhatsApp.",

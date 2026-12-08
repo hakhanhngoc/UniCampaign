@@ -192,7 +192,9 @@ public class SenderNumberService {
     private void apply(SenderNumber s, SenderInput in, boolean creating) {
         List<FieldViolation> errors = new ArrayList<>();
 
-        String code = in.code() == null ? "" : in.code().trim().toUpperCase(Locale.ROOT);
+        // Giữ nguyên hoa thường: mã là brandname / source_addr và SMSC Unitel phân biệt hoa thường ("Unitel" ≠ "UNITEL").
+        // Trùng mã vẫn so không phân biệt hoa thường để không có hai đầu số chỉ khác nhau ở chữ hoa.
+        String code = in.code() == null ? "" : in.code().trim();
         if (!SENDER_CODE.matcher(code).matches()) {
             errors.add(invalid("code"));
         } else if (creating ? repo.existsByCodeIgnoreCase(code) : repo.existsByCodeIgnoreCaseAndIdNot(code, s.getId())) {

@@ -254,7 +254,7 @@ SenderRequest = { code; kind; description; enabled; channels: string[]; allWorks
 ```
 
 Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
-- `code`: `^[A-Za-z0-9_]{2,32}$`, lưu chữ hoa.
+- `code`: `^[A-Za-z0-9_]{2,32}$`, lưu **đúng hoa thường như nhập** (là brandname / `source_addr`, SMSC phân biệt hoa thường — từ 2026-12-08; trước đó bị viết hoa). Kiểm tra trùng và đối chiếu `senderId` của chiến dịch vẫn không phân biệt hoa thường.
 - `channels`: ít nhất một kênh; brandname không dùng USSD (`brandnameSmsOnly`); đầu số ngắn không dùng WhatsApp (`whatsappBrandOnly`).
 - `workspaceIds`: bắt buộc khi `allWorkspaces = false`, mọi id phải tồn tại.
 - `gateway.*`:
