@@ -277,6 +277,8 @@ function InfoTab({ form, set, err, live }: TabProps & { live: SenderNumber | nul
 
 // ───────────── Kết nối ─────────────
 const PROTOCOL_ICON = { NONE: Ban, SMPP: Server, HTTP: Globe } as const
+/** Chuẩn SMPP 3.4: mật khẩu ≤ 8 ký tự. BE nhận tới 64 vì SMSC Unitel cấp mật khẩu dài hơn — chỉ cảnh báo. */
+const SMPP_SPEC_PASSWORD = 8
 
 function ConnectionTab({
   form,
@@ -314,7 +316,15 @@ function ConnectionTab({
           <Field label={t('sending.conn.systemType')} error={err('gateway.systemType')}>
             <Input value={form.systemType} onChange={(e) => set({ systemType: e.target.value })} className="font-mono" maxLength={12} />
           </Field>
-          <PasswordField form={form} set={set} err={err} hasPassword={hasPassword} label={t('sending.conn.password')} hint={t('sending.conn.smppPasswordHint')} maxLength={8} />
+          <PasswordField
+            form={form}
+            set={set}
+            err={err}
+            hasPassword={hasPassword}
+            label={t('sending.conn.password')}
+            hint={form.password.length > SMPP_SPEC_PASSWORD ? <span className="text-warning">{t('sending.conn.smppPasswordLong')}</span> : t('sending.conn.smppPasswordHint')}
+            maxLength={64}
+          />
           <TpsField form={form} set={set} err={err} />
         </div>
       )}
@@ -382,7 +392,7 @@ function PasswordField({
   label,
   hint,
   maxLength,
-}: TabProps & { hasPassword: boolean; label: string; hint?: string; maxLength: number }) {
+}: TabProps & { hasPassword: boolean; label: string; hint?: React.ReactNode; maxLength: number }) {
   const { t } = useTranslation()
   return (
     <Field label={label} error={err('gateway.password')} hint={hint}>

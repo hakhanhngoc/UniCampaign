@@ -116,6 +116,20 @@ class SenderNumberServiceTest {
         }
 
         @Test
+        @DisplayName("SMPP: nhận mật khẩu dài hơn 8 ký tự của chuẩn 3.4 (SMSC Unitel cấp mật khẩu dài)")
+        void smppPasswordLongerThanSpec() {
+            String pw = "abcdefg@2099";
+            SenderNumber s = service.create(input("UNITEL", SenderKind.BRANDNAME, List.of("SMS"), smpp(pw),
+                    PolicyInput.INHERIT), "superadmin");
+            assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo(pw);
+
+            String max = "p".repeat(SenderNumberService.SMPP_PASSWORD_MAX);
+            SenderNumber t = service.create(input("UNITEL2", SenderKind.BRANDNAME, List.of("SMS"), smpp(max),
+                    PolicyInput.INHERIT), "superadmin");
+            assertThat(cipher.decrypt(t.getGwPasswordEnc())).isEqualTo(max);
+        }
+
+        @Test
         @DisplayName("phạm vi giới hạn: lưu đúng danh sách workspace")
         void scopedWorkspaces() {
             SenderInput in = new SenderInput("BRAND", SenderKind.BRANDNAME, null, true, List.of("SMS"), false,
@@ -206,9 +220,9 @@ class SenderNumberServiceTest {
         }
 
         @Test
-        @DisplayName("SMPP thiếu host / port / system_id, mật khẩu > 8 ký tự; HTTP URL sai")
+        @DisplayName("SMPP thiếu host / port / system_id, mật khẩu > 64 ký tự; HTTP URL sai")
         void gatewayFields() {
-            GatewayInput bad = new GatewayInput("SMPP", null, 70000, null, null, null, "123456789", false, 0);
+            GatewayInput bad = new GatewayInput("SMPP", null, 70000, null, null, null, "x".repeat(65), false, 0);
             assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), bad,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.host", "gateway.port", "gateway.username",

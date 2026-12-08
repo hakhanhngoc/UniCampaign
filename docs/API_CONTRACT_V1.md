@@ -258,7 +258,7 @@ Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
 - `channels`: ít nhất một kênh; brandname không dùng USSD (`brandnameSmsOnly`); đầu số ngắn không dùng WhatsApp (`whatsappBrandOnly`).
 - `workspaceIds`: bắt buộc khi `allWorkspaces = false`, mọi id phải tồn tại.
 - `gateway.*`:
-  - SMPP: cần `host` + `port` 1–65535 + `username` ≤ 15; `systemType` ≤ 12; mật khẩu ≤ 8; chỉ ASCII.
+  - SMPP: cần `host` + `port` 1–65535 + `username` ≤ 15; `systemType` ≤ 12; mật khẩu ≤ 64 (chuẩn SMPP 3.4 là 8, nhưng SMSC Unitel cấp mật khẩu dài hơn); chỉ ASCII.
   - HTTP: cần `url` http/https; `username` ≤ 128; mật khẩu ≤ 256.
   - `tps` 1–10 000.
   - Đổi endpoint hoặc mật khẩu → xoá `lastTest` cũ.

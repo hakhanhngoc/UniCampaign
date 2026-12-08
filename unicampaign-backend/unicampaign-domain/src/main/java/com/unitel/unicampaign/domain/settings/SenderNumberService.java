@@ -43,6 +43,8 @@ public class SenderNumberService {
     static final Pattern SENDER_CODE = Pattern.compile("^[A-Za-z0-9_]{2,32}$");
     private static final Pattern HH_MM = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
     private static final Pattern HOST = Pattern.compile("^[A-Za-z0-9.\\-:\\[\\]]{1,255}$");
+    /** Mật khẩu SMPP tối đa (chuẩn 3.4 là 8 — xem kiểm tra ở {@code validate}). */
+    static final int SMPP_PASSWORD_MAX = 64;
 
     // ───── Đầu vào (controller map từ request) ─────
 
@@ -255,8 +257,10 @@ public class SenderNumberService {
             if (systemType != null && systemType.length() > 12) {
                 errors.add(maxLength("gateway.systemType", 12));
             }
-            if (newPassword != null && newPassword.length() > 8) {
-                errors.add(maxLength("gateway.password", 8));
+            // Chuẩn SMPP 3.4 chỉ cho 8 ký tự (C-Octet 9 byte), nhưng SMSC Unitel cấp mật khẩu dài hơn → không ép
+            // theo chuẩn. Engine gửi tin (đợt 3) không được dùng thư viện chặn 8 ký tự (jSMPP).
+            if (newPassword != null && newPassword.length() > SMPP_PASSWORD_MAX) {
+                errors.add(maxLength("gateway.password", SMPP_PASSWORD_MAX));
             }
             // SMPP chỉ nhận C-Octet String ASCII
             if (!asciiOrNull(username)) {
