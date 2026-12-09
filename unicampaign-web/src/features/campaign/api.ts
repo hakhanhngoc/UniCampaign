@@ -13,6 +13,9 @@ import type {
   CampaignReport,
   CampaignSummary,
   ChannelStat,
+  ChargingGateway,
+  ChargingGatewayInput,
+  ChargingTestChargeResult,
   ConnectionTestResult,
   DashboardSummary,
   NotificationSettings,
@@ -329,5 +332,32 @@ export function useSaveNotificationSettings() {
   return useMutation({
     mutationFn: (body: NotificationSettings) => request<NotificationSettings>({ url: '/settings/notification', method: 'PUT', data: body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'notification'] }),
+  })
+}
+
+// ───── Kết nối CGGW (Super Admin): ['settings','charging'] ─────
+export function useChargingGateway() {
+  return useQuery({ queryKey: ['settings', 'charging'], queryFn: () => request<ChargingGateway>({ url: '/settings/charging-gateway' }) })
+}
+export function useSaveChargingGateway() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ChargingGatewayInput) => request<ChargingGateway>({ url: '/settings/charging-gateway', method: 'PUT', data: body }),
+    onSuccess: (data) => qc.setQueryData(['settings', 'charging'], data),
+  })
+}
+/** ProcessAuthen theo cấu hình đã lưu — không đổi số dư. */
+export function useTestChargingConnection() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => request<ConnectionTestResult>({ url: '/settings/charging-gateway/test-connection', method: 'POST', timeout: 150_000 }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'charging'] }),
+  })
+}
+/** processCharging thật cho một số thuê bao — ĐỔI SỐ DƯ THẬT. */
+export function useTestCharge() {
+  return useMutation({
+    mutationFn: (body: { isdn: string; balTypeId: number; amount: number; addDays: number; contents: string }) =>
+      request<ChargingTestChargeResult>({ url: '/settings/charging-gateway/test-charge', method: 'POST', data: body, timeout: 150_000 }),
   })
 }

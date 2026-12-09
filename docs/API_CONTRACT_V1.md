@@ -332,3 +332,32 @@ SqlPreview      = { insertSql; cleanupSql; mapping: { name; typeLabel; existsInT
 ```
 
 Mã lỗi mới: `SYNC_NAME_DUPLICATE`, `SYNC_ARCHIVED`, `SYNC_ALREADY_RUNNING`, `SYNC_DEPENDENCY_INVALID`, `SYNC_RETRY_INVALID` (409), `SYNC_SOURCE_ERROR`, `SYNC_TARGET_INVALID` (400). Thông báo lỗi trong lịch sử chạy là tiếng Việt cố định (như tóm tắt nhật ký).
+
+## 13. Kết nối CGGW — cộng / trừ tài khoản thuê bao (BE có từ 2026-12-09 — migration V11)
+
+CGGW (Charging Gateway) là web service SOAP `processCharging` cộng / trừ tài khoản OCS của thuê bao (tiền, khuyến mại, data, SMS, phút gọi) — dùng cho các hành động viễn thông của chiến dịch. Một cấu hình cho cả hệ thống, bảng `LADS_CHARGING_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Chưa có engine thực thi chiến dịch (đợt 3): hiện chỉ lưu cấu hình, kiểm tra kết nối và cộng thử; cách ghép từng `ActionType` với `BalTypeID` / đơn vị làm cùng engine.
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/charging-gateway` | SUPER_ADMIN | `ChargingGatewayDto`; `configured = false` khi chưa lưu lần nào (các trường còn lại là mặc định) |
+| PUT `/settings/charging-gateway` | SUPER_ADMIN | `ChargingGatewayRequest` → `ChargingGatewayDto`; audit `UPDATE` / `CHARGING_GATEWAY` |
+| POST `/settings/charging-gateway/test-connection` | SUPER_ADMIN | gọi `ProcessAuthen` theo cấu hình **đã lưu** (không đổi số dư) → `TestResultDto` (như §11), lưu vào `lastTest`; chưa cấu hình → 400 `VALIDATION_ERROR` field `url` (`chargingNotConfigured`); audit `TEST` |
+| POST `/settings/charging-gateway/test-charge` | SUPER_ADMIN | body `{isdn, balTypeId, amount, addDays?, contents?}` → `ChargingTestChargeResultDto`; **gọi `processCharging` thật — đổi số dư thật**. Không cần cấu hình đang bật; không ghi DB; audit `TEST_CHARGE` (detail có số + tham số). Lỗi CGGW vẫn trả 200 với `ok = false` |
+
+```ts
+ChargingGatewayDto = { configured: boolean; url; username; hasPassword: boolean /* không bao giờ trả mật khẩu */; providerId; serviceId;
+                       cmd /* mặc định 'ModifyBalReturnAllBal' */; connectTimeoutSeconds; readTimeoutSeconds; enabled: boolean;
+                       lastTest: TestResultDto | null; updatedAt; updatedBy }
+ChargingGatewayRequest = { url; username; password /* rỗng = giữ; lần đầu bắt buộc */; providerId; serviceId; cmd /* rỗng = mặc định */;
+                           connectTimeoutSeconds /* null = 10 */; readTimeoutSeconds /* null = 10 */; enabled: boolean }
+ChargingTestChargeResultDto = { ok: boolean; code: /* như TestResultDto */; detail: string | null; latencyMs: number | null; chargedAt: string;
+                                receiver: string /* 856… */; requestId: string; returnValue: string | null; errorCode: string | null; description: string | null }
+```
+
+Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `url` http/https ≤ 1000 (có thể kèm `?wsdl`); `username` ≤ 128, `providerId` / `serviceId` ≤ 64 — bắt buộc, chỉ ASCII in được; `cmd` `^[A-Za-z0-9_]{1,64}$`; mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá `lastTest`. Cộng thử: `isdn` chuẩn hoá như import tệp (sai → field `isdn`); `balTypeId` 1–9999; `amount` 1–10¹² (số nguyên, đơn vị theo loại tài khoản — CGGW / OCS quy định); `addDays` 0–3650 (bỏ trống = 0); `contents` ≤ 200 (bỏ trống = `UniCampaign test`).
+
+Request (theo mẫu đang chạy ở hệ thống khác của Unitel): `POST <url bỏ ?wsdl>`, SOAP 1.1, `Content-Type: text/xml; charset=utf-8`, `SOAPAction: "urn:processCharging"` (theo WSDL); phần tử hàm không gắn namespace, thứ tự `msisdn, charging, username, password, reqTime (yyyyMMddHHmmss giờ Lào), providerid, serviceId, requestId (<msisdn>_<yyyyMMddHHmmssSSS>), cmd, BalTypeID, AddDays, contents` — WSDL của CGGW không khai `BalTypeID` / `AddDays` nhưng mẫu có. `ProcessAuthen{username, password, cmd, providerid}`, `SOAPAction: "urn:ProcessAuthen"`.
+
+Phản hồi: CGGW trả SOAP 1.2, phần tử gói tên `methodResponse` → đọc `return`, `ErrorCode`, `Description` theo tên. 401/403 → `AUTH_FAILED`; SOAP Fault → `REJECTED`; HTTP khác 200 → `REJECTED`; không có `return` → `PROTOCOL_ERROR`. `processCharging`: `OK` khi `return = 0` và `ErrorCode` rỗng / 0, còn lại `REJECTED` kèm nguyên văn. `ProcessAuthen`: có `return` là `OK` kèm nguyên văn — ý nghĩa mã chưa được đội CGGW xác nhận (tài khoản thử trả `return=202`, 2026-12-09), nên tài khoản chỉ chắc đúng khi cộng thử thành công.
+
+Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.chargingNotConfigured`). Audit mới: action `TEST_CHARGE`, entity `CHARGING_GATEWAY`.

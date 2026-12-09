@@ -475,6 +475,51 @@ export interface SenderTestSendResult {
   /** số đã chuẩn hoá 856… */
   receiver: string
 }
+/** ChargingGatewayDto — kết nối CGGW (SOAP processCharging), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
+export interface ChargingGateway {
+  configured: boolean
+  /** địa chỉ web service, có thể kèm ?wsdl */
+  url: string | null
+  username: string | null
+  /** Mật khẩu không bao giờ trả về */
+  hasPassword: boolean
+  providerId: string | null
+  serviceId: string | null
+  /** mặc định ModifyBalReturnAllBal */
+  cmd: string
+  connectTimeoutSeconds: number
+  readTimeoutSeconds: number
+  /** engine (đợt 3) chỉ gọi CGGW khi bật; cộng thử không cần bật */
+  enabled: boolean
+  lastTest: ConnectionTestResult | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** ChargingGatewayRequest — password rỗng = giữ mật khẩu đã lưu (lần đầu bắt buộc). */
+export interface ChargingGatewayInput {
+  url: string
+  username: string
+  password: string
+  providerId: string
+  serviceId: string
+  cmd: string
+  connectTimeoutSeconds: number | null
+  readTimeoutSeconds: number | null
+  enabled: boolean
+}
+/** ChargingTestChargeResultDto — "Cộng thử". ok = return 0 và ErrorCode rỗng / 0; returnValue / errorCode / description nguyên văn CGGW. */
+export interface ChargingTestChargeResult {
+  ok: boolean
+  code: ConnectionTestCode
+  detail: string | null
+  latencyMs: number | null
+  chargedAt: string
+  receiver: string
+  requestId: string
+  returnValue: string | null
+  errorCode: string | null
+  description: string | null
+}
 /** PolicyDto — mọi trường null = theo chính sách chung (/settings/notification). */
 export interface SenderPolicy {
   retryMaxAttempts: number | null

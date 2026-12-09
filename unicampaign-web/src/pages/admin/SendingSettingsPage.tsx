@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Hash, MoonStar, Pencil, Plus, RefreshCcw, Send, Tag, Trash2 } from 'lucide-react'
+import { Coins, Hash, MoonStar, Pencil, Plus, RefreshCcw, Send, Tag, Trash2 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -25,6 +25,7 @@ import { Select } from '@/components/ui/select'
 import { Progress, Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { hasCustomPolicy } from './senderForm'
 
@@ -34,7 +35,7 @@ export default function SendingSettingsPage() {
     <>
       <PageHeader icon={<Send />} title={t('nav.adminSending')} description={t('sending.desc')} />
       <Tabs defaultValue="senders">
-        <TabsList className="mb-5">
+        <TabsList className="mb-5 max-w-full overflow-x-auto scrollbar-thin">
           <TabsTrigger value="senders">
             <Hash />
             {t('sending.tabs.senders')}
@@ -43,12 +44,19 @@ export default function SendingSettingsPage() {
             <RefreshCcw />
             {t('sending.tabs.policy')}
           </TabsTrigger>
+          <TabsTrigger value="charging">
+            <Coins />
+            {t('sending.tabs.charging')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="senders">
           <SendersTab />
         </TabsContent>
         <TabsContent value="policy">
           <GlobalPolicyCard />
+        </TabsContent>
+        <TabsContent value="charging">
+          <ChargingGatewayCard />
         </TabsContent>
       </Tabs>
     </>

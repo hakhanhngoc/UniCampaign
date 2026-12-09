@@ -725,6 +725,7 @@
     "EXPORT": "Xuất Excel",
     "TEST": "Kiểm tra",
     "TEST_SEND": "Gửi tin thử",
+    "TEST_CHARGE": "Cộng thử",
     "ARCHIVE": "Lưu trữ",
     "UNARCHIVE": "Khôi phục",
     "RUN": "Chạy"
@@ -740,6 +741,7 @@
     "CAMPAIGN_GROUP": "Nhóm chiến dịch",
     "SENDER_NUMBER": "Đầu số gửi",
     "NOTIFICATION_SETTING": "Cài đặt gửi tin",
+    "CHARGING_GATEWAY": "Kết nối CGGW",
     "AUDIT_LOG": "Nhật ký hệ thống",
     "DASHBOARD": "Tổng quan hệ thống",
     "DB_CONNECTION": "CSDL nguồn",
@@ -785,7 +787,7 @@
     "note": "Quản trị hệ thống luôn có toàn quyền và không phụ thuộc ma trận này. Phía BE vẫn kiểm tra quyền trên từng API."
   },
   "sending": {
-    "desc": "Đầu số gửi tin, cơ chế gửi lại và khung giờ không làm phiền mặc định.",
+    "desc": "Đầu số gửi tin, cơ chế gửi lại, khung giờ không làm phiền mặc định và kết nối CGGW.",
     "sendersDesc": "Danh mục đầu số / brandname Unitel dùng cho hành động gửi SMS, USSD và WhatsApp. Bấm vào một dòng để cấu hình chi tiết.",
     "addSender": "Thêm đầu số",
     "code": "Đầu số / brandname",
@@ -808,7 +810,8 @@
     "deleteDesc": "Chiến dịch đã kết thúc vẫn giữ mã này trong lịch sử. Nếu còn chiến dịch chưa kết thúc dùng đầu số này, hệ thống sẽ từ chối. Khi đó hãy tắt đầu số thay vì xoá.",
     "tabs": {
       "senders": "Đầu số",
-      "policy": "Chính sách gửi chung"
+      "policy": "Chính sách gửi chung",
+      "charging": "Dịch vụ viễn thông (CGGW)"
     },
     "searchPh": "Tìm mã hoặc mô tả đầu số",
     "allKinds": "Tất cả loại",
@@ -944,6 +947,66 @@
       "silentOffWarn": "Tin qua đầu số này có thể gửi cả ban đêm (trừ khi chiến dịch tự đặt khung giờ không gửi).",
       "dailyLimit": "Giới hạn tin mỗi ngày",
       "dailyLimitHint": "Để trống = không giới hạn. Vượt giới hạn, tin dời sang 00:00 ngày kế tiếp (giờ Lào)."
+    }
+  },
+  "charging": {
+    "title": "Kết nối CGGW",
+    "desc": "Charging Gateway — web service SOAP processCharging để cộng / trừ tài khoản thuê bao (tiền, khuyến mại, data, SMS, phút gọi) cho các hành động viễn thông của chiến dịch.",
+    "engineNote": "Chưa có engine thực thi chiến dịch (đợt 3): hiện chỉ lưu cấu hình, kiểm tra kết nối và cộng thử. Cách ghép từng hành động (cộng data, cộng SMS…) với loại tài khoản sẽ làm cùng engine.",
+    "url": "URL web service",
+    "urlHint": "Địa chỉ CGGW, có thể kèm ?wsdl — khi gọi sẽ bỏ phần ?wsdl.",
+    "username": "Tài khoản",
+    "password": "Mật khẩu",
+    "passwordKeep": "Bỏ trống để giữ mật khẩu đã lưu.",
+    "params": "Tham số processCharging",
+    "providerId": "providerid",
+    "serviceId": "serviceId",
+    "cmd": "Lệnh (cmd)",
+    "cmdHint": "Mặc định ModifyBalReturnAllBal.",
+    "connectTimeout": "Timeout kết nối (giây)",
+    "readTimeout": "Timeout chờ phản hồi (giây)",
+    "timeoutHint": "1–120 giây, mặc định 10.",
+    "enabled": "Cho phép engine gọi CGGW",
+    "enabledHint": "Tắt thì chiến dịch không cộng / trừ tài khoản qua CGGW. Kiểm tra kết nối và cộng thử vẫn dùng được.",
+    "updated": "Cập nhật {{at}} bởi {{by}}",
+    "testDesc": "Kiểm tra kết nối gọi ProcessAuthen — chỉ xác thực, không đổi số dư. Ý nghĩa mã CGGW trả về chưa được xác nhận; tài khoản chỉ chắc đúng khi cộng thử thành công.",
+    "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra.",
+    "testHintDirty": "Lưu thay đổi trước — kiểm tra và cộng thử dùng cấu hình đã lưu.",
+    "balType": {
+      "1": "Theo request mẫu (chưa rõ tên)",
+      "8": "TK phút gọi nội mạng",
+      "10": "TK khuyến mại gọi nội mạng",
+      "11": "TK Data 5G",
+      "12": "SMS nội mạng",
+      "13": "TK data",
+      "14": "TK khuyến mại gọi nội mạng",
+      "15": "TK phút gọi quốc tế",
+      "17": "TK phút gọi trong nước",
+      "19": "TK data KM",
+      "24": "TK khuyến mại",
+      "28": "TK data roaming"
+    },
+    "test": {
+      "title": "Cộng thử",
+      "desc": "Gọi processCharging thật cho một số thuê bao để xác nhận tài khoản, loại tài khoản và đơn vị — những thứ kiểm tra kết nối không xác nhận được.",
+      "isdn": "Số thuê bao",
+      "isdnHint": "Ví dụ 020 5555 1234 hoặc 8562055551234.",
+      "balType": "Loại tài khoản (BalTypeID)",
+      "balPick": "Chọn loại tài khoản",
+      "balOther": "Khác — nhập mã",
+      "balCustom": "Mã BalTypeID",
+      "amount": "Giá trị (charging)",
+      "amountHint": "Số nguyên; đơn vị theo loại tài khoản do CGGW / OCS quy định.",
+      "addDays": "Cộng hạn (ngày)",
+      "contents": "Nội dung (contents)",
+      "warn": "Cộng thử đổi số dư THẬT của thuê bao, không tự hoàn lại, và được ghi vào nhật ký thao tác. Chỉ dùng số thử nghiệm.",
+      "run": "Cộng thử",
+      "ok": "Cộng thành công",
+      "confirmTitle": "Cộng thử qua CGGW?",
+      "confirmDesc": "Cộng {{amount}} vào loại tài khoản {{bal}} của số {{isdn}}, thêm {{days}} ngày hạn dùng. Số dư thật sẽ thay đổi.",
+      "confirm": "Cộng thật",
+      "done": "CGGW đã chấp nhận yêu cầu cho {{receiver}}",
+      "requestId": "requestId"
     }
   },
   "auditStatus": {

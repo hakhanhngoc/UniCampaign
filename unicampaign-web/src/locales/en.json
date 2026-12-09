@@ -725,6 +725,7 @@
     "EXPORT": "Export",
     "TEST": "Test",
     "TEST_SEND": "Test send",
+    "TEST_CHARGE": "Test charge",
     "ARCHIVE": "Archive",
     "UNARCHIVE": "Restore",
     "RUN": "Run"
@@ -740,6 +741,7 @@
     "CAMPAIGN_GROUP": "Campaign group",
     "SENDER_NUMBER": "Sender ID",
     "NOTIFICATION_SETTING": "Sending settings",
+    "CHARGING_GATEWAY": "CGGW connection",
     "AUDIT_LOG": "Audit log",
     "DASHBOARD": "System overview",
     "DB_CONNECTION": "Source database",
@@ -785,7 +787,7 @@
     "note": "System admins always have every permission regardless of this matrix. The backend still checks permissions on every API."
   },
   "sending": {
-    "desc": "Sender numbers, retry policy and default quiet hours.",
+    "desc": "Sender numbers, retry policy, default quiet hours and the CGGW connection.",
     "sendersDesc": "Unitel sender numbers / brandnames used by SMS, USSD and WhatsApp actions. Click a row to configure it.",
     "addSender": "Add sender",
     "code": "Short code / brandname",
@@ -808,7 +810,8 @@
     "deleteDesc": "Finished campaigns keep this code in their history. If a campaign that hasn't finished still uses it, the deletion is refused. Disable the sender instead.",
     "tabs": {
       "senders": "Sender numbers",
-      "policy": "Default sending policy"
+      "policy": "Default sending policy",
+      "charging": "Telecom services (CGGW)"
     },
     "searchPh": "Search code or description",
     "allKinds": "All types",
@@ -944,6 +947,66 @@
       "silentOffWarn": "Messages through this sender may go out at night (unless the campaign sets its own quiet hours).",
       "dailyLimit": "Daily message limit",
       "dailyLimitHint": "Leave empty for no limit. Over the limit, messages move to 00:00 the next day (Laos time)."
+    }
+  },
+  "charging": {
+    "title": "CGGW connection",
+    "desc": "Charging Gateway — the SOAP processCharging web service that credits / debits subscriber balances (money, promotion, data, SMS, call minutes) for campaign telecom actions.",
+    "engineNote": "There is no campaign execution engine yet (phase 3): for now you can only save the configuration, test the connection and run a test charge. Mapping each action (add data, add SMS…) to a balance type comes with the engine.",
+    "url": "Web service URL",
+    "urlHint": "CGGW address, may end with ?wsdl — the ?wsdl part is dropped when calling.",
+    "username": "Username",
+    "password": "Password",
+    "passwordKeep": "Leave empty to keep the saved password.",
+    "params": "processCharging parameters",
+    "providerId": "providerid",
+    "serviceId": "serviceId",
+    "cmd": "Command (cmd)",
+    "cmdHint": "Default ModifyBalReturnAllBal.",
+    "connectTimeout": "Connect timeout (seconds)",
+    "readTimeout": "Response timeout (seconds)",
+    "timeoutHint": "1–120 seconds, default 10.",
+    "enabled": "Allow the engine to call CGGW",
+    "enabledHint": "When off, campaigns do not credit / debit balances through CGGW. Connection tests and test charges still work.",
+    "updated": "Updated {{at}} by {{by}}",
+    "testDesc": "The connection test calls ProcessAuthen — authentication only, no balance change. The meaning of CGGW codes is not confirmed yet; the account is only proven correct by a successful test charge.",
+    "testHintNotConfigured": "Save the configuration before testing.",
+    "testHintDirty": "Save your changes first — tests and test charges use the saved configuration.",
+    "balType": {
+      "1": "From the sample request (name unknown)",
+      "8": "On-net call minutes",
+      "10": "On-net call promotion",
+      "11": "5G data",
+      "12": "On-net SMS",
+      "13": "Data",
+      "14": "On-net call promotion",
+      "15": "International call minutes",
+      "17": "Domestic call minutes",
+      "19": "Promotional data",
+      "24": "Promotion",
+      "28": "Roaming data"
+    },
+    "test": {
+      "title": "Test charge",
+      "desc": "Calls processCharging for real on one subscriber to confirm the account, balance type and unit — things the connection test cannot confirm.",
+      "isdn": "Subscriber number",
+      "isdnHint": "E.g. 020 5555 1234 or 8562055551234.",
+      "balType": "Balance type (BalTypeID)",
+      "balPick": "Pick a balance type",
+      "balOther": "Other — enter code",
+      "balCustom": "BalTypeID code",
+      "amount": "Amount (charging)",
+      "amountHint": "Whole number; the unit depends on the balance type (defined by CGGW / OCS).",
+      "addDays": "Extend validity (days)",
+      "contents": "Contents",
+      "warn": "A test charge changes the subscriber's REAL balance, is not reversed automatically, and is recorded in the audit log. Use test numbers only.",
+      "run": "Test charge",
+      "ok": "Charged",
+      "confirmTitle": "Run a test charge through CGGW?",
+      "confirmDesc": "Add {{amount}} to balance type {{bal}} of {{isdn}} and extend validity by {{days}} days. The real balance will change.",
+      "confirm": "Charge for real",
+      "done": "CGGW accepted the request for {{receiver}}",
+      "requestId": "requestId"
     }
   },
   "auditStatus": {

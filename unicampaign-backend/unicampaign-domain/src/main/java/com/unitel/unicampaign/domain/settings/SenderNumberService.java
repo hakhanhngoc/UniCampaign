@@ -531,7 +531,7 @@ public class SenderNumberService {
         }
     }
 
-    static boolean validHttpUrl(String url) {
+    public static boolean validHttpUrl(String url) {
         try {
             URI u = URI.create(url);
             return ("http".equalsIgnoreCase(u.getScheme()) || "https".equalsIgnoreCase(u.getScheme()))

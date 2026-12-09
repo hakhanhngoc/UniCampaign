@@ -88,6 +88,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/charging-gateway": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cấu hình kết nối CGGW
+         * @description configured = false khi chưa lưu lần nào.
+         */
+        get: operations["get_2"];
+        /**
+         * Lưu cấu hình kết nối CGGW
+         * @description password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm tra cũ.
+         */
+        put: operations["save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/price-quotes/{id}": {
         parameters: {
             query?: never;
@@ -96,7 +120,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết bảng giá */
-        get: operations["get_2"];
+        get: operations["get_3"];
         /**
          * Sửa bảng giá — chỉ DRAFT
          * @description Không phải DRAFT → 409 PRICE_QUOTE_NOT_DRAFT.
@@ -121,7 +145,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết chiến dịch */
-        get: operations["get_3"];
+        get: operations["get_4"];
         /**
          * Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)
          * @description Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE.
@@ -331,6 +355,46 @@ export interface paths {
          * @description SMPP: bind_transceiver rồi unbind; HTTP: GET URL. Chưa cấu hình → 400 VALIDATION_ERROR.
          */
         post: operations["testConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/charging-gateway/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra kết nối CGGW theo cấu hình đã lưu
+         * @description Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
+         */
+        post: operations["testConnection_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/charging-gateway/test-charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cộng thử một lần qua CGGW cho một số thuê bao — ĐỔI SỐ DƯ THẬT
+         * @description processCharging theo cấu hình đã lưu (không cần đang bật). ok = return 0 và ErrorCode rỗng / 0; lỗi CGGW vẫn trả 200 với ok = false.
+         */
+        post: operations["testCharge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1084,7 +1148,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết tệp */
-        get: operations["get_4"];
+        get: operations["get_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1759,6 +1823,46 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        ChargingGatewayRequest: {
+            url?: string;
+            username?: string;
+            password?: string;
+            providerId?: string;
+            serviceId?: string;
+            cmd?: string;
+            /** Format: int32 */
+            connectTimeoutSeconds?: number;
+            /** Format: int32 */
+            readTimeoutSeconds?: number;
+            enabled?: boolean;
+        };
+        ApiResponseChargingGatewayDto: {
+            success?: boolean;
+            data?: components["schemas"]["ChargingGatewayDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ChargingGatewayDto: {
+            configured?: boolean;
+            url?: string;
+            username?: string;
+            hasPassword?: boolean;
+            providerId?: string;
+            serviceId?: string;
+            cmd?: string;
+            /** Format: int32 */
+            connectTimeoutSeconds?: number;
+            /** Format: int32 */
+            readTimeoutSeconds?: number;
+            enabled?: boolean;
+            lastTest?: components["schemas"]["TestResultDto"];
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
         PriceItemInput: {
             /** @enum {string} */
             actionType: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "ADD_PACKAGE" | "REGISTER_CRBT" | "REGISTER_LAOTV" | "NOTIFICATION_SMS" | "NOTIFICATION_EMAIL" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
@@ -2164,6 +2268,40 @@ export interface components {
             metaData?: components["schemas"]["PageMeta"];
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ChargingTestChargeRequest: {
+            isdn: string;
+            /** Format: int32 */
+            balTypeId?: number;
+            /** Format: int64 */
+            amount?: number;
+            /** Format: int32 */
+            addDays?: number;
+            contents?: string;
+        };
+        ApiResponseChargingTestChargeResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["ChargingTestChargeResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ChargingTestChargeResultDto: {
+            ok?: boolean;
+            /** @enum {string} */
+            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
+            detail?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            /** Format: date-time */
+            chargedAt?: string;
+            receiver?: string;
+            requestId?: string;
+            returnValue?: string;
+            errorCode?: string;
+            description?: string;
         };
         CreateSegmentRequest: {
             name: string;
@@ -3172,6 +3310,54 @@ export interface operations {
             header?: {
                 "Accept-Language"?: "vi" | "en" | "lo";
             };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseChargingGatewayDto"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingGatewayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseChargingGatewayDto"];
+                };
+            };
+        };
+    };
+    get_3: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
             path: {
                 id: number;
             };
@@ -3242,7 +3428,7 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    get_4: {
         parameters: {
             query?: never;
             header: {
@@ -3746,6 +3932,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseTestResultDto"];
+                };
+            };
+        };
+    };
+    testConnection_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestResultDto"];
+                };
+            };
+        };
+    };
+    testCharge: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingTestChargeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseChargingTestChargeResultDto"];
                 };
             };
         };
@@ -5005,7 +5239,7 @@ export interface operations {
             };
         };
     };
-    get_4: {
+    get_5: {
         parameters: {
             query?: never;
             header: {

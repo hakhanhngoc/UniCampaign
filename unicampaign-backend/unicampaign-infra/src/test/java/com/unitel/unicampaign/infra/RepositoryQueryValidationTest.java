@@ -62,6 +62,7 @@ class RepositoryQueryValidationTest {
             AuditLogRepository.class,
             com.unitel.unicampaign.domain.settings.SenderNumberRepository.class,
             com.unitel.unicampaign.domain.settings.NotificationSettingRepository.class,
+            com.unitel.unicampaign.domain.charging.ChargingGatewaySettingRepository.class,
             com.unitel.unicampaign.domain.segment.SegmentRepository.class,
             com.unitel.unicampaign.domain.campaign.CampaignGroupRepository.class,
             com.unitel.unicampaign.domain.campaign.CampaignRepository.class,

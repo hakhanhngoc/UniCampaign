@@ -20,6 +20,8 @@ tags:
   description: Tổng quan
 - name: member
   description: Thành viên workspace
+- name: charging-gateway
+  description: "Kết nối CGGW: cộng / trừ tài khoản thuê bao"
 - name: price-quote
   description: Bảng giá (Quản lý chi phí)
 - name: sender-number
@@ -306,12 +308,67 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNotificationSettingsDto"
+  /v1/settings/charging-gateway:
+    get:
+      tags:
+      - charging-gateway
+      summary: Cấu hình kết nối CGGW
+      description: configured = false khi chưa lưu lần nào.
+      operationId: get_2
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseChargingGatewayDto"
+    put:
+      tags:
+      - charging-gateway
+      summary: Lưu cấu hình kết nối CGGW
+      description: password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi
+        URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm
+        tra cũ.
+      operationId: save
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChargingGatewayRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseChargingGatewayDto"
   /v1/price-quotes/{id}:
     get:
       tags:
       - price-quote
       summary: Chi tiết bảng giá
-      operationId: get_2
+      operationId: get_3
       parameters:
       - name: id
         in: path
@@ -404,7 +461,7 @@ paths:
       tags:
       - campaign
       summary: Chi tiết chiến dịch
-      operationId: get_3
+      operationId: get_4
       parameters:
       - name: id
         in: path
@@ -1096,6 +1153,61 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseTestResultDto"
+  /v1/settings/charging-gateway/test-connection:
+    post:
+      tags:
+      - charging-gateway
+      summary: Kiểm tra kết nối CGGW theo cấu hình đã lưu
+      description: Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
+      operationId: testConnection_1
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestResultDto"
+  /v1/settings/charging-gateway/test-charge:
+    post:
+      tags:
+      - charging-gateway
+      summary: Cộng thử một lần qua CGGW cho một số thuê bao — ĐỔI SỐ DƯ THẬT
+      description: processCharging theo cấu hình đã lưu (không cần đang bật). ok =
+        return 0 và ErrorCode rỗng / 0; lỗi CGGW vẫn trả 200 với ok = false.
+      operationId: testCharge
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChargingTestChargeRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseChargingTestChargeResultDto"
   /v1/segments:
     get:
       tags:
@@ -2835,7 +2947,7 @@ paths:
       tags:
       - segment
       summary: Chi tiết tệp
-      operationId: get_4
+      operationId: get_5
       parameters:
       - name: id
         in: path
@@ -4258,6 +4370,80 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ChargingGatewayRequest:
+      type: object
+      properties:
+        url:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+        providerId:
+          type: string
+        serviceId:
+          type: string
+        cmd:
+          type: string
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+    ApiResponseChargingGatewayDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ChargingGatewayDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ChargingGatewayDto:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        url:
+          type: string
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+        providerId:
+          type: string
+        serviceId:
+          type: string
+        cmd:
+          type: string
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        lastTest:
+          $ref: "#/components/schemas/TestResultDto"
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     PriceItemInput:
       type: object
       properties:
@@ -5206,6 +5392,81 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ChargingTestChargeRequest:
+      type: object
+      properties:
+        isdn:
+          type: string
+          maxLength: 32
+          minLength: 0
+        balTypeId:
+          type: integer
+          format: int32
+        amount:
+          type: integer
+          format: int64
+        addDays:
+          type: integer
+          format: int32
+        contents:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - isdn
+    ApiResponseChargingTestChargeResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ChargingTestChargeResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ChargingTestChargeResultDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: string
+          enum:
+          - OK
+          - TIMEOUT
+          - REFUSED
+          - UNKNOWN_HOST
+          - AUTH_FAILED
+          - REJECTED
+          - PROTOCOL_ERROR
+          - ERROR
+        detail:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        chargedAt:
+          type: string
+          format: date-time
+        receiver:
+          type: string
+        requestId:
+          type: string
+        returnValue:
+          type: string
+        errorCode:
+          type: string
+        description:
+          type: string
     CreateSegmentRequest:
       type: object
       properties:
