@@ -103,13 +103,13 @@ class GatewayConnectionProbeTest {
     }
 
     @Test
-    @DisplayName("SOAP: tải <url>?WSDL — có sendMT → OK (báo soapAction khác); không có sendMT → PROTOCOL_ERROR; 404 → REJECTED")
+    @DisplayName("SOAP: TCP được + WSDL có sendMT → OK; WSDL thiếu sendMT → PROTOCOL_ERROR; 404 vẫn OK (báo không có WSDL)")
     void soapWsdl() throws Exception {
         AtomicReference<String> query = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/vasp/Service.asmx", ex -> {
             query.set(ex.getRequestURI().getQuery());
-            byte[] wsdl = ("<wsdl:definitions><wsdl:operation name=\"sendMT\">"
+            byte[] wsdl = ("<wsdl:definitions xmlns:wsdl=\"http://schemas.xmlsoap.org/wsdl/\"><wsdl:operation name=\"sendMT\">"
                     + "<soap:operation soapAction=\"http://tempuri.org/sendMT\" style=\"document\" /></wsdl:operation>"
                     + "</wsdl:definitions>").getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, wsdl.length);
@@ -124,21 +124,65 @@ class GatewayConnectionProbeTest {
         });
         server.start();
         try {
-            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            int port = server.getAddress().getPort();
+            String base = "http://127.0.0.1:" + port;
             Result ok = probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/vasp/Service.asmx", "u", "p"));
             assertThat(ok.code()).isEqualTo(ConnectionTestCode.OK);
-            assertThat(ok.detail()).contains("sendMT").doesNotContain("khác");
+            assertThat(ok.detail()).contains("Kết nối được tới 127.0.0.1:" + port).contains("WSDL có hàm sendMT")
+                    .doesNotContain("khác");
             assertThat(query.get()).isEqualTo("WSDL");
-            assertThat(probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/other.asmx", "u", "p")).code())
-                    .isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
-            assertThat(probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/missing.asmx", "u", "p")).code())
-                    .isEqualTo(ConnectionTestCode.REJECTED);
+            Result other = probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/other.asmx", "u", "p"));
+            assertThat(other.code()).isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
+            assertThat(other.detail()).contains("không có hàm sendMT");
+            Result missing = probe.probe(new Target(GatewayProtocol.SOAP, null, null, null, base + "/missing.asmx", "u", "p"));
+            assertThat(missing.code()).isEqualTo(ConnectionTestCode.OK);
+            assertThat(missing.detail()).contains("không cung cấp WSDL (HTTP 404)");
         } finally {
             server.stop(0);
         }
-        assertThat(GatewayConnectionProbe.interpretWsdl(200,
-                "<soap:operation soapAction=\"urn:gw#sendMT\"/>", 1).detail()).contains("urn:gw#sendMT");
+        assertThat(GatewayConnectionProbe.interpretSoap("h:1", 200,
+                "<definitions><soap:operation soapAction=\"urn:gw#sendMT\"/></definitions>", null, 1).detail())
+                .contains("urn:gw#sendMT");
+        assertThat(GatewayConnectionProbe.interpretSoap("h:1", 200, "<html>ok</html>", null, 1).detail())
+                .contains("phản hồi không phải WSDL");
         assertThat(GatewayConnectionProbe.wsdlUrl("http://h/s.asmx?wsdl")).isEqualTo("http://h/s.asmx?wsdl");
+    }
+
+    @Test
+    @DisplayName("SOAP: gateway chỉ nhận POST, đóng kết nối khi nhận GET (như gateway SMS Unitel) → vẫn OK, nói rõ không có WSDL")
+    void soapPostOnlyGateway() throws Exception {
+        try (ServerSocket gw = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread t = new Thread(() -> {
+                while (!gw.isClosed()) {
+                    try (Socket s = gw.accept()) {
+                        s.setSoTimeout(500);
+                        s.getInputStream().read(new byte[512]); // đọc request rồi đóng, không trả byte nào
+                    } catch (Exception ignored) {
+                        // kết nối TCP thuần của probe đóng trước khi gửi gì — bỏ qua
+                    }
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+            Result r = probe.probe(new Target(GatewayProtocol.SOAP, null, null, null,
+                    "http://127.0.0.1:" + gw.getLocalPort() + "/vasp/Service.asmx", "unicamp", "pw"));
+            assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
+            assertThat(r.detail()).contains("Kết nối được tới 127.0.0.1:" + gw.getLocalPort())
+                    .contains("không cung cấp WSDL (đóng kết nối khi nhận GET)")
+                    .contains("chỉ kiểm tra được khi gửi tin thử");
+            assertThat(r.latencyMs()).isNotNull();
+        }
+    }
+
+    @Test
+    @DisplayName("SOAP: cổng đóng → REFUSED (không thử GET nữa)")
+    void soapUnreachable() throws Exception {
+        int port;
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = s.getLocalPort();
+        }
+        assertThat(probe.probe(new Target(GatewayProtocol.SOAP, null, null, null,
+                "http://127.0.0.1:" + port + "/vasp/Service.asmx", "u", "p")).code()).isEqualTo(ConnectionTestCode.REFUSED);
     }
 
     @Test

@@ -1655,6 +1655,8 @@ export interface components {
             /** Format: int32 */
             tps?: number;
             serviceId?: string;
+            sessionId?: string;
+            mtStatus?: string;
         };
         PolicyDto: {
             /** Format: int32 */
@@ -1700,6 +1702,8 @@ export interface components {
             /** Format: int32 */
             tps?: number;
             serviceId?: string;
+            sessionId?: string;
+            mtStatus?: string;
             lastTest?: components["schemas"]["TestResultDto"];
         };
         SenderDto: {

@@ -60,11 +60,13 @@ public class SenderNumberController {
     }
 
     /**
-     * protocol: NONE | SMPP | HTTP | SOAP. url: HTTP API / endpoint SOAP; serviceId: chỉ SOAP sendMT.
+     * protocol: NONE | SMPP | HTTP | SOAP. url: HTTP API / endpoint SOAP; serviceId / sessionId / mtStatus: chỉ SOAP
+     * sendMT (phần tử ServiceId / SessionId / Status).
      * Mật khẩu không bao giờ trả về — chỉ {@code hasPassword}.
      */
     public record GatewayDto(String protocol, String host, Integer port, String systemType, String url, String username,
-                             boolean hasPassword, Integer tps, String serviceId, TestResultDto lastTest) {
+                             boolean hasPassword, Integer tps, String serviceId, String sessionId, String mtStatus,
+                             TestResultDto lastTest) {
     }
 
     /** "Gửi tin thử": receiver = số đã chuẩn hoá (856…). */
@@ -90,9 +92,13 @@ public class SenderNumberController {
     public record AvailableSenderDto(Long id, String code, SenderKind kind, String description, List<String> channels) {
     }
 
-    /** password: null/rỗng = giữ mật khẩu đã lưu; khác rỗng = thay; clearPassword = xoá. serviceId: SOAP sendMT. */
+    /**
+     * password: null/rỗng = giữ mật khẩu đã lưu; khác rỗng = thay; clearPassword = xoá. serviceId / sessionId / mtStatus:
+     * SOAP sendMT — sessionId / mtStatus chỉ chữ số, bỏ trống = "0" / "1".
+     */
     public record GatewayRequest(String protocol, String host, Integer port, String systemType, String url,
-                                 String username, String password, Boolean clearPassword, Integer tps, String serviceId) {
+                                 String username, String password, Boolean clearPassword, Integer tps, String serviceId,
+                                 String sessionId, String mtStatus) {
     }
 
     public record SenderRequest(@NotBlank @Size(max = 32) String code, @NotNull SenderKind kind,
@@ -104,7 +110,7 @@ public class SenderNumberController {
             GatewayInput gw = gateway == null ? GatewayInput.NONE
                     : new GatewayInput(gateway.protocol(), gateway.host(), gateway.port(), gateway.systemType(),
                     gateway.url(), gateway.username(), gateway.password(), Boolean.TRUE.equals(gateway.clearPassword()),
-                    gateway.tps(), gateway.serviceId());
+                    gateway.tps(), gateway.serviceId(), gateway.sessionId(), gateway.mtStatus());
             PolicyInput p = policy == null ? PolicyInput.INHERIT
                     : new PolicyInput(policy.retryMaxAttempts(), policy.retryIntervalMinutes(),
                     policy.silentHoursEnabled(), policy.silentFrom(), policy.silentTo(), policy.dailyLimit());
@@ -227,7 +233,7 @@ public class SenderNumberController {
                 s.getGwTestLatencyMs(), Times.toOffset(s.getGwTestAt()));
         GatewayDto gw = new GatewayDto(s.getGwProtocol() == null ? "NONE" : s.getGwProtocol().name(), s.getGwHost(),
                 s.getGwPort(), s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), s.getGwPasswordEnc() != null,
-                s.getGwTps(), s.getGwServiceId(), lastTest);
+                s.getGwTps(), s.getGwServiceId(), s.getGwSessionId(), s.getGwMtStatus(), lastTest);
         PolicyDto policy = new PolicyDto(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(),
                 s.getSilentFrom(), s.getSilentTo(), s.getDailyLimit());
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()

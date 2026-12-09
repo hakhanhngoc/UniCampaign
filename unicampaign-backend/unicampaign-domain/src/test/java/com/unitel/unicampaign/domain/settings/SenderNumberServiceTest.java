@@ -75,12 +75,12 @@ class SenderNumberServiceTest {
     }
 
     private static GatewayInput smpp(String password) {
-        return new GatewayInput("SMPP", "smsc.local", 2775, "CMT", null, "unicamp", password, false, 50, null);
+        return new GatewayInput("SMPP", "smsc.local", 2775, "CMT", null, "unicamp", password, false, 50, null, null, null);
     }
 
     private static GatewayInput soap(String password) {
         return new GatewayInput("SOAP", null, null, null, "http://gw.local/vasp/Service.asmx", "unicamp", password, false,
-                null, "camp");
+                null, "camp", null, null);
     }
 
     private static List<String> fields(Throwable e) {
@@ -167,14 +167,14 @@ class SenderNumberServiceTest {
             assertThat(s.getGwTestCode()).as("cùng endpoint, giữ kết quả kiểm tra").isEqualTo(ConnectionTestCode.OK);
 
             service.update(1, input("118", SenderKind.SHORTCODE, List.of("SMS"),
-                    new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", "", false, null, null),
+                    new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", "", false, null, null, null, null),
                     PolicyInput.INHERIT), "a");
             assertThat(s.getGwHost()).isEqualTo("smsc2.local");
             assertThat(s.getGwTestCode()).as("đổi host → kết quả cũ không còn đúng").isNull();
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo("old");
 
             service.update(1, input("118", SenderKind.SHORTCODE, List.of("SMS"),
-                    new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", null, true, null, null),
+                    new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", null, true, null, null, null, null),
                     PolicyInput.INHERIT), "a");
             assertThat(s.getGwPasswordEnc()).isNull();
         }
@@ -200,7 +200,7 @@ class SenderNumberServiceTest {
         }
 
         @Test
-        @DisplayName("SOAP sendMT: lưu URL / tài khoản / ServiceId, mã hoá mật khẩu; đổi sang SMPP thì bỏ URL và ServiceId")
+        @DisplayName("SOAP sendMT: lưu URL / tài khoản / ServiceId / SessionId / Status, mã hoá mật khẩu; đổi sang SMPP thì bỏ phần SOAP")
         void soapGateway() {
             SenderNumber s = service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), soap("p@ss"),
                     PolicyInput.INHERIT), "superadmin");
@@ -208,6 +208,8 @@ class SenderNumberServiceTest {
             assertThat(s.getGwUrl()).isEqualTo("http://gw.local/vasp/Service.asmx");
             assertThat(s.getGwUsername()).isEqualTo("unicamp");
             assertThat(s.getGwServiceId()).isEqualTo("camp");
+            assertThat(s.getGwSessionId()).as("bỏ trống SessionId → 0 như request mẫu").isEqualTo("0");
+            assertThat(s.getGwMtStatus()).as("bỏ trống Status → 1 như request mẫu").isEqualTo("1");
             assertThat(s.getGwHost()).isNull();
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo("p@ss");
 
@@ -216,13 +218,23 @@ class SenderNumberServiceTest {
             when(repo.findById(5L)).thenReturn(Optional.of(s));
             service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"),
                     new GatewayInput("SOAP", null, null, null, "http://gw.local/vasp/Service.asmx", "unicamp", null, false,
-                            null, "camp2"), PolicyInput.INHERIT), "a");
+                            null, "camp", " 12 ", "2"), PolicyInput.INHERIT), "a");
+            assertThat(s.getGwSessionId()).isEqualTo("12");
+            assertThat(s.getGwMtStatus()).isEqualTo("2");
+            assertThat(s.getGwTestCode()).as("SessionId / Status không thuộc kết nối → giữ kết quả kiểm tra")
+                    .isEqualTo(ConnectionTestCode.OK);
+
+            service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"),
+                    new GatewayInput("SOAP", null, null, null, "http://gw.local/vasp/Service.asmx", "unicamp", null, false,
+                            null, "camp2", null, null), PolicyInput.INHERIT), "a");
             assertThat(s.getGwServiceId()).isEqualTo("camp2");
             assertThat(s.getGwTestCode()).as("đổi ServiceId → kết quả kiểm tra cũ không còn đúng").isNull();
 
             service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), smpp(null), PolicyInput.INHERIT), "a");
             assertThat(s.getGwUrl()).isNull();
             assertThat(s.getGwServiceId()).isNull();
+            assertThat(s.getGwSessionId()).isNull();
+            assertThat(s.getGwMtStatus()).isNull();
             assertThat(s.getGwHost()).isEqualTo("smsc.local");
         }
     }
@@ -256,35 +268,37 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("SMPP thiếu host / port / system_id, mật khẩu > 64 ký tự; HTTP URL sai")
         void gatewayFields() {
-            GatewayInput bad = new GatewayInput("SMPP", null, 70000, null, null, null, "x".repeat(65), false, 0, null);
+            GatewayInput bad = new GatewayInput("SMPP", null, 70000, null, null, null, "x".repeat(65), false, 0, null, null, null);
             assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), bad,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.host", "gateway.port", "gateway.username",
                             "gateway.password", "gateway.tps"));
-            GatewayInput http = new GatewayInput("HTTP", null, null, null, "ftp://gw.local", null, null, false, null, null);
+            GatewayInput http = new GatewayInput("HTTP", null, null, null, "ftp://gw.local", null, null, false, null, null, null, null);
             assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), http,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(keys(e)).contains("error.validation.urlInvalid"));
-            GatewayInput proto = new GatewayInput("FTP", null, null, null, null, null, null, false, null, null);
+            GatewayInput proto = new GatewayInput("FTP", null, null, null, null, null, null, false, null, null, null, null);
             assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), proto,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.protocol"));
         }
 
         @Test
-        @DisplayName("SOAP thiếu URL / tài khoản / ServiceId; URL sai; mật khẩu có ký tự điều khiển")
+        @DisplayName("SOAP thiếu URL / tài khoản / ServiceId; URL sai; mật khẩu có ký tự điều khiển; SessionId / Status không phải số")
         void soapFields() {
-            GatewayInput empty = new GatewayInput("SOAP", null, null, null, null, null, null, false, null, null);
+            GatewayInput empty = new GatewayInput("SOAP", null, null, null, null, null, null, false, null, null, null, null);
             assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), empty,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.url", "gateway.username", "gateway.serviceId"));
             GatewayInput bad = new GatewayInput("SOAP", null, null, null, "smsgw.example:9000/vasp", "u", "a\nb", false,
-                    null, "x".repeat(65));
+                    null, "x".repeat(65), "abc", "-1");
             assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), bad,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> {
                         assertThat(keys(e)).contains("error.validation.urlInvalid");
-                        assertThat(fields(e)).contains("gateway.serviceId", "gateway.password");
+                        assertThat(fields(e)).contains("gateway.serviceId", "gateway.password", "gateway.sessionId",
+                                "gateway.mtStatus");
+                        assertThat(keys(e)).contains("error.validation.digitsOnly");
                     });
         }
 
@@ -465,6 +479,8 @@ class SenderNumberServiceTest {
                     org.mockito.ArgumentMatchers.eq("8562055551234"), org.mockito.ArgumentMatchers.eq("Xin chào"));
             assertThat(target.getValue().password()).isEqualTo("secret");
             assertThat(target.getValue().serviceId()).isEqualTo("camp");
+            assertThat(target.getValue().sessionId()).as("chưa lưu → mặc định").isEqualTo("0");
+            assertThat(target.getValue().status()).isEqualTo("1");
             assertThat(target.getValue().toString()).doesNotContain("secret");
             assertThat(out.ok()).isTrue();
             assertThat(out.receiver()).isEqualTo("8562055551234");

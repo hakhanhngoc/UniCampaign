@@ -28,6 +28,8 @@ export interface SenderForm {
   clearPassword: boolean
   tps: string
   serviceId: string
+  sessionId: string
+  mtStatus: string
   retryOn: boolean
   retryMax: string
   intervalOn: boolean
@@ -63,6 +65,9 @@ export function formFromSender(s: SenderNumber | null): SenderForm {
     clearPassword: false,
     tps: str(g?.tps),
     serviceId: str(g?.serviceId),
+    // giá trị như request mẫu của gateway khi chưa cấu hình
+    sessionId: g?.sessionId ?? '0',
+    mtStatus: g?.mtStatus ?? '1',
     retryOn: p?.retryMaxAttempts != null,
     retryMax: str(p?.retryMaxAttempts),
     intervalOn: p?.retryIntervalMinutes != null,
@@ -99,6 +104,8 @@ export function formToInput(f: SenderForm): SenderNumberInput {
       clearPassword: none ? undefined : f.clearPassword || undefined,
       tps: none ? null : numOrNull(f.tps),
       serviceId: f.protocol === 'SOAP' ? textOrNull(f.serviceId) : null,
+      sessionId: f.protocol === 'SOAP' ? textOrNull(f.sessionId) : null,
+      mtStatus: f.protocol === 'SOAP' ? textOrNull(f.mtStatus) : null,
     },
     policy: {
       retryMaxAttempts: f.retryOn ? numOrNull(f.retryMax) : null,

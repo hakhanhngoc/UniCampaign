@@ -349,12 +349,25 @@ function ConnectionTab({
             <Field label={t('sending.conn.username')} required error={err('gateway.username')}>
               <Input value={form.username} onChange={(e) => set({ username: e.target.value })} className="font-mono" maxLength={128} autoComplete="off" />
             </Field>
-            <Field label={t('sending.conn.serviceId')} required error={err('gateway.serviceId')} hint={t('sending.conn.serviceIdHint')}>
-              <Input value={form.serviceId} onChange={(e) => set({ serviceId: e.target.value })} className="font-mono" maxLength={64} autoComplete="off" />
-            </Field>
-          </div>
-          <div className="grid items-start gap-4 sm:grid-cols-[1fr_8rem]">
             <PasswordField form={form} set={set} err={err} hasPassword={hasPassword} label={t('sending.conn.password')} maxLength={256} />
+          </div>
+          {/* Các phần tử của sendMT, đúng tên như request gateway */}
+          <fieldset className="grid gap-3 rounded-xl border p-4">
+            <legend className="px-1 text-xs font-medium text-muted-foreground">{t('sending.conn.sendMtParams')}</legend>
+            <div className="grid items-start gap-4 sm:grid-cols-[7rem_1fr_7rem]">
+              <Field label={t('sending.conn.sessionId')} error={err('gateway.sessionId')} hint={t('sending.conn.sessionIdHint')}>
+                <Input value={form.sessionId} onChange={(e) => set({ sessionId: e.target.value })} inputMode="numeric" placeholder="0" className="font-mono tabular" maxLength={19} autoComplete="off" />
+              </Field>
+              <Field label={t('sending.conn.serviceId')} required error={err('gateway.serviceId')} hint={t('sending.conn.serviceIdHint')}>
+                <Input value={form.serviceId} onChange={(e) => set({ serviceId: e.target.value })} className="font-mono" maxLength={64} autoComplete="off" />
+              </Field>
+              <Field label={t('sending.conn.mtStatus')} error={err('gateway.mtStatus')} hint={t('sending.conn.mtStatusHint')}>
+                <Input value={form.mtStatus} onChange={(e) => set({ mtStatus: e.target.value })} inputMode="numeric" placeholder="1" className="font-mono tabular" maxLength={9} autoComplete="off" />
+              </Field>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('sending.conn.contentTypeNote')}</p>
+          </fieldset>
+          <div className="sm:max-w-60">
             <TpsField form={form} set={set} err={err} />
           </div>
         </div>

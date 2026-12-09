@@ -24,12 +24,12 @@ import java.util.regex.Pattern;
 
 /**
  * Gửi tin MT qua web service SOAP {@code sendMT} của SMS gateway Unitel (ASMX, namespace {@code http://tempuri.org/}).
- * Request dựng theo mẫu hệ thống khác đang dùng: {@code AuthHeader} (Username / Password) ở SOAP header;
- * {@code SessionId = 0}, {@code ContentType = 1} (nội dung là chuỗi hex UTF-16BE, 4 ký tự hex mỗi ký tự — gửi được
- * tiếng Lào / Việt), {@code Status = 1}.
+ * Request dựng theo mẫu gateway: {@code AuthHeader} (Username / Password) ở SOAP header; {@code SessionId},
+ * {@code ServiceId}, {@code Status} lấy từ cấu hình đầu số (mặc định SessionId 0, Status 1); {@code ContentType = 1}
+ * cố định vì nội dung luôn mã hoá hex UTF-16BE (4 chữ số hex mỗi ký tự — gửi được tiếng Lào / Việt).
  * <p>
- * {@code SOAPAction} gửi {@value #SOAP_ACTION} (chuẩn ASMX: namespace + tên hàm). "Kiểm tra kết nối" báo nếu WSDL
- * khai báo khác.
+ * {@code SOAPAction} gửi {@value #SOAP_ACTION} (chuẩn ASMX: namespace + tên hàm) — gateway SMS Unitel nhận và giao
+ * tin với giá trị này (sendMTResult=0, 09/12/2026).
  */
 @Component
 @Slf4j
@@ -55,8 +55,8 @@ public class SoapSendMtClient implements MtGateway {
                     .connectTimeout(timeout)
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
-            byte[] body = envelope(t.username(), t.password(), t.serviceId(), sender, receiver, content)
-                    .getBytes(StandardCharsets.UTF_8);
+            byte[] body = envelope(t.username(), t.password(), t.serviceId(), t.sessionId(), t.status(), sender,
+                    receiver, content).getBytes(StandardCharsets.UTF_8);
             HttpRequest req = HttpRequest.newBuilder(URI.create(t.url()))
                     .timeout(timeout)
                     .header("Content-Type", "text/xml; charset=utf-8")
@@ -91,8 +91,8 @@ public class SoapSendMtClient implements MtGateway {
     }
 
     /** SOAP 1.1 envelope của {@code sendMT} — giữ đúng thứ tự phần tử như mẫu gateway. */
-    static String envelope(String username, String password, String serviceId, String sender, String receiver,
-                           String content) {
+    static String envelope(String username, String password, String serviceId, String sessionId, String status,
+                           String sender, String receiver, String content) {
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
                 + "<soap:Envelope xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\""
                 + " xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\""
@@ -105,13 +105,13 @@ public class SoapSendMtClient implements MtGateway {
                 + "  </soap:Header>\n"
                 + "  <soap:Body>\n"
                 + "    <sendMT xmlns=\"" + NS + "\">\n"
-                + "      <SessionId>0</SessionId>\n"
+                + "      <SessionId>" + xml(sessionId) + "</SessionId>\n"
                 + "      <ServiceId>" + xml(serviceId) + "</ServiceId>\n"
                 + "      <Sender>" + xml(sender) + "</Sender>\n"
                 + "      <Receiver>" + xml(receiver) + "</Receiver>\n"
                 + "      <ContentType>1</ContentType>\n"
                 + "      <Content>" + utf16Hex(content) + "</Content>\n"
-                + "      <Status>1</Status>\n"
+                + "      <Status>" + xml(status) + "</Status>\n"
                 + "    </sendMT>\n"
                 + "  </soap:Body>\n"
                 + "</soap:Envelope>";

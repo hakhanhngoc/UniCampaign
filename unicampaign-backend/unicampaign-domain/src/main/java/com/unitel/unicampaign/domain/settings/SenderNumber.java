@@ -93,6 +93,14 @@ public class SenderNumber {
     @Column(name = "GW_SERVICE_ID", length = 64)
     private String gwServiceId;
 
+    /** SOAP sendMT: SessionId gửi kèm, chuỗi chữ số (V10, mặc định "0"). */
+    @Column(name = "GW_SESSION_ID", length = 20)
+    private String gwSessionId;
+
+    /** SOAP sendMT: Status gửi kèm, chuỗi chữ số (V10, mặc định "1"). */
+    @Column(name = "GW_MT_STATUS", length = 10)
+    private String gwMtStatus;
+
     @Column(name = "GW_USERNAME", length = 128)
     private String gwUsername;
 

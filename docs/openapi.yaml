@@ -4031,6 +4031,10 @@ components:
           format: int32
         serviceId:
           type: string
+        sessionId:
+          type: string
+        mtStatus:
+          type: string
     PolicyDto:
       type: object
       properties:
@@ -4126,6 +4130,10 @@ components:
           type: integer
           format: int32
         serviceId:
+          type: string
+        sessionId:
+          type: string
+        mtStatus:
           type: string
         lastTest:
           $ref: "#/components/schemas/TestResultDto"

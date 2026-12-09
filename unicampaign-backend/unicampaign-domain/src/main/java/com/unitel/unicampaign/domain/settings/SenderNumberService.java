@@ -47,17 +47,24 @@ public class SenderNumberService {
     private static final Pattern HOST = Pattern.compile("^[A-Za-z0-9.\\-:\\[\\]]{1,255}$");
     /** Mật khẩu SMPP tối đa (chuẩn 3.4 là 8 — xem kiểm tra ở {@code validate}). */
     static final int SMPP_PASSWORD_MAX = 64;
+    /** SOAP sendMT: SessionId / Status là số nguyên không âm; bỏ trống = giá trị mặc định (như request mẫu của gateway). */
+    private static final Pattern SOAP_SESSION_ID = Pattern.compile("^\\d{1,19}$");
+    private static final Pattern SOAP_STATUS = Pattern.compile("^\\d{1,9}$");
+    static final String SOAP_SESSION_ID_DEFAULT = "0";
+    static final String SOAP_STATUS_DEFAULT = "1";
 
     // ───── Đầu vào (controller map từ request) ─────
 
     /**
      * protocol: NONE | SMPP | HTTP | SOAP. password: null/rỗng = giữ; khác rỗng = thay; clearPassword = xoá.
-     * serviceId: chỉ dùng cho SOAP sendMT.
+     * serviceId / sessionId / mtStatus: chỉ dùng cho SOAP sendMT (phần tử ServiceId / SessionId / Status).
      */
     public record GatewayInput(String protocol, String host, Integer port, String systemType, String url,
-                               String username, String password, boolean clearPassword, Integer tps, String serviceId) {
+                               String username, String password, boolean clearPassword, Integer tps, String serviceId,
+                               String sessionId, String mtStatus) {
 
-        public static final GatewayInput NONE = new GatewayInput("NONE", null, null, null, null, null, null, false, null, null);
+        public static final GatewayInput NONE = new GatewayInput("NONE", null, null, null, null, null, null, false, null,
+                null, null, null);
     }
 
     public record PolicyInput(Integer retryMaxAttempts, Integer retryIntervalMinutes, Boolean silentHoursEnabled,
@@ -238,7 +245,9 @@ public class SenderNumberService {
                     null, Instant.now(), receiver.get());
         }
         MtGateway.SendResult r = mtGateway.sendMt(
-                new MtGateway.SoapTarget(s.getGwUrl(), s.getGwUsername(), password, s.getGwServiceId()),
+                new MtGateway.SoapTarget(s.getGwUrl(), s.getGwUsername(), password, s.getGwServiceId(),
+                        Objects.requireNonNullElse(s.getGwSessionId(), SOAP_SESSION_ID_DEFAULT),
+                        Objects.requireNonNullElse(s.getGwMtStatus(), SOAP_STATUS_DEFAULT)),
                 s.getCode(), receiver.get(), text);
         log.info("[SENDER] {} gửi tin thử qua đầu số {} tới {}: {} {}", actor, s.getCode(),
                 IsdnNormalizer.mask(receiver.get()), r.code(), r.detail());
@@ -298,6 +307,8 @@ public class SenderNumberService {
         String username = Texts.trimToNull(gw.username());
         String systemType = Texts.trimToNull(gw.systemType());
         String serviceId = Texts.trimToNull(gw.serviceId());
+        String sessionId = Texts.trimToNull(gw.sessionId());
+        String mtStatus = Texts.trimToNull(gw.mtStatus());
         String newPassword = gw.password() == null || gw.password().isEmpty() ? null : gw.password();
         if (protocol == GatewayProtocol.SMPP) {
             if (host == null) {
@@ -373,6 +384,14 @@ public class SenderNumberService {
             if (!asciiOrNull(serviceId)) {
                 errors.add(invalid("gateway.serviceId"));
             }
+            if (sessionId != null && !SOAP_SESSION_ID.matcher(sessionId).matches()) {
+                errors.add(new FieldViolation("gateway.sessionId", "error.validation.digitsOnly",
+                        "Chỉ nhập chữ số (tối đa 19)"));
+            }
+            if (mtStatus != null && !SOAP_STATUS.matcher(mtStatus).matches()) {
+                errors.add(new FieldViolation("gateway.mtStatus", "error.validation.digitsOnly",
+                        "Chỉ nhập chữ số (tối đa 9)"));
+            }
             if (newPassword != null && newPassword.chars().anyMatch(c -> c < 0x20 || c == 0x7F)) {
                 errors.add(invalid("gateway.password"));
             }
@@ -417,6 +436,10 @@ public class SenderNumberService {
             s.getWorkspaceIds().addAll(workspaceIds);
         }
         applyGateway(s, protocol, host, url, username, systemType, serviceId, newPassword, gw);
+        boolean soap = protocol == GatewayProtocol.SOAP;
+        // không thuộc "endpoint": đổi SessionId / Status không làm mất kết quả kiểm tra kết nối
+        s.setGwSessionId(soap ? Objects.requireNonNullElse(sessionId, SOAP_SESSION_ID_DEFAULT) : null);
+        s.setGwMtStatus(soap ? Objects.requireNonNullElse(mtStatus, SOAP_STATUS_DEFAULT) : null);
         s.setRetryMax(p.retryMaxAttempts());
         s.setRetryIntervalMin(p.retryIntervalMinutes());
         s.setSilentEnabled(p.silentHoursEnabled());

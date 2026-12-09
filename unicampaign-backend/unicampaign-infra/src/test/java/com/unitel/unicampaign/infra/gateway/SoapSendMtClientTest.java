@@ -32,20 +32,20 @@ class SoapSendMtClientTest {
     }
 
     @Test
-    @DisplayName("envelope: AuthHeader + sendMT đủ phần tử theo mẫu, giá trị được escape XML")
+    @DisplayName("envelope: AuthHeader + sendMT đủ phần tử theo mẫu (SessionId / ServiceId / Status theo cấu hình), escape XML")
     void envelope() {
-        String xml = SoapSendMtClient.envelope("u<1>", "p&\"'", "warning", "Unitel", "8562055551234", "Hi");
+        String xml = SoapSendMtClient.envelope("u<1>", "p&\"'", "warning", "7", "2", "Unitel", "8562055551234", "Hi");
         assertThat(xml).contains("<AuthHeader xmlns=\"http://tempuri.org/\">")
                 .contains("<Username>u&lt;1&gt;</Username>")
                 .contains("<Password>p&amp;&quot;&apos;</Password>")
                 .contains("<sendMT xmlns=\"http://tempuri.org/\">")
-                .contains("<SessionId>0</SessionId>")
+                .contains("<SessionId>7</SessionId>")
                 .contains("<ServiceId>warning</ServiceId>")
                 .contains("<Sender>Unitel</Sender>")
                 .contains("<Receiver>8562055551234</Receiver>")
                 .contains("<ContentType>1</ContentType>")
                 .contains("<Content>00480069</Content>")
-                .contains("<Status>1</Status>");
+                .contains("<Status>2</Status>");
         assertThat(xml.indexOf("<SessionId>")).isLessThan(xml.indexOf("<ServiceId>"));
         assertThat(xml.indexOf("<Content>")).isLessThan(xml.indexOf("<Status>"));
     }
@@ -71,13 +71,14 @@ class SoapSendMtClientTest {
         server.start();
         try {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/vasp/Service.asmx";
-            SendResult r = client.sendMt(new SoapTarget(url, "unicamp", "pw", "camp"), "Unitel", "8562055551234", "Xin chào");
+            SendResult r = client.sendMt(new SoapTarget(url, "unicamp", "pw", "myvtg", "0", "1"), "Unitel", "8562055551234", "Xin chào");
             assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
             assertThat(r.detail()).contains("sendMTResult=1");
             assertThat(r.latencyMs()).isNotNull();
             assertThat(action.get()).isEqualTo("\"http://tempuri.org/sendMT\"");
             assertThat(contentType.get()).isEqualTo("text/xml; charset=utf-8");
             assertThat(body.get()).contains("<Username>unicamp</Username>").contains("<Sender>Unitel</Sender>")
+                    .contains("<SessionId>0</SessionId>").contains("<ServiceId>myvtg</ServiceId>").contains("<Status>1</Status>")
                     .contains("<Content>00580069006e00200063006800e0006f</Content>");
         } finally {
             server.stop(0);
@@ -105,7 +106,7 @@ class SoapSendMtClientTest {
         try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = s.getLocalPort();
         }
-        SendResult r = client.sendMt(new SoapTarget("http://127.0.0.1:" + port + "/vasp/Service.asmx", "u", "p", "s"),
+        SendResult r = client.sendMt(new SoapTarget("http://127.0.0.1:" + port + "/vasp/Service.asmx", "u", "p", "s", "0", "1"),
                 "Unitel", "8562055551234", "x");
         assertThat(r.code()).isEqualTo(ConnectionTestCode.REFUSED);
     }

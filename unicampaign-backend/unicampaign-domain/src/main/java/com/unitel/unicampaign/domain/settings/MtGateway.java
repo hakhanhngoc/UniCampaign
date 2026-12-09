@@ -6,12 +6,18 @@ package com.unitel.unicampaign.domain.settings;
  */
 public interface MtGateway {
 
-    record SoapTarget(String url, String username, String password, String serviceId) {
+    /**
+     * Cấu hình đã lưu của đầu số. {@code sessionId} / {@code status} là giá trị phần tử {@code SessionId} /
+     * {@code Status} của sendMT (chuỗi chữ số, mặc định "0" / "1").
+     */
+    record SoapTarget(String url, String username, String password, String serviceId, String sessionId,
+                      String status) {
 
         @Override
         public String toString() {
             // không để lộ mật khẩu vào log
-            return "SoapTarget[" + url + ", user=" + username + ", serviceId=" + serviceId + "]";
+            return "SoapTarget[" + url + ", user=" + username + ", serviceId=" + serviceId + ", sessionId=" + sessionId
+                    + ", status=" + status + "]";
         }
     }
 

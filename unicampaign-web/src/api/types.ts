@@ -459,6 +459,10 @@ export interface SenderGateway {
   tps: number | null
   /** SOAP sendMT: ServiceId gateway cấp */
   serviceId: string | null
+  /** SOAP sendMT: SessionId (chuỗi chữ số, mặc định "0") */
+  sessionId: string | null
+  /** SOAP sendMT: Status (chuỗi chữ số, mặc định "1") */
+  mtStatus: string | null
   lastTest: ConnectionTestResult | null
 }
 /** TestSendResultDto — "Gửi tin thử" (chỉ SOAP). ok = gateway đã nhận yêu cầu; detail kèm sendMTResult. */
@@ -514,8 +518,10 @@ export interface SenderGatewayInput {
   /** true = xoá mật khẩu đã lưu */
   clearPassword?: boolean
   tps: number | null
-  /** SOAP sendMT */
+  /** SOAP sendMT — sessionId / mtStatus chỉ chữ số, null = "0" / "1" */
   serviceId: string | null
+  sessionId: string | null
+  mtStatus: string | null
 }
 /** SenderRequest — POST / PUT gửi đầy đủ */
 export interface SenderNumberInput {
