@@ -8,6 +8,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -96,5 +99,64 @@ class SegmentSqlBuilderTest {
     @DisplayName("Danh sách điều kiện rỗng → 400")
     void rejectsEmpty() {
         assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of())).isInstanceOf(UniCampaignException.class);
+    }
+
+    // ───────────── Điều kiện hành trình chiến dịch (điều kiện gửi / điều kiện đạt) ─────────────
+
+    @Test
+    @DisplayName("Hành trình: đăng ký gói = EXISTS trên lads_stg_f013 từ mốc bắt đầu hành trình (bind UTC), ≠ = NOT EXISTS")
+    void journeyEventExists() {
+        Instant start = Instant.parse("2027-01-03T02:00:00Z");
+        SqlFilter f = SegmentSqlBuilder.buildJourney(List.of(
+                c("g_volume", ConditionOperator.GT, "0", null, ConditionJoin.AND),
+                c("vas_registered", ConditionOperator.EQ, " 10K6S ", null, ConditionJoin.OR),
+                c("vas_registered", ConditionOperator.NEQ, "10K3", null, ConditionJoin.AND)), start);
+        assertThat(f.where()).isEqualTo("(g_volume > ?)"
+                + " OR (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn"
+                + " AND e.vas_service = ? AND e.sta_datetime >= ?))"
+                + " AND (NOT EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn"
+                + " AND e.vas_service = ? AND e.sta_datetime >= ?))");
+        OffsetDateTime utc = OffsetDateTime.ofInstant(start, ZoneOffset.UTC);
+        assertThat(f.params()).containsExactly(new BigDecimal("0"), "10K6S", utc, "10K3", utc);
+    }
+
+    @Test
+    @DisplayName("Hành trình: IN = đăng ký một trong các gói; xem SQL hiện mốc :journey_start")
+    void journeyPreview() {
+        String sql = SegmentSqlBuilder.previewJourney(List.of(
+                c("g_volume", ConditionOperator.EQ, "0", null, ConditionJoin.AND),
+                c("vas_registered", ConditionOperator.IN, "10K6S, 10K7", null, ConditionJoin.AND)));
+        assertThat(sql).isEqualTo("""
+                SELECT isdn
+                FROM lads_subscriber_profile
+                WHERE (g_volume = 0)
+                  AND (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn \
+                AND e.vas_service IN ('10K6S', '10K7') AND e.sta_datetime >= :journey_start))""");
+    }
+
+    @Test
+    @DisplayName("Thuộc tính sự kiện không dùng được cho tệp QUERY; phép so sánh ngoài =, ≠, thuộc → 400")
+    void eventAttributeScope() {
+        assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of(
+                c("vas_registered", ConditionOperator.EQ, "10K6S", null, ConditionJoin.AND))))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(v -> v.field()).containsExactly("conditions[0].field"));
+        assertThat(SegmentSqlBuilder.validateJourney(List.of(
+                c("vas_registered", ConditionOperator.GT, "10K6S", null, ConditionJoin.AND),
+                c("vas_registered", ConditionOperator.EQ, " ", null, ConditionJoin.AND)), "goal.conditions"))
+                .extracting(v -> v.field()).containsExactly("goal.conditions[0].operator", "goal.conditions[1].value");
+    }
+
+    @Test
+    @DisplayName("Kiểm tra điều kiện hành trình: rỗng / null hợp lệ (không lọc); lỗi mang đường dẫn trường của bước")
+    void validateJourneyPaths() {
+        assertThat(SegmentSqlBuilder.validateJourney(null, "x")).isEmpty();
+        assertThat(SegmentSqlBuilder.validateJourney(List.of(), "x")).isEmpty();
+        assertThat(SegmentSqlBuilder.validateJourney(List.of(
+                c("g_volume", ConditionOperator.EQ, "0", null, ConditionJoin.AND),
+                c("g_volume", ConditionOperator.IS_NULL, null, null, ConditionJoin.OR)), "x")).isEmpty();
+        assertThat(SegmentSqlBuilder.validateJourney(List.of(
+                c("khong_co", ConditionOperator.EQ, "1", null, ConditionJoin.AND)), "actionGroups[1].actions[2].sendConditions"))
+                .extracting(v -> v.field()).containsExactly("actionGroups[1].actions[2].sendConditions[0].field");
     }
 }

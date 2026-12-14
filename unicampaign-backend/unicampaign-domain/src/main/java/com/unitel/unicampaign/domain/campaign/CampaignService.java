@@ -21,6 +21,7 @@ import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
+import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
 import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +70,13 @@ public class CampaignService {
     static final long TEST_MODE_LIMIT = 1000;
     static final int MAX_NAME = 255;
     static final int MAX_TEST_ISDNS = 20;
+    /** Loại hành động cộng quà có hạn dùng (CGGW AddDays). */
+    public static final Set<ActionType> VALIDITY_TYPES =
+            EnumSet.of(ActionType.ADD_DATA, ActionType.ADD_SMS, ActionType.ADD_CALL_MINUTES, ActionType.ADD_PROMOTION);
+    /** Trần hạn dùng — trùng trần AddDays của cộng thử CGGW. */
+    static final int MAX_VALIDITY_DAYS = 3650;
+    /** Trần số điều kiện mỗi danh sách (điều kiện gửi một bước / điều kiện đạt) — như tệp QUERY. */
+    static final int MAX_JOURNEY_CONDITIONS = 20;
     static final Set<CampaignStatus> EDITABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED);
     /** Chưa kết thúc / huỷ — còn chạy được nên chặn xoá đầu số đang dùng (kể cả Nháp, Bị từ chối). */
     static final Set<CampaignStatus> NOT_FINISHED = EnumSet.complementOf(EnumSet.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED));
@@ -470,9 +478,82 @@ public class CampaignService {
                     "Thời gian kết thúc phải sau thời gian bắt đầu"));
         }
         validateSenders(groups, senders, errors);
+        validateJourney(groups, c.getGoal(), errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
+    }
+
+    /**
+     * Hạn dùng 1..{@value #MAX_VALIDITY_DAYS} ngày, điều kiện gửi từng bước và điều kiện đạt mục tiêu đúng cú pháp
+     * (thuộc tính trong danh sách trắng, phép so sánh hợp kiểu, giá trị đổi được). Bản nháp lưu được khi chưa đúng.
+     */
+    private static void validateJourney(List<ActionGroup> groups, CampaignGoal goal, List<FieldViolation> errors) {
+        for (int i = 0; i < groups.size(); i++) {
+            ActionGroup g = groups.get(i);
+            if (g == null || g.isControl() || g.actions() == null) {
+                continue;
+            }
+            for (int j = 0; j < g.actions().size(); j++) {
+                CampaignAction a = g.actions().get(j);
+                if (a == null) {
+                    continue;
+                }
+                String path = "actionGroups[" + i + "].actions[" + j + "]";
+                Integer days = a.validityDays();
+                if (days != null && (days < 1 || days > MAX_VALIDITY_DAYS)) {
+                    errors.add(new FieldViolation(path + ".validityDays", "error.validation.validityDays",
+                            "Hạn dùng phải từ 1 đến " + MAX_VALIDITY_DAYS + " ngày", MAX_VALIDITY_DAYS));
+                }
+                errors.addAll(SegmentSqlBuilder.validateJourney(a.sendConditions(), path + ".sendConditions"));
+            }
+        }
+        if (goal != null && goal.mode() == GoalMode.AUTO_OCS) {
+            errors.addAll(SegmentSqlBuilder.validateJourney(goal.conditions(), "goal.conditions"));
+        }
+    }
+
+    /** Bản nháp lưu được khi điều kiện chưa đúng, nhưng không nhận danh sách quá dài (JSONB phình). */
+    private static void checkConditionCounts(CampaignCommand cmd, List<FieldViolation> errors) {
+        List<ActionGroup> groups = cmd.actionGroups() == null ? List.of() : cmd.actionGroups();
+        for (int i = 0; i < groups.size(); i++) {
+            ActionGroup g = groups.get(i);
+            if (g == null || g.actions() == null) {
+                continue;
+            }
+            for (int j = 0; j < g.actions().size(); j++) {
+                CampaignAction a = g.actions().get(j);
+                if (a != null && a.sendConditions() != null && a.sendConditions().size() > MAX_JOURNEY_CONDITIONS) {
+                    errors.add(new FieldViolation("actionGroups[" + i + "].actions[" + j + "].sendConditions",
+                            "error.validation.segmentTooMany", "Tối đa " + MAX_JOURNEY_CONDITIONS + " điều kiện",
+                            MAX_JOURNEY_CONDITIONS));
+                }
+            }
+        }
+        if (cmd.goal() != null && cmd.goal().conditions() != null && cmd.goal().conditions().size() > MAX_JOURNEY_CONDITIONS) {
+            errors.add(new FieldViolation("goal.conditions", "error.validation.segmentTooMany",
+                    "Tối đa " + MAX_JOURNEY_CONDITIONS + " điều kiện", MAX_JOURNEY_CONDITIONS));
+        }
+    }
+
+    /** Hạn dùng chỉ giữ cho loại cộng quà có hạn; điều kiện gửi null → rỗng. */
+    static ActionGroup normalizeGroup(ActionGroup g) {
+        if (g.actions() == null) {
+            return g;
+        }
+        List<CampaignAction> actions = g.actions().stream().map(a -> a == null ? null : new CampaignAction(a.id(), a.type(),
+                a.delayMinutes(), a.senderId(), a.subject(), a.content(), a.templateId(), a.amount(), a.packageCode(),
+                VALIDITY_TYPES.contains(a.type()) ? a.validityDays() : null,
+                a.sendConditions() == null ? List.of() : a.sendConditions())).toList();
+        return new ActionGroup(g.id(), g.name(), g.allocationPercent(), g.isControl(), g.mode(), actions);
+    }
+
+    static CampaignGoal normalizeGoal(CampaignGoal goal) {
+        if (goal == null) {
+            return new CampaignGoal(GoalMode.NONE, null, 7, false, null, List.of());
+        }
+        return goal.conditions() != null ? goal : new CampaignGoal(goal.mode(), goal.description(),
+                goal.attributionWindowDays(), goal.stopOnGoal(), goal.maxNoResponse(), List.of());
     }
 
     private static void validateSenders(List<ActionGroup> groups, SenderCheck senders, List<FieldViolation> errors) {
@@ -530,6 +611,7 @@ public class CampaignService {
                 isdns.add(n.get());
             }
         }
+        checkConditionCounts(cmd, errors);
         CampaignSchedule schedule = cmd.schedule() == null
                 ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null) : cmd.schedule();
         Instant startAt = parseTime(firstNonBlank(schedule.startAt(), cmd.startAt()), "schedule.startAt", errors);
@@ -556,13 +638,14 @@ public class CampaignService {
         c.setSegment(cmd.segmentId() == null ? null : segmentRepo.findByIdAndWorkspaceId(cmd.segmentId(), workspaceId)
                 .orElseThrow(() -> UniCampaignException.notFound("error.notFound.segment",
                         "Không tìm thấy tệp khách hàng id=" + cmd.segmentId(), cmd.segmentId())));
-        List<ActionGroup> groups = cmd.actionGroups() == null ? List.of() : cmd.actionGroups().stream().filter(g -> g != null).toList();
+        List<ActionGroup> groups = cmd.actionGroups() == null ? List.of()
+                : cmd.actionGroups().stream().filter(g -> g != null).map(CampaignService::normalizeGroup).toList();
         c.setActionGroups(new ArrayList<>(groups));
         c.setChannels(channelsOf(cmd.channels(), groups));
         c.setLanguage(cmd.language() == null ? Language.LO : cmd.language());
         c.setTestIsdns(isdns);
         c.setSchedule(schedule);
-        c.setGoal(cmd.goal() == null ? new CampaignGoal(GoalMode.NONE, null, 7, false, null) : cmd.goal());
+        c.setGoal(normalizeGoal(cmd.goal()));
         c.setStartAt(startAt);
         c.setEndAt(endAt);
         c.setBudgetExpected(cmd.budgetExpected());

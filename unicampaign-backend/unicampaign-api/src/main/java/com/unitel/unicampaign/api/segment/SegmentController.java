@@ -17,6 +17,7 @@ import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.segment.EventAttribute;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentAttribute;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
@@ -48,6 +49,7 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Tệp khách hàng của workspace (header X-Workspace-Id). Đọc: CAMPAIGN_VIEW; tạo/import/xoá/ước tính: SEGMENT_MANAGE. */
 @RestController
@@ -64,9 +66,15 @@ public class SegmentController {
     private final WorkspaceContext workspace;
 
     @GetMapping("/segment-attributes")
-    @Operation(summary = "Danh sách thuộc tính lọc tệp QUERY")
-    public ApiResponse<List<SegmentAttributeDto>> attributes() {
-        return ApiResponse.ok(Arrays.stream(SegmentAttribute.values()).map(SegmentAttributeDto::from).toList());
+    @Operation(summary = "Danh sách thuộc tính lọc tệp QUERY",
+            description = "scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng "
+                    + "cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu).")
+    public ApiResponse<List<SegmentAttributeDto>> attributes(@RequestParam(required = false) String scope) {
+        Stream<SegmentAttributeDto> attrs = Arrays.stream(SegmentAttribute.values()).map(SegmentAttributeDto::from);
+        if ("JOURNEY".equalsIgnoreCase(scope)) {
+            attrs = Stream.concat(attrs, Arrays.stream(EventAttribute.values()).map(SegmentAttributeDto::from));
+        }
+        return ApiResponse.ok(attrs.toList());
     }
 
     @GetMapping("/segments")

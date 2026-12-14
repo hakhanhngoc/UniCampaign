@@ -1920,6 +1920,47 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListTestSendResult"
+  /v1/campaigns/conditions/sql-preview:
+    post:
+      tags:
+      - campaign
+      summary: Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục
+        tiêu)
+      description: "Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn;\
+        \ thuộc tính sự kiện thành EXISTS trên bảng staging, mốc bắt đầu hành trì\
+        nh hiện là :journey_start. Không truy vấn DB. Điều kiện sai → 400 kèm từng\
+        \ trường."
+      operationId: conditionSqlPreview
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConditionPreviewRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSqlPreviewResponse"
   /v1/campaign-groups:
     get:
       tags:
@@ -3065,8 +3106,16 @@ paths:
       tags:
       - segment
       summary: Danh sách thuộc tính lọc tệp QUERY
+      description: "scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT,\
+        \ vd vas_registered) — chỉ dùng cho điều kiện hành trình chiến dịch (điều\
+        \ kiện gửi từng bước, điều kiện đạt mục tiêu)."
       operationId: attributes
       parameters:
+      - name: scope
+        in: query
+        required: false
+        schema:
+          type: string
       - name: X-Workspace-Id
         in: header
         description: Workspace hiện hành (bắt buộc)
@@ -4614,6 +4663,13 @@ components:
           type: number
         packageCode:
           type: string
+        validityDays:
+          type: integer
+          format: int32
+        sendConditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SegmentCondition"
     CampaignGoal:
       type: object
       properties:
@@ -4633,6 +4689,10 @@ components:
         maxNoResponse:
           type: integer
           format: int32
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SegmentCondition"
     CampaignRequest:
       type: object
       properties:
@@ -4745,6 +4805,32 @@ components:
           type: string
         silentHours:
           $ref: "#/components/schemas/SilentHours"
+    SegmentCondition:
+      type: object
+      properties:
+        field:
+          type: string
+        operator:
+          type: string
+          enum:
+          - EQ
+          - NEQ
+          - GT
+          - GTE
+          - LT
+          - LTE
+          - BETWEEN
+          - IN
+          - IS_NULL
+        value:
+          type: string
+        valueTo:
+          type: string
+        join:
+          type: string
+          enum:
+          - AND
+          - OR
     SilentHours:
       type: object
       properties:
@@ -5494,32 +5580,6 @@ components:
       required:
       - name
       - type
-    SegmentCondition:
-      type: object
-      properties:
-        field:
-          type: string
-        operator:
-          type: string
-          enum:
-          - EQ
-          - NEQ
-          - GT
-          - GTE
-          - LT
-          - LTE
-          - BETWEEN
-          - IN
-          - IS_NULL
-        value:
-          type: string
-        valueTo:
-          type: string
-        join:
-          type: string
-          enum:
-          - AND
-          - OR
     ApiResponseSegmentDto:
       type: object
       properties:
@@ -5749,6 +5809,17 @@ components:
           type: string
         detail:
           type: string
+    ConditionPreviewRequest:
+      type: object
+      properties:
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SegmentCondition"
+          maxItems: 20
+          minItems: 1
+      required:
+      - conditions
     CreateGroupRequest:
       type: object
       properties:
@@ -6364,6 +6435,7 @@ components:
           - PACKAGE
           - USAGE
           - BALANCE
+          - EVENT
         dataType:
           type: string
           enum:
@@ -6371,6 +6443,7 @@ components:
           - NUMBER
           - BOOLEAN
           - DATE
+          - EVENT
         options:
           type: array
           items:

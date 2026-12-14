@@ -17,7 +17,9 @@ public final class SegmentEnums {
 
     public enum ConditionJoin { AND, OR }
 
-    public enum AttributeGroup { PROFILE, DEVICE, PACKAGE, USAGE, BALANCE }
+    /** EVENT: thuộc tính sự kiện ({@link EventAttribute}) — chỉ dùng trong điều kiện hành trình chiến dịch. */
+    public enum AttributeGroup { PROFILE, DEVICE, PACKAGE, USAGE, BALANCE, EVENT }
 
-    public enum AttributeDataType { STRING, NUMBER, BOOLEAN, DATE }
+    /** EVENT: giá trị là mã (vd mã gói VAS), so khớp bằng EXISTS trên bảng sự kiện — xem {@link EventAttribute}. */
+    public enum AttributeDataType { STRING, NUMBER, BOOLEAN, DATE, EVENT }
 }

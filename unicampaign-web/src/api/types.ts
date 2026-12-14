@@ -270,6 +270,10 @@ export interface CampaignAction {
   templateId?: string | null
   amount?: number | null
   packageCode?: string | null
+  /** Hạn dùng (ngày) của quà cộng vào tài khoản — chỉ ADD_DATA / ADD_SMS / ADD_CALL_MINUTES / ADD_PROMOTION; null = mặc định loại TK */
+  validityDays?: number | null
+  /** Điều kiện gửi: chỉ thực hiện bước cho thuê bao thoả điều kiện lúc tới lượt; rỗng = không lọc */
+  sendConditions?: SegmentCondition[]
 }
 export interface ActionGroup {
   id: string
@@ -295,6 +299,8 @@ export interface CampaignGoal {
   attributionWindowDays: number
   stopOnGoal: boolean
   maxNoResponse: number | null
+  /** Điều kiện đạt mục tiêu (AUTO_OCS) — cú pháp như tệp QUERY, thêm thuộc tính sự kiện (vas_registered) */
+  conditions?: SegmentCondition[]
 }
 export interface CampaignDetail extends CampaignSummary {
   description: string | null
@@ -416,8 +422,9 @@ export interface Segment {
 }
 export interface SegmentAttribute {
   field: string
-  group: 'PROFILE' | 'DEVICE' | 'PACKAGE' | 'USAGE' | 'BALANCE'
-  dataType: 'STRING' | 'NUMBER' | 'BOOLEAN' | 'DATE'
+  /** EVENT: thuộc tính sự kiện — chỉ có khi lấy với scope=JOURNEY (điều kiện hành trình chiến dịch) */
+  group: 'PROFILE' | 'DEVICE' | 'PACKAGE' | 'USAGE' | 'BALANCE' | 'EVENT'
+  dataType: 'STRING' | 'NUMBER' | 'BOOLEAN' | 'DATE' | 'EVENT'
   options?: string[]
 }
 export interface SegmentMember {

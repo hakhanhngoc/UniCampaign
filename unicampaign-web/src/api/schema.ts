@@ -669,6 +669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/campaigns/conditions/sql-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục tiêu)
+         * @description Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS trên bảng staging, mốc bắt đầu hành trình hiện là :journey_start. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
+         */
+        post: operations["conditionSqlPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaign-groups": {
         parameters: {
             query?: never;
@@ -1204,7 +1224,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách thuộc tính lọc tệp QUERY */
+        /**
+         * Danh sách thuộc tính lọc tệp QUERY
+         * @description scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu).
+         */
         get: operations["attributes"];
         put?: never;
         post?: never;
@@ -1928,6 +1951,9 @@ export interface components {
             templateId?: string;
             amount?: number;
             packageCode?: string;
+            /** Format: int32 */
+            validityDays?: number;
+            sendConditions?: components["schemas"]["SegmentCondition"][];
         };
         CampaignGoal: {
             /** @enum {string} */
@@ -1938,6 +1964,7 @@ export interface components {
             stopOnGoal?: boolean;
             /** Format: int32 */
             maxNoResponse?: number;
+            conditions?: components["schemas"]["SegmentCondition"][];
         };
         CampaignRequest: {
             name: string;
@@ -1979,6 +2006,15 @@ export interface components {
             weekdays?: number[];
             sendTime?: string;
             silentHours?: components["schemas"]["SilentHours"];
+        };
+        SegmentCondition: {
+            field?: string;
+            /** @enum {string} */
+            operator?: "EQ" | "NEQ" | "GT" | "GTE" | "LT" | "LTE" | "BETWEEN" | "IN" | "IS_NULL";
+            value?: string;
+            valueTo?: string;
+            /** @enum {string} */
+            join?: "AND" | "OR";
         };
         SilentHours: {
             enabled?: boolean;
@@ -2310,15 +2346,6 @@ export interface components {
             type: "FILE" | "QUERY" | "EVENT" | "CAMPAIGN_OUTCOME";
             conditions?: components["schemas"]["SegmentCondition"][];
         };
-        SegmentCondition: {
-            field?: string;
-            /** @enum {string} */
-            operator?: "EQ" | "NEQ" | "GT" | "GTE" | "LT" | "LTE" | "BETWEEN" | "IN" | "IS_NULL";
-            value?: string;
-            valueTo?: string;
-            /** @enum {string} */
-            join?: "AND" | "OR";
-        };
         ApiResponseSegmentDto: {
             success?: boolean;
             data?: components["schemas"]["SegmentDto"];
@@ -2421,6 +2448,9 @@ export interface components {
             channel?: string;
             status?: string;
             detail?: string;
+        };
+        ConditionPreviewRequest: {
+            conditions: components["schemas"]["SegmentCondition"][];
         };
         CreateGroupRequest: {
             name: string;
@@ -2692,9 +2722,9 @@ export interface components {
         SegmentAttributeDto: {
             field?: string;
             /** @enum {string} */
-            group?: "PROFILE" | "DEVICE" | "PACKAGE" | "USAGE" | "BALANCE";
+            group?: "PROFILE" | "DEVICE" | "PACKAGE" | "USAGE" | "BALANCE" | "EVENT";
             /** @enum {string} */
-            dataType?: "STRING" | "NUMBER" | "BOOLEAN" | "DATE";
+            dataType?: "STRING" | "NUMBER" | "BOOLEAN" | "DATE" | "EVENT";
             options?: string[];
         };
         ApiResponseListPriceQuoteDto: {
@@ -4455,6 +4485,34 @@ export interface operations {
             };
         };
     };
+    conditionSqlPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConditionPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSqlPreviewResponse"];
+                };
+            };
+        };
+    };
     list_5: {
         parameters: {
             query?: never;
@@ -5320,7 +5378,9 @@ export interface operations {
     };
     attributes: {
         parameters: {
-            query?: never;
+            query?: {
+                scope?: string;
+            };
             header: {
                 /** @description Workspace hiện hành (bắt buộc) */
                 "X-Workspace-Id": number;

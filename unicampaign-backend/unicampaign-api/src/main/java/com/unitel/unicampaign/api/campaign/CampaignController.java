@@ -4,6 +4,7 @@ import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignDetailDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignReportDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRequest;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignSummaryDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ConditionPreviewRequest;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.TestSendRequest;
 import com.unitel.unicampaign.api.common.ApiPaths;
 import com.unitel.unicampaign.api.common.ApiResponse;
@@ -11,11 +12,13 @@ import com.unitel.unicampaign.api.common.CurrentUser;
 import com.unitel.unicampaign.api.common.PageParams;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
+import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -164,6 +167,17 @@ public class CampaignController {
             description = "Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED kèm lý do cho từng số × kênh.")
     public ApiResponse<List<TestSendResult>> testSend(@Valid @RequestBody TestSendRequest req) {
         return ApiResponse.ok(service.testSend(ws(), req.campaignId(), req.isdns()));
+    }
+
+    @PostMapping("/conditions/sql-preview")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục tiêu)",
+            description = "Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS "
+                    + "trên bảng staging, mốc bắt đầu hành trình hiện là :journey_start. Không truy vấn DB. Điều kiện sai → "
+                    + "400 kèm từng trường.")
+    public ApiResponse<SqlPreviewResponse> conditionSqlPreview(@Valid @RequestBody ConditionPreviewRequest req) {
+        ws();
+        return ApiResponse.ok(new SqlPreviewResponse(SegmentSqlBuilder.previewJourney(req.conditions())));
     }
 
     private long ws() {

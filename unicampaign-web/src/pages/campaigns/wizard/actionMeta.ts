@@ -59,6 +59,10 @@ export const ACTION_CHANNEL: Partial<Record<ActionType, Channel>> = {
 export const NEEDS_CONTENT: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_EMAIL', 'NOTIFICATION_USSD']
 /** Hành động viễn thông cần số lượng */
 export const NEEDS_AMOUNT: ActionType[] = ['TOP_UP', 'ADD_MONEY', 'ADD_PROMOTION', 'ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES']
+/** Hành động tặng có hạn dùng (số ngày) — khớp CampaignService.VALIDITY_TYPES (BE). */
+export const VALIDITY_TYPES: ActionType[] = ['ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES', 'ADD_PROMOTION']
+/** Trần hạn dùng — như BE (MAX_VALIDITY_DAYS) và AddDays của cộng thử CGGW. */
+export const MAX_VALIDITY_DAYS = 3650
 export const AMOUNT_UNIT: Partial<Record<ActionType, string>> = {
   TOP_UP: 'Kip',
   ADD_MONEY: 'Kip',

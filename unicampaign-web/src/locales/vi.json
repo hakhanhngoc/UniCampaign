@@ -227,6 +227,11 @@
     "IN": "thuộc",
     "IS_NULL": "rỗng"
   },
+  "opEvent": {
+    "EQ": "đã đăng ký",
+    "NEQ": "chưa đăng ký",
+    "IN": "đã đăng ký một trong"
+  },
   "attr": {
     "province_code_active": "Tỉnh kích hoạt",
     "customer_age": "Tuổi khách hàng",
@@ -246,7 +251,12 @@
     "balance_basic": "Số dư TK chính",
     "province": "Tỉnh",
     "package": "Gói cước",
-    "g_volume_gb": "Data (GB)"
+    "g_volume_gb": "Data (GB)",
+    "vas_registered": "Đăng ký gói VAS (từ khi vào hành trình)"
+  },
+  "condition": {
+    "packagePh": "Mã gói, vd 10K6S",
+    "sqlNote": "Thuộc tính sự kiện đọc bảng lads_stg_f013 (đồng bộ từ f013_vas_month_stream); :journey_start = lúc thuê bao vào hành trình."
   },
   "login": {
     "headline": "Chạm đúng khách hàng, đúng thời điểm.",
@@ -415,7 +425,8 @@
       "smsNoOpen": "SMS không đo lượt mở",
       "summary": "Tóm tắt",
       "rejected": "Chiến dịch bị từ chối",
-      "pendingNote": "Chiến dịch đang chờ phê duyệt — không thể chỉnh sửa trong lúc này."
+      "pendingNote": "Chiến dịch đang chờ phê duyệt — không thể chỉnh sửa trong lúc này.",
+      "validity": "hạn dùng {{n}} ngày"
     },
     "wizard": {
       "newTitle": "Tạo chiến dịch mới",
@@ -538,7 +549,10 @@
         "testLimit": "Giới hạn số khách hàng chạy thử phải là số nguyên từ 1 đến 1.000.",
         "eventTemplate": "Vui lòng chọn template sự kiện.",
         "sender": "Có hành động SMS chưa chọn đầu số gửi.",
-        "senderUnavailable": "Có hành động dùng đầu số / brand không còn dùng được — hãy chọn lại hoặc bỏ chọn."
+        "senderUnavailable": "Có hành động dùng đầu số / brand không còn dùng được — hãy chọn lại hoặc bỏ chọn.",
+        "validityDays": "Hạn dùng phải là số ngày nguyên từ 1 đến 3.650.",
+        "condition": "Có điều kiện gửi chưa nhập đủ giá trị.",
+        "goalCondition": "Có điều kiện đạt mục tiêu chưa nhập đủ giá trị."
       },
       "newGroup": "Tạo nhóm mới",
       "newGroupName": "Tên nhóm",
@@ -551,7 +565,17 @@
       "noSender": "Workspace chưa được cấp đầu số nào cho kênh này — liên hệ Super Admin.",
       "brand": "Brand",
       "brandDefault": "Brand mặc định",
-      "noBrand": "Chưa có brand WhatsApp nào cho workspace này, tin sẽ gửi bằng brand mặc định."
+      "noBrand": "Chưa có brand WhatsApp nào cho workspace này, tin sẽ gửi bằng brand mặc định.",
+      "validityDays": "Hạn dùng (ngày)",
+      "validityDaysHint": "Để trống = theo mặc định của gói trên OCS",
+      "validityDaysPh": "Mặc định",
+      "sendCondition": "Điều kiện gửi",
+      "sendConditionNone": "Gửi cho mọi thuê bao của nhóm",
+      "sendConditionHint": "Chỉ thực hiện bước này cho thuê bao thoả điều kiện tại thời điểm tới lượt (vd. vòng 2 chỉ gửi cho thuê bao chưa phát sinh data). Không có điều kiện = mọi thuê bao còn trong hành trình.",
+      "conditionCount": "{{count}} điều kiện",
+      "goalConditions": "Điều kiện đạt mục tiêu",
+      "goalConditionsHint": "Thuê bao thoả các điều kiện này trong thời gian ghi nhận được tính là đã chuyển đổi (vd. đã đăng ký gói 10K6S kể từ khi vào hành trình), theo dữ liệu OCS đồng bộ về hệ thống.",
+      "goalNoCondition": "Chưa có điều kiện đạt — hệ thống không tự ghi nhận được chuyển đổi, nên “Ngừng gửi cho khách hàng đã đạt mục tiêu” chưa có tác dụng."
     }
   },
   "approval": {

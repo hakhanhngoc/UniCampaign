@@ -191,6 +191,24 @@ export function useSegmentMembers(id: number | null, page: number) {
 export function useSegmentAttributes() {
   return useQuery({ queryKey: ['segment-attributes'], queryFn: () => request<SegmentAttribute[]>({ url: '/segment-attributes' }), staleTime: Infinity })
 }
+/** Thuộc tính cho điều kiện hành trình (điều kiện gửi / điều kiện đạt): như tệp QUERY + thuộc tính sự kiện. */
+export function useJourneyAttributes() {
+  return useQuery({
+    queryKey: ['segment-attributes', 'JOURNEY'],
+    queryFn: () => request<SegmentAttribute[]>({ url: '/segment-attributes', params: { scope: 'JOURNEY' } }),
+    staleTime: Infinity,
+  })
+}
+/** SQL của điều kiện hành trình (mốc bắt đầu hành trình hiện là :journey_start) — hàm thuần nên cache mãi. */
+export function useJourneySqlPreview(conditions: SegmentCondition[], enabled: boolean) {
+  return useQuery({
+    queryKey: ['journey-sql', useWs(), conditions],
+    queryFn: () => request<{ sql: string }>({ url: '/campaigns/conditions/sql-preview', method: 'POST', data: { conditions } }),
+    enabled,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  })
+}
 export function useEstimateSegment() {
   return useMutation({
     mutationFn: (conditions: SegmentCondition[]) =>

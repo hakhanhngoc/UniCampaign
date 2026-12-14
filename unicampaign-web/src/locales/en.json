@@ -227,6 +227,11 @@
     "IN": "in",
     "IS_NULL": "is empty"
   },
+  "opEvent": {
+    "EQ": "has registered",
+    "NEQ": "has not registered",
+    "IN": "has registered any of"
+  },
   "attr": {
     "province_code_active": "Activation province",
     "customer_age": "Customer age",
@@ -246,7 +251,12 @@
     "balance_basic": "Main balance",
     "province": "Province",
     "package": "Package",
-    "g_volume_gb": "Data (GB)"
+    "g_volume_gb": "Data (GB)",
+    "vas_registered": "VAS package registration (since journey start)"
+  },
+  "condition": {
+    "packagePh": "Package code, e.g. 10K6S",
+    "sqlNote": "Event attributes read lads_stg_f013 (synced from f013_vas_month_stream); :journey_start = when the subscriber entered the journey."
   },
   "login": {
     "headline": "Reach the right customer, at the right moment.",
@@ -415,7 +425,8 @@
       "smsNoOpen": "SMS opens aren't tracked",
       "summary": "Summary",
       "rejected": "Campaign rejected",
-      "pendingNote": "This campaign is pending approval — it can't be edited right now."
+      "pendingNote": "This campaign is pending approval — it can't be edited right now.",
+      "validity": "valid {{n}} days"
     },
     "wizard": {
       "newTitle": "New campaign",
@@ -538,7 +549,10 @@
         "testLimit": "The test customer limit must be a whole number from 1 to 1,000.",
         "eventTemplate": "Please choose an event template.",
         "sender": "An SMS action has no sender ID selected.",
-        "senderUnavailable": "An action uses a sender / brand that is no longer available — pick another one or clear it."
+        "senderUnavailable": "An action uses a sender / brand that is no longer available — pick another one or clear it.",
+        "validityDays": "Validity must be a whole number of days from 1 to 3,650.",
+        "condition": "A send condition is missing a value.",
+        "goalCondition": "A goal condition is missing a value."
       },
       "newGroup": "New group",
       "newGroupName": "Group name",
@@ -551,7 +565,18 @@
       "noSender": "This workspace has no sender for this channel yet — contact a Super Admin.",
       "brand": "Brand",
       "brandDefault": "Default brand",
-      "noBrand": "This workspace has no WhatsApp brand yet; messages go out under the default brand."
+      "noBrand": "This workspace has no WhatsApp brand yet; messages go out under the default brand.",
+      "validityDays": "Validity (days)",
+      "validityDaysHint": "Leave empty to use the package default on OCS",
+      "validityDaysPh": "Default",
+      "sendCondition": "Send condition",
+      "sendConditionNone": "Sent to every subscriber in the group",
+      "sendConditionHint": "Run this step only for subscribers who match these conditions when the step comes up (e.g. round 2 only for subscribers with no data usage). No conditions = everyone still in the journey.",
+      "conditionCount_one": "{{count}} condition",
+      "conditionCount_other": "{{count}} conditions",
+      "goalConditions": "Goal conditions",
+      "goalConditionsHint": "Subscribers who match these conditions within the attribution window count as converted (e.g. registered 10K6S since entering the journey), based on OCS data synced into the system.",
+      "goalNoCondition": "No goal condition — conversions can’t be recorded automatically, so “Stop messaging customers who reached the goal” has no effect yet."
     }
   },
   "approval": {

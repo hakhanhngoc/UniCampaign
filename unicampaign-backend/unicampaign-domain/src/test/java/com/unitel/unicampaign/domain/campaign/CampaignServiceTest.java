@@ -5,10 +5,12 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.EventTemplate;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
@@ -18,6 +20,9 @@ import com.unitel.unicampaign.domain.pricing.PriceQuote;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteItem;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.segment.Segment;
+import com.unitel.unicampaign.domain.segment.SegmentCondition;
+import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionJoin;
+import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionOperator;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentRepository;
 import com.unitel.unicampaign.domain.settings.SenderNumber;
@@ -74,7 +79,7 @@ class CampaignServiceTest {
 
     static ActionGroup smsGroup(String senderId) {
         return new ActionGroup("g", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
-                List.of(new CampaignAction("a", ActionType.NOTIFICATION_SMS, 0, senderId, null, "nội dung", null, null, null)));
+                List.of(new CampaignAction("a", ActionType.NOTIFICATION_SMS, 0, senderId, null, "nội dung", null, null, null, null, null)));
     }
 
     void readySegment(long users) {
@@ -92,7 +97,7 @@ class CampaignServiceTest {
 
     static ActionGroup group(int pct, boolean control, ActionType... types) {
         List<CampaignAction> actions = java.util.Arrays.stream(types)
-                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null, null, null)).toList();
+                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null, null, null, null, null)).toList();
         return new ActionGroup("g", control ? "Đối chứng" : "Nhóm A", pct, control, GroupMode.SEQUENTIAL, actions);
     }
 
@@ -422,6 +427,106 @@ class CampaignServiceTest {
 
         assertThat(service.create(5L, cmd("S5", null, null, null, null, null, List.of(smsGroup(null))), false, "a")
                 .getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    // ───────────── Hành trình: hạn dùng, điều kiện gửi, điều kiện đạt ─────────────
+
+    static SegmentCondition cond(String field, ConditionOperator op, String value, ConditionJoin join) {
+        return new SegmentCondition(field, op, value, null, join);
+    }
+
+    static CampaignAction action(String id, ActionType type, int delayMinutes, Integer validityDays, List<SegmentCondition> conds) {
+        boolean sms = type == ActionType.NOTIFICATION_SMS;
+        return new CampaignAction(id, type, delayMinutes, sms ? "Unitel" : null, null, sms ? "nội dung" : null, null,
+                sms ? null : BigDecimal.valueOf(500), null, validityDays, conds);
+    }
+
+    @Test
+    @DisplayName("Lưu: hạn dùng chỉ giữ cho tặng data / SMS / phút gọi / tiền KM; điều kiện gửi và điều kiện đạt null → rỗng")
+    void normalizesJourneyFields() {
+        readySegment(100);
+        List<CampaignAction> actions = List.of(
+                action("d", ActionType.ADD_DATA, 0, 3, null),
+                action("s", ActionType.NOTIFICATION_SMS, 10080, 7,
+                        List.of(cond("g_volume", ConditionOperator.EQ, "0", ConditionJoin.AND))));
+        CampaignCommand cmd = new CampaignCommand("Hành trình", null, null, null, null, 9L, null, null, null,
+                List.of(new ActionGroup("g", "Nhóm B", 100, false, GroupMode.SEQUENTIAL, actions)), null,
+                new CampaignGoal(GoalMode.AUTO_OCS, "đăng ký 10K6S", 30, true, null, null),
+                null, null, null, null, null, null);
+
+        Campaign c = service.create(5L, cmd, false, "a");
+
+        List<CampaignAction> saved = c.getActionGroups().get(0).actions();
+        assertThat(saved.get(0).validityDays()).isEqualTo(3);
+        assertThat(saved.get(0).sendConditions()).isEmpty();
+        assertThat(saved.get(1).validityDays()).isNull();                   // SMS không có hạn dùng
+        assertThat(saved.get(1).sendConditions()).hasSize(1);
+        assertThat(c.getGoal().conditions()).isEmpty();
+        assertThat(service.create(5L, cmd("Không mục tiêu", null, null, null, null, null, List.of(smsGroup("Unitel"))), false, "a")
+                .getGoal()).isEqualTo(new CampaignGoal(GoalMode.NONE, null, 7, false, null, List.of()));
+    }
+
+    @Test
+    @DisplayName("Lưu nháp: quá 20 điều kiện gửi / điều kiện đạt → 400; điều kiện chưa đúng cú pháp vẫn lưu nháp được")
+    void conditionCountOnSave() {
+        readySegment(100);
+        List<SegmentCondition> many = java.util.Collections.nCopies(21, cond("g_volume", ConditionOperator.EQ, "0", ConditionJoin.AND));
+        CampaignCommand tooMany = new CampaignCommand("N", null, null, null, null, 9L, null, null, null,
+                List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(action("s", ActionType.NOTIFICATION_SMS, 0, null, many)))),
+                null, new CampaignGoal(GoalMode.AUTO_OCS, null, 30, true, null, many), null, null, null, null, null, null);
+        assertFields(() -> service.create(5L, tooMany, false, "a"), "actionGroups[0].actions[0].sendConditions", "goal.conditions");
+
+        CampaignCommand draft = new CampaignCommand("Nháp", null, null, null, null, 9L, null, null, null,
+                List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(action("s", ActionType.NOTIFICATION_SMS, 0, null,
+                        List.of(cond("g_volume", ConditionOperator.GT, "", ConditionJoin.AND)))))),
+                null, null, null, null, null, null, null, null);
+        assertThat(service.create(5L, draft, false, "a").getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt: hạn dùng ngoài 1..3650, điều kiện gửi sai thuộc tính / phép so sánh, điều kiện đạt thiếu giá trị → 400 từng trường")
+    void submitValidatesJourney() {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setActionGroups(List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
+                action("d", ActionType.ADD_DATA, 0, 0, List.of(cond("khong_co", ConditionOperator.EQ, "1", ConditionJoin.AND))),
+                action("s", ActionType.NOTIFICATION_SMS, 10080, null,
+                        List.of(cond("vas_registered", ConditionOperator.GT, "10K6S", ConditionJoin.AND)))))));
+        c.setGoal(new CampaignGoal(GoalMode.AUTO_OCS, null, 30, true, null,
+                List.of(cond("g_volume", ConditionOperator.GT, "", ConditionJoin.AND))));
+
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true),
+                "actionGroups[0].actions[0].validityDays",
+                "actionGroups[0].actions[0].sendConditions[0].field",
+                "actionGroups[0].actions[1].sendConditions[0].operator",
+                "goal.conditions[0].value");
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt CAMP_01: Round 2 chỉ gửi khi chưa dùng data, Round 3 khi chưa đăng ký 10K6S, mục tiêu data > 0 hoặc đăng ký → hợp lệ")
+    void submitAcceptsCamp01Journey() {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setActionGroups(List.of(new ActionGroup("g", "Nhóm B", 100, false, GroupMode.SEQUENTIAL, List.of(
+                action("r1", ActionType.NOTIFICATION_SMS, 0, null, List.of()),
+                action("gift", ActionType.ADD_DATA, 0, 3, List.of()),
+                action("r2", ActionType.NOTIFICATION_SMS, 10080, null, List.of(
+                        cond("g_volume", ConditionOperator.EQ, "0", ConditionJoin.AND),
+                        cond("g_volume", ConditionOperator.IS_NULL, null, ConditionJoin.OR))),
+                action("r3", ActionType.NOTIFICATION_SMS, 10080, null, List.of(
+                        cond("vas_registered", ConditionOperator.NEQ, "10K6S", ConditionJoin.AND)))))));
+        c.setGoal(new CampaignGoal(GoalMode.AUTO_OCS, null, 30, true, null, List.of(
+                cond("g_volume", ConditionOperator.GT, "0", ConditionJoin.AND),
+                cond("vas_registered", ConditionOperator.EQ, "10K6S", ConditionJoin.OR))));
+
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
+
+        // Mục tiêu MANUAL_FILE không đo theo điều kiện → bỏ qua điều kiện còn sót lại
+        c.setGoal(new CampaignGoal(GoalMode.MANUAL_FILE, null, 30, true, null,
+                List.of(cond("khong_co", ConditionOperator.EQ, "1", ConditionJoin.AND))));
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
     }
 
     // ───────────── QA DEV-010: không tự duyệt / từ chối ─────────────

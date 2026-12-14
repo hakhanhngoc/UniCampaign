@@ -181,7 +181,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED) | SUBMIT · UPDATE · CREATE · DELETE |
 | | POST `/campaigns/test-send` `{campaignId?, isdns[1..20]}` | CREATE |
 | Phê duyệt | GET `/campaign-approvals`; POST `/campaign-approvals/{id}/approve` · `/reject` `{reason}` (bắt buộc) | CAMPAIGN_APPROVE |
-| Tệp KH | GET `/segment-attributes`; GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
+| Tệp KH | GET `/segment-attributes` (`?scope=JOURNEY` thêm thuộc tính sự kiện cho điều kiện hành trình — §14); GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
 | | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB — đuôi khác, kể cả `.txt`, → 400 `SEGMENT_FILE_INVALID`), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
 | | POST `/segments/sql-preview` — cùng body với `/estimate` (`{conditions}`), trả `{sql}`: câu `SELECT isdn FROM lads_subscriber_profile WHERE …` do chính bộ dựng WHERE sinh ra, giá trị điền sẵn thành literal (chuỗi `'…'` nhân đôi nháy, số, `TRUE/FALSE`, `DATE '…'`), mỗi điều kiện một dòng. Chỉ để xem — khi chạy thật BE luôn bind tham số. Không truy vấn DB; điều kiện sai → 400 `VALIDATION_ERROR` kèm `errors[{field: "conditions[i]…"}]` như khi tạo tệp | SEGMENT_MANAGE |
 | | GET `/segments/import-template` — file mẫu `.xlsx` (không bọc envelope, `Content-Disposition: attachment; filename=segment-template.xlsx`): sheet đầu, dòng 1 `ISDN`, 2 số mẫu hợp lệ; import nguyên file → 2 thuê bao (QA DEV-013) | SEGMENT_MANAGE |
@@ -361,3 +361,22 @@ Request (theo mẫu đang chạy ở hệ thống khác của Unitel): `POST <ur
 Phản hồi: CGGW trả SOAP 1.2, phần tử gói tên `methodResponse` → đọc `return`, `ErrorCode`, `Description` theo tên. 401/403 → `AUTH_FAILED`; SOAP Fault → `REJECTED`; HTTP khác 200 → `REJECTED`; không có `return` → `PROTOCOL_ERROR`. `processCharging`: `OK` khi `return = 0` và `ErrorCode` rỗng / 0, còn lại `REJECTED` kèm nguyên văn. `ProcessAuthen`: có `return` là `OK` kèm nguyên văn — ý nghĩa mã chưa được đội CGGW xác nhận (tài khoản thử trả `return=202`, 2026-12-09), nên tài khoản chỉ chắc đúng khi cộng thử thành công.
 
 Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.chargingNotConfigured`). Audit mới: action `TEST_CHARGE`, entity `CHARGING_GATEWAY`.
+
+## 14. Điều kiện hành trình chiến dịch (BE có từ 2026-12-14 — migration V12)
+
+Thêm vào JSON hành động / mục tiêu của chiến dịch (`CampaignInput` / `CampaignDetail`, không đổi bảng `LADS_CAMPAIGN`). Body cũ không có các trường này vẫn hợp lệ.
+
+```ts
+CampaignAction += { validityDays?: number | null      // hạn dùng (ngày) của quà; chỉ ADD_DATA, ADD_SMS, ADD_CALL_MINUTES, ADD_PROMOTION — loại khác BE lưu null
+                    sendConditions?: SegmentCondition[] } // điều kiện gửi bước này; thiếu / null → []
+CampaignGoal   += { conditions?: SegmentCondition[] }   // điều kiện đạt mục tiêu (chế độ AUTO_OCS); thiếu / null → []
+```
+
+- **Thuộc tính dùng được**: mọi thuộc tính tệp QUERY (§9, `LADS_SUBSCRIBER_PROFILE`) + thuộc tính sự kiện. Hiện có một: `vas_registered` (nhóm / kiểu `EVENT`, phép `EQ | NEQ | IN`, giá trị = mã gói ≤ 64 ký tự, `IN` = danh sách cách dấu phẩy). Nghĩa: thuê bao có dòng trong `LADS_STG_F013` với `vas_service` = mã gói và `sta_datetime` ≥ lúc thuê bao vào hành trình (`NEQ` = không có dòng nào như thế). AND ưu tiên hơn OR, không có ngoặc như tệp QUERY — "(A hoặc B) và C" phải viết `A AND C OR B AND C`.
+- **Kiểm tra**: lưu nháp chỉ chặn danh sách > 20 điều kiện (400 `VALIDATION_ERROR`, `errors[{field: "actionGroups[i].actions[j].sendConditions" | "goal.conditions"}]`, key `error.validation.segmentTooMany`). Gửi duyệt kiểm thêm: `validityDays` 1..3650 (`actionGroups[i].actions[j].validityDays`, key `error.validation.validityDays`); cú pháp từng điều kiện như tạo tệp, đường dẫn `actionGroups[i].actions[j].sendConditions[k].field|operator|value` và `goal.conditions[k]…` — điều kiện đạt chỉ kiểm khi `goal.mode = AUTO_OCS`. AUTO_OCS không có điều kiện đạt vẫn gửi duyệt được (FE cảnh báo: chưa đo được chuyển đổi tự động).
+- `GET /segment-attributes?scope=JOURNEY` — như không có `scope` cộng thêm `{field: 'vas_registered', group: 'EVENT', dataType: 'EVENT', options: []}`. Thuộc tính sự kiện **không** dùng được cho tệp (`/segments`, `/segments/estimate`, `/segments/sql-preview` → 400).
+- `POST /campaigns/conditions/sql-preview` `{conditions: SegmentCondition[1..20]}` → `{sql}` — quyền `CAMPAIGN_CREATE` hoặc `CAMPAIGN_UPDATE`, cần `X-Workspace-Id`. Như `/segments/sql-preview` nhưng thuộc tính sự kiện thành `EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn AND e.vas_service = … AND e.sta_datetime >= :journey_start)`. Không truy vấn DB; điều kiện sai → 400 kèm `errors[{field: "conditions[i]…"}]`.
+
+Bảng `LADS_STG_F013` (V12): `ISDN VARCHAR(20) NOT NULL, VAS_SERVICE VARCHAR(64) NOT NULL, DESCRIPTION VARCHAR(255), STA_DATETIME TIMESTAMPTZ, AMOUNT NUMERIC(14,2), RUN_ID BIGINT, SNAPSHOT_DATE DATE`, index `(ISDN, VAS_SERVICE, STA_DATETIME)` và `(SNAPSHOT_DATE)`. Nạp bằng tiến trình đồng bộ §12: nguồn BI `f013_vas_month_stream` → đích `lads_stg_f013`, `APPEND_SNAPSHOT` hằng ngày; câu SELECT đặt alias đúng tên cột (`isdn, vas_service, description, sta_datetime, amount`). `sta_datetime` dạng chuỗi `yyyyMMddHHmmss` hoặc `yyyyMMdd` được đổi sang thời điểm theo múi giờ của BE (container prod `Asia/Vientiane`).
+
+Giới hạn hiện tại: BE mới lưu, kiểm tra và cho xem SQL. Xét điều kiện gửi lúc tới lượt từng bước, ghi nhận chuyển đổi theo điều kiện đạt, dừng gửi khi đạt (`stopOnGoal`) / sau N lần không phản hồi (`maxNoResponse`) và truyền `validityDays` thành `AddDays` của CGGW thuộc engine đợt 3.

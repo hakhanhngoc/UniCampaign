@@ -2,6 +2,7 @@ package com.unitel.unicampaign.api.segment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.segment.EventAttribute;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.segment.SegmentAttribute;
@@ -51,6 +52,11 @@ public final class SegmentDtos {
                                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> options) {
         public static SegmentAttributeDto from(SegmentAttribute a) {
             return new SegmentAttributeDto(a.field(), a.group(), a.dataType(), a.options());
+        }
+
+        /** Thuộc tính sự kiện (điều kiện hành trình): group / dataType EVENT, giá trị nhập tự do (mã gói…). */
+        public static SegmentAttributeDto from(EventAttribute a) {
+            return new SegmentAttributeDto(a.field(), AttributeGroup.EVENT, AttributeDataType.EVENT, List.of());
         }
     }
 

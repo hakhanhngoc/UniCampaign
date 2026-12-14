@@ -1,9 +1,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, GripVertical, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ChevronDown, Code, Filter, GripVertical, Plus, Trash2 } from 'lucide-react'
 import type { ActionGroup, ActionType, CampaignAction, SenderChannel } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
-import { useAvailableSenders, type AvailableSenderCodes } from '@/features/campaign/api'
+import { useAvailableSenders, useJourneyAttributes, type AvailableSenderCodes } from '@/features/campaign/api'
+import { ConditionRows, SqlPreview } from '@/components/common/ConditionEditor'
+import { isComplete } from '@/lib/conditions'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -12,13 +14,13 @@ import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/common/dialogs'
 import { cn } from '@/lib/utils'
-import { actionIcon, AMOUNT_UNIT, matchSender, NEEDS_AMOUNT, NEEDS_CONTENT, SENDER_CHANNEL_OF, SMS_PARAMS, WA_TEMPLATES } from './actionMeta'
+import { actionIcon, AMOUNT_UNIT, matchSender, MAX_VALIDITY_DAYS, NEEDS_AMOUNT, NEEDS_CONTENT, SENDER_CHANNEL_OF, SMS_PARAMS, VALIDITY_TYPES, WA_TEMPLATES } from './actionMeta'
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 /** `smsSender`: đầu số SMS mặc định (đầu tiên workspace được dùng); null = để trống, wizard tự điền khi kiểm tra / lưu. */
 export function newAction(type: ActionType, smsSender: string | null = null): CampaignAction {
-  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null }
+  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null, validityDays: null, sendConditions: [] }
 }
 export function newGroup(name: string, allocationPercent: number, isControl = false, smsSender: string | null = null): ActionGroup {
   return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS', smsSender)] }
@@ -49,9 +51,13 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
       if (a.type === 'NOTIFICATION_SMS' && (a.content?.length ?? 0) > 459) return 'campaign.wizard.err.smsLong'
       if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'
       if (NEEDS_AMOUNT.includes(a.type) && !(Number(a.amount) > 0)) return 'campaign.wizard.err.amount'
+      if (VALIDITY_TYPES.includes(a.type) && a.validityDays != null && !validValidity(a.validityDays)) return 'campaign.wizard.err.validityDays'
+      if (!g.isControl && a.sendConditions?.length && !a.sendConditions.every(isComplete)) return 'campaign.wizard.err.condition'
     }
   return null
 }
+
+const validValidity = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_VALIDITY_DAYS
 
 /** Chọn đầu số cho hành động SMS (bắt buộc) / USSD, brand WhatsApp (không bắt buộc) — chỉ đầu số workspace được dùng. */
 function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction; channel: SenderChannel; defaultSms: string | null; onChange: (a: CampaignAction) => void }) {
@@ -158,16 +164,87 @@ function ActionEditor({
           </Field>
         )}
         {NEEDS_AMOUNT.includes(a.type) && (
-          <Field label={`${t('campaign.wizard.amount')} (${AMOUNT_UNIT[a.type]})`} required>
-            <Input type="number" min={0} step="any" value={a.amount ?? 0} onChange={(e) => onChange({ ...a, amount: Number(e.target.value) })} className="max-w-48" />
-          </Field>
+          <div className="flex flex-wrap items-start gap-4">
+            <Field label={`${t('campaign.wizard.amount')} (${AMOUNT_UNIT[a.type]})`} required className="w-48">
+              <Input type="number" min={0} step="any" value={a.amount ?? 0} onChange={(e) => onChange({ ...a, amount: Number(e.target.value) })} />
+            </Field>
+            {VALIDITY_TYPES.includes(a.type) && (
+              <Field
+                label={t('campaign.wizard.validityDays')}
+                hint={t('campaign.wizard.validityDaysHint')}
+                error={a.validityDays != null && !validValidity(a.validityDays) ? t('campaign.wizard.err.validityDays') : null}
+                className="w-48"
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  max={MAX_VALIDITY_DAYS}
+                  step={1}
+                  value={a.validityDays ?? ''}
+                  placeholder={t('campaign.wizard.validityDaysPh')}
+                  onChange={(e) => onChange({ ...a, validityDays: e.target.value === '' ? null : Number(e.target.value) })}
+                />
+              </Field>
+            )}
+          </div>
         )}
         {(a.type === 'ADD_PACKAGE' || a.type === 'REGISTER_CRBT' || a.type === 'REGISTER_LAOTV') && (
           <Field label={t('campaign.wizard.packageCode')}>
             <Input value={a.packageCode ?? ''} onChange={(e) => onChange({ ...a, packageCode: e.target.value })} className="max-w-60 font-mono" placeholder="M50" />
           </Field>
         )}
+        <SendConditions a={a} onChange={onChange} />
       </div>
+    </div>
+  )
+}
+
+/**
+ * "Điều kiện gửi" của một hành động: chỉ thực hiện bước này cho thuê bao thoả điều kiện lúc tới lượt (vd. vòng 2
+ * chỉ gửi cho thuê bao chưa phát sinh data). Trống = mọi thuê bao của nhóm. Mặc định thu gọn khi chưa có điều kiện.
+ */
+function SendConditions({ a, onChange }: { a: CampaignAction; onChange: (a: CampaignAction) => void }) {
+  const { t } = useTranslation()
+  const conds = a.sendConditions ?? []
+  const [open, setOpen] = React.useState(conds.length > 0)
+  const [showSql, setShowSql] = React.useState(false)
+  const attrs = useJourneyAttributes()
+  const panelId = `send-cond-${a.id}`
+  return (
+    <div className="rounded-lg border border-dashed">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
+      >
+        <Filter className="size-4 text-muted-foreground" />
+        <span className="font-medium">{t('campaign.wizard.sendCondition')}</span>
+        <span className="text-xs text-muted-foreground">{conds.length ? t('campaign.wizard.conditionCount', { count: conds.length }) : t('campaign.wizard.sendConditionNone')}</span>
+        <ChevronDown className={cn('ml-auto size-4 text-muted-foreground transition', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div id={panelId} className="border-t px-3 pt-2 pb-3">
+          <p className="mb-3 text-xs text-muted-foreground">{t('campaign.wizard.sendConditionHint')}</p>
+          <ConditionRows
+            conditions={conds}
+            onChange={(c) => onChange({ ...a, sendConditions: c })}
+            attributes={attrs.data}
+            minRows={0}
+            addDefault={{ field: 'g_volume', operator: 'EQ', value: '', join: 'AND' }}
+            toolbar={
+              conds.length > 0 && (
+                <Button variant={showSql ? 'soft' : 'ghost'} size="sm" aria-pressed={showSql} aria-controls={`${panelId}-sql`} onClick={() => setShowSql((v) => !v)}>
+                  <Code />
+                  {t('segment.viewSql')}
+                </Button>
+              )
+            }
+          />
+          {showSql && conds.length > 0 && <SqlPreview id={`${panelId}-sql`} scope="journey" conditions={conds} />}
+        </div>
+      )}
     </div>
   )
 }

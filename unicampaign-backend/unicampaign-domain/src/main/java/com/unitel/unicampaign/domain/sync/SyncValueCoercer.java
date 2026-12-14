@@ -24,6 +24,8 @@ final class SyncValueCoercer {
     private static final Set<String> TRUE_WORDS = Set.of("1", "true", "t", "y", "yes");
     private static final Set<String> FALSE_WORDS = Set.of("0", "false", "f", "n", "no");
     private static final DateTimeFormatter BASIC_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+    /** Thời điểm dạng gọn của BI / luồng Kafka (vd f013 sta_datetime = 20260701093015). */
+    private static final DateTimeFormatter COMPACT_TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final DateTimeFormatter SQL_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd[ ]['T']HH:mm[:ss][.SSSSSSSSS][.SSSSSS][.SSS][.S]");
 
     private SyncValueCoercer() {
@@ -147,6 +149,14 @@ final class SyncValueCoercer {
         try {
             if (s.length() == 10) {
                 return LocalDate.parse(s).atStartOfDay();
+            }
+            if (s.chars().allMatch(Character::isDigit)) {
+                if (s.length() == 14) {
+                    return LocalDateTime.parse(s, COMPACT_TIMESTAMP);     // yyyyMMddHHmmss
+                }
+                if (s.length() == 8) {
+                    return LocalDate.parse(s, BASIC_DATE).atStartOfDay(); // yyyyMMdd
+                }
             }
             return LocalDateTime.parse(s, SQL_TIMESTAMP);
         } catch (DateTimeParseException e) {

@@ -38,6 +38,7 @@ import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent } from 
 import { cn } from '@/lib/utils'
 import { useCampaignOps } from './campaignActions'
 import { actionIcon } from './wizard/actionMeta'
+import { ConditionSummary } from '@/components/common/ConditionEditor'
 
 type Metric = 'sent' | 'opens' | 'clicks' | 'conversions'
 
@@ -245,7 +246,18 @@ function GroupBlock({ g }: { g: ActionGroup }) {
                     {a.delayMinutes > 0 && <span className="text-xs font-normal text-muted-foreground">+{Math.round(a.delayMinutes / 60)}h</span>}
                   </div>
                   {a.content && <p className="mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] whitespace-pre-wrap text-foreground/85">{a.content}</p>}
-                  {a.amount != null && <p className="mt-1 text-[13px] text-muted-foreground">{t('campaign.wizard.amount')}: {fmtNumber(a.amount)}</p>}
+                  {a.amount != null && (
+                    <p className="mt-1 text-[13px] text-muted-foreground">
+                      {t('campaign.wizard.amount')}: {fmtNumber(a.amount)}
+                      {a.validityDays != null && ` · ${t('campaign.detail.validity', { n: a.validityDays })}`}
+                    </p>
+                  )}
+                  {!!a.sendConditions?.length && (
+                    <div className="mt-1.5 rounded-lg border border-dashed px-3 py-1.5">
+                      <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t('campaign.wizard.sendCondition')}</div>
+                      <ConditionSummary conditions={a.sendConditions} />
+                    </div>
+                  )}
                 </div>
               </li>
             )
@@ -294,6 +306,15 @@ function ConfigTab({ c }: { c: CampaignDetail }) {
             </div>
           ))}
           {c.goal.description && <p className="rounded-lg bg-muted/60 px-3 py-2 text-[13px] text-foreground/80">{c.goal.description}</p>}
+          {c.goal.mode === 'AUTO_OCS' &&
+            (c.goal.conditions?.length ? (
+              <div className="rounded-lg border px-3 py-2">
+                <div className="text-xs text-muted-foreground">{t('campaign.wizard.goalConditions')}</div>
+                <ConditionSummary conditions={c.goal.conditions} className="mt-0.5" />
+              </div>
+            ) : (
+              <p className="rounded-lg border border-warning/25 bg-warning-soft/70 px-3 py-2 text-xs">{t('campaign.wizard.goalNoCondition')}</p>
+            ))}
         </CardContent>
       </Card>
     </div>

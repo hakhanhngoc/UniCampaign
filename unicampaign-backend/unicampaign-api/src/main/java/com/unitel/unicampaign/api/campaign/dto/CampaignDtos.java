@@ -16,6 +16,7 @@ import com.unitel.unicampaign.domain.campaign.DashboardService.ChannelStat;
 import com.unitel.unicampaign.domain.campaign.DashboardService.TrendPoint;
 import com.unitel.unicampaign.domain.common.Language;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.segment.SegmentCondition;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -107,6 +108,10 @@ public final class CampaignDtos {
     }
 
     public record ReasonRequest(@Size(max = 1000) String reason) {
+    }
+
+    /** Điều kiện hành trình cần xem SQL (điều kiện gửi một bước hoặc điều kiện đạt mục tiêu). */
+    public record ConditionPreviewRequest(@NotNull @Size(min = 1, max = 20) List<SegmentCondition> conditions) {
     }
 
     public record TestSendRequest(Long campaignId, @NotNull @Size(min = 1, max = 20) List<@NotBlank String> isdns) {

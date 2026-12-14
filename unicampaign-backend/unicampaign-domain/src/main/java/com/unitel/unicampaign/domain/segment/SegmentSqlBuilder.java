@@ -7,13 +7,17 @@ import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionJoin;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionOperator;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -24,6 +28,10 @@ import java.util.Set;
  * người dùng bind qua {@code ?}. Kết hợp theo thứ tự hiển thị, AND ưu tiên hơn OR như SQL chuẩn
  * ({@code a AND b OR c} = {@code (a AND b) OR c}). NEQ dùng {@code IS DISTINCT FROM} để thuê bao chưa có giá trị
  * (NULL) vẫn tính là "khác".
+ *
+ * <p>Điều kiện HÀNH TRÌNH chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu — {@link #buildJourney}) dùng
+ * cùng cú pháp, thêm thuộc tính sự kiện {@link EventAttribute}: EQ / IN = {@code EXISTS} bản ghi sự kiện có giá trị
+ * đó từ mốc bắt đầu hành trình, NEQ = {@code NOT EXISTS}. Câu sinh ra vẫn là WHERE trên LADS_SUBSCRIBER_PROFILE.
  */
 public final class SegmentSqlBuilder {
 
@@ -36,7 +44,13 @@ public final class SegmentSqlBuilder {
                     ConditionOperator.IS_NULL),
             AttributeDataType.NUMBER, EnumSet.allOf(ConditionOperator.class),
             AttributeDataType.BOOLEAN, EnumSet.of(ConditionOperator.EQ, ConditionOperator.NEQ, ConditionOperator.IS_NULL),
-            AttributeDataType.DATE, EnumSet.complementOf(EnumSet.of(ConditionOperator.IN)));
+            AttributeDataType.DATE, EnumSet.complementOf(EnumSet.of(ConditionOperator.IN)),
+            AttributeDataType.EVENT, EnumSet.of(ConditionOperator.EQ, ConditionOperator.NEQ, ConditionOperator.IN));
+
+    static final String PROFILE_TABLE = "lads_subscriber_profile";
+
+    /** Mốc bắt đầu hành trình trong câu xem trước ({@link #previewJourney}) — engine bind thời điểm thật. */
+    private enum Placeholder { JOURNEY_START }
 
     private SegmentSqlBuilder() {
     }
@@ -50,17 +64,52 @@ public final class SegmentSqlBuilder {
 
     /** Câu SELECT tương ứng điều kiện (giá trị điền sẵn) để hiển thị. Không cần DB; điều kiện sai → 400 như {@link #build}. */
     public static String preview(List<SegmentCondition> conditions) {
-        return "SELECT isdn\nFROM lads_subscriber_profile\nWHERE " + build(conditions).readable();
+        return "SELECT isdn\nFROM " + PROFILE_TABLE + "\nWHERE " + build(conditions).readable();
     }
 
     public static SqlFilter build(List<SegmentCondition> conditions) {
+        return build(conditions, false, null, "conditions");
+    }
+
+    /**
+     * WHERE của điều kiện hành trình cho engine: thuộc tính hồ sơ thuê bao như tệp QUERY, cộng thuộc tính sự kiện
+     * ({@link EventAttribute}) chỉ tính bản ghi từ {@code journeyStart} — mốc thuê bao bắt đầu hành trình. Cần ít nhất
+     * một điều kiện (danh sách rỗng nghĩa là "không lọc" — bên gọi tự bỏ qua).
+     */
+    public static SqlFilter buildJourney(List<SegmentCondition> conditions, Instant journeyStart) {
+        Objects.requireNonNull(journeyStart, "journeyStart");
+        return build(conditions, true, OffsetDateTime.ofInstant(journeyStart, ZoneOffset.UTC), "conditions");
+    }
+
+    /** Câu SELECT của điều kiện hành trình để hiển thị; mốc bắt đầu hành trình hiện thành {@code :journey_start}. */
+    public static String previewJourney(List<SegmentCondition> conditions) {
+        return "SELECT isdn\nFROM " + PROFILE_TABLE + "\nWHERE " + build(conditions, true, Placeholder.JOURNEY_START, "conditions").readable();
+    }
+
+    /**
+     * Kiểm tra điều kiện hành trình, trả lỗi với đường dẫn trường bắt đầu bằng {@code path} (vd
+     * {@code goal.conditions}) thay vì ném. Danh sách rỗng / null hợp lệ (không lọc).
+     */
+    public static List<FieldViolation> validateJourney(List<SegmentCondition> conditions, String path) {
+        if (conditions == null || conditions.isEmpty()) {
+            return List.of();
+        }
+        try {
+            build(conditions, true, Placeholder.JOURNEY_START, path);
+            return List.of();
+        } catch (UniCampaignException e) {
+            return e.getErrors();
+        }
+    }
+
+    private static SqlFilter build(List<SegmentCondition> conditions, boolean journey, Object journeyStart, String base) {
         List<FieldViolation> errors = new ArrayList<>();
         if (conditions == null || conditions.isEmpty()) {
-            throw UniCampaignException.validation(List.of(new FieldViolation("conditions", "error.validation.segmentNoCondition",
+            throw UniCampaignException.validation(List.of(new FieldViolation(base, "error.validation.segmentNoCondition",
                     "Cần ít nhất một điều kiện lọc")));
         }
         if (conditions.size() > MAX_CONDITIONS) {
-            throw UniCampaignException.validation(List.of(new FieldViolation("conditions", "error.validation.segmentTooMany",
+            throw UniCampaignException.validation(List.of(new FieldViolation(base, "error.validation.segmentTooMany",
                     "Tối đa " + MAX_CONDITIONS + " điều kiện", MAX_CONDITIONS)));
         }
         StringBuilder where = new StringBuilder();
@@ -68,29 +117,31 @@ public final class SegmentSqlBuilder {
         List<Object> params = new ArrayList<>();
         for (int i = 0; i < conditions.size(); i++) {
             SegmentCondition c = conditions.get(i);
-            String path = "conditions[" + i + "]";
-            Optional<SegmentAttribute> attr = SegmentAttribute.ofField(c == null ? null : c.field());
-            if (attr.isEmpty()) {
-                String f = c == null ? null : c.field();
+            String path = base + "[" + i + "]";
+            String f = c == null ? null : c.field();
+            Optional<SegmentAttribute> attr = SegmentAttribute.ofField(f);
+            Optional<EventAttribute> event = journey ? EventAttribute.ofField(f) : Optional.empty();
+            if (attr.isEmpty() && event.isEmpty()) {
                 errors.add(new FieldViolation(path + ".field", "error.validation.segmentField",
                         "Thuộc tính lọc không hợp lệ: " + f, String.valueOf(f)));
                 continue;
             }
-            SegmentAttribute a = attr.get();
+            String field = attr.map(SegmentAttribute::field).orElseGet(() -> event.get().field());
+            AttributeDataType type = attr.map(SegmentAttribute::dataType).orElse(AttributeDataType.EVENT);
             ConditionOperator op = c.operator();
-            if (op == null || !ALLOWED.get(a.dataType()).contains(op)) {
+            if (op == null || !ALLOWED.get(type).contains(op)) {
                 errors.add(new FieldViolation(path + ".operator", "error.validation.segmentOperator",
-                        "Phép so sánh " + op + " không dùng được cho " + a.field(), String.valueOf(op), a.field()));
+                        "Phép so sánh " + op + " không dùng được cho " + field, String.valueOf(op), field));
                 continue;
             }
             int mark = params.size();
             String expr;
             try {
-                expr = expression(a, op, c, params);
+                expr = attr.isPresent() ? expression(attr.get(), op, c, params) : eventExpression(event.get(), op, c, journeyStart, params);
             } catch (IllegalArgumentException e) {
                 params.subList(mark, params.size()).clear();
                 errors.add(new FieldViolation(path + ".value", "error.validation.segmentValue",
-                        "Giá trị không hợp lệ cho " + a.field(), a.field()));
+                        "Giá trị không hợp lệ cho " + field, field));
                 continue;
             }
             if (!where.isEmpty()) {
@@ -128,8 +179,46 @@ public final class SegmentSqlBuilder {
             case BigDecimal n -> n.toPlainString();
             case Boolean b -> b ? "TRUE" : "FALSE";
             case LocalDate d -> "DATE '" + d + "'";
+            case OffsetDateTime t -> "TIMESTAMPTZ '" + t + "'";
+            case Placeholder p -> ":journey_start";
             default -> throw new IllegalStateException("Kiểu tham số không hỗ trợ: " + v.getClass());
         };
+    }
+
+    /**
+     * {@code [NOT] EXISTS (SELECT 1 FROM <bảng sự kiện> e WHERE e.isdn = hồ sơ.isdn AND e.<cột giá trị> = ? AND
+     * e.<cột thời gian> >= ?)} — NEQ = NOT EXISTS, IN = một trong các giá trị. Tên bảng / cột lấy từ enum.
+     */
+    private static String eventExpression(EventAttribute a, ConditionOperator op, SegmentCondition c, Object journeyStart,
+                                          List<Object> params) {
+        StringBuilder sb = new StringBuilder(op == ConditionOperator.NEQ ? "NOT EXISTS (" : "EXISTS (")
+                .append("SELECT 1 FROM ").append(a.table()).append(" e WHERE e.isdn = ").append(PROFILE_TABLE)
+                .append(".isdn AND e.").append(a.valueColumn());
+        if (op == ConditionOperator.IN) {
+            List<String> raw = Arrays.stream(require(c.value()).split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+            if (raw.isEmpty() || raw.size() > MAX_IN_VALUES) {
+                throw new IllegalArgumentException("IN");
+            }
+            sb.append(" IN (");
+            for (int i = 0; i < raw.size(); i++) {
+                sb.append(i == 0 ? "?" : ", ?");
+                params.add(eventValue(raw.get(i)));
+            }
+            sb.append(')');
+        } else {
+            sb.append(" = ?");
+            params.add(eventValue(c.value()));
+        }
+        params.add(journeyStart);
+        return sb.append(" AND e.").append(a.timeColumn()).append(" >= ?)").toString();
+    }
+
+    private static String eventValue(String raw) {
+        String v = require(raw).trim();
+        if (v.length() > MAX_STRING) {
+            throw new IllegalArgumentException("too long");
+        }
+        return v;
     }
 
     private static String expression(SegmentAttribute a, ConditionOperator op, SegmentCondition c, List<Object> params) {
@@ -190,7 +279,7 @@ public final class SegmentSqlBuilder {
                 default -> throw new IllegalArgumentException(v);
             };
             case DATE -> LocalDate.parse(v);
-            case STRING -> {
+            case STRING, EVENT -> {
                 if (v.length() > MAX_STRING) {
                     throw new IllegalArgumentException("too long");
                 }

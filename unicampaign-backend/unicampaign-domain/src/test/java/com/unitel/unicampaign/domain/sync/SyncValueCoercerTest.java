@@ -30,6 +30,14 @@ class SyncValueCoercerTest {
     }
 
     @Test
+    @DisplayName("Thời điểm dạng gọn của BI / Kafka: yyyyMMddHHmmss và yyyyMMdd vào cột timestamp")
+    void compactTimestamps() {
+        assertThat(coerce("20260701093015", "timestamp with time zone")).isEqualTo(LocalDateTime.of(2026, 7, 1, 9, 30, 15));
+        assertThat(coerce("20260701", "timestamp without time zone")).isEqualTo(LocalDateTime.of(2026, 7, 1, 0, 0));
+        assertThatThrownBy(() -> coerce("20261301093015", "timestamp with time zone")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @DisplayName("Số từ Oracle → cờ boolean / chữ; số lẻ vào cột nguyên làm tròn như PostgreSQL")
     void numbersFromOracle() {
         assertThat(coerce(new BigDecimal("1"), "boolean")).isEqualTo(true);

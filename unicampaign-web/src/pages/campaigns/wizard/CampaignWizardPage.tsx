@@ -20,6 +20,8 @@ import { fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
 import { NewGroupButton } from './NewGroupButton'
+import { GoalConditions } from './GoalConditions'
+import { isComplete } from '@/lib/conditions'
 import { ACTION_CHANNEL, EVENT_TEMPLATES, withDefaultSender } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
@@ -53,7 +55,7 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
     actionGroups: [newGroup(`${t('campaign.wizard.group')} A`, 100)],
     // silentHours để trống: mặc định theo cấu hình hệ thống GET /settings/notification (QA DEV-015), xem `silent`
     schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), sendTime: '09:00', every: 1, unit: 'WEEK', weekdays: [1] },
-    goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3 },
+    goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3, conditions: [] },
     budget: { expected: 0, max: null },
     // R1 (SRS 3.2.1.4.1): người dùng tự nhập giới hạn chạy thử — không điền sẵn
     testLimit: null,
@@ -169,6 +171,8 @@ export default function CampaignWizardPage() {
       if (draft.schedule.type !== 'NOW' && !draft.schedule.startAt) return 'campaign.wizard.err.start'
       if (draft.schedule.endAt && draft.schedule.startAt && draft.schedule.endAt <= draft.schedule.startAt) return 'campaign.wizard.err.endBeforeStart'
     }
+    // Điều kiện đạt chỉ dùng ở chế độ tự động; BE cũng bỏ qua ở chế độ khác
+    if (s === 'goal' && draft.goal.mode === 'AUTO_OCS' && !(draft.goal.conditions ?? []).every(isComplete)) return 'campaign.wizard.err.goalCondition'
     if (s === 'review' && draft.budget.max != null && draft.budget.max > 0 && draft.budget.max < expected) return 'campaign.wizard.err.budget'
     return null
   }
@@ -248,7 +252,8 @@ export default function CampaignWizardPage() {
           </Button>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+      {/* Màn hẹp: cột minmax(0,1fr) để thanh bước cuộn ngang trong khung thay vì nới cả trang (cột auto nở theo nhãn nowrap) */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <Stepper step={step} done={done} onGo={go} />
         </aside>
@@ -428,6 +433,11 @@ export default function CampaignWizardPage() {
                   </RadioGroup>
                   {draft.goal.mode !== 'NONE' && (
                     <div className="grid gap-4 md:grid-cols-2">
+                      {draft.goal.mode === 'AUTO_OCS' && (
+                        <div className="md:col-span-2">
+                          <GoalConditions conditions={draft.goal.conditions ?? []} onChange={(c) => set('goal', { ...draft.goal, conditions: c })} />
+                        </div>
+                      )}
                       <Field label={t('campaign.wizard.goalDesc')} className="md:col-span-2">
                         <Textarea rows={2} value={draft.goal.description} onChange={(e) => set('goal', { ...draft.goal, description: e.target.value })} placeholder={t('campaign.wizard.goalDescPh')} />
                       </Field>
