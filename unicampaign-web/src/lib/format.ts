@@ -24,6 +24,12 @@ export function fmtPercent(ratio: number | null | undefined, digits = 1) {
   return new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: digits }).format(ratio)
 }
 
+/** Chênh lệch có dấu theo locale: 4.4 → "+4,4", -0.5 → "-0,5", 0 → "0,0" (vd. uplift tính bằng điểm %). */
+export function fmtSigned(v: number | null | undefined, digits = 1) {
+  if (v == null || Number.isNaN(v)) return '—'
+  return new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'exceptZero' }).format(v)
+}
+
 /** Tiền Kip */
 export function fmtKip(v: number | null | undefined) {
   if (v == null || Number.isNaN(v)) return '—'

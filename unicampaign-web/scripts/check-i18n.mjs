@@ -31,7 +31,7 @@ const DYNAMIC = {
   'campaign.type': ['STATIC', 'EVENT', 'STATIC_desc', 'EVENT_desc'],
   'campaign.ops': ['submitDone', 'pauseDone', 'resumeDone', 'cancelDone', 'duplicateDone'],
   'campaign.detail.bucket': ['DAY', 'WEEK', 'MONTH'],
-  'campaign.history': ['CREATE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL'],
+  'campaign.history': ['CREATE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'START', 'COMPLETE'],
   'campaign.event': ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY'],
   'campaign.wizard.steps': ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'],
   'campaign.wizard.stepDesc': ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'],

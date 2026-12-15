@@ -34,13 +34,19 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
-import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent } from '@/lib/format'
+import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useCampaignOps } from './campaignActions'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 
 type Metric = 'sent' | 'opens' | 'clicks' | 'conversions'
+
+/** Uplift (điểm %) dương = xanh, âm = đỏ, bằng 0 (sau khi làm tròn 1 số lẻ như fmtSigned) = trung tính. */
+const upliftTone = (v: number) => {
+  const r = Math.round(v * 10)
+  return r > 0 ? 'text-success' : r < 0 ? 'text-danger' : 'text-muted-foreground'
+}
 
 function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
@@ -203,7 +209,7 @@ function ReportTab({ c }: { c: CampaignDetail }) {
                     </td>
                     <td className="px-3 py-3 text-right tabular">{fmtNumber(g.target)}</td>
                     <td className="px-3 py-3 text-right tabular">{fmtPercent(g.conversionRate)}</td>
-                    <td className="px-5 py-3 text-right whitespace-nowrap tabular">{g.uplift == null ? '—' : <span className="font-semibold text-success">+{g.uplift.toFixed(1)} pp</span>}</td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap tabular">{g.uplift == null ? '—' : <span className={cn('font-semibold', upliftTone(g.uplift))}>{fmtSigned(g.uplift)} pp</span>}</td>
                   </tr>
                 ))}
               </tbody>

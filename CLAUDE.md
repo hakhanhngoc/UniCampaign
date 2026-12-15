@@ -55,6 +55,15 @@ There is no test runner in the FE. Verify UI changes against a running BE (local
 
 The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) — otherwise the BE's CORS filter 403s whenever Vite auto-increments to a port outside the whitelist (BOC hit this as troubleshooting #3).
 
+### ⚠️ HIGH PRIORITY — every UI change must also update Figma (user rule 2026-12-15)
+Whenever a screen, field, column, label, state or dialog changes in `unicampaign-web`, update the Figma design to match **in the same task**. A UI task is not done until Figma matches. The screens are drawn by a local Figma dev plugin that lives outside this public repo (`D:\UniCampain\unicampaign-figma-plugin`; its README lists the plugin-API gotchas).
+1. Edit the matching screen in `src/*.js`. Frames 01–06 were drawn via MCP, so patch those in `patchBase()`.
+2. Run `node build.mjs`, then `node tools/mock-figma.mjs code.js <group>`.
+3. Run that group in Figma Desktop: Plugins → Development → UniCampaign – vẽ màn hình.
+4. Export the affected frames and check them.
+
+If Figma can't be updated in that task, say so explicitly in the reply.
+
 ### No mock data (user decision 2026-11-28)
 MSW, `src/mocks/`, `public/mockServiceWorker.js`, `.env.mock`, `dev:mock` and `VITE_API_MODE` were **removed**: the FE always calls the real BE and every screen shows DB data. Don't reintroduce fixtures or fake numbers; where a backend source doesn't exist yet (sending engine, OCS/BI sync — đợt 3) the BE returns honest zeros/empty and the UI shows that. The only "demo" data is what `DevDataSeeder` writes into the DB (dev/uat profiles). Hooks for campaigns, approvals, segments, dashboard and sending settings live in `src/features/campaign/api.ts`.
 
