@@ -375,7 +375,11 @@ export interface DashboardSummary {
   pendingApprovals: Metric
   totalCampaigns: Metric
   reachedCustomers: Metric
+  /** Số ngày của khoảng from..to (tính cả hai đầu) */
   periodDays: number
+  /** Khoảng BE đã áp dụng, yyyy-MM-dd */
+  from: string
+  to: string
 }
 
 /** Dashboard Super Admin toàn hệ thống — GET /admin/dashboard/summary (QA DEV-022) */

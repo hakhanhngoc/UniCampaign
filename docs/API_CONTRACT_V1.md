@@ -173,8 +173,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 
 | Nhóm | Endpoint | Quyền |
 |---|---|---|
-| Tổng quan | GET `/dashboard/summary?periodDays`, `/dashboard/trend?days`, `/dashboard/channels` | REPORT_VIEW |
-| | `summary.runningCampaigns` có `previousTotal` = số đang chạy tại T₀ = now − periodDays (dựng từ lịch sử chiến dịch) và `growth`; `totalCampaigns` như cũ — công thức `growth` như §10 (QA DEV-016) | |
+| Tổng quan | GET `/dashboard/summary`, `/dashboard/trend`, `/dashboard/channels` — cùng tham số `from`, `to` (xem dưới bảng) | REPORT_VIEW |
 | Nhóm | GET / POST `/campaign-groups` | VIEW / CREATE |
 | Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report` | CAMPAIGN_VIEW / REPORT_VIEW |
 | | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
@@ -188,6 +187,16 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | Cài đặt | GET `/settings/notification` (chính sách gửi chung) | đăng nhập |
 | | PUT `/settings/notification` | SUPER_ADMIN |
 | | Đầu số + cấu hình từng đầu số: xem §11 (`/settings/sender-numbers…`; danh sách đầy đủ chỉ SUPER_ADMIN, wizard dùng `/available`) | |
+
+**Khoảng thời gian của dashboard** (2026-12-17): `from`, `to` dạng `yyyy-MM-dd`, ngày theo giờ Lào, **tính cả hai đầu**; FE mặc định 7 ngày gần nhất (`from` = hôm nay − 6, `to` = hôm nay) và chọn bằng date picker.
+- Thiếu cả hai → `summary` lấy `periodDays` (mặc định 7), `trend` lấy `days` (mặc định 30) ngày kết thúc hôm nay (tham số cũ, giữ cho tương thích). Thiếu `to` → hôm nay; thiếu `from` → `to` − 6.
+- `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`); dài hơn 365 ngày → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`); ngày sai định dạng → 400 `INVALID_PARAM`.
+- `summary` (`DashboardSummary` thêm `from`, `to` đã áp dụng; `periodDays` = số ngày của khoảng): mỗi chỉ số so **cuối kỳ** với **đầu kỳ** (00:00 ngày `from`), công thức `growth` như §10 (QA DEV-016). Cuối kỳ = 00:00 ngày sau `to`, hoặc hiện tại nếu `to` là hôm nay.
+  - `totalCampaigns`: số chiến dịch tạo trước cuối kỳ vs trước đầu kỳ (khoảng tới hôm nay: tổng hiện tại).
+  - `runningCampaigns`: số đang chạy tại cuối kỳ vs đầu kỳ, dựng từ lịch sử như §10 (khoảng tới hôm nay: số `RUNNING` hiện tại).
+  - `pendingApprovals`: số chờ duyệt tại cuối kỳ (mục trạng thái mới nhất là `SUBMIT`), không so sánh.
+  - `reachedCustomers`: 0 tới khi có engine gửi tin.
+- `trend`: một điểm cho mỗi ngày trong khoảng; `channels`: theo khoảng. Cả hai vẫn bằng 0 tới khi có engine gửi tin (đợt 3).
 
 Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%, mỗi hành động `NOTIFICATION_SMS` ở nhóm không đối chứng có đầu số; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
 Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_DUPLICATE` (409), `SEGMENT_NOT_READY` (409), `SEGMENT_FILE_INVALID` (400), `CAMPAIGN_LOCKED`, `INVALID_TRANSITION` (409).
@@ -219,7 +228,7 @@ TopWorkspace = { rank: number; id: number; code: string; name: string; status: '
 - `growth = round((total − previousTotal) × 100 / previousTotal, 2)` khi `previousTotal > 0`; `previousTotal = 0` ⇒ `growth = null` ("không có dữ liệu so sánh", SRS TH2) — không trả Infinity / NaN / 100%.
 - `totalUsers` / `totalCampaigns`: tổng hiện tại (mọi trạng thái) vs số bản ghi có `createdAt ≤ T₀` (chiến dịch đã xoá cứng không đếm lại được).
 - `activeWorkspaces`: số workspace `ACTIVE` hiện tại vs số workspace tạo tới T₀ mà sự kiện nhật ký `WORKSPACE` `LOCK`/`UNLOCK` `SUCCESS` mới nhất ≤ T₀ không phải `LOCK` (không có sự kiện ⇒ ACTIVE).
-- `runningCampaigns`: số `RUNNING` hiện tại vs số đang chạy tại T₀, dựng từ lịch sử chiến dịch: mục mới nhất ≤ T₀ là `START`/`RESUME` ⇒ chạy; `APPROVE` ⇒ chạy nếu lịch NOW / `startAt` null / `startAt ≤` lúc duyệt; `PAUSE`/`CANCEL`/`COMPLETE`/`REJECT`/`SUBMIT`/`CREATE` hoặc không có mục ⇒ không chạy. Cùng hàm dùng cho `/dashboard/summary` của workspace (§9).
+- `runningCampaigns`: số `RUNNING` hiện tại vs số đang chạy tại T₀, dựng từ lịch sử chiến dịch: mục mới nhất ≤ T₀ là `START`/`RESUME` ⇒ chạy; `APPROVE` ⇒ chạy nếu lịch NOW / `startAt` null / `startAt ≤` lúc duyệt; `PAUSE`/`CANCEL`/`COMPLETE`/`REJECT`/`SUBMIT`/`CREATE` hoặc không có mục ⇒ không chạy. Cùng hàm dùng cho `/dashboard/summary` của workspace (§9, tại đầu / cuối khoảng đã chọn).
 - Top: chỉ workspace có ≥ 1 chiến dịch (gồm cả LOCKED), giảm dần theo số chiến dịch, hoà theo `code` tăng dần, `rank` 1, 2, 3…; không có ⇒ `[]`. Excel: đúng danh sách đó (cùng `limit`), cột Hạng / Mã workspace / Tên workspace / Trạng thái / Số chiến dịch (tiêu đề theo `Accept-Language`), không có dữ liệu ⇒ chỉ dòng tiêu đề. Xuất Excel ghi nhật ký `EXPORT` / `DASHBOARD`.
 - DB lỗi ⇒ 503 `DB_UNAVAILABLE`; FE báo lỗi trên từng khối, không hiện số sai (SRS TH1).
 

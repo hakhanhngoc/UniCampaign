@@ -39,6 +39,29 @@ public final class CampaignRunState {
     }
 
     public static boolean wasRunningAt(Campaign c, Instant t) {
+        HistoryEntry last = lastStateEntry(c, t);
+        if (last == null) {
+            return false;
+        }
+        return switch (last.action()) {
+            case "START", "RESUME" -> true;
+            case "APPROVE" -> startsImmediately(c, parse(last.at()));
+            default -> false;
+        };
+    }
+
+    /** Chờ duyệt tại T: mục trạng thái mới nhất có {@code at ≤ T} là {@code SUBMIT} (dashboard chọn ngày trong quá khứ). */
+    public static boolean wasPendingAt(Campaign c, Instant t) {
+        HistoryEntry last = lastStateEntry(c, t);
+        return last != null && "SUBMIT".equals(last.action());
+    }
+
+    public static long countPendingAt(Collection<Campaign> campaigns, Instant t) {
+        return campaigns.stream().filter(c -> wasPendingAt(c, t)).count();
+    }
+
+    /** Mục lịch sử làm đổi trạng thái mới nhất có {@code at ≤ t}; cùng thời điểm thì mục ghi sau thắng. */
+    private static HistoryEntry lastStateEntry(Campaign c, Instant t) {
         HistoryEntry last = null;
         Instant lastAt = null;
         for (HistoryEntry h : c.getHistory()) {
@@ -49,19 +72,12 @@ public final class CampaignRunState {
             if (at == null || at.isAfter(t)) {
                 continue;
             }
-            if (lastAt == null || !at.isBefore(lastAt)) {   // cùng thời điểm: mục ghi sau thắng
+            if (lastAt == null || !at.isBefore(lastAt)) {
                 last = h;
                 lastAt = at;
             }
         }
-        if (last == null) {
-            return false;
-        }
-        return switch (last.action()) {
-            case "START", "RESUME" -> true;
-            case "APPROVE" -> startsImmediately(c, lastAt);
-            default -> false;
-        };
+        return last;
     }
 
     public static long countRunningAt(Collection<Campaign> campaigns, Instant t) {

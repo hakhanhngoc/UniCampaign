@@ -1278,7 +1278,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Xu hướng gửi / mở / chuyển đổi theo ngày */
+        /**
+         * Xu hướng gửi / mở / chuyển đổi theo ngày
+         * @description Mỗi ngày của from..to một điểm.
+         */
         get: operations["trend"];
         put?: never;
         post?: never;
@@ -1297,7 +1300,7 @@ export interface paths {
         };
         /**
          * Chỉ số tổng quan
-         * @description totalCampaigns so với số chiến dịch trước periodDays ngày.
+         * @description Chỉ số tại cuối kỳ (to = hôm nay ⇒ hiện tại) so với đầu kỳ (đầu ngày from).
          */
         get: operations["summary"];
         put?: never;
@@ -2793,6 +2796,8 @@ export interface components {
             reachedCustomers?: components["schemas"]["Metric"];
             /** Format: int32 */
             periodDays?: number;
+            from?: string;
+            to?: string;
         };
         ApiResponseListChannelStat: {
             success?: boolean;
@@ -5449,6 +5454,11 @@ export interface operations {
     trend: {
         parameters: {
             query?: {
+                /** @description Từ ngày yyyy-MM-dd */
+                from?: string;
+                /** @description Đến ngày yyyy-MM-dd */
+                to?: string;
+                /** @description Dùng khi không có from/to */
                 days?: number;
             };
             header: {
@@ -5475,6 +5485,11 @@ export interface operations {
     summary: {
         parameters: {
             query?: {
+                /** @description Từ ngày yyyy-MM-dd */
+                from?: string;
+                /** @description Đến ngày yyyy-MM-dd */
+                to?: string;
+                /** @description Dùng khi không có from/to */
                 periodDays?: number;
             };
             header: {
@@ -5501,6 +5516,11 @@ export interface operations {
     channels: {
         parameters: {
             query?: {
+                /** @description Từ ngày yyyy-MM-dd */
+                from?: string;
+                /** @description Đến ngày yyyy-MM-dd */
+                to?: string;
+                /** @description Dùng khi không có from/to */
                 days?: number;
             };
             header: {

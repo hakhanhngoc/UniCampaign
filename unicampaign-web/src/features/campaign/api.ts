@@ -35,22 +35,28 @@ import { useUiStore } from '@/stores/ui'
 const useWs = () => useUiStore((s) => s.workspaceId)
 
 // ───── Dashboard ─────
-export function useDashboardSummary(periodDays = 7) {
+/** Khoảng ngày `yyyy-MM-dd`, tính cả hai đầu (BE hiểu theo giờ Lào, tối đa 365 ngày). */
+export interface DateRange {
+  from: string
+  to: string
+}
+/** Không truyền range ⇒ BE lấy 7 ngày gần nhất (tham số mặc định periodDays=7). */
+export function useDashboardSummary(range?: DateRange) {
   return useQuery({
-    queryKey: ['dashboard', 'summary', useWs(), periodDays],
-    queryFn: () => request<DashboardSummary>({ url: '/dashboard/summary', params: { periodDays } }),
+    queryKey: ['dashboard', 'summary', useWs(), range?.from ?? null, range?.to ?? null],
+    queryFn: () => request<DashboardSummary>({ url: '/dashboard/summary', params: range ? { ...range } : {} }),
   })
 }
-export function useDashboardTrend(days = 30) {
+export function useDashboardTrend(range: DateRange) {
   return useQuery({
-    queryKey: ['dashboard', 'trend', useWs(), days],
-    queryFn: () => request<TimePoint[]>({ url: '/dashboard/trend', params: { days } }),
+    queryKey: ['dashboard', 'trend', useWs(), range.from, range.to],
+    queryFn: () => request<TimePoint[]>({ url: '/dashboard/trend', params: { ...range } }),
   })
 }
-export function useDashboardChannels(days = 30) {
+export function useDashboardChannels(range: DateRange) {
   return useQuery({
-    queryKey: ['dashboard', 'channels', useWs(), days],
-    queryFn: () => request<ChannelStat[]>({ url: '/dashboard/channels', params: { days } }),
+    queryKey: ['dashboard', 'channels', useWs(), range.from, range.to],
+    queryFn: () => request<ChannelStat[]>({ url: '/dashboard/channels', params: { ...range } }),
   })
 }
 

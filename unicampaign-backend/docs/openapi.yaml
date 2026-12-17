@@ -3190,10 +3190,26 @@ paths:
       tags:
       - dashboard
       summary: Xu hướng gửi / mở / chuyển đổi theo ngày
+      description: Mỗi ngày của from..to một điểm.
       operationId: trend
       parameters:
+      - name: from
+        in: query
+        description: Từ ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Đến ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
       - name: days
         in: query
+        description: Dùng khi không có from/to
         required: false
         schema:
           type: integer
@@ -3227,11 +3243,27 @@ paths:
       tags:
       - dashboard
       summary: Chỉ số tổng quan
-      description: totalCampaigns so với số chiến dịch trước periodDays ngày.
+      description: Chỉ số tại cuối kỳ (to = hôm nay ⇒ hiện tại) so với đầu kỳ (đầu
+        ngày from).
       operationId: summary
       parameters:
+      - name: from
+        in: query
+        description: Từ ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Đến ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
       - name: periodDays
         in: query
+        description: Dùng khi không có from/to
         required: false
         schema:
           type: integer
@@ -3267,8 +3299,23 @@ paths:
       summary: Hiệu quả theo kênh
       operationId: channels
       parameters:
+      - name: from
+        in: query
+        description: Từ ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Đến ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
       - name: days
         in: query
+        description: Dùng khi không có from/to
         required: false
         schema:
           type: integer
@@ -6580,6 +6627,10 @@ components:
         periodDays:
           type: integer
           format: int32
+        from:
+          type: string
+        to:
+          type: string
     ApiResponseListChannelStat:
       type: object
       properties:

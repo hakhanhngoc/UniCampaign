@@ -24,7 +24,7 @@ export default function WorkspacePage() {
   const can = useCan()
   const cur = useCurrentWorkspace()
   const { data: ws, isLoading } = useWorkspace(cur?.id ?? null)
-  const summary = useDashboardSummary(7)
+  const summary = useDashboardSummary()
   const update = useUpdateWorkspace(cur?.id ?? 0)
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState<WorkspaceUpdateInput>({ name: '' })

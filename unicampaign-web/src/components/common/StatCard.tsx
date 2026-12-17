@@ -19,6 +19,7 @@ export function StatCard({
   loading,
   className,
   format = fmtNumber,
+  compareLabel,
 }: {
   label: string
   value?: React.ReactNode
@@ -28,6 +29,8 @@ export function StatCard({
   loading?: boolean
   className?: string
   format?: (n: number) => string
+  /** Nhãn sau % tăng/giảm; mặc định "so với tuần trước" */
+  compareLabel?: string
 }) {
   const { t } = useTranslation()
   const growth = metric?.growth
@@ -59,7 +62,7 @@ export function StatCard({
                 {growth > 0 ? <ArrowUpRight className="size-3.5" /> : growth < 0 ? <ArrowDownRight className="size-3.5" /> : <Minus className="size-3.5" />}
                 {growth > 0 ? t('stat.up') : growth < 0 ? t('stat.down') : t('stat.flat')} {fmtNumber(Math.abs(growth), 2)}%
               </span>
-              <span>{t('stat.vsPrev')}</span>
+              <span>{compareLabel ?? t('stat.vsPrev')}</span>
             </>
           )
         ) : (
