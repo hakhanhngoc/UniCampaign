@@ -1,8 +1,25 @@
 import { useTranslation } from 'react-i18next'
-import { Mail, MessageCircle, MessageSquareText, Phone } from 'lucide-react'
+import { FlaskConical, Mail, MessageCircle, MessageSquareText, Phone, Rocket, Zap } from 'lucide-react'
 import { StatusDot, type BadgeVariant } from '@/components/ui/badge'
-import type { CampaignStatus, Channel, PriceQuoteStatus, SegmentStatus } from '@/api/types'
+import type { CampaignStatus, CampaignSummary, Channel, PriceQuoteStatus, SegmentStatus } from '@/api/types'
 import { cn } from '@/lib/utils'
+
+/**
+ * Ô icon đầu dòng chiến dịch: tia sét = sự kiện, bình thí nghiệm = thử nghiệm, tên lửa = chính thức.
+ * Chiến dịch sự kiện thử nghiệm vẫn là tia sét, nên nơi dùng phải tự hiện tag "Thử nghiệm" cho trường hợp đó.
+ */
+export function CampaignTile({ c }: { c: Pick<CampaignSummary, 'mode' | 'type'> }) {
+  const { t } = useTranslation()
+  const flask = c.mode === 'TEST' && c.type !== 'EVENT'
+  return (
+    <span
+      className={cn('grid size-9 shrink-0 place-items-center rounded-lg', c.mode === 'TEST' ? 'bg-info-soft text-info' : 'bg-accent text-brand-600')}
+      {...(flask ? { role: 'img', title: t('campaign.mode.TEST'), 'aria-label': t('campaign.mode.TEST') } : {})}
+    >
+      {c.type === 'EVENT' ? <Zap className="size-4" /> : flask ? <FlaskConical className="size-4" /> : <Rocket className="size-4" />}
+    </span>
+  )
+}
 
 const CAMPAIGN: Record<CampaignStatus, BadgeVariant> = {
   DRAFT: 'neutral',

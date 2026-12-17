@@ -16,6 +16,10 @@ const buttonVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
         ghost: 'hover:bg-muted hover:text-foreground',
         soft: 'bg-accent text-accent-foreground hover:bg-brand-100 dark:hover:bg-accent/70',
+        // Duyệt / từ chối: xanh = đồng ý, đỏ = từ chối (chữ trắng trên --success sáng 6,9:1; nền tối dùng chữ màu nền)
+        success: 'bg-success text-white shadow-xs hover:bg-success/90 active:translate-y-px dark:text-background',
+        'success-soft': 'bg-success-soft text-success hover:bg-success/15',
+        'danger-soft': 'bg-danger-soft text-danger hover:bg-danger/15',
         link: 'text-link underline-offset-4 hover:underline px-0 h-auto',
       },
       size: {

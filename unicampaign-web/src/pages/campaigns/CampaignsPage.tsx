@@ -1,14 +1,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronDown, FlaskConical, FolderKanban, Megaphone, Plus, Rocket, Zap } from 'lucide-react'
+import { ChevronDown, FlaskConical, FolderKanban, Megaphone, Plus, Rocket } from 'lucide-react'
 import type { CampaignStatus, CampaignSummary } from '@/api/types'
 import { useCampaignGroups, useCampaigns } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
-import { CampaignStatusBadge, ChannelChips } from '@/components/common/status'
+import { CampaignStatusBadge, CampaignTile, ChannelChips } from '@/components/common/status'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -92,40 +92,31 @@ export default function CampaignsPage() {
     {
       key: 'name',
       header: t('campaign.col.name'),
-      cell: (c) => {
-        // Icon bình thí nghiệm đã báo chế độ Thử nghiệm nên không lặp tag; chiến dịch sự kiện dùng icon tia sét nên vẫn giữ tag
-        const flask = c.mode === 'TEST' && c.type !== 'EVENT'
-        return (
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              className={`grid size-9 shrink-0 place-items-center rounded-lg ${c.mode === 'TEST' ? 'bg-info-soft text-info' : 'bg-accent text-brand-600'}`}
-              {...(flask ? { role: 'img', title: t('campaign.mode.TEST'), 'aria-label': t('campaign.mode.TEST') } : {})}
-            >
-              {c.type === 'EVENT' ? <Zap className="size-4" /> : flask ? <FlaskConical className="size-4" /> : <Rocket className="size-4" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium" title={c.name}>
-                {c.name}
-              </div>
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @min-[486px]:flex-nowrap">
-                <span className="shrink-0 font-mono">{c.code}</span>
-                <CampaignStatusBadge status={c.status} className="shrink-0 @min-[486px]:hidden" />
-                {c.groupName && (
-                  <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
-                    <FolderKanban className="size-3 shrink-0" />
-                    <span className="truncate">{c.groupName}</span>
-                  </span>
-                )}
-                {c.mode === 'TEST' && !flask && (
-                  <Badge variant="info" className="shrink-0">
-                    {t('campaign.mode.TEST')}
-                  </Badge>
-                )}
-              </div>
+      cell: (c) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <CampaignTile c={c} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium" title={c.name}>
+              {c.name}
+            </div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @min-[486px]:flex-nowrap">
+              <span className="shrink-0 font-mono">{c.code}</span>
+              <CampaignStatusBadge status={c.status} className="shrink-0 @min-[486px]:hidden" />
+              {c.groupName && (
+                <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
+                  <FolderKanban className="size-3 shrink-0" />
+                  <span className="truncate">{c.groupName}</span>
+                </span>
+              )}
+              {c.mode === 'TEST' && c.type === 'EVENT' && (
+                <Badge variant="info" className="shrink-0">
+                  {t('campaign.mode.TEST')}
+                </Badge>
+              )}
             </div>
           </div>
-        )
-      },
+        </div>
+      ),
     },
     {
       key: 'segment',

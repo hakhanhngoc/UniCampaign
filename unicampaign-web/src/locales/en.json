@@ -371,7 +371,9 @@
       "to": "End date",
       "performance": "Performance",
       "createdAt": "Created",
-      "createdBy": "Created by"
+      "createdBy": "Created by",
+      "startAt": "Start time",
+      "endAt": "End time"
     },
     "mode": {
       "OFFICIAL": "Official",
@@ -640,7 +642,6 @@
   },
   "approval": {
     "desc": "Review content, audience and cost before letting a campaign run.",
-    "type": "Type",
     "allTypes": "All types",
     "requestedBy": "Requested by",
     "approve": "Approve",

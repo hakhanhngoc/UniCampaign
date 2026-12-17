@@ -370,7 +370,9 @@
       "to": "Đến ngày",
       "performance": "Hiệu quả",
       "createdAt": "Ngày tạo",
-      "createdBy": "Người tạo"
+      "createdBy": "Người tạo",
+      "startAt": "Thời gian bắt đầu",
+      "endAt": "Thời gian kết thúc"
     },
     "mode": {
       "OFFICIAL": "Chính thức",
@@ -638,7 +640,6 @@
   },
   "approval": {
     "desc": "Xem xét nội dung, tệp khách hàng và chi phí trước khi cho phép chiến dịch chạy.",
-    "type": "Loại",
     "allTypes": "Tất cả loại",
     "requestedBy": "Người gửi",
     "approve": "Duyệt",

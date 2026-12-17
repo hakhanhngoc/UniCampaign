@@ -1,14 +1,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BadgeCheck, Check, ExternalLink, X } from 'lucide-react'
+import { BadgeCheck, Check, ExternalLink, FolderKanban, X } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useApprovals, useCampaign, useReviewCampaign } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
-import { ChannelChips } from '@/components/common/status'
+import { CampaignStatusBadge, CampaignTile, ChannelChips } from '@/components/common/status'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
@@ -17,9 +17,21 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/misc'
-import { fmtDateTime, fmtKip, fmtNumber, fmtRelative } from '@/lib/format'
+import { fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtRelative, fmtTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
+
+/** Ngày / giờ hai dòng để cột hẹp (112px) vẫn không cuộn ngang. */
+function DateTime({ v }: { v: string | null }) {
+  if (!v) return <span className="text-[13px] text-muted-foreground">—</span>
+  return (
+    <div className="text-[13px] whitespace-nowrap tabular text-foreground/80">
+      {fmtDate(v)}
+      <div className="text-xs text-muted-foreground">{fmtTime(v)}</div>
+    </div>
+  )
+}
 
 function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reject') => void }) {
   const { t } = useTranslation()
@@ -94,11 +106,11 @@ function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reje
         </Button>
         <div className="ml-auto flex flex-col items-end gap-1">
           <div className="flex gap-2" title={own ? t('approval.selfNote') : undefined}>
-            <Button variant="outline" className="text-danger hover:text-danger" disabled={own} onClick={() => onDecide('reject')}>
+            <Button variant="danger-soft" disabled={own} onClick={() => onDecide('reject')}>
               <X />
               {t('approval.reject')}
             </Button>
-            <Button disabled={own} onClick={() => onDecide('approve')}>
+            <Button variant="success" disabled={own} onClick={() => onDecide('approve')}>
               <Check />
               {t('approval.approve')}
             </Button>
@@ -148,41 +160,120 @@ export default function ApprovalsPage() {
     )
   }
 
+  // Không cuộn ngang ở mọi mức zoom (cùng cách với danh sách chiến dịch): bảng table-fixed, cột tên lấy phần còn lại,
+  // cột khác rộng cố định. Khung bảng (@container) hẹp dần thì ẩn lần lượt Trạng thái (hiện dưới tên) → Ngày tạo →
+  // Người gửi → Tệp KH → Thời gian bắt đầu / kết thúc → Chi phí; dưới 494px nút Từ chối / Duyệt chỉ còn icon.
+  // Ngưỡng = tổng các cột cố định còn hiện + 222px cho cột tên. Đủ mọi cột cần 1366px, vừa khung bảng lớn nhất 1374px.
+  // Loại (chính thức / thử nghiệm) nằm ở icon đầu dòng như danh sách chiến dịch.
+  const SHOW = {
+    status: 'hidden @min-[1366px]:table-cell',
+    createdAt: 'hidden @min-[1238px]:table-cell',
+    by: 'hidden @min-[1126px]:table-cell',
+    segment: 'hidden @min-[1006px]:table-cell',
+    dates: 'hidden @min-[862px]:table-cell',
+    cost: 'hidden @min-[638px]:table-cell',
+  }
+  // tiêu đề dài ("Thời gian bắt đầu", "Chi phí dự kiến") xuống hai dòng thay vì bị cắt "…"
+  const WRAP = 'whitespace-normal'
   const columns: Column<CampaignSummary>[] = [
     {
       key: 'name',
       header: t('campaign.col.name'),
       cell: (c) => (
-        <div className="min-w-56">
-          <div className="font-medium">{c.name}</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            <span className="font-mono">{c.code}</span> · {c.groupName ?? t('campaign.wizard.noGroup')}
+        <div className="flex min-w-0 items-center gap-3">
+          <CampaignTile c={c} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium" title={c.name}>
+              {c.name}
+            </div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className="shrink-0 font-mono">{c.code}</span>
+              <CampaignStatusBadge status={c.status} className="max-w-full whitespace-normal @min-[1366px]:hidden" />
+              {c.groupName && (
+                <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
+                  <FolderKanban className="size-3 shrink-0" />
+                  <span className="truncate">{c.groupName}</span>
+                </span>
+              )}
+              {c.mode === 'TEST' && c.type === 'EVENT' && (
+                <Badge variant="info" className="shrink-0">
+                  {t('campaign.mode.TEST')}
+                </Badge>
+              )}
+            </div>
           </div>
         </div>
       ),
     },
-    { key: 'mode', header: t('approval.type'), cell: (c) => <Badge variant={c.mode === 'TEST' ? 'info' : 'brand'}>{t(`campaign.mode.${c.mode}`)}</Badge> },
-    { key: 'seg', header: t('campaign.col.segment'), cell: (c) => <span className="text-[13px]">{c.segmentName}</span> },
-    { key: 'target', header: t('metric.target'), align: 'right', cell: (c) => <span className="tabular">{fmtNumber(c.targetCount)}</span> },
-    { key: 'cost', header: t('campaign.wizard.expectedCost'), align: 'right', cell: (c) => <span className="tabular">{fmtKip(c.expectedCost)}</span> },
-    { key: 'by', header: t('approval.requestedBy'), cell: (c) => <span className="text-[13px]">{c.createdBy}<span className="block text-xs text-muted-foreground">{fmtRelative(c.createdAt)}</span></span> },
+    {
+      key: 'seg',
+      header: t('campaign.col.segment'),
+      width: '144px',
+      headerClassName: SHOW.segment,
+      className: SHOW.segment,
+      cell: (c) => (
+        <div className="min-w-0">
+          <div className="truncate text-[13px]" title={c.segmentName ?? undefined}>
+            {c.segmentName ?? '—'}
+          </div>
+          <div className="truncate text-xs text-muted-foreground tabular">{t('campaign.customers', { n: fmtNumber(c.targetCount) })}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'cost',
+      header: t('campaign.wizard.expectedCost'),
+      align: 'right',
+      width: '144px',
+      headerClassName: cn(SHOW.cost, WRAP),
+      className: SHOW.cost,
+      cell: (c) => <span className="text-[13px] whitespace-nowrap tabular">{fmtKip(c.expectedCost)}</span>,
+    },
+    {
+      // danh sách này chỉ gồm chiến dịch chờ duyệt, nên cột luôn là "Chờ duyệt"
+      key: 'status',
+      header: t('common.status'),
+      width: '128px',
+      headerClassName: SHOW.status,
+      className: SHOW.status,
+      cell: (c) => <CampaignStatusBadge status={c.status} className="max-w-full whitespace-normal" />,
+    },
+    { key: 'startAt', header: t('campaign.col.startAt'), width: '112px', headerClassName: cn(SHOW.dates, WRAP), className: SHOW.dates, cell: (c) => <DateTime v={c.startAt} /> },
+    { key: 'endAt', header: t('campaign.col.endAt'), width: '112px', headerClassName: cn(SHOW.dates, WRAP), className: SHOW.dates, cell: (c) => <DateTime v={c.endAt} /> },
+    {
+      key: 'by',
+      header: t('approval.requestedBy'),
+      width: '120px',
+      headerClassName: SHOW.by,
+      className: SHOW.by,
+      cell: (c) => (
+        <div className="truncate text-[13px]" title={c.createdBy}>
+          {c.createdBy}
+        </div>
+      ),
+    },
+    { key: 'createdAt', header: t('campaign.col.createdAt'), width: '112px', headerClassName: SHOW.createdAt, className: SHOW.createdAt, cell: (c) => <DateTime v={c.createdAt} /> },
     {
       key: 'act',
       header: '',
       align: 'right',
+      // độ rộng qua class (không qua `width`) để đổi theo khung bảng
+      headerClassName: 'w-30 @min-[494px]:w-54',
       cell: (c) => {
         const own = isOwn(c.createdBy)
         return (
-          <div className="flex flex-col items-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-end gap-1" title={own ? t('approval.selfNote') : undefined}>
-              <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={own} onClick={() => setDecision({ id: c.id, d: 'reject' })}>
-                {t('approval.reject')}
+          <div className="flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-end gap-1.5" title={own ? t('approval.selfNote') : undefined}>
+              <Button size="sm" variant="danger-soft" aria-label={t('approval.reject')} disabled={own} onClick={() => setDecision({ id: c.id, d: 'reject' })}>
+                <X />
+                <span className="hidden @min-[494px]:inline">{t('approval.reject')}</span>
               </Button>
-              <Button size="sm" variant="soft" disabled={own} onClick={() => setDecision({ id: c.id, d: 'approve' })}>
-                {t('approval.approve')}
+              <Button size="sm" variant="success-soft" aria-label={t('approval.approve')} disabled={own} onClick={() => setDecision({ id: c.id, d: 'approve' })}>
+                <Check />
+                <span className="hidden @min-[494px]:inline">{t('approval.approve')}</span>
               </Button>
             </div>
-            {own && <span className="text-[11px] whitespace-nowrap text-muted-foreground">{t('approval.selfNote')}</span>}
+            {own && <span className="hidden text-right text-[11px] leading-tight text-balance text-muted-foreground @min-[494px]:block">{t('approval.selfNote')}</span>}
           </div>
         )
       },
@@ -193,6 +284,8 @@ export default function ApprovalsPage() {
     <>
       <PageHeader icon={<BadgeCheck />} title={t('nav.approvals')} description={t('approval.desc')} />
       <DataTable
+        className="@container"
+        fixed
         toolbar={
           <>
             <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(0) }} placeholder={t('campaign.searchPh')} />
@@ -231,7 +324,8 @@ export default function ApprovalsPage() {
             <Button variant="outline" onClick={() => setDecision(null)}>
               {t('common.cancel')}
             </Button>
-            <Button variant={decision?.d === 'reject' ? 'destructive' : 'default'} loading={review.isPending} disabled={decision?.d === 'reject' && !reason.trim()} onClick={confirm}>
+            <Button variant={decision?.d === 'reject' ? 'destructive' : 'success'} loading={review.isPending} disabled={decision?.d === 'reject' && !reason.trim()} onClick={confirm}>
+              {!review.isPending && (decision?.d === 'approve' ? <Check /> : <X />)}
               {decision?.d === 'approve' ? t('approval.approve') : t('approval.reject')}
             </Button>
           </DialogFooter>
