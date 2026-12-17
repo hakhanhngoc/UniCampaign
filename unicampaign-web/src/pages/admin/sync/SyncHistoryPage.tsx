@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { DatabaseZap, Download, FilterX, RotateCw } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SyncHistoryQuery, SyncRun, SyncRunStatus } from '@/api/types'
@@ -15,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtDate, fmtNumber, fmtTime } from '@/lib/format'
+import { notifyFail } from '@/lib/notify'
 
 interface Filters {
   processId: string
@@ -175,7 +175,7 @@ export default function SyncHistoryPage() {
               try {
                 await exportSyncHistory(query)
               } catch (e) {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.export'), e)
               } finally {
                 setExporting(false)
               }

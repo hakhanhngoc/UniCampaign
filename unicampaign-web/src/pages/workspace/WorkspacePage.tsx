@@ -1,9 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ArrowRight, Building2, Mail, Pencil, Phone, ShieldCheck, UserRound, Users } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { WorkspaceUpdateInput } from '@/api/types'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
 import { useUpdateWorkspace, useWorkspace } from '@/features/workspace/api'
@@ -18,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input, Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtCompact, fmtDateTime } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export default function WorkspacePage() {
   const { t } = useTranslation()
@@ -129,11 +128,11 @@ export default function WorkspacePage() {
         loading={update.isPending}
         onSubmit={() =>
           update.mutate(form, {
-            onSuccess: () => {
-              toast.success(t('common.saved'))
+            onSuccess: (w) => {
+              notifyOk(t('notify.action.workspaceUpdate'), w.name)
               setOpen(false)
             },
-            onError: (e) => toast.error(errorMessage(e)),
+            onError: (e) => notifyFail(t('notify.action.workspaceUpdate'), e),
           })
         }
       >

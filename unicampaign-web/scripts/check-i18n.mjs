@@ -29,7 +29,6 @@ const DYNAMIC = {
   metric: ['sent', 'opens', 'clicks', 'conversions'],
   'campaign.mode': ['OFFICIAL', 'TEST', 'OFFICIAL_desc', 'TEST_desc'],
   'campaign.type': ['STATIC', 'EVENT', 'STATIC_desc', 'EVENT_desc'],
-  'campaign.ops': ['submitDone', 'pauseDone', 'resumeDone', 'cancelDone', 'duplicateDone'],
   'campaign.detail.bucket': ['DAY', 'WEEK', 'MONTH'],
   'campaign.history': ['CREATE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'START', 'COMPLETE'],
   'campaign.event': ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY'],
@@ -72,7 +71,6 @@ const DYNAMIC = {
   'sync.run.effect': ['TRUNCATE_LOAD', 'APPEND_SNAPSHOT', 'APPEND_ALL'],
   // key nằm trong biểu thức điều kiện, regex không bắt được
   dashboard: ['morning', 'afternoon', 'evening'],
-  sending: ['toggledOn', 'toggledOff'],
   'campaign.wizard': ['noBrand', 'noSender', 'brandDefault', 'senderNone'],
   adminWs: ['lockDesc', 'unlockDesc'],
   sync: ['on', 'off'],

@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ArchiveRestore, DatabaseZap, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Trash2, Workflow, Zap } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SyncProcess } from '@/api/types'
@@ -21,6 +20,7 @@ import { Switch } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber, fmtRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export default function SyncProcessesPage() {
   const { t } = useTranslation()
@@ -55,7 +55,10 @@ export default function SyncProcessesPage() {
   const unarchive = (p: SyncProcess) =>
     archive.mutate(
       { id: p.id, archive: false },
-      { onSuccess: () => toast.success(t('sync.process.unarchived', { name: p.name })), onError: (e) => toast.error(errorMessage(e)) },
+      {
+        onSuccess: () => notifyOk(t('notify.action.syncProcUnarchive'), t('sync.process.unarchived', { name: p.name })),
+        onError: (e) => notifyFail(t('notify.action.syncProcUnarchive'), e),
+      },
     )
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -265,11 +268,11 @@ export default function SyncProcessesPage() {
             { id: toArchive.id, archive: true },
             {
               onSuccess: () => {
-                toast.success(t('sync.process.archived', { name: toArchive.name }))
+                notifyOk(t('notify.action.syncProcArchive'), toArchive.name)
                 setArchiveOpen(false)
               },
               onError: (e) => {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.syncProcArchive'), e)
                 setArchiveOpen(false)
               },
             },

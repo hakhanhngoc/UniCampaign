@@ -1,15 +1,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { Ban, Copy, Eye, MoreHorizontal, Pause, Pencil, Play, Send, Trash2 } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { CampaignStatus, CampaignSummary } from '@/api/types'
 import { useCampaignCommand, useDeleteCampaign, type CampaignCommand } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/common/dialogs'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export const EDITABLE: CampaignStatus[] = ['DRAFT', 'REJECTED']
 
@@ -22,15 +21,22 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
   const navigate = useNavigate()
   const [confirm, setConfirm] = React.useState<null | 'cancel' | 'delete'>(null)
 
+  const cmdLabel: Record<CampaignCommand, string> = {
+    submit: t('notify.action.campaignSubmit'),
+    pause: t('notify.action.campaignPause'),
+    resume: t('notify.action.campaignResume'),
+    cancel: t('notify.action.campaignCancel'),
+    duplicate: t('notify.action.campaignDuplicate'),
+  }
   const run = (k: CampaignCommand) =>
     cmd.mutate(
       { id: c.id, cmd: k },
       {
         onSuccess: (res) => {
-          toast.success(t(`campaign.ops.${k}Done`))
+          notifyOk(cmdLabel[k], k === 'duplicate' ? res.name : c.name)
           if (k === 'duplicate') navigate(`/campaigns/${res.id}/edit`)
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => notifyFail(cmdLabel[k], e),
       },
     )
 
@@ -71,11 +77,11 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
         onConfirm={() =>
           del.mutate(c.id, {
             onSuccess: () => {
-              toast.success(t('campaign.ops.deleteDone'))
+              notifyOk(t('notify.action.campaignDelete'), c.name)
               setConfirm(null)
               navigate('/campaigns')
             },
-            onError: (e) => toast.error(errorMessage(e)),
+            onError: (e) => notifyFail(t('notify.action.campaignDelete'), e),
           })
         }
       />

@@ -1,12 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { useCreateCampaignGroup } from '@/features/campaign/api'
 import { Field, FormDialog } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 /** Nút "+" cạnh ô chọn nhóm trong wizard: tạo nhóm chiến dịch mới rồi chọn luôn. */
 export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void }) {
@@ -20,11 +20,14 @@ export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void 
     if (!name.trim()) return setErr(t('campaign.wizard.newGroupRequired'))
     create.mutate(name.trim(), {
       onSuccess: (g) => {
-        toast.success(t('campaign.wizard.groupCreated'))
+        notifyOk(t('notify.action.groupCreate'), g.name)
         onCreated(g.id)
         setOpen(false)
       },
-      onError: (e) => setErr(errorMessage(e)),
+      onError: (e) => {
+        setErr(errorMessage(e))
+        notifyFail(t('notify.action.groupCreate'), e)
+      },
     })
   }
 

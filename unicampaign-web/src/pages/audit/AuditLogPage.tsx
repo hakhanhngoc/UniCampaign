@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Download, Eye, ScrollText } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { AuditLog, AuditStatus } from '@/api/types'
@@ -14,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fmtDateTime } from '@/lib/format'
+import { notifyFail } from '@/lib/notify'
 
 // Đúng các mã BE đang ghi (QA DEV-009) — giữ đồng bộ với DYNAMIC.auditAction / auditEntity của check-i18n.mjs và CT §8
 const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN']
@@ -152,7 +152,7 @@ export default function AuditLogPage() {
               try {
                 await exportAuditLogs(f)
               } catch (e) {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.export'), e)
               } finally {
                 setExporting(false)
               }

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Code2, Loader2, RefreshCw, Table2, Wand2, XCircle } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SyncColumnInfo, SyncSqlPreview } from '@/api/types'
@@ -9,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { useCreateTargetTable, useSyncSqlPreview } from './api'
 import { SqlBlock, StrategyBadge } from './components'
 
@@ -133,11 +133,11 @@ function PreviewBody({ data, processId, targetTable }: { data: SyncSqlPreview; p
         onConfirm={() =>
           create.mutate(processId, {
             onSuccess: () => {
-              toast.success(t('sync.preview.created', { table: targetTable }))
+              notifyOk(t('notify.action.tableCreate'), targetTable)
               setConfirmOpen(false)
             },
             onError: (e) => {
-              toast.error(errorMessage(e))
+              notifyFail(t('notify.action.tableCreate'), e)
               setConfirmOpen(false)
             },
           })

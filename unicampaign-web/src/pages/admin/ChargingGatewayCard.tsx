@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, CircleDashed, Coins, Info, PlugZap, Save, XCircle } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
+import { ApiError } from '@/api/client'
 import type { ChargingGateway, ChargingGatewayInput, ChargingTestChargeResult } from '@/api/types'
 import { useChargingGateway, useSaveChargingGateway, useTestCharge, useTestChargingConnection } from '@/features/campaign/api'
 import { ConfirmDialog, Field } from '@/components/common/dialogs'
@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/select'
 import { Skeleton, Switch } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 /** Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên). */
 const BAL_TYPES = ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '24', '28']
@@ -93,11 +94,11 @@ export function ChargingGatewayCard() {
     save.mutate(toInput(form), {
       onSuccess: () => {
         setEdit(null)
-        toast.success(t('common.saved'))
+        notifyOk(t('notify.action.chargingSave'))
       },
       onError: (e) => {
         setErrors(fieldErrors(e))
-        toast.error(errorMessage(e))
+        notifyFail(t('notify.action.chargingSave'), e)
       },
     })
   }
@@ -105,7 +106,7 @@ export function ChargingGatewayCard() {
   const onTest = () =>
     test.mutate(undefined, {
       onSuccess: (r) => (r.ok ? toast.success(t('sending.test.OK')) : toast.error(`${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`)),
-      onError: (e) => toast.error(errorMessage(e)),
+      onError: (e) => notifyFail(t('notify.action.testConnection'), e),
     })
 
   return (
@@ -268,7 +269,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
         onError: (e) => {
           setConfirming(false)
           setErrors(fieldErrors(e))
-          toast.error(errorMessage(e))
+          notifyFail(t('notify.action.testCharge'), e)
         },
       },
     )

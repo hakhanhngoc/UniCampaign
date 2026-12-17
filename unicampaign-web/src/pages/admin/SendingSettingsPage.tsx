@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Coins, Hash, MoonStar, Pencil, Plus, RefreshCcw, Send, Tag, Trash2 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
@@ -25,6 +24,7 @@ import { Select } from '@/components/ui/select'
 import { Progress, Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { hasCustomPolicy } from './senderForm'
@@ -189,7 +189,10 @@ function SendersTab() {
             onCheckedChange={(v) =>
               toggle.mutate(
                 { id: s.id, enabled: v },
-                { onSuccess: (r) => toast.success(t(r.enabled ? 'sending.toggledOn' : 'sending.toggledOff', { code: r.code })), onError: (e) => toast.error(errorMessage(e)) },
+                {
+                  onSuccess: (r) => notifyOk(r.enabled ? t('notify.action.senderEnable') : t('notify.action.senderDisable'), r.code),
+                  onError: (e) => notifyFail(v ? t('notify.action.senderEnable') : t('notify.action.senderDisable'), e),
+                },
               )
             }
             aria-label={`${t('sending.enabled')} ${s.code}`}
@@ -268,12 +271,12 @@ function SendersTab() {
           toDelete &&
           del.mutate(toDelete.id, {
             onSuccess: () => {
-              toast.success(t('common.deleted'))
+              notifyOk(t('notify.action.senderDelete'), toDelete.code)
               setDeleteOpen(false)
               setSheetOpen(false)
             },
             onError: (e) => {
-              toast.error(errorMessage(e))
+              notifyFail(t('notify.action.senderDelete'), e)
               setDeleteOpen(false)
             },
           })
@@ -328,9 +331,9 @@ function GlobalPolicyCard() {
               saveSettings.mutate(form, {
                 onSuccess: () => {
                   setForm(null)
-                  toast.success(t('common.saved'))
+                  notifyOk(t('notify.action.notificationSave'))
                 },
-                onError: (e) => toast.error(errorMessage(e)),
+                onError: (e) => notifyFail(t('notify.action.notificationSave'), e),
               })
             }}
           >

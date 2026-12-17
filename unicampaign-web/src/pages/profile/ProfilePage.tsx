@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { KeyRound, Mail, Phone, UserRound } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { useChangePassword, useMe } from '@/features/auth/api'
@@ -12,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { initials } from '@/lib/utils'
 import { fmtDateTime } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export default function ProfilePage() {
   const { t } = useTranslation()
@@ -30,10 +30,13 @@ export default function ProfilePage() {
       { oldPassword: form.oldPassword, newPassword: form.newPassword },
       {
         onSuccess: () => {
-          toast.success(t('profile.pwChanged'))
+          notifyOk(t('notify.action.passwordChange'))
           setForm({ oldPassword: '', newPassword: '', confirm: '' })
         },
-        onError: (e2) => setErr(errorMessage(e2)),
+        onError: (e2) => {
+          setErr(errorMessage(e2))
+          notifyFail(t('notify.action.passwordChange'), e2)
+        },
       },
     )
   }

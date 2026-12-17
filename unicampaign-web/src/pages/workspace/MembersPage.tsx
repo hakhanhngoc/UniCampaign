@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Eye, MoreHorizontal, Pencil, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { Member, WorkspaceRole } from '@/api/types'
@@ -20,6 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { initials } from '@/lib/utils'
 import { fmtDate } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 const ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER']
 const MEMBER_STATUSES: Member['status'][] = ['ACTIVE', 'REVOKED']
@@ -53,7 +53,6 @@ export default function MembersPage() {
   const iAmOwner = ws?.role === 'OWNER' || isSa
   // SRS 3.4: chỉ Owner được gán vai trò Chủ sở hữu
   const assignable = ROLES.filter((r) => r !== 'OWNER' || iAmOwner)
-  const onErr = (e: unknown) => toast.error(errorMessage(e))
   /** Điều kiện hiện nút Sửa/Gỡ — dùng chung cho dòng và popup chi tiết (SRS 3.4.5). */
   const rowOps = (m: Member) => {
     const self = m.userId === me?.user.id
@@ -174,12 +173,12 @@ export default function MembersPage() {
         loading={add.isPending}
         onSubmit={() =>
           add.mutate(addForm, {
-            onSuccess: () => {
-              toast.success(t('members.added'))
+            onSuccess: (m) => {
+              notifyOk(t('notify.action.memberAdd'), m.fullName ?? m.username)
               setAddOpen(false)
               setAddForm({ identifier: '', role: 'MEMBER' })
             },
-            onError: onErr,
+            onError: (e) => notifyFail(t('notify.action.memberAdd'), e),
           })
         }
       >
@@ -203,10 +202,10 @@ export default function MembersPage() {
             { memberId: roleTarget.id, role: newRole },
             {
               onSuccess: () => {
-                toast.success(t('common.saved'))
+                notifyOk(t('notify.action.memberRole'), `${roleTarget.fullName ?? roleTarget.username} → ${t(`role.${newRole}`)}`)
                 setRoleTarget(null)
               },
-              onError: onErr,
+              onError: (e) => notifyFail(t('notify.action.memberRole'), e),
             },
           )
         }
@@ -284,10 +283,10 @@ export default function MembersPage() {
           removeTarget &&
           remove.mutate(removeTarget.id, {
             onSuccess: () => {
-              toast.success(t('members.removed'))
+              notifyOk(t('notify.action.memberRemove'), removeTarget.fullName ?? removeTarget.username)
               setRemoveTarget(null)
             },
-            onError: onErr,
+            onError: (e) => notifyFail(t('notify.action.memberRemove'), e),
           })
         }
       />

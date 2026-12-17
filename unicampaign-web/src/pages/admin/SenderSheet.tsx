@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AlertTriangle, Ban, CheckCircle2, CircleDashed, FileCode, Globe, Hash, Info, LayoutGrid, ListChecks, PlugZap, Send, Server, Tag, Trash2, XCircle } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
+import { ApiError } from '@/api/client'
 import type { NotificationSettings, SenderNumber, SenderTestSendResult } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
 import { useNotificationSettings, useSaveSender, useSenderNumber, useTestSendSender, useTestSenderConnection } from '@/features/campaign/api'
@@ -16,6 +16,7 @@ import { Checkbox, RadioCard, RadioGroup, Skeleton, Switch, Tabs, TabsContent, T
 import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { channelAllowed, formFromSender, formToInput, PROTOCOLS, SILENT_MODES, tabOfField, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
 
 const TABS: SenderTab[] = ['info', 'connection', 'scope', 'policy']
@@ -88,7 +89,7 @@ function SenderEditor({
       { id: initial?.id, body: formToInput(form) },
       {
         onSuccess: (s) => {
-          toast.success(creating ? t('sending.sheet.created', { code: s.code }) : t('common.saved'))
+          notifyOk(creating ? t('notify.action.senderCreate') : t('notify.action.senderUpdate'), s.code)
           setErrors({})
           if (creating) {
             onCreated(s)
@@ -103,7 +104,7 @@ function SenderEditor({
             setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.message])))
             setTab(tabOfField(e.errors[0].field))
           }
-          toast.error(errorMessage(e))
+          notifyFail(creating ? t('notify.action.senderCreate') : t('notify.action.senderUpdate'), e)
         },
       },
     )
@@ -161,7 +162,7 @@ function SenderEditor({
                     if (r.ok) toast.success(msg)
                     else toast.error(msg)
                   },
-                  onError: (e) => toast.error(errorMessage(e)),
+                  onError: (e) => notifyFail(t('notify.action.testConnection'), e),
                 })
               }
             />
@@ -444,7 +445,7 @@ function TestSendSection({ live, canSend, hint }: { live: SenderNumber | null; c
         },
         onError: (e) => {
           if (e instanceof ApiError && e.errors.length) setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.message])))
-          toast.error(errorMessage(e))
+          notifyFail(t('notify.action.testSend'), e)
         },
       },
     )

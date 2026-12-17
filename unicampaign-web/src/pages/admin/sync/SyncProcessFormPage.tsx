@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { Archive, CalendarDays, Info, Layers, RefreshCcw, Workflow } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { SyncLoadStrategy, SyncProcessDetail, SyncProcessInput } from '@/api/types'
@@ -18,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input, Textarea } from '@/components/ui/input'
 import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 /** Cột của lads_subscriber_profile (V8) — gợi ý alias cho câu SELECT từ OCS all_report_stl_new. */
 const PROFILE_COLUMNS =
@@ -106,8 +106,9 @@ function ProcessForm({ initial }: { initial: SyncProcessDetail | null }) {
     if (!form.sqlCommand.trim()) errs.sqlCommand = required
     if (!form.targetTable.trim()) errs.targetTable = required
     setErrors(errs)
+    const action = creating ? t('notify.action.syncProcCreate') : t('notify.action.syncProcUpdate')
     if (Object.keys(errs).length) {
-      toast.error(t('sync.form.fixErrors'))
+      notifyFail(action, t('sync.form.fixErrors'))
       return
     }
     const body: SyncProcessInput = {
@@ -124,14 +125,14 @@ function ProcessForm({ initial }: { initial: SyncProcessDetail | null }) {
       { id: initial?.id, body },
       {
         onSuccess: (p) => {
-          toast.success(creating ? t('sync.process.created', { name: p.name }) : t('common.saved'), creating ? { description: t('sync.process.createdHint') } : undefined)
+          notifyOk(action, creating ? `${p.name} — ${t('sync.process.createdHint')}` : p.name)
           navigate(`/admin/sync/processes/${p.id}`)
         },
         onError: (e) => {
           if (e instanceof ApiError && e.errors.length) setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.message])))
           else if (e instanceof ApiError && e.statusCode === 'SYNC_NAME_DUPLICATE') setErrors({ name: e.message })
           else if (e instanceof ApiError && e.statusCode === 'SYNC_TARGET_INVALID') setErrors({ targetTable: e.message })
-          toast.error(errorMessage(e))
+          notifyFail(action, e)
         },
       },
     )

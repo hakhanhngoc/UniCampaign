@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Layers, Lock, LockOpen, Plus } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { Workspace } from '@/api/types'
@@ -14,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtDate } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export default function AdminWorkspacesPage() {
   const { t } = useTranslation()
@@ -26,6 +26,7 @@ export default function AdminWorkspacesPage() {
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState({ code: '', name: '', description: '', ownerUsername: '' })
   const [target, setTarget] = React.useState<Workspace | null>(null)
+  const lockLabel = target?.status === 'ACTIVE' ? t('notify.action.workspaceLock') : t('notify.action.workspaceUnlock')
 
   const columns: Column<Workspace>[] = [
     {
@@ -94,12 +95,12 @@ export default function AdminWorkspacesPage() {
         loading={create.isPending}
         onSubmit={() =>
           create.mutate(form, {
-            onSuccess: () => {
-              toast.success(t('adminWs.created'))
+            onSuccess: (w) => {
+              notifyOk(t('notify.action.workspaceCreate'), `${w.code} · ${w.name}`)
               setOpen(false)
               setForm({ code: '', name: '', description: '', ownerUsername: '' })
             },
-            onError: (e) => toast.error(errorMessage(e)),
+            onError: (e) => notifyFail(t('notify.action.workspaceCreate'), e),
           })
         }
       >
@@ -131,10 +132,10 @@ export default function AdminWorkspacesPage() {
             { id: target.id, status: target.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE' },
             {
               onSuccess: () => {
-                toast.success(t('common.saved'))
+                notifyOk(lockLabel, target.name)
                 setTarget(null)
               },
-              onError: (e) => toast.error(errorMessage(e)),
+              onError: (e) => notifyFail(lockLabel, e),
             },
           )
         }

@@ -1,9 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
+import { ApiError } from '@/api/client'
 import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
 import { describeFrame, loadSchedule, newFrame, scheduleForSave, validateSchedule, type ScheduleError } from '@/features/campaign/schedule'
 import { useAvailableSenderCodes, useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
@@ -19,6 +18,7 @@ import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
 import { fmtDateTime, fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
 import { NewGroupButton } from './NewGroupButton'
 import { GoalConditions } from './GoalConditions'
@@ -187,11 +187,18 @@ export default function CampaignWizardPage() {
   }
 
   const submit = (submitForApproval: boolean) => {
+    const action = submitForApproval
+      ? t('notify.action.campaignSubmit')
+      : editId
+        ? t('notify.action.campaignUpdate')
+        : t('notify.action.campaignCreate')
     for (const s of STEPS) {
       const err = validate(s)
       if (err) {
         setStep(s)
-        return setError(errText(err))
+        const msg = errText(err)
+        notifyFail(action, msg)
+        return setError(msg)
       }
     }
     const channels = [...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
@@ -211,19 +218,17 @@ export default function CampaignWizardPage() {
       { ...payload, id: editId ?? undefined, submit: submitForApproval },
       {
         onSuccess: (c) => {
-          toast.success(submitForApproval ? t('campaign.wizard.submitted') : t('campaign.wizard.saved'))
+          notifyOk(action, c.name)
           navigate(`/campaigns/${c.id}`, { replace: true })
         },
         onError: (e) => {
-          // 409 tên trùng → về bước Thông tin chung, báo ngay ở trường Tên; bản nháp giữ nguyên
+          // 409 tên trùng → về bước Thông tin chung, báo thêm ngay ở trường Tên; bản nháp giữ nguyên
           if (e instanceof ApiError && e.statusCode === 'CAMPAIGN_NAME_DUPLICATE') {
             setNameError(e.message)
             setStep('basics')
-            return
           }
-          // 400 kèm errors (vd đầu số tắt, testLimit) → hiện chi tiết từng lỗi thay vì chỉ "Dữ liệu nhập không hợp lệ"
-          const detail = e instanceof ApiError && e.errors.length ? `: ${e.errors.map((x) => x.message).join('; ')}` : ''
-          toast.error(errorMessage(e) + detail)
+          // 400 kèm errors (vd đầu số tắt, testLimit): errorReason nối chi tiết từng lỗi sau "Dữ liệu nhập không hợp lệ"
+          notifyFail(action, e)
         },
       },
     )

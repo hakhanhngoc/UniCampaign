@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { Archive, ArchiveRestore, CalendarClock, Database, History, MoreHorizontal, Pencil, Play, RotateCw, Settings2, Trash2, Workflow, XCircle, Zap } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SyncProcessDetail, SyncRun } from '@/api/types'
@@ -19,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 export default function SyncProcessDetailPage() {
   const { t } = useTranslation()
@@ -93,7 +93,10 @@ function ProcessView({ p }: { p: SyncProcessDetail }) {
               onClick={() =>
                 archive.mutate(
                   { id: p.id, archive: false },
-                  { onSuccess: () => toast.success(t('sync.process.unarchived', { name: p.name })), onError: (e) => toast.error(errorMessage(e)) },
+                  {
+                    onSuccess: () => notifyOk(t('notify.action.syncProcUnarchive'), t('sync.process.unarchived', { name: p.name })),
+                    onError: (e) => notifyFail(t('notify.action.syncProcUnarchive'), e),
+                  },
                 )
               }
               loading={archive.isPending}
@@ -266,11 +269,11 @@ function ProcessView({ p }: { p: SyncProcessDetail }) {
             { id: p.id, archive: true },
             {
               onSuccess: () => {
-                toast.success(t('sync.process.archived', { name: p.name }))
+                notifyOk(t('notify.action.syncProcArchive'), p.name)
                 setArchiveOpen(false)
               },
               onError: (e) => {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.syncProcArchive'), e)
                 setArchiveOpen(false)
               },
             },

@@ -1,9 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ArrowDownToLine, ArrowUpFromLine, Check, GitBranch, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { SyncDependency, SyncProcess } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
@@ -11,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtRelative } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { useSyncDependencyMutations, useSyncProcesses } from './api'
 import { RunStatusBadge } from './components'
 
@@ -184,10 +183,10 @@ function LiveUpstream({ processId, deps, byId, candidates, readOnly }: { process
               { dependsOnId: p.id, lookbackHours: hours },
               {
                 onSuccess: () => {
-                  toast.success(t('sync.dep.added', { name: p.name }))
+                  notifyOk(t('notify.action.depAdd'), p.name)
                   setAdding(false)
                 },
-                onError: (e) => toast.error(errorMessage(e)),
+                onError: (e) => notifyFail(t('notify.action.depAdd'), e),
               },
             )
           }
@@ -226,10 +225,10 @@ function LiveUpstream({ processId, deps, byId, candidates, readOnly }: { process
                       { depId: d.id, dependsOnId: d.dependsOnId, lookbackHours: clampHours(editing.hours) },
                       {
                         onSuccess: () => {
-                          toast.success(t('common.saved'))
+                          notifyOk(t('notify.action.depUpdate'), d.dependsOnName)
                           setEditing(null)
                         },
-                        onError: (e) => toast.error(errorMessage(e)),
+                        onError: (e) => notifyFail(t('notify.action.depUpdate'), e),
                       },
                     )
                   }
@@ -287,11 +286,11 @@ function LiveUpstream({ processId, deps, byId, candidates, readOnly }: { process
           toRemove &&
           remove.mutate(toRemove.id, {
             onSuccess: () => {
-              toast.success(t('sync.dep.removed'))
+              notifyOk(t('notify.action.depRemove'), toRemove.dependsOnName)
               setRemoveOpen(false)
             },
             onError: (e) => {
-              toast.error(errorMessage(e))
+              notifyFail(t('notify.action.depRemove'), e)
               setRemoveOpen(false)
             },
           })

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { KeyRound, Lock, LockOpen, MoreHorizontal, Pencil, Plus, Users } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SystemRole, UserDto } from '@/api/types'
@@ -18,6 +17,7 @@ import { Select } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { initials } from '@/lib/utils'
 import { fmtDateTime, fmtRelative } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 const EMPTY: UserInput = { username: '', fullName: '', email: '', phone: '', password: '', systemRole: 'USER' }
 
@@ -35,7 +35,13 @@ export default function AdminUsersPage() {
   const [editing, setEditing] = React.useState<null | { id?: number; form: UserInput }>(null)
   const [pwFor, setPwFor] = React.useState<UserDto | null>(null)
   const [pw, setPw] = React.useState('')
-  const onErr = (e: unknown) => toast.error(errorMessage(e))
+  const toggleStatus = (u: UserDto) => {
+    const action = u.status === 'ACTIVE' ? t('notify.action.userLock') : t('notify.action.userUnlock')
+    setSt.mutate(
+      { id: u.id, status: u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE' },
+      { onSuccess: () => notifyOk(action, u.username), onError: (e) => notifyFail(action, e) },
+    )
+  }
 
   const columns: Column<UserDto>[] = [
     {
@@ -80,7 +86,7 @@ export default function AdminUsersPage() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant={u.status === 'ACTIVE' ? 'destructive' : 'default'}
-                  onSelect={() => setSt.mutate({ id: u.id, status: u.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE' }, { onSuccess: () => toast.success(t('common.saved')), onError: onErr })}
+                  onSelect={() => toggleStatus(u)}
                 >
                   {u.status === 'ACTIVE' ? <Lock /> : <LockOpen />}
                   {u.status === 'ACTIVE' ? t('common.lock') : t('common.unlock')}
@@ -138,11 +144,11 @@ export default function AdminUsersPage() {
           save.mutate(
             { id: editing.id, ...editing.form },
             {
-              onSuccess: () => {
-                toast.success(t('common.saved'))
+              onSuccess: (u) => {
+                notifyOk(editing.id ? t('notify.action.userUpdate') : t('notify.action.userCreate'), u.username)
                 setEditing(null)
               },
-              onError: onErr,
+              onError: (e) => notifyFail(editing.id ? t('notify.action.userUpdate') : t('notify.action.userCreate'), e),
             },
           )
         }
@@ -194,11 +200,11 @@ export default function AdminUsersPage() {
             { id: pwFor.id, newPassword: pw },
             {
               onSuccess: () => {
-                toast.success(t('adminUsers.pwReset'))
+                notifyOk(t('notify.action.passwordReset'), pwFor.username)
                 setPwFor(null)
                 setPw('')
               },
-              onError: onErr,
+              onError: (e) => notifyFail(t('notify.action.passwordReset'), e),
             },
           )
         }

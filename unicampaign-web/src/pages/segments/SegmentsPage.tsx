@@ -1,9 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { Database, FileSpreadsheet, Plus, Sparkles, Trash2, UsersRound, Zap } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { Segment, SegmentStatus, SegmentType } from '@/api/types'
 import { useDeleteSegments, useSegments } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -16,6 +14,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
+import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
 import { CreateSegmentDialog } from './CreateSegmentDialog'
 
 export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
@@ -136,12 +135,15 @@ export default function SegmentsPage() {
         onConfirm={() =>
           del.mutate(selected as number[], {
             onSuccess: (r) => {
-              if (r.failed.length) toast.warning(t('bulk.partial', { ok: r.deleted, fail: r.failed.length }))
-              else toast.success(t('bulk.done', { n: r.deleted }))
+              const action = t('notify.action.segmentDelete')
+              const reasons = [...new Set(r.failed.map((x) => x.reason).filter(Boolean))].join('; ') || t('bulk.inUse')
+              if (!r.failed.length) notifyOk(action, t('bulk.done', { n: r.deleted }))
+              else if (!r.deleted) notifyFail(action, reasons)
+              else notifyPartial(action, `${t('bulk.partial', { ok: r.deleted, fail: r.failed.length })} ${t('notify.reason', { reason: reasons })}`)
               setSelected([])
               setConfirm(false)
             },
-            onError: (e) => toast.error(errorMessage(e)),
+            onError: (e) => notifyFail(t('notify.action.segmentDelete'), e),
           })
         }
       />

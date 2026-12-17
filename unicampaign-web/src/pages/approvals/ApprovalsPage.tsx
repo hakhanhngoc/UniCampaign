@@ -1,9 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { BadgeCheck, Check, ExternalLink, X } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { CampaignSummary } from '@/api/types'
 import { useApprovals, useCampaign, useReviewCampaign } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
@@ -20,6 +18,7 @@ import { Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtDateTime, fmtKip, fmtNumber, fmtRelative } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
 
 function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reject') => void }) {
@@ -134,16 +133,17 @@ export default function ApprovalsPage() {
 
   const confirm = () => {
     if (!decision) return
+    const action = decision.d === 'approve' ? t('notify.action.campaignApprove') : t('notify.action.campaignReject')
     review.mutate(
       { id: decision.id, decision: decision.d, reason },
       {
-        onSuccess: () => {
-          toast.success(decision.d === 'approve' ? t('approval.approved') : t('approval.rejected'))
+        onSuccess: (c) => {
+          notifyOk(action, c.name)
           setDecision(null)
           setReason('')
           setFocus(null)
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => notifyFail(action, e),
       },
     )
   }

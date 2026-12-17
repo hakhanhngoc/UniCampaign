@@ -1,10 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns'
 import { ArrowRight, BadgeCheck, CalendarDays, Megaphone, Rocket, UsersRound } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { CampaignSummary } from '@/api/types'
 import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
@@ -21,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress, Skeleton } from '@/components/ui/misc'
 import { EmptyState } from '@/components/common/EmptyState'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtRelative } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 function greetingKey() {
   const h = new Date().getHours()
@@ -76,14 +75,15 @@ export default function DashboardPage() {
   const decide = () => {
     if (!decision) return
     if (decision.d === 'reject' && !reason.trim()) return
+    const action = decision.d === 'approve' ? t('notify.action.campaignApprove') : t('notify.action.campaignReject')
     review.mutate(
       { id: decision.c.id, decision: decision.d, reason: decision.d === 'reject' ? reason.trim() : undefined },
       {
         onSuccess: () => {
-          toast.success(decision.d === 'approve' ? t('approval.approved') : t('approval.rejected'))
+          notifyOk(action, decision.c.name)
           closeDecision()
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => notifyFail(action, e),
       },
     )
   }

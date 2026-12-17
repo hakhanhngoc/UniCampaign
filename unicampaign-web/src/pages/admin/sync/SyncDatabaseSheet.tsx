@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Archive, ArchiveRestore, CheckCircle2, CircleDashed, Database, PlugZap, Trash2, XCircle } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
+import { ApiError } from '@/api/client'
 import type { SyncDatabase, SyncDatabaseInput, SyncSourceType } from '@/api/types'
 import { SYNC_SOURCE_TYPES } from '@/api/types'
 import { useSaveSyncDatabase, useSyncDatabases, useTestSyncDatabase } from '@/features/sync/api'
@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
 import { fmtDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 interface Form {
   name: string
@@ -113,7 +114,7 @@ function Editor({ initial, onClose, onCreated, onArchive }: { initial: SyncDatab
       { id: initial?.id, body },
       {
         onSuccess: (d) => {
-          toast.success(creating ? t('sync.db.created', { name: d.name }) : t('common.saved'))
+          notifyOk(creating ? t('notify.action.syncDbCreate') : t('notify.action.syncDbUpdate'), d.name)
           setErrors({})
           if (creating) {
             onCreated(d)
@@ -126,7 +127,7 @@ function Editor({ initial, onClose, onCreated, onArchive }: { initial: SyncDatab
         onError: (e) => {
           if (e instanceof ApiError && e.errors.length) setErrors(Object.fromEntries(e.errors.map((x) => [x.field, x.message])))
           else if (e instanceof ApiError && e.statusCode === 'SYNC_NAME_DUPLICATE') setErrors({ name: e.message })
-          toast.error(errorMessage(e))
+          notifyFail(creating ? t('notify.action.syncDbCreate') : t('notify.action.syncDbUpdate'), e)
         },
       },
     )
@@ -136,7 +137,7 @@ function Editor({ initial, onClose, onCreated, onArchive }: { initial: SyncDatab
     live &&
     test.mutate(live.id, {
       onSuccess: (r) => (r.ok ? toast.success(t('sync.db.testOk'), { description: r.message ?? undefined }) : toast.error(t('sync.db.testFailed'), { description: r.message ?? undefined })),
-      onError: (e) => toast.error(errorMessage(e)),
+      onError: (e) => notifyFail(t('notify.action.testConnection'), e),
     })
 
   return (

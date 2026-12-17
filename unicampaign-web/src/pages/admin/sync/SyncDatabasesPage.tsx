@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Switch, Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { SyncDatabaseSheet } from './SyncDatabaseSheet'
 
 export default function SyncDatabasesPage() {
@@ -43,10 +44,10 @@ export default function SyncDatabasesPage() {
         { id: d.id, archive: false },
         {
           onSuccess: () => {
-            toast.success(t('sync.db.unarchived', { name: d.name }))
+            notifyOk(t('notify.action.syncDbUnarchive'), d.name)
             setSheetOpen(false)
           },
-          onError: (e) => toast.error(errorMessage(e)),
+          onError: (e) => notifyFail(t('notify.action.syncDbUnarchive'), e),
         },
       )
       return
@@ -61,7 +62,7 @@ export default function SyncDatabasesPage() {
         r.ok
           ? toast.success(t('sync.db.testOkNamed', { name: d.name }), { description: r.message ?? undefined })
           : toast.error(t('sync.db.testFailedNamed', { name: d.name }), { description: r.message ?? undefined }),
-      onError: (e) => toast.error(errorMessage(e)),
+      onError: (e) => notifyFail(t('notify.action.testConnection'), e),
     })
 
   const q = query.trim().toLowerCase()
@@ -220,12 +221,12 @@ export default function SyncDatabasesPage() {
             { id: toArchive.id, archive: true },
             {
               onSuccess: () => {
-                toast.success(t('sync.db.archived', { name: toArchive.name }))
+                notifyOk(t('notify.action.syncDbArchive'), toArchive.name)
                 setArchiveOpen(false)
                 setSheetOpen(false)
               },
               onError: (e) => {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.syncDbArchive'), e)
                 setArchiveOpen(false)
               },
             },

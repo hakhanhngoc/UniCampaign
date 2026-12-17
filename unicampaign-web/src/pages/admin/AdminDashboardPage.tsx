@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Building2, ChartColumn, Download, Megaphone, Rocket, Trophy, Users } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { Metric, TopWorkspace } from '@/api/types'
@@ -13,6 +12,7 @@ import { ActiveBadge } from '@/components/common/status'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { fmtNumber } from '@/lib/format'
+import { notifyFail } from '@/lib/notify'
 
 const PERIOD_DAYS = 7
 const TOP_LIMIT = 10
@@ -74,7 +74,7 @@ export default function AdminDashboardPage() {
               try {
                 await exportTopWorkspaces(TOP_LIMIT)
               } catch (e) {
-                toast.error(errorMessage(e))
+                notifyFail(t('notify.action.export'), e)
               } finally {
                 setExporting(false)
               }

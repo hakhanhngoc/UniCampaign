@@ -1,8 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Copy, Eye, Lock, MoreHorizontal, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { ActionType, PriceItem, PriceQuote } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
 import { useActivePriceQuote, useDeletePriceQuote, useLockPriceQuote, usePriceQuotes, useSavePriceQuote } from '@/features/price/api'
@@ -17,6 +15,7 @@ import { Switch } from '@/components/ui/misc'
 import { Dialog, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { fmtDateTime, fmtKip } from '@/lib/format'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
 
 const ALL: ActionType[] = [...NOTIFICATION_ACTIONS, ...TELECOM_ACTIONS]
@@ -117,10 +116,10 @@ function Editor({ quote, editId, readOnly, clone, onClose }: EditorState & { onC
                 { id: editId, name: name.trim(), note, items },
                 {
                   onSuccess: () => {
-                    toast.success(t('common.saved'))
+                    notifyOk(editId ? t('notify.action.priceUpdate') : t('notify.action.priceCreate'), name.trim())
                     onClose()
                   },
-                  onError: (e) => toast.error(errorMessage(e)),
+                  onError: (e) => notifyFail(editId ? t('notify.action.priceUpdate') : t('notify.action.priceCreate'), e),
                 },
               )
             }
@@ -262,12 +261,13 @@ export default function PriceQuotesPage() {
         onConfirm={() => {
           if (!confirm) return
           const m = confirm.kind === 'lock' ? lock : del
+          const action = confirm.kind === 'lock' ? t('notify.action.priceLock') : t('notify.action.priceDelete')
           m.mutate(confirm.q.id, {
             onSuccess: () => {
-              toast.success(confirm.kind === 'lock' ? t('price.locked') : t('common.deleted'))
+              notifyOk(action, confirm.q.name)
               setConfirm(null)
             },
-            onError: (e) => toast.error(errorMessage(e)),
+            onError: (e) => notifyFail(action, e),
           })
         }}
       />

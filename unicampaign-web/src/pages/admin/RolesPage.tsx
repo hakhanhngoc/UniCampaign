@@ -1,8 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { RotateCcw, Save, ShieldCheck } from 'lucide-react'
-import { errorMessage } from '@/api/client'
 import type { Permission, WorkspaceRole } from '@/api/types'
 import { usePermissionDefs, useRoles, useSaveRolePermissions } from '@/features/admin/api'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -10,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox, Skeleton } from '@/components/ui/misc'
 import { cn } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
 const ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER']
 
@@ -48,9 +47,9 @@ export default function RolesPage() {
     try {
       for (const r of dirtyRoles) await save.mutateAsync({ code: r, permissions: [...matrix[r]] })
       setMatrix(null)
-      toast.success(t('roles.saved'))
+      notifyOk(t('notify.action.rolesSave'), dirtyRoles.map((r) => t(`role.${r}`)).join(', '))
     } catch (e) {
-      toast.error(errorMessage(e))
+      notifyFail(t('notify.action.rolesSave'), e)
     }
   }
 

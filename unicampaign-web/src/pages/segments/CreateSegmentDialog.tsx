@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { Calculator, Code, FileDown, FileSpreadsheet, Filter, UploadCloud } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentCondition } from '@/api/types'
@@ -13,6 +12,7 @@ import {
 } from '@/features/campaign/api'
 import { ConditionRows, SqlPreview } from '@/components/common/ConditionEditor'
 import { isComplete } from '@/lib/conditions'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,12 +51,16 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
     if (!name.trim()) return setErr(t('segment.nameRequired'))
     if (tab === 'QUERY' && !conds.every(isComplete)) return setErr(t('segment.condInvalid'))
     if (tab === 'FILE' && !file) return setErr(t('segment.fileRequired'))
+    const action = tab === 'QUERY' ? t('notify.action.segmentCreate') : t('notify.action.segmentImport')
     const handlers = {
       onSuccess: () => {
-        toast.success(t('segment.created'))
+        notifyOk(action, t('segment.created', { name: name.trim() }))
         onOpenChange(false)
       },
-      onError: (e: unknown) => setErr(errorMessage(e)),
+      onError: (e: unknown) => {
+        setErr(errorMessage(e))
+        notifyFail(action, e)
+      },
     }
     if (tab === 'QUERY') create.mutate({ name: name.trim(), description: desc, type: 'QUERY', conditions: conds }, handlers)
     else importFile.mutate({ name: name.trim(), description: desc, file: file! }, handlers)
@@ -151,7 +155,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
                   try {
                     await downloadSegmentTemplate()
                   } catch (e) {
-                    toast.error(errorMessage(e))
+                    notifyFail(t('notify.action.templateDownload'), e)
                   } finally {
                     setDownloading(false)
                   }
