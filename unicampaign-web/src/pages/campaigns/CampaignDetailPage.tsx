@@ -31,6 +31,8 @@ import { ChartCard } from '@/components/common/ChartCard'
 import { CampaignStatusBadge, CHANNEL_META } from '@/components/common/status'
 import { FunnelBars, RateBar, TrendArea } from '@/components/charts/charts'
 import { EmptyState } from '@/components/common/EmptyState'
+import { DateRangeFilter } from '@/components/common/DateRangeFilter'
+import { lastDays } from '@/lib/dateRange'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -61,9 +63,9 @@ function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub
 
 function ReportTab({ c }: { c: CampaignDetail }) {
   const { t } = useTranslation()
-  const [bucket, setBucket] = React.useState<'DAY' | 'WEEK' | 'MONTH'>('DAY')
+  const [range, setRange] = React.useState(() => lastDays(7))
   const [metric, setMetric] = React.useState<Metric>('conversions')
-  const r = useCampaignReport(c.id, bucket)
+  const r = useCampaignReport(c.id, range)
   const started = ['RUNNING', 'PAUSED', 'COMPLETED'].includes(c.status)
 
   if (!started)
@@ -75,6 +77,7 @@ function ReportTab({ c }: { c: CampaignDetail }) {
   const tot = r.data?.totals
   return (
     <div className="grid gap-6">
+      <DateRangeFilter value={range} onChange={setRange} maxDays={365} className="justify-end" />
       <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {r.isLoading || !tot ? (
           Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)
@@ -94,25 +97,16 @@ function ReportTab({ c }: { c: CampaignDetail }) {
         <ChartCard
           className="xl:col-span-3"
           title={t('campaign.detail.trend')}
-          description={t(`metric.${metric}`)}
+          description={`${t(`metric.${metric}`)} · ${fmtDate(range.from)} – ${fmtDate(range.to)}`}
           loading={r.isLoading}
           actions={
-            <>
-              <div className="flex rounded-lg border p-0.5 text-xs">
-                {(['sent', 'opens', 'clicks', 'conversions'] as Metric[]).map((m) => (
-                  <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)} className={cn('cursor-pointer rounded-md px-2 py-1 transition', metric === m ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:text-foreground')}>
-                    {t(`metric.${m}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="flex rounded-lg border p-0.5 text-xs">
-                {(['DAY', 'WEEK', 'MONTH'] as const).map((b) => (
-                  <button key={b} aria-pressed={bucket === b} onClick={() => setBucket(b)} className={cn('cursor-pointer rounded-md px-2 py-1 transition', bucket === b ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-                    {t(`campaign.detail.bucket.${b}`)}
-                  </button>
-                ))}
-              </div>
-            </>
+            <div className="flex rounded-lg border p-0.5 text-xs">
+              {(['sent', 'opens', 'clicks', 'conversions'] as Metric[]).map((m) => (
+                <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)} className={cn('cursor-pointer rounded-md px-2 py-1 transition', metric === m ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                  {t(`metric.${m}`)}
+                </button>
+              ))}
+            </div>
           }
           table={r.data && { columns: [t('chart.date'), t(`metric.${metric}`)], rows: r.data.timeseries.map((p) => [p.date, fmtNumber(p[metric])]) }}
         >

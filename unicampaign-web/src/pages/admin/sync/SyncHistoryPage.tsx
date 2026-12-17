@@ -10,8 +10,8 @@ import { RunDialog, RunStatusBadge, SyncTabs, type RunTarget } from '@/features/
 import { fmtDuration } from '@/features/sync/meta'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
+import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtDate, fmtNumber, fmtTime } from '@/lib/format'
 import { notifyFail } from '@/lib/notify'
@@ -35,7 +35,6 @@ export default function SyncHistoryPage() {
     setF((x) => ({ ...x, ...patch }))
     setPage(0)
   }
-  const badRange = !!f.from && !!f.to && f.from > f.to
   const query: SyncHistoryQuery = {
     processId: f.processId ? Number(f.processId) : '',
     status: f.status as SyncRunStatus | '',
@@ -169,7 +168,6 @@ export default function SyncHistoryPage() {
           <Button
             variant="outline"
             loading={exporting}
-            disabled={badRange}
             onClick={async () => {
               setExporting(true)
               try {
@@ -208,18 +206,13 @@ export default function SyncHistoryPage() {
               aria-label={t('common.status')}
               options={SYNC_RUN_STATUSES.map((s) => ({ value: s, label: t(`sync.runStatus.${s}`) }))}
             />
-            <div className="flex items-center gap-2 text-sm text-muted-foreground sm:ml-auto">
-              <Input type="date" className="w-40" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label={t('common.from')} aria-invalid={badRange || undefined} />
-              →
-              <Input type="date" className="w-40" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} aria-label={t('common.to')} aria-invalid={badRange || undefined} />
-            </div>
+            <DateRangeFilter clearable className="sm:ml-auto" value={{ from: f.from, to: f.to }} onChange={(r) => set(r)} />
             {filtered && (
               <Button size="sm" variant="ghost" onClick={() => set({ processId: '', status: '', from: '', to: '' })}>
                 <FilterX />
                 {t('sync.history.clearFilters')}
               </Button>
             )}
-            {badRange && <p className="w-full text-xs text-danger">{t('sync.history.badRange')}</p>}
           </>
         }
         columns={columns}

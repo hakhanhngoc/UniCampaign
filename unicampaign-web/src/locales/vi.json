@@ -28,6 +28,19 @@
     "viewAll": "Xem tất cả",
     "close": "Đóng"
   },
+  "dateFilter": {
+    "quick": "Chọn nhanh khoảng thời gian",
+    "days_other": "{{count}} ngày",
+    "range": "Khoảng thời gian",
+    "start": "Ngày bắt đầu",
+    "end": "Ngày kết thúc",
+    "clear": "Xoá khoảng thời gian",
+    "prevMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "pickStart": "Chọn ngày bắt đầu",
+    "pickEnd": "Bắt đầu {{date}} — chọn ngày kết thúc",
+    "maxDays": "tối đa {{n}} ngày"
+  },
   "errors": {
     "network": "Không kết nối được máy chủ. Kiểm tra mạng hoặc BE.",
     "timeout": "Máy chủ phản hồi quá lâu, vui lòng thử lại.",
@@ -315,10 +328,6 @@
     "afternoon": "Chào buổi chiều",
     "evening": "Chào buổi tối",
     "subtitle": "Tình hình chiến dịch của workspace hôm nay.",
-    "period": "Khoảng thời gian",
-    "rangeRequired": "Chọn đủ ngày bắt đầu và ngày kết thúc",
-    "badRange": "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc",
-    "rangeTooLong": "Khoảng thời gian tối đa {{n}} ngày",
     "vsStart": "so với đầu kỳ",
     "running": "Chiến dịch đang chạy",
     "pending": "Chờ phê duyệt",
@@ -411,11 +420,6 @@
       "notStartedDesc": "Số liệu sẽ hiển thị khi chiến dịch bắt đầu gửi tin.",
       "ofBudget": "trên ngân sách {{v}}",
       "trend": "Diễn biến theo thời gian",
-      "bucket": {
-        "DAY": "Ngày",
-        "WEEK": "Tuần",
-        "MONTH": "Tháng"
-      },
       "funnel": "Phễu chuyển đổi",
       "funnelDesc": "% tính trên số khách hàng mục tiêu",
       "byChannel": "Hiệu quả theo kênh",
@@ -1400,7 +1404,6 @@
       },
       "allProcesses": "Mọi tiến trình",
       "clearFilters": "Xoá lọc",
-      "badRange": "Ngày bắt đầu phải trước ngày kết thúc.",
       "note": "Mới nhất trước; khoảng ngày theo giờ Lào. Xuất Excel theo bộ lọc hiện tại, tối đa 10.000 dòng.",
       "notFound": "Không tìm thấy lần chạy",
       "retryOf": "Chạy lại của",

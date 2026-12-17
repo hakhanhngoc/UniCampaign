@@ -1337,7 +1337,7 @@ export interface paths {
         };
         /**
          * Báo cáo chiến dịch
-         * @description Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, các chỉ số khác = 0.
+         * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm. Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, các chỉ số khác = 0.
          */
         get: operations["report"];
         put?: never;
@@ -5567,7 +5567,10 @@ export interface operations {
     report: {
         parameters: {
             query?: {
-                bucket?: string;
+                /** @description Từ ngày yyyy-MM-dd */
+                from?: string;
+                /** @description Đến ngày yyyy-MM-dd */
+                to?: string;
             };
             header: {
                 /** @description Workspace hiện hành (bắt buộc) */

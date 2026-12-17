@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns'
 import { ArrowRight, BadgeCheck, CalendarDays, Megaphone, Rocket, UsersRound } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useMe } from '@/features/auth/api'
@@ -10,7 +9,7 @@ import { useApprovals, useCampaigns, useDashboardChannels, useDashboardSummary, 
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
 import { StatCard } from '@/components/common/StatCard'
 import { ConfirmDialog, Field, FormDialog } from '@/components/common/dialogs'
-import { Input, Textarea } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/input'
 import { ChartCard } from '@/components/common/ChartCard'
 import { ChannelChips, CHANNEL_META } from '@/components/common/status'
 import { ChannelShareBar, RateBar, TrendArea } from '@/components/charts/charts'
@@ -18,6 +17,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress, Skeleton } from '@/components/ui/misc'
 import { EmptyState } from '@/components/common/EmptyState'
+import { DateRangeFilter } from '@/components/common/DateRangeFilter'
+import { lastDays } from '@/lib/dateRange'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtRelative } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
 
@@ -29,15 +30,7 @@ function greetingKey() {
 const shortDate = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7)
 
 /** Mặc định 7 ngày gần nhất (tính cả hôm nay); BE nhận tối đa 365 ngày. */
-const DEFAULT_DAYS = 7
 const MAX_DAYS = 365
-const isoDay = (d: Date) => format(d, 'yyyy-MM-dd')
-type RangeError = 'required' | 'order' | 'tooLong' | null
-function rangeError(r: DateRange): RangeError {
-  if (!r.from || !r.to) return 'required'
-  if (r.from > r.to) return 'order'
-  return differenceInCalendarDays(parseISO(r.to), parseISO(r.from)) + 1 > MAX_DAYS ? 'tooLong' : null
-}
 
 export default function DashboardPage() {
   const { t } = useTranslation()
@@ -46,19 +39,11 @@ export default function DashboardPage() {
   const { data: me } = useMe()
   const ws = useCurrentWorkspace()
   const [now] = React.useState(() => Date.now())
-  const [today] = React.useState(() => isoDay(new Date()))
-  // draft = giá trị ô ngày đang sửa; applied = khoảng hợp lệ gần nhất, dùng để gọi API (gõ dở không làm mất dữ liệu)
-  const [draft, setDraft] = React.useState<DateRange>(() => ({ from: isoDay(subDays(new Date(), DEFAULT_DAYS - 1)), to: isoDay(new Date()) }))
-  const [applied, setApplied] = React.useState(draft)
-  const draftError = rangeError(draft)
-  const changeRange = (patch: Partial<DateRange>) => {
-    const next = { ...draft, ...patch }
-    setDraft(next)
-    if (!rangeError(next)) setApplied(next)
-  }
-  const summary = useDashboardSummary(applied)
-  const trend = useDashboardTrend(applied)
-  const channels = useDashboardChannels(applied)
+  // Lịch chỉ cho chọn khoảng hợp lệ (from ≤ to ≤ hôm nay, tối đa MAX_DAYS ngày) nên gọi API thẳng bằng giá trị đang chọn
+  const [range, setRange] = React.useState<DateRange>(() => lastDays(7))
+  const summary = useDashboardSummary(range)
+  const trend = useDashboardTrend(range)
+  const channels = useDashboardChannels(range)
   const running = useCampaigns({ page: 0, size: 5, status: 'RUNNING' })
   // Phê duyệt nhanh (SRS 3.1.5 BR tối đa 3 dòng, PL A.1#3 duyệt/từ chối ngay trên Dashboard — QA DEV-017)
   const approvals = useApprovals({ page: 0, size: 3 }, can('CAMPAIGN_APPROVE'))
@@ -105,35 +90,7 @@ export default function DashboardPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('dashboard.subtitle')}</p>
         </div>
-        <div className="relative">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground" role="group" aria-label={t('dashboard.period')}>
-            <Input
-              type="date"
-              className="w-40 bg-card"
-              value={draft.from}
-              max={draft.to || today}
-              onChange={(e) => changeRange({ from: e.target.value })}
-              aria-label={t('common.from')}
-              aria-invalid={!!draftError || undefined}
-            />
-            →
-            <Input
-              type="date"
-              className="w-40 bg-card"
-              value={draft.to}
-              min={draft.from || undefined}
-              max={today}
-              onChange={(e) => changeRange({ to: e.target.value })}
-              aria-label={t('common.to')}
-              aria-invalid={!!draftError || undefined}
-            />
-          </div>
-          {draftError && (
-            <p role="alert" className="absolute top-full left-0 mt-1 text-xs whitespace-nowrap text-danger md:right-0 md:left-auto">
-              {draftError === 'required' ? t('dashboard.rangeRequired') : draftError === 'order' ? t('dashboard.badRange') : t('dashboard.rangeTooLong', { n: MAX_DAYS })}
-            </p>
-          )}
-        </div>
+        <DateRangeFilter value={range} onChange={setRange} maxDays={MAX_DAYS} className="md:justify-end" />
       </div>
 
       {/* KPI */}
@@ -149,7 +106,7 @@ export default function DashboardPage() {
         <ChartCard
           className="xl:col-span-2"
           title={t('dashboard.trendTitle')}
-          description={t('dashboard.trendDesc', { from: fmtDate(applied.from), to: fmtDate(applied.to) })}
+          description={t('dashboard.trendDesc', { from: fmtDate(range.from), to: fmtDate(range.to) })}
           loading={trend.isLoading}
           table={trend.data && { columns: [t('chart.date'), t('metric.sent'), t('metric.opens'), t('metric.clicks'), t('metric.conversions')], rows: trend.data.map((p) => [p.date, fmtNumber(p.sent), fmtNumber(p.opens), fmtNumber(p.clicks), fmtNumber(p.conversions)]) }}
         >

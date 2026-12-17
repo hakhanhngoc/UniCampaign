@@ -18,11 +18,16 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
+import com.unitel.unicampaign.domain.campaign.DashboardService;
+import com.unitel.unicampaign.domain.campaign.DashboardService.Range;
 import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -49,6 +55,7 @@ import java.util.List;
 public class CampaignController {
 
     private final CampaignService service;
+    private final DashboardService dashboard;
     private final WorkspaceContext workspace;
 
     @GetMapping
@@ -74,10 +81,15 @@ public class CampaignController {
     @GetMapping("/{id}/report")
     @PreAuthorize("@perm.has('REPORT_VIEW')")
     @Operation(summary = "Báo cáo chiến dịch",
-            description = "Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, các chỉ số khác = 0.")
-    public ApiResponse<CampaignReportDto> report(@PathVariable Long id,
-                                                 @RequestParam(required = false, defaultValue = "DAY") String bucket) {
-        return ApiResponse.ok(CampaignReportDto.of(service.get(ws(), id)));
+            description = "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); "
+                    + "timeseries mỗi ngày một điểm. Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, "
+                    + "các chỉ số khác = 0.")
+    public ApiResponse<CampaignReportDto> report(
+            @PathVariable Long id,
+            @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+            @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
+        Range range = Range.of(from, to, 7);
+        return ApiResponse.ok(CampaignReportDto.of(service.get(ws(), id), dashboard.trend(range)));
     }
 
     @PostMapping

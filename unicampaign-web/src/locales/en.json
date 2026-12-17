@@ -28,6 +28,20 @@
     "viewAll": "View all",
     "close": "Close"
   },
+  "dateFilter": {
+    "quick": "Quick date range",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "range": "Date range",
+    "start": "Start date",
+    "end": "End date",
+    "clear": "Clear date range",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "pickStart": "Pick a start date",
+    "pickEnd": "Starts {{date}} — pick an end date",
+    "maxDays": "up to {{n}} days"
+  },
   "errors": {
     "network": "Cannot reach the server. Check your network or the backend.",
     "timeout": "The server took too long to respond, please retry.",
@@ -315,10 +329,6 @@
     "afternoon": "Good afternoon",
     "evening": "Good evening",
     "subtitle": "Here's how your workspace campaigns are doing today.",
-    "period": "Period",
-    "rangeRequired": "Pick both a start and an end date",
-    "badRange": "Start date must be on or before the end date",
-    "rangeTooLong": "The period can be at most {{n}} days",
     "vsStart": "vs start of period",
     "running": "Running campaigns",
     "pending": "Pending approval",
@@ -411,11 +421,6 @@
       "notStartedDesc": "Metrics appear once the campaign starts sending.",
       "ofBudget": "of {{v}} budget",
       "trend": "Over time",
-      "bucket": {
-        "DAY": "Day",
-        "WEEK": "Week",
-        "MONTH": "Month"
-      },
       "funnel": "Conversion funnel",
       "funnelDesc": "% of target customers",
       "byChannel": "Performance by channel",
@@ -1403,7 +1408,6 @@
       },
       "allProcesses": "All processes",
       "clearFilters": "Clear filters",
-      "badRange": "The start date must be before the end date.",
       "note": "Newest first; dates are in Laos time. Excel export uses the current filters, up to 10,000 rows.",
       "notFound": "Run not found",
       "retryOf": "Retry of",

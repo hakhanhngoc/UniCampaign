@@ -138,14 +138,17 @@ public final class CampaignDtos {
     public record CampaignReportDto(ReportTotals totals, List<TrendPoint> timeseries, List<ChannelStat> channels,
                                     List<ReportGroup> groups) {
 
-        /** Chưa có dữ liệu delivery: mọi chỉ số 0, chỉ target theo tệp và phân bổ nhóm là thật. */
-        public static CampaignReportDto of(Campaign c) {
+        /**
+         * Chưa có dữ liệu delivery: mọi chỉ số 0, chỉ target theo tệp và phân bổ nhóm là thật.
+         * {@code timeseries} = chuỗi điểm 0 của khoảng ngày đã chọn, để biểu đồ FE hiện đúng khung thời gian.
+         */
+        public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries) {
             long target = c.getTargetCount();
             List<ReportGroup> groups = c.getActionGroups().stream()
                     .map(g -> new ReportGroup(g.name(), g.isControl(), Math.round(target * g.allocationPercent() / 100.0),
                             0, 0, 0, null))
                     .toList();
-            return new CampaignReportDto(new ReportTotals(target, 0, 0, 0, 0, 0, 0, BigDecimal.ZERO), List.of(), List.of(), groups);
+            return new CampaignReportDto(new ReportTotals(target, 0, 0, 0, 0, 0, 0, BigDecimal.ZERO), timeseries, List.of(), groups);
         }
     }
 

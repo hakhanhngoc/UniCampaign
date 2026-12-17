@@ -7,9 +7,9 @@ import { exportAuditLogs, useAuditLogs } from '@/features/admin/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
+import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { Button } from '@/components/ui/button'
 import { Badge, StatusDot, type BadgeVariant } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fmtDateTime } from '@/lib/format'
@@ -171,11 +171,15 @@ export default function AuditLogPage() {
             <Select className="w-40" value={f.actionType} onValueChange={(v) => set('actionType', v)} allLabel={t('audit.allActions')} options={ACTIONS.map((a) => ({ value: a, label: t(`auditAction.${a}`) }))} />
             <Select className="w-44" value={f.entityType} onValueChange={(v) => set('entityType', v)} allLabel={t('audit.allEntities')} options={ENTITIES.map((a) => ({ value: a, label: t(`auditEntity.${a}`) }))} />
             <Select className="w-40" value={f.status} onValueChange={(v) => set('status', v)} allLabel={t('common.allStatus')} options={STATUSES.map((s) => ({ value: s, label: t(`auditStatus.${s}`) }))} aria-label={t('common.status')} />
-            <div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-              <Input type="date" className="w-40" value={f.from} onChange={(e) => set('from', e.target.value)} aria-label={t('common.from')} />
-              →
-              <Input type="date" className="w-40" value={f.to} onChange={(e) => set('to', e.target.value)} aria-label={t('common.to')} />
-            </div>
+            <DateRangeFilter
+              clearable
+              className="ml-auto"
+              value={{ from: f.from, to: f.to }}
+              onChange={(r) => {
+                setF((x) => ({ ...x, ...r }))
+                setPage(0)
+              }}
+            />
           </>
         }
         columns={columns}

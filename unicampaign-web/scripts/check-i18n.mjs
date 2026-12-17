@@ -29,7 +29,6 @@ const DYNAMIC = {
   metric: ['sent', 'opens', 'clicks', 'conversions'],
   'campaign.mode': ['OFFICIAL', 'TEST', 'OFFICIAL_desc', 'TEST_desc'],
   'campaign.type': ['STATIC', 'EVENT', 'STATIC_desc', 'EVENT_desc'],
-  'campaign.detail.bucket': ['DAY', 'WEEK', 'MONTH'],
   'campaign.history': ['CREATE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'START', 'COMPLETE'],
   'campaign.event': ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY'],
   'campaign.wizard.steps': ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'],

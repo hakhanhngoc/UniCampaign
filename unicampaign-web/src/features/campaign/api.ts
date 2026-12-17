@@ -80,10 +80,11 @@ export function useCampaign(id: number | null) {
     enabled: id != null && Number.isFinite(id),
   })
 }
-export function useCampaignReport(id: number | null, bucket: 'DAY' | 'WEEK' | 'MONTH') {
+/** Báo cáo chiến dịch trong khoảng ngày (như dashboard: tính cả hai đầu, tối đa 365 ngày); timeseries mỗi ngày một điểm. */
+export function useCampaignReport(id: number | null, range: DateRange) {
   return useQuery({
-    queryKey: ['campaign', id, 'report', bucket],
-    queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: { bucket } }),
+    queryKey: ['campaign', id, 'report', range.from, range.to],
+    queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: { ...range } }),
     enabled: id != null && Number.isFinite(id),
   })
 }
