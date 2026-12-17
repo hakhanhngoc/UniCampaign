@@ -161,17 +161,18 @@ export default function ApprovalsPage() {
   }
 
   // Không cuộn ngang ở mọi mức zoom (cùng cách với danh sách chiến dịch): bảng table-fixed, cột tên lấy phần còn lại,
-  // cột khác rộng cố định. Khung bảng (@container) hẹp dần thì ẩn lần lượt Trạng thái (hiện dưới tên) → Ngày tạo →
-  // Người gửi → Tệp KH → Thời gian bắt đầu / kết thúc → Chi phí; dưới 494px nút Từ chối / Duyệt chỉ còn icon.
+  // cột khác rộng cố định. Trạng thái luôn là cột riêng; khung bảng (@container) hẹp dần thì ẩn lần lượt Người gửi →
+  // Tệp KH → Ngày tạo → Thời gian bắt đầu / kết thúc → Chi phí (người gửi, tệp KH vẫn xem được trong ngăn xem trước).
+  // Chỉ khi khung < 622px (điện thoại) cột Trạng thái mới ẩn và nhãn hiện dưới tên; dưới 494px nút Từ chối / Duyệt chỉ còn icon.
   // Ngưỡng = tổng các cột cố định còn hiện + 222px cho cột tên. Đủ mọi cột cần 1366px, vừa khung bảng lớn nhất 1374px.
   // Loại (chính thức / thử nghiệm) nằm ở icon đầu dòng như danh sách chiến dịch.
   const SHOW = {
-    status: 'hidden @min-[1366px]:table-cell',
-    createdAt: 'hidden @min-[1238px]:table-cell',
-    by: 'hidden @min-[1126px]:table-cell',
-    segment: 'hidden @min-[1006px]:table-cell',
-    dates: 'hidden @min-[862px]:table-cell',
-    cost: 'hidden @min-[638px]:table-cell',
+    by: 'hidden @min-[1366px]:table-cell',
+    segment: 'hidden @min-[1246px]:table-cell',
+    createdAt: 'hidden @min-[1102px]:table-cell',
+    dates: 'hidden @min-[990px]:table-cell',
+    cost: 'hidden @min-[766px]:table-cell',
+    status: 'hidden @min-[622px]:table-cell',
   }
   // tiêu đề dài ("Thời gian bắt đầu", "Chi phí dự kiến") xuống hai dòng thay vì bị cắt "…"
   const WRAP = 'whitespace-normal'
@@ -188,7 +189,7 @@ export default function ApprovalsPage() {
             </div>
             <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="shrink-0 font-mono">{c.code}</span>
-              <CampaignStatusBadge status={c.status} className="max-w-full whitespace-normal @min-[1366px]:hidden" />
+              <CampaignStatusBadge status={c.status} className="max-w-full whitespace-normal @min-[622px]:hidden" />
               {c.groupName && (
                 <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
                   <FolderKanban className="size-3 shrink-0" />
