@@ -85,6 +85,7 @@ export default function AdminDashboardPage() {
           </Button>
         </CardHeader>
         <DataTable
+          numbered={false}
           className="rounded-none border-0 shadow-none"
           columns={columns}
           rows={top.data}

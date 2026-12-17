@@ -36,6 +36,7 @@
     "http": "Máy chủ trả lỗi không xác định (HTTP {{status}})."
   },
   "table": {
+    "no": "STT",
     "empty": "Chưa có dữ liệu",
     "next": "Trang sau",
     "prev": "Trang trước",
@@ -346,7 +347,6 @@
     "emptyTitle": "Chưa có chiến dịch nào",
     "emptyDesc": "Tạo chiến dịch đầu tiên để tiếp cận khách hàng qua SMS, WhatsApp, Email hoặc USSD.",
     "col": {
-      "no": "STT",
       "name": "Chiến dịch",
       "segment": "Tệp khách hàng",
       "channels": "Kênh",

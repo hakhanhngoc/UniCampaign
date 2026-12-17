@@ -64,7 +64,7 @@ export default function SyncProcessesPage() {
       key: 'name',
       header: t('sync.process.col.name'),
       cell: (p) => (
-        <div className={cn('min-w-48', p.archived && 'opacity-70')}>
+        <div className={cn('min-w-40', p.archived && 'opacity-70')}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{p.name}</span>
             {p.archived && <ArchivedBadge />}

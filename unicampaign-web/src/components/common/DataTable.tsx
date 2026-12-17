@@ -39,6 +39,8 @@ interface Props<T> {
   dense?: boolean
   /** table-layout: fixed — độ rộng cột lấy từ `width`, cột không có `width` chia phần còn lại; nội dung tự cắt "…" thay vì kéo giãn bảng */
   fixed?: boolean
+  /** Cột STT đầu bảng (sau ô chọn), rộng 56px, đánh số nối tiếp qua các trang theo `meta`. Mặc định bật; tắt cho bảng đã có cột thứ tự riêng (vd. xếp hạng). */
+  numbered?: boolean
 }
 
 export function DataTable<T>({
@@ -60,6 +62,7 @@ export function DataTable<T>({
   className,
   dense,
   fixed,
+  numbered = true,
 }: Props<T>) {
   const { t } = useTranslation()
   const data = rows ?? []
@@ -76,7 +79,8 @@ export function DataTable<T>({
     onSelectionChange(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id])
   }
   const align = (a?: Column<T>['align']) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left')
-  const colCount = columns.length + (selectable ? 1 : 0)
+  const colCount = columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)
+  const offset = meta ? meta.currentPage * meta.pageSize : 0
   const py = dense ? 'py-2' : 'py-3'
 
   return (
@@ -95,13 +99,22 @@ export function DataTable<T>({
                   />
                 </th>
               )}
+              {numbered && (
+                <th
+                  style={{ width: '56px' }}
+                  className={cn('px-2 py-2.5 text-center text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase', fixed && 'overflow-hidden text-ellipsis')}
+                >
+                  {t('table.no')}
+                </th>
+              )}
               {columns.map((c) => (
                 <th
                   key={c.key}
                   style={c.width ? { width: c.width } : undefined}
                   className={cn(
-                    'px-4 py-2.5 text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase',
-                    fixed && 'overflow-hidden text-ellipsis',
+                    'px-4 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase',
+                    // bảng tự co: tiêu đề xuống dòng khi thiếu chỗ thay vì đẩy bảng cuộn ngang; bảng fixed: một dòng, cắt "…"
+                    fixed ? 'overflow-hidden text-ellipsis whitespace-nowrap' : 'text-balance',
                     align(c.align),
                     c.headerClassName,
                   )}
@@ -116,6 +129,11 @@ export function DataTable<T>({
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={`sk-${i}`} className="border-b last:border-0">
                   {selectable && <td className={cn('px-4', py)} />}
+                  {numbered && (
+                    <td className={cn('px-2', py)}>
+                      <Skeleton className="mx-auto h-4 w-5" />
+                    </td>
+                  )}
                   {columns.map((c) => ( // className của cột để cột bị ẩn theo màn hình cũng ẩn ở dòng skeleton
                     <td key={c.key} className={cn('px-4', py, c.className)}>
                       <Skeleton className="h-4 w-full max-w-40" />
@@ -168,6 +186,9 @@ export function DataTable<T>({
                           onCheckedChange={() => toggleOne(id)}
                         />
                       </td>
+                    )}
+                    {numbered && (
+                      <td className={cn('px-2 text-center align-middle text-[13px] tabular text-muted-foreground', py)}>{offset + i + 1}</td>
                     )}
                     {columns.map((c) => (
                       <td key={c.key} className={cn('px-4 align-middle', py, align(c.align), c.className)}>

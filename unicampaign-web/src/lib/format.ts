@@ -30,10 +30,10 @@ export function fmtSigned(v: number | null | undefined, digits = 1) {
   return new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'exceptZero' }).format(v)
 }
 
-/** Tiền Kip */
+/** Tiền Kip — dấu cách không ngắt để "₭" không rơi xuống dòng riêng khi cột hẹp */
 export function fmtKip(v: number | null | undefined) {
   if (v == null || Number.isNaN(v)) return '—'
-  return `${fmtNumber(v)} ₭`
+  return `${fmtNumber(v)}\u00a0₭`
 }
 
 function toDate(v: string | Date) {

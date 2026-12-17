@@ -36,6 +36,7 @@
     "http": "The server returned an unexpected error (HTTP {{status}})."
   },
   "table": {
+    "no": "No.",
     "empty": "No data yet",
     "next": "Next page",
     "prev": "Previous page",
@@ -346,7 +347,6 @@
     "emptyTitle": "No campaigns yet",
     "emptyDesc": "Create your first campaign to reach customers via SMS, WhatsApp, Email or USSD.",
     "col": {
-      "no": "No.",
       "name": "Campaign",
       "segment": "Audience",
       "channels": "Channels",

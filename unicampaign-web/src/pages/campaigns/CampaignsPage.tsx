@@ -75,10 +75,7 @@ export default function CampaignsPage() {
   const list = useCampaigns({ page, size, query, status, groupId: groupId ? Number(groupId) : '' })
   const groups = useCampaignGroups()
 
-  const meta = list.data?.meta
-  const rowNo = (i: number) => (meta ? meta.currentPage * meta.pageSize : page * size) + i + 1
-
-  // Không cuộn ngang ở mọi mức zoom: bảng table-fixed, cột tên lấy phần còn lại (cắt "…"), cột khác rộng cố định.
+  // Không cuộn ngang ở mọi mức zoom: bảng table-fixed, cột tên lấy phần còn lại (cắt "…"), cột khác rộng cố định (STT 56px của DataTable).
   // Khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày tạo → Người tạo → Kênh → Tệp KH → Hiệu quả → Từ/Đến ngày →
   // Trạng thái (khi đó trạng thái hiện dưới tên). Ngưỡng = tổng độ rộng các cột cố định còn hiện + 222px tối thiểu cho cột tên.
   // Đủ mọi cột cần 1358px, vừa khung bảng lớn nhất 1374px (main max-w-[1440px]) — vì vậy Ngày tạo xếp ngày / giờ hai dòng.
@@ -92,15 +89,6 @@ export default function CampaignsPage() {
     status: 'hidden @min-[486px]:table-cell',
   }
   const columns: Column<CampaignSummary>[] = [
-    {
-      key: 'no',
-      header: t('campaign.col.no'),
-      width: '56px',
-      align: 'center',
-      headerClassName: 'px-2',
-      className: 'px-2',
-      cell: (_c, i) => <span className="text-[13px] tabular text-muted-foreground">{rowNo(i)}</span>,
-    },
     {
       key: 'name',
       header: t('campaign.col.name'),

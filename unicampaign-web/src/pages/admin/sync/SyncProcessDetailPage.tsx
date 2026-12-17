@@ -325,7 +325,8 @@ function RecentRuns({ p, onRetry }: { p: SyncProcessDetail; onRetry: (r: SyncRun
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-y bg-muted/50 text-xs text-muted-foreground">
-                  <th className="px-5 py-2 text-left font-medium">{t('sync.history.col.run')}</th>
+                  <th className="w-14 px-2 py-2 text-center font-medium">{t('table.no')}</th>
+                  <th className="px-3 py-2 text-left font-medium">{t('sync.history.col.run')}</th>
                   <th className="px-3 py-2 text-left font-medium">{t('common.status')}</th>
                   <th className="px-3 py-2 text-left font-medium">{t('sync.history.col.started')}</th>
                   <th className="px-3 py-2 text-right font-medium">{t('sync.history.col.duration')}</th>
@@ -338,9 +339,10 @@ function RecentRuns({ p, onRetry }: { p: SyncProcessDetail; onRetry: (r: SyncRun
                 </tr>
               </thead>
               <tbody>
-                {p.recentRuns.map((r) => (
+                {p.recentRuns.map((r, i) => (
                   <tr key={r.id} className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/40" onClick={() => navigate(`/admin/sync/history/${r.id}`)}>
-                    <td className="px-5 py-2.5 font-mono text-xs">
+                    <td className="px-2 py-2.5 text-center text-[13px] tabular text-muted-foreground">{i + 1}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs">
                       #{r.id}
                       {r.retryOf && <span className="ml-1.5 text-muted-foreground">↻ #{r.retryOf}</span>}
                     </td>

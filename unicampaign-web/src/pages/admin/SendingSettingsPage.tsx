@@ -157,7 +157,7 @@ function SendersTab() {
       header: t('sending.col.today'),
       align: 'right',
       cell: (s) => (
-        <div className="ml-auto grid w-28 gap-1 text-right">
+        <div className="ml-auto grid w-24 gap-1 text-right">
           <span className="text-sm tabular">
             {fmtNumber(s.sentToday)}
             <span className="text-muted-foreground"> / {s.policy.dailyLimit != null ? fmtNumber(s.policy.dailyLimit) : '∞'}</span>
