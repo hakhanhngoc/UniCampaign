@@ -283,14 +283,41 @@ export interface ActionGroup {
   mode: 'SEQUENTIAL' | 'PARALLEL'
   actions: CampaignAction[]
 }
+export type RecurUnit = 'DAY' | 'WEEK' | 'MONTH'
+/**
+ * Một khung thời gian của lịch lặp (SRS 3.2.5.3). Giờ theo giờ Lào; thứ 0 = CN … 6 = T7. Trường nâng cao chỉ có
+ * nghĩa khi `CampaignSchedule.advanced`; null = suy từ ngày bắt đầu của khoảng thời gian chạy.
+ */
+export interface ScheduleFrame {
+  unit: RecurUnit
+  /** Lặp mỗi n ngày / tuần / tháng (1..99) */
+  every?: number | null
+  /** HH:mm */
+  sendTime: string
+  /** WEEK: các thứ chạy */
+  weekdays?: number[] | null
+  /** MONTH: DAY = ngày `monthDay`; WEEKDAY = thứ `weekday` của tuần `weekOrdinal` */
+  monthMode?: 'DAY' | 'WEEKDAY' | null
+  /** 1..31, -1 = ngày cuối tháng */
+  monthDay?: number | null
+  /** 1..4, -1 = tuần cuối */
+  weekOrdinal?: number | null
+  weekday?: number | null
+  /** Hoàn thành sau n lần lặp (1..1000); null = tới hết khoảng thời gian chạy */
+  maxRuns?: number | null
+}
 export interface CampaignSchedule {
   type: 'NOW' | 'ONCE' | 'RECURRING'
   startAt: string | null
   endAt: string | null
-  every?: number
-  unit?: 'DAY' | 'WEEK' | 'MONTH'
-  weekdays?: number[]
-  sendTime?: string
+  /** "Cài đặt nâng cao" của lịch lặp */
+  advanced?: boolean | null
+  frames?: ScheduleFrame[] | null
+  /** Lịch lặp cũ (một chu kỳ, trước khung thời gian) — chỉ đọc; wizard đổi sang `frames` khi mở sửa */
+  every?: number | null
+  unit?: RecurUnit | null
+  weekdays?: number[] | null
+  sendTime?: string | null
   silentHours?: { enabled: boolean; from: string; to: string }
 }
 export interface CampaignGoal {

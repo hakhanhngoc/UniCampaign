@@ -7,11 +7,14 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.EventTemplate;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.MonthMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.RecurUnit;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
@@ -117,7 +120,7 @@ class CampaignServiceTest {
         c.setWorkspaceId(5L);
         c.setActionGroups(List.of(group(90, false, ActionType.NOTIFICATION_SMS), group(10, true)));
         c.setSegment(segment(SegmentStatus.READY, 1000));
-        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
         when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
         return c;
     }
@@ -153,7 +156,7 @@ class CampaignServiceTest {
     void submitValidation() {
         Campaign c = new Campaign();
         c.setActionGroups(List.of(group(60, false), group(10, true)));
-        c.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null, null, null));
         assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> false))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(v -> v.messageKey())
@@ -168,7 +171,7 @@ class CampaignServiceTest {
         assertThat(service.approve(5L, 1L, "owner", false).getStatus()).isEqualTo(CampaignStatus.RUNNING);
 
         now.setStatus(CampaignStatus.PENDING_APPROVAL);
-        now.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null));
+        now.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null, null, null));
         now.setStartAt(Instant.now().plusSeconds(3600));
         assertThat(service.approve(5L, 1L, "owner", false).getStatus()).isEqualTo(CampaignStatus.SCHEDULED);
     }
@@ -488,7 +491,7 @@ class CampaignServiceTest {
     void submitValidatesJourney() {
         Campaign c = new Campaign();
         c.setSegment(segment(SegmentStatus.READY, 10));
-        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
         c.setActionGroups(List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
                 action("d", ActionType.ADD_DATA, 0, 0, List.of(cond("khong_co", ConditionOperator.EQ, "1", ConditionJoin.AND))),
                 action("s", ActionType.NOTIFICATION_SMS, 10080, null,
@@ -503,12 +506,94 @@ class CampaignServiceTest {
                 "goal.conditions[0].value");
     }
 
+    static final Instant START = Instant.parse("2026-12-20T02:00:00Z");
+    static final Instant END = Instant.parse("2026-12-31T13:00:00Z");
+
+    static CampaignSchedule recurring(Boolean advanced, List<ScheduleFrame> frames) {
+        return new CampaignSchedule(ScheduleType.RECURRING, START.toString(), END.toString(), null, null, null, null, null,
+                advanced, frames);
+    }
+
+    static Campaign submittableRecurring(CampaignSchedule schedule, Instant endAt) {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setActionGroups(List.of(group(100, false, ActionType.ADD_DATA)));
+        c.setSchedule(schedule);
+        c.setStartAt(START);
+        c.setEndAt(endAt);
+        return c;
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt lịch theo chu kỳ thiếu thời gian kết thúc và không có khung thời gian → 400 schedule.endAt, schedule.frames")
+    void recurringNeedsEndAndFrame() {
+        Campaign c = submittableRecurring(recurring(false, List.of()), null);
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true), "schedule.endAt", "schedule.frames");
+    }
+
+    @Test
+    @DisplayName("Cài đặt nâng cao: giờ sai, chu kỳ 0, không chọn thứ, tuần thứ 5 của tháng, 0 lần lặp, thiếu chu kỳ lặp → 400 từng khung")
+    void advancedFramesValidated() {
+        Campaign c = submittableRecurring(recurring(true, List.of(
+                new ScheduleFrame(RecurUnit.DAY, 0, "25:00", null, null, null, null, null, 0),
+                new ScheduleFrame(RecurUnit.WEEK, 1, "06:50", List.of(), null, null, null, null, null),
+                new ScheduleFrame(RecurUnit.MONTH, 1, "06:50", null, MonthMode.WEEKDAY, null, 5, 1, null),
+                new ScheduleFrame(null, 1, "06:50", null, null, null, null, null, null))), END);
+
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true),
+                "schedule.frames[0].sendTime", "schedule.frames[0].every", "schedule.frames[0].maxRuns",
+                "schedule.frames[1].weekdays", "schedule.frames[2].monthDay", "schedule.frames[3].unit");
+    }
+
+    @Test
+    @DisplayName("Khung thời gian hợp lệ: ngày cuối tháng, thứ 2 tuần cuối, trường nâng cao để trống (theo ngày bắt đầu) → gửi duyệt được")
+    void advancedFramesAccepted() {
+        Campaign c = submittableRecurring(recurring(true, List.of(
+                new ScheduleFrame(RecurUnit.DAY, 1, "06:50", null, null, null, null, null, null),
+                new ScheduleFrame(RecurUnit.WEEK, 2, "06:50", List.of(1, 2), null, null, null, null, 12),
+                new ScheduleFrame(RecurUnit.MONTH, 1, "06:50", null, MonthMode.DAY, -1, null, null, null),
+                new ScheduleFrame(RecurUnit.MONTH, 1, "23:59", null, MonthMode.WEEKDAY, null, -1, 1, 1000))), END);
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
+    }
+
+    @Test
+    @DisplayName("Tắt cài đặt nâng cao: chỉ kiểm chu kỳ lặp và giờ, bỏ qua giá trị nâng cao còn lưu; lịch lặp cũ chỉ có unit vẫn gửi duyệt được")
+    void basicAndLegacyRecurring() {
+        Campaign basic = submittableRecurring(recurring(false, List.of(
+                new ScheduleFrame(RecurUnit.WEEK, 0, "06:50", List.of(), null, null, null, null, 0))), END);
+        CampaignService.validateForSubmit(basic, (code, channel) -> true);
+
+        Campaign legacy = submittableRecurring(new CampaignSchedule(ScheduleType.RECURRING, START.toString(), END.toString(),
+                2, RecurUnit.WEEK, List.of(1), "09:00", null, null, null), END);
+        CampaignService.validateForSubmit(legacy, (code, channel) -> true);
+    }
+
+    @Test
+    @DisplayName("Lưu nháp: quá 10 khung thời gian → 400 schedule.frames; khung chưa nhập giờ vẫn lưu nháp được")
+    void scheduleFrameCountOnSave() {
+        readySegment(100);
+        ScheduleFrame frame = new ScheduleFrame(RecurUnit.DAY, 1, "09:00", null, null, null, null, null, null);
+        CampaignCommand tooMany = new CampaignCommand("N", null, null, null, null, 9L, null, null, null,
+                List.of(group(100, false, ActionType.ADD_DATA)), recurring(false, java.util.Collections.nCopies(11, frame)),
+                null, null, null, null, null, null, null);
+        assertFields(() -> service.create(5L, tooMany, false, "a"), "schedule.frames");
+
+        CampaignCommand draft = new CampaignCommand("Nháp", null, null, null, null, 9L, null, null, null,
+                List.of(group(100, false, ActionType.ADD_DATA)),
+                recurring(false, List.of(new ScheduleFrame(RecurUnit.DAY, null, null, null, null, null, null, null, null))),
+                null, null, null, null, null, null, null);
+        Campaign saved = service.create(5L, draft, false, "a");
+        assertThat(saved.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(saved.getSchedule().frames()).hasSize(1);
+        assertThat(saved.getEndAt()).isEqualTo(END);
+    }
+
     @Test
     @DisplayName("Gửi duyệt CAMP_01: Round 2 chỉ gửi khi chưa dùng data, Round 3 khi chưa đăng ký 10K6S, mục tiêu data > 0 hoặc đăng ký → hợp lệ")
     void submitAcceptsCamp01Journey() {
         Campaign c = new Campaign();
         c.setSegment(segment(SegmentStatus.READY, 10));
-        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
         c.setActionGroups(List.of(new ActionGroup("g", "Nhóm B", 100, false, GroupMode.SEQUENTIAL, List.of(
                 action("r1", ActionType.NOTIFICATION_SMS, 0, null, List.of()),
                 action("gift", ActionType.ADD_DATA, 0, 3, List.of()),

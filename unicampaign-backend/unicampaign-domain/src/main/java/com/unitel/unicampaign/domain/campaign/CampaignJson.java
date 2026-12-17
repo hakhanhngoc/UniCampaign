@@ -2,6 +2,7 @@ package com.unitel.unicampaign.domain.campaign;
 
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.MonthMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.RecurUnit;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.pricing.ActionType;
@@ -41,9 +42,42 @@ public final class CampaignJson {
     public record SilentHours(boolean enabled, String from, String to) {
     }
 
-    /** weekdays: 1–7 (FE); sendTime HH:mm. */
+    /**
+     * Lịch chạy (SRS 3.2.5): {@code NOW} chạy ngay khi được duyệt, {@code ONCE} theo ngày - giờ bắt đầu,
+     * {@code RECURRING} lặp theo các khung thời gian {@code frames} trong khoảng {@code startAt} → {@code endAt}.
+     *
+     * @param every     cũ (trước khung thời gian, một chu kỳ duy nhất) — chỉ còn để đọc dữ liệu cũ, FE mới gửi null
+     * @param unit      cũ, như {@code every}
+     * @param weekdays  cũ, như {@code every}
+     * @param sendTime  cũ, như {@code every}
+     * @param advanced  "Cài đặt nâng cao" bật: khung thời gian dùng {@code every}, thứ / ngày trong tháng và số lần lặp
+     *                  riêng; tắt (null / false) = mỗi 1 ngày / tuần / tháng, theo thứ / ngày của {@code startAt},
+     *                  lặp tới hết khoảng
+     * @param frames    các khung thời gian (tối đa {@value CampaignService#MAX_SCHEDULE_FRAMES}); chạy song song —
+     *                  một thời điểm khớp nhiều khung chỉ chạy một lần
+     */
     public record CampaignSchedule(ScheduleType type, String startAt, String endAt, Integer every, RecurUnit unit,
-                                   List<Integer> weekdays, String sendTime, SilentHours silentHours) {
+                                   List<Integer> weekdays, String sendTime, SilentHours silentHours,
+                                   Boolean advanced, List<ScheduleFrame> frames) {
+    }
+
+    /**
+     * Một khung thời gian của lịch lặp. Giờ theo giờ Lào. Thứ trong tuần: 0 = Chủ nhật … 6 = Thứ 7 (như JS
+     * {@code Date.getDay()}). Trường nâng cao null = suy từ ngày bắt đầu của khoảng.
+     *
+     * @param every       lặp mỗi n ngày / tuần / tháng, 1..{@value CampaignService#MAX_FRAME_EVERY}
+     * @param sendTime    giờ chạy HH:mm
+     * @param weekdays    WEEK: các thứ chạy
+     * @param monthMode   MONTH: {@code DAY} → ngày {@code monthDay}; {@code WEEKDAY} → thứ {@code weekday} của tuần
+     *                    {@code weekOrdinal}
+     * @param monthDay    1..31, -1 = ngày cuối tháng; tháng không có ngày đó thì chạy ngày cuối tháng
+     * @param weekOrdinal 1..4, -1 = tuần cuối của tháng
+     * @param weekday     0..6
+     * @param maxRuns     hoàn thành sau n lần lặp, 1..{@value CampaignService#MAX_FRAME_RUNS}; null = tới hết khoảng
+     */
+    public record ScheduleFrame(RecurUnit unit, Integer every, String sendTime, List<Integer> weekdays,
+                                MonthMode monthMode, Integer monthDay, Integer weekOrdinal, Integer weekday,
+                                Integer maxRuns) {
     }
 
     /**

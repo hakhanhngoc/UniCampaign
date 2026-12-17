@@ -389,3 +389,38 @@ CampaignGoal   += { conditions?: SegmentCondition[] }   // điều kiện đạt
 Bảng `LADS_STG_F013` (V12): `ISDN VARCHAR(20) NOT NULL, VAS_SERVICE VARCHAR(64) NOT NULL, DESCRIPTION VARCHAR(255), STA_DATETIME TIMESTAMPTZ, AMOUNT NUMERIC(14,2), RUN_ID BIGINT, SNAPSHOT_DATE DATE`, index `(ISDN, VAS_SERVICE, STA_DATETIME)` và `(SNAPSHOT_DATE)`. Nạp bằng tiến trình đồng bộ §12: nguồn BI `f013_vas_month_stream` → đích `lads_stg_f013`, `APPEND_SNAPSHOT` hằng ngày; câu SELECT đặt alias đúng tên cột (`isdn, vas_service, description, sta_datetime, amount`). `sta_datetime` dạng chuỗi `yyyyMMddHHmmss` hoặc `yyyyMMdd` được đổi sang thời điểm theo múi giờ của BE (container prod `Asia/Vientiane`).
 
 Giới hạn hiện tại: BE mới lưu, kiểm tra và cho xem SQL. Xét điều kiện gửi lúc tới lượt từng bước, ghi nhận chuyển đổi theo điều kiện đạt, dừng gửi khi đạt (`stopOnGoal`) / sau N lần không phản hồi (`maxNoResponse`) và truyền `validityDays` thành `AddDays` của CGGW thuộc engine đợt 3.
+
+## 15. Lịch chạy theo khung thời gian (BE có từ 2026-12-17 — không đổi bảng)
+
+Màn "Thời gian chạy" theo SRS 3.2.5 và thiết kế LaoAds v2: ba cách chạy `ONCE` (Theo lịch, mặc định), `NOW` (Ngay bây giờ), `RECURRING` (Theo chu kỳ). Mọi thứ nằm trong JSON `schedule` của chiến dịch (`CampaignInput` / `CampaignDetail`), không có cột mới. Body cũ vẫn hợp lệ.
+
+```ts
+CampaignSchedule = { type: 'NOW' | 'ONCE' | 'RECURRING'
+                     startAt: string | null; endAt: string | null   // RECURRING: "Khoảng thời gian chạy"
+                     silentHours: SilentHours
+                     advanced?: boolean | null                       // "Cài đặt nâng cao"
+                     frames?: ScheduleFrame[] | null                 // chỉ RECURRING, tối đa 10; loại khác FE gửi null
+                     every?; unit?; weekdays?; sendTime? }            // cũ (một chu kỳ) — chỉ còn để đọc, FE mới gửi null
+ScheduleFrame = { unit: 'DAY' | 'WEEK' | 'MONTH'
+                  sendTime: string                     // 'HH:mm', giờ Lào
+                  every?: number | null                // lặp mỗi n đơn vị, 1..99
+                  weekdays?: number[] | null           // WEEK: 0 = CN, 1 = T2 … 6 = T7
+                  monthMode?: 'DAY' | 'WEEKDAY' | null // MONTH: theo ngày trong tháng | theo thứ của tuần thứ n
+                  monthDay?: number | null             // monthMode DAY: 1..31, -1 = ngày cuối tháng
+                  weekOrdinal?: number | null          // monthMode WEEKDAY: 1..4, -1 = tuần cuối
+                  weekday?: number | null              // monthMode WEEKDAY: 0..6
+                  maxRuns?: number | null }            // "Hoàn thành sau số lần lặp", 1..1000; null = lặp tới hết khoảng chạy
+```
+
+- **Tắt nâng cao** (`advanced` false / null): mỗi khung lặp mỗi 1 đơn vị, vào thứ / ngày của `startAt`, không giới hạn số lần. BE bỏ qua các trường nâng cao; FE chỉ gửi `{unit, every: 1, sendTime}`.
+- **Bật nâng cao**: trường nâng cao để null nghĩa là lấy theo `startAt` (WEEK → thứ của `startAt`; MONTH → `monthMode = DAY`, ngày của `startAt`). FE điền sẵn các giá trị đó và chỉ gửi trường đúng với `unit`.
+- Các khung chạy song song trong khoảng `startAt` → `endAt`; hai khung trùng một thời điểm chỉ chạy một lần.
+- `ONCE`: `endAt` tuỳ chọn. Thiết kế chỉ có ngày bắt đầu, nhưng thiếu `endAt` thì chiến dịch không tự kết thúc theo giờ (`CampaignLifecycleJob`), nên FE vẫn cho nhập. `NOW`: chạy khi được duyệt.
+- **Lịch cũ** (`unit` + `every` + `weekdays` + `sendTime`, không có `frames`) vẫn gửi duyệt được. FE mở nó thành một khung (bật nâng cao khi `every ≠ 1` hoặc WEEK có `weekdays`) và lưu lại theo dạng mới.
+
+**Kiểm tra** (400 `VALIDATION_ERROR`, key thuộc `error.validation.*`, thông báo có số khung đếm từ 1):
+- Lưu nháp: hơn 10 khung → `errors[{field: "schedule.frames"}]` (`scheduleFramesMax`).
+- Gửi duyệt, `RECURRING`: thiếu `endAt` → `schedule.endAt` (`endRequired`); không có khung và không có `unit` cũ → `schedule.frames` (`scheduleFrames`). Với mỗi khung `i`: thiếu `unit` → `schedule.frames[i].unit` (`frameUnit`); `sendTime` sai `HH:mm` → `.sendTime` (`frameTime`).
+- Chỉ khi bật nâng cao: `every` ngoài 1..99 → `.every` (`frameEvery`); WEEK có `weekdays` rỗng / ngoài 0..6 → `.weekdays` (`frameWeekdays`); MONTH có `monthDay`, `weekOrdinal` hoặc `weekday` ngoài khoảng → `.monthDay` (`frameMonth`); `maxRuns` ngoài 1..1000 → `.maxRuns` (`frameMaxRuns`).
+
+Giới hạn hiện tại: `CampaignLifecycleJob` vẫn chỉ dùng `startAt` / `endAt` để chuyển SCHEDULED → RUNNING → COMPLETED. Chạy từng khung đúng giờ, đếm `maxRuns` và áp khung giờ không gửi thuộc engine đợt 3.

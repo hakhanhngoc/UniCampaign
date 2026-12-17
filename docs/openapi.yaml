@@ -4852,6 +4852,48 @@ components:
           type: string
         silentHours:
           $ref: "#/components/schemas/SilentHours"
+        advanced:
+          type: boolean
+        frames:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleFrame"
+    ScheduleFrame:
+      type: object
+      properties:
+        unit:
+          type: string
+          enum:
+          - DAY
+          - WEEK
+          - MONTH
+        every:
+          type: integer
+          format: int32
+        sendTime:
+          type: string
+        weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+        monthMode:
+          type: string
+          enum:
+          - DAY
+          - WEEKDAY
+        monthDay:
+          type: integer
+          format: int32
+        weekOrdinal:
+          type: integer
+          format: int32
+        weekday:
+          type: integer
+          format: int32
+        maxRuns:
+          type: integer
+          format: int32
     SegmentCondition:
       type: object
       properties:

@@ -2009,6 +2009,26 @@ export interface components {
             weekdays?: number[];
             sendTime?: string;
             silentHours?: components["schemas"]["SilentHours"];
+            advanced?: boolean;
+            frames?: components["schemas"]["ScheduleFrame"][];
+        };
+        ScheduleFrame: {
+            /** @enum {string} */
+            unit?: "DAY" | "WEEK" | "MONTH";
+            /** Format: int32 */
+            every?: number;
+            sendTime?: string;
+            weekdays?: number[];
+            /** @enum {string} */
+            monthMode?: "DAY" | "WEEKDAY";
+            /** Format: int32 */
+            monthDay?: number;
+            /** Format: int32 */
+            weekOrdinal?: number;
+            /** Format: int32 */
+            weekday?: number;
+            /** Format: int32 */
+            maxRuns?: number;
         };
         SegmentCondition: {
             field?: string;

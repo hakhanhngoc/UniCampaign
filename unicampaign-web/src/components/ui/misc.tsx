@@ -163,6 +163,36 @@ function RadioCard({
   )
 }
 
+/* ───────── RadioItem (nút tròn + nhãn trên một dòng) ───────── */
+function RadioItem({
+  value,
+  children,
+  className,
+  disabled,
+  'aria-label': ariaLabel,
+}: {
+  value: string
+  children: React.ReactNode
+  className?: string
+  disabled?: boolean
+  /** Khi nhãn hiển thị chưa đủ nghĩa (vd. "Mỗi" đứng trước các ô chọn) */
+  'aria-label'?: string
+}) {
+  return (
+    <label className={cn('inline-flex cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50', className)}>
+      <RadioPrimitive.Item
+        value={value}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className="grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border border-input bg-card shadow-xs outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring data-[state=checked]:border-brand-500 disabled:cursor-not-allowed"
+      >
+        <RadioPrimitive.Indicator className="size-2 rounded-full bg-brand-500" />
+      </RadioPrimitive.Item>
+      {children}
+    </label>
+  )
+}
+
 /* ───────── Progress ───────── */
 function Progress({ value, className, indicatorClassName }: { value: number; className?: string; indicatorClassName?: string }) {
   return (
@@ -195,6 +225,7 @@ export {
   PopoverContent,
   RadioGroup,
   RadioCard,
+  RadioItem,
   Progress,
   Skeleton,
 }

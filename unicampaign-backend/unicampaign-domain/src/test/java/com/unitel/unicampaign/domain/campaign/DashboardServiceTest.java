@@ -44,7 +44,7 @@ class DashboardServiceTest {
 
     static Campaign withHistory(String... actionAndAt) {
         Campaign c = new Campaign();
-        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
         List<HistoryEntry> h = new ArrayList<>();
         for (int i = 0; i < actionAndAt.length; i += 2) {
             h.add(new HistoryEntry(actionAndAt[i + 1], "a", actionAndAt[i], null));

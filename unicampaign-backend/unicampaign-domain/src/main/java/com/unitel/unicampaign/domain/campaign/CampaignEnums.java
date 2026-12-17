@@ -20,6 +20,9 @@ public final class CampaignEnums {
 
     public enum RecurUnit { DAY, WEEK, MONTH }
 
+    /** Khung thời gian lặp theo tháng: vào ngày thứ n của tháng, hoặc vào "thứ X của tuần thứ n". */
+    public enum MonthMode { DAY, WEEKDAY }
+
     public enum GoalMode { AUTO_OCS, MANUAL_FILE, NONE }
 
     /**

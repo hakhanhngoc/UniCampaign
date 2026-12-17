@@ -5,11 +5,14 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.MonthMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.RecurUnit;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
@@ -45,6 +48,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -77,6 +81,11 @@ public class CampaignService {
     static final int MAX_VALIDITY_DAYS = 3650;
     /** Trần số điều kiện mỗi danh sách (điều kiện gửi một bước / điều kiện đạt) — như tệp QUERY. */
     static final int MAX_JOURNEY_CONDITIONS = 20;
+    /** Lịch lặp (SRS 3.2.5.3): trần số khung thời gian, trần "mỗi n ngày / tuần / tháng", trần số lần lặp mỗi khung. */
+    static final int MAX_SCHEDULE_FRAMES = 10;
+    static final int MAX_FRAME_EVERY = 99;
+    static final int MAX_FRAME_RUNS = 1000;
+    private static final Pattern HH_MM = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
     static final Set<CampaignStatus> EDITABLE = EnumSet.of(CampaignStatus.DRAFT, CampaignStatus.REJECTED);
     /** Chưa kết thúc / huỷ — còn chạy được nên chặn xoá đầu số đang dùng (kể cả Nháp, Bị từ chối). */
     static final Set<CampaignStatus> NOT_FINISHED = EnumSet.complementOf(EnumSet.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED));
@@ -477,6 +486,9 @@ public class CampaignService {
             errors.add(new FieldViolation("schedule.endAt", "error.validation.endBeforeStart",
                     "Thời gian kết thúc phải sau thời gian bắt đầu"));
         }
+        if (sch != null && sch.type() == ScheduleType.RECURRING) {
+            validateRecurring(sch, c.getEndAt(), errors);
+        }
         validateSenders(groups, senders, errors);
         validateJourney(groups, c.getGoal(), errors);
         if (!errors.isEmpty()) {
@@ -510,6 +522,87 @@ public class CampaignService {
         }
         if (goal != null && goal.mode() == GoalMode.AUTO_OCS) {
             errors.addAll(SegmentSqlBuilder.validateJourney(goal.conditions(), "goal.conditions"));
+        }
+    }
+
+    /**
+     * Lịch lặp cần thời gian kết thúc và ít nhất một khung thời gian hợp lệ. Lịch lặp cũ (trước khung thời gian) chỉ
+     * có {@code unit} vẫn gửi duyệt được. Trường nâng cao chỉ kiểm khi bật "Cài đặt nâng cao"; null = suy từ ngày bắt đầu.
+     */
+    private static void validateRecurring(CampaignSchedule sch, Instant endAt, List<FieldViolation> errors) {
+        if (endAt == null) {
+            errors.add(new FieldViolation("schedule.endAt", "error.validation.endRequired", "Chưa chọn thời gian kết thúc"));
+        }
+        List<ScheduleFrame> frames = sch.frames() == null ? List.of() : sch.frames();
+        if (frames.isEmpty()) {
+            if (sch.unit() == null) {
+                errors.add(new FieldViolation("schedule.frames", "error.validation.scheduleFrames",
+                        "Cần ít nhất một khung thời gian"));
+            }
+            return;
+        }
+        boolean advanced = Boolean.TRUE.equals(sch.advanced());
+        for (int i = 0; i < frames.size(); i++) {
+            validateFrame(frames.get(i), i, advanced, errors);
+        }
+    }
+
+    private static void validateFrame(ScheduleFrame f, int i, boolean advanced, List<FieldViolation> errors) {
+        String path = "schedule.frames[" + i + "]";
+        int n = i + 1;
+        if (f == null || f.unit() == null) {
+            errors.add(new FieldViolation(path + ".unit", "error.validation.frameUnit",
+                    "Khung thời gian " + n + ": chưa chọn chu kỳ lặp", n));
+        }
+        if (f == null) {
+            return;
+        }
+        if (f.sendTime() == null || !HH_MM.matcher(f.sendTime()).matches()) {
+            errors.add(new FieldViolation(path + ".sendTime", "error.validation.frameTime",
+                    "Khung thời gian " + n + ": giờ chạy phải có dạng HH:mm", n));
+        }
+        if (!advanced || f.unit() == null) {
+            return;
+        }
+        if (f.every() != null && (f.every() < 1 || f.every() > MAX_FRAME_EVERY)) {
+            errors.add(new FieldViolation(path + ".every", "error.validation.frameEvery",
+                    "Khung thời gian " + n + ": chu kỳ lặp phải từ 1 đến " + MAX_FRAME_EVERY, n, MAX_FRAME_EVERY));
+        }
+        if (f.unit() == RecurUnit.WEEK && f.weekdays() != null
+                && (f.weekdays().isEmpty() || f.weekdays().stream().anyMatch(d -> !isWeekday(d)))) {
+            errors.add(new FieldViolation(path + ".weekdays", "error.validation.frameWeekdays",
+                    "Khung thời gian " + n + ": chọn ít nhất một thứ trong tuần", n));
+        }
+        if (f.unit() == RecurUnit.MONTH && !validMonthDay(f)) {
+            errors.add(new FieldViolation(path + ".monthDay", "error.validation.frameMonth",
+                    "Khung thời gian " + n + ": ngày chạy trong tháng không hợp lệ", n));
+        }
+        if (f.maxRuns() != null && (f.maxRuns() < 1 || f.maxRuns() > MAX_FRAME_RUNS)) {
+            errors.add(new FieldViolation(path + ".maxRuns", "error.validation.frameMaxRuns",
+                    "Khung thời gian " + n + ": số lần lặp phải từ 1 đến " + MAX_FRAME_RUNS, n, MAX_FRAME_RUNS));
+        }
+    }
+
+    private static boolean isWeekday(Integer d) {
+        return d != null && d >= 0 && d <= 6;
+    }
+
+    /** Ngày 1..31 hoặc -1 (cuối tháng); "thứ X tuần n": tuần 1..4 hoặc -1 (tuần cuối), thứ 0..6. null = theo ngày bắt đầu. */
+    private static boolean validMonthDay(ScheduleFrame f) {
+        if (f.monthMode() == MonthMode.WEEKDAY) {
+            Integer o = f.weekOrdinal();
+            boolean ordinalOk = o == null || o == -1 || (o >= 1 && o <= 4);
+            return ordinalOk && (f.weekday() == null || isWeekday(f.weekday()));
+        }
+        Integer d = f.monthDay();
+        return d == null || d == -1 || (d >= 1 && d <= 31);
+    }
+
+    /** Lưu nháp: không nhận quá {@value #MAX_SCHEDULE_FRAMES} khung thời gian (JSONB phình). */
+    private static void checkScheduleSize(CampaignSchedule sch, List<FieldViolation> errors) {
+        if (sch != null && sch.frames() != null && sch.frames().size() > MAX_SCHEDULE_FRAMES) {
+            errors.add(new FieldViolation("schedule.frames", "error.validation.scheduleFramesMax",
+                    "Tối đa " + MAX_SCHEDULE_FRAMES + " khung thời gian", MAX_SCHEDULE_FRAMES));
         }
     }
 
@@ -612,8 +705,9 @@ public class CampaignService {
             }
         }
         checkConditionCounts(cmd, errors);
+        checkScheduleSize(cmd.schedule(), errors);
         CampaignSchedule schedule = cmd.schedule() == null
-                ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null) : cmd.schedule();
+                ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null) : cmd.schedule();
         Instant startAt = parseTime(firstNonBlank(schedule.startAt(), cmd.startAt()), "schedule.startAt", errors);
         Instant endAt = parseTime(firstNonBlank(schedule.endAt(), cmd.endAt()), "schedule.endAt", errors);
         if (!errors.isEmpty()) {

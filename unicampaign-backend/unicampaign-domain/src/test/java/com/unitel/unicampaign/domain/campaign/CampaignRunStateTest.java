@@ -19,7 +19,7 @@ class CampaignRunStateTest {
 
     static Campaign campaign(ScheduleType type, Instant startAt, Object... entries) {
         Campaign c = new Campaign();
-        c.setSchedule(new CampaignSchedule(type, null, null, null, null, null, null, null));
+        c.setSchedule(new CampaignSchedule(type, null, null, null, null, null, null, null, null, null));
         c.setStartAt(startAt);
         List<HistoryEntry> h = new ArrayList<>();
         for (int i = 0; i < entries.length; i += 2) {

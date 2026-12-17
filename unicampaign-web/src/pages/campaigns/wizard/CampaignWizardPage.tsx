@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
+import { describeFrame, loadSchedule, newFrame, scheduleForSave, validateSchedule, type ScheduleError } from '@/features/campaign/schedule'
 import { useAvailableSenderCodes, useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
 import { useActivePriceQuote } from '@/features/price/api'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -16,11 +17,12 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
-import { fmtKip, fmtNumber } from '@/lib/format'
+import { fmtDateTime, fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
 import { NewGroupButton } from './NewGroupButton'
 import { GoalConditions } from './GoalConditions'
+import { ScheduleStep } from './ScheduleStep'
 import { isComplete } from '@/lib/conditions'
 import { ACTION_CHANNEL, EVENT_TEMPLATES, withDefaultSender } from './actionMeta'
 
@@ -31,9 +33,6 @@ type Step = (typeof STEPS)[number]
 const TEST_LIMIT_MAX = 1000
 /** Dự phòng khi không tải được cấu hình gửi tin hệ thống (QA DEV-015 tiêu chí 5) */
 const FALLBACK_SILENT = { enabled: true, from: '21:00', to: '07:00' }
-
-const toLocal = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T') : '')
-const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null)
 
 function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): CampaignInput {
   const start = new Date(Date.now() + 86400_000)
@@ -54,7 +53,7 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
     testIsdns: [],
     actionGroups: [newGroup(`${t('campaign.wizard.group')} A`, 100)],
     // silentHours để trống: mặc định theo cấu hình hệ thống GET /settings/notification (QA DEV-015), xem `silent`
-    schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), sendTime: '09:00', every: 1, unit: 'WEEK', weekdays: [1] },
+    schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), advanced: false, frames: [newFrame()] },
     goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3, conditions: [] },
     budget: { expected: 0, max: null },
     // R1 (SRS 3.2.1.4.1): người dùng tự nhập giới hạn chạy thử — không điền sẵn
@@ -66,7 +65,7 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
 function fromDetail(c: CampaignDetail): CampaignInput {
   const { id: _i, code: _c, status: _s, createdAt: _ca, createdBy: _cb, sentRate: _sr, openRate: _or, conversionRate: _cr, uplift: _u, rejectReason: _rr, history: _h, groupName: _gn, segmentName: _sn, expectedCost: _ec, ...rest } = c
   void [_i, _c, _s, _ca, _cb, _sr, _or, _cr, _u, _rr, _h, _gn, _sn, _ec]
-  return rest
+  return { ...rest, schedule: loadSchedule(rest.schedule) }
 }
 
 function Stepper({ step, done, onGo }: { step: Step; done: Set<Step>; onGo: (s: Step) => void }) {
@@ -156,7 +155,7 @@ export default function CampaignWizardPage() {
   const target = draft.mode === 'TEST' ? Math.min(segment?.totalUsers ?? 0, Number(draft.testLimit) || 0) : (segment?.totalUsers ?? 0)
   const expected = Math.round(draft.actionGroups.reduce((s, g) => s + (g.isControl ? 0 : ((target * g.allocationPercent) / 100) * g.actions.reduce((x, a) => x + unit(a.type), 0)), 0))
 
-  const validate = (s: Step): string | null => {
+  const validate = (s: Step): string | ScheduleError | null => {
     if (s === 'basics') {
       if (draft.name.trim().length < 3) return 'campaign.wizard.err.name'
       if (draft.type === 'EVENT' && !draft.eventTemplate) return 'campaign.wizard.err.eventTemplate'
@@ -167,16 +166,14 @@ export default function CampaignWizardPage() {
       if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= TEST_LIMIT_MAX)) return 'campaign.wizard.err.testLimit'
     }
     if (s === 'actions') return validateActions(actionGroups, availableSenders)
-    if (s === 'schedule') {
-      if (draft.schedule.type !== 'NOW' && !draft.schedule.startAt) return 'campaign.wizard.err.start'
-      if (draft.schedule.endAt && draft.schedule.startAt && draft.schedule.endAt <= draft.schedule.startAt) return 'campaign.wizard.err.endBeforeStart'
-    }
+    if (s === 'schedule') return validateSchedule(draft.schedule)
     // Điều kiện đạt chỉ dùng ở chế độ tự động; BE cũng bỏ qua ở chế độ khác
     if (s === 'goal' && draft.goal.mode === 'AUTO_OCS' && !(draft.goal.conditions ?? []).every(isComplete)) return 'campaign.wizard.err.goalCondition'
     if (s === 'review' && draft.budget.max != null && draft.budget.max > 0 && draft.budget.max < expected) return 'campaign.wizard.err.budget'
     return null
   }
 
+  const errText = (e: string | ScheduleError) => (typeof e === 'string' ? t(e) : t(e.key, e.values))
   const go = (to: Step) => {
     setError(null)
     setStep(to)
@@ -184,7 +181,7 @@ export default function CampaignWizardPage() {
   }
   const next = () => {
     const err = validate(step)
-    if (err) return setError(t(err))
+    if (err) return setError(errText(err))
     setDone((d) => new Set(d).add(step))
     go(STEPS[STEPS.indexOf(step) + 1])
   }
@@ -194,14 +191,14 @@ export default function CampaignWizardPage() {
       const err = validate(s)
       if (err) {
         setStep(s)
-        return setError(t(err))
+        return setError(errText(err))
       }
     }
     const channels = [...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
     const payload: CampaignInput = {
       ...draft,
       actionGroups,
-      schedule: { ...draft.schedule, silentHours: silent },
+      schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
       testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
       eventTemplate: draft.type === 'EVENT' ? draft.eventTemplate : null,
       channels,
@@ -231,6 +228,21 @@ export default function CampaignWizardPage() {
       },
     )
   }
+
+  const sch = draft.schedule
+  const scheduleSummary = (
+    <>
+      {t(`campaign.wizard.schedule.${sch.type}`)}
+      {sch.type !== 'NOW' && sch.startAt && ` · ${fmtDateTime(sch.startAt)}${sch.endAt ? ` → ${fmtDateTime(sch.endAt)}` : ''}`}
+      {silent.enabled && ` · ${t('campaign.wizard.silent')} ${silent.from}–${silent.to}`}
+      {sch.type === 'RECURRING' &&
+        (sch.frames ?? []).map((f, i) => (
+          <span key={i} className="block font-normal text-muted-foreground">
+            {t('campaign.wizard.frame', { n: i + 1 })}: {describeFrame(f, !!sch.advanced, t)}
+          </span>
+        ))}
+    </>
+  )
 
   if (editId && existing.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
 
@@ -353,54 +365,7 @@ export default function CampaignWizardPage() {
 
               {step === 'schedule' && (
                 <div className="grid gap-6">
-                  <RadioGroup value={draft.schedule.type} onValueChange={(v) => setSchedule({ type: v as CampaignSchedule['type'] })} className="grid gap-3 md:grid-cols-3">
-                    {(['NOW', 'ONCE', 'RECURRING'] as const).map((k) => (
-                      <RadioCard key={k} value={k} title={t(`campaign.wizard.schedule.${k}`)} description={t(`campaign.wizard.schedule.${k}_desc`)} />
-                    ))}
-                  </RadioGroup>
-                  {draft.schedule.type !== 'NOW' && (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <Field label={t('campaign.wizard.startAt')} required>
-                        <Input type="datetime-local" value={toLocal(draft.schedule.startAt)} onChange={(e) => setSchedule({ startAt: fromLocal(e.target.value) })} />
-                      </Field>
-                      <Field label={t('campaign.wizard.endAt')}>
-                        <Input type="datetime-local" value={toLocal(draft.schedule.endAt)} onChange={(e) => setSchedule({ endAt: fromLocal(e.target.value) })} />
-                      </Field>
-                    </div>
-                  )}
-                  {draft.schedule.type === 'RECURRING' && (
-                    <div className="grid gap-4 rounded-xl border p-4 md:grid-cols-3">
-                      <Field label={t('campaign.wizard.every')}>
-                        <div className="flex gap-2">
-                          <Input type="number" min={1} step="any" value={draft.schedule.every ?? 1} onChange={(e) => setSchedule({ every: Math.max(1, Number(e.target.value) || 1) })} className="w-20" />
-                          <Select value={draft.schedule.unit ?? 'WEEK'} onValueChange={(v) => setSchedule({ unit: v as CampaignSchedule['unit'] })} options={(['DAY', 'WEEK', 'MONTH'] as const).map((u) => ({ value: u, label: t(`campaign.wizard.unit.${u}`) }))} />
-                        </div>
-                      </Field>
-                      <Field label={t('campaign.wizard.sendTime')}>
-                        <Input type="time" value={draft.schedule.sendTime ?? '09:00'} onChange={(e) => setSchedule({ sendTime: e.target.value })} />
-                      </Field>
-                      {draft.schedule.unit === 'WEEK' && (
-                        <Field label={t('campaign.wizard.weekdays')} className="md:col-span-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-                              const on = draft.schedule.weekdays?.includes(d)
-                              return (
-                                <button
-                                  key={d}
-                                  type="button"
-                                  aria-pressed={on}
-                                  onClick={() => setSchedule({ weekdays: on ? draft.schedule.weekdays?.filter((x) => x !== d) : [...(draft.schedule.weekdays ?? []), d] })}
-                                  className={cn('h-9 min-w-11 cursor-pointer rounded-lg border px-3 text-sm transition', on ? 'border-brand-500 bg-accent font-semibold text-accent-foreground' : 'hover:bg-muted')}
-                                >
-                                  {t(`weekday.${d}`)}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </Field>
-                      )}
-                    </div>
-                  )}
+                  <ScheduleStep schedule={draft.schedule} onChange={setSchedule} />
                   <div className="flex flex-wrap items-center gap-4 rounded-xl border p-4">
                     <Switch
                       checked={silent.enabled}
@@ -474,12 +439,14 @@ export default function CampaignWizardPage() {
                     </Field>
                   </div>
                   <dl className="grid gap-x-8 gap-y-3 rounded-xl border p-5 text-sm md:grid-cols-2">
-                    {[
-                      [t('campaign.wizard.name'), draft.name],
-                      [t('campaign.wizard.steps.basics'), `${t(`campaign.mode.${draft.mode}`)} · ${t(`campaign.type.${draft.type}`)}`],
-                      [t('campaign.wizard.steps.schedule'), `${t(`campaign.wizard.schedule.${draft.schedule.type}`)}${silent.enabled ? ` · ${t('campaign.wizard.silent')} ${silent.from}–${silent.to}` : ''}`],
-                      [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${draft.goal.mode}`)],
-                    ].map(([k, v]) => (
+                    {(
+                      [
+                        [t('campaign.wizard.name'), draft.name],
+                        [t('campaign.wizard.steps.basics'), `${t(`campaign.mode.${draft.mode}`)} · ${t(`campaign.type.${draft.type}`)}`],
+                        [t('campaign.wizard.steps.schedule'), scheduleSummary],
+                        [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${draft.goal.mode}`)],
+                      ] as [string, React.ReactNode][]
+                    ).map(([k, v]) => (
                       <div key={k}>
                         <dt className="text-xs text-muted-foreground">{k}</dt>
                         <dd className="mt-0.5 font-medium">{v}</dd>
