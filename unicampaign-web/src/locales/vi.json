@@ -353,7 +353,8 @@
       "from": "Từ ngày",
       "to": "Đến ngày",
       "performance": "Hiệu quả",
-      "createdAt": "Ngày tạo"
+      "createdAt": "Ngày tạo",
+      "createdBy": "Người tạo"
     },
     "mode": {
       "OFFICIAL": "Chính thức",

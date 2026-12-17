@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { fmtCompact, fmtDate, fmtDateTime, fmtNumber, fmtPercent } from '@/lib/format'
+import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtTime } from '@/lib/format'
 import { CampaignRowMenu } from './campaignActions'
 
 const STATUSES: CampaignStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED']
@@ -79,10 +79,12 @@ export default function CampaignsPage() {
   const rowNo = (i: number) => (meta ? meta.currentPage * meta.pageSize : page * size) + i + 1
 
   // Không cuộn ngang ở mọi mức zoom: bảng table-fixed, cột tên lấy phần còn lại (cắt "…"), cột khác rộng cố định.
-  // Khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày tạo → Kênh → Tệp KH → Hiệu quả → Từ/Đến ngày → Trạng thái
-  // (khi đó trạng thái hiện dưới tên). Ngưỡng = tổng độ rộng các cột cố định còn hiện + 222px tối thiểu cho cột tên.
+  // Khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày tạo → Người tạo → Kênh → Tệp KH → Hiệu quả → Từ/Đến ngày →
+  // Trạng thái (khi đó trạng thái hiện dưới tên). Ngưỡng = tổng độ rộng các cột cố định còn hiện + 222px tối thiểu cho cột tên.
+  // Đủ mọi cột cần 1358px, vừa khung bảng lớn nhất 1374px (main max-w-[1440px]) — vì vậy Ngày tạo xếp ngày / giờ hai dòng.
   const SHOW = {
-    createdAt: 'hidden @min-[1270px]:table-cell',
+    createdAt: 'hidden @min-[1358px]:table-cell',
+    createdBy: 'hidden @min-[1246px]:table-cell',
     channels: 'hidden @min-[1118px]:table-cell',
     segment: 'hidden @min-[998px]:table-cell',
     perf: 'hidden @min-[838px]:table-cell',
@@ -186,13 +188,30 @@ export default function CampaignsPage() {
       cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDate(c.endAt)}</span>,
     },
     {
+      key: 'createdBy',
+      header: t('campaign.col.createdBy'),
+      width: '128px',
+      headerClassName: SHOW.createdBy,
+      className: SHOW.createdBy,
+      cell: (c) => (
+        <div className="truncate text-[13px]" title={c.createdBy}>
+          {c.createdBy}
+        </div>
+      ),
+    },
+    {
       // SRS 3.2.7.1.5 (QA DEV-020); ẩn khi khung bảng hẹp để không cuộn ngang
       key: 'createdAt',
       header: t('campaign.col.createdAt'),
-      width: '152px',
+      width: '112px',
       headerClassName: SHOW.createdAt,
       className: SHOW.createdAt,
-      cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDateTime(c.createdAt)}</span>,
+      cell: (c) => (
+        <div className="text-[13px] whitespace-nowrap tabular text-foreground/80">
+          {fmtDate(c.createdAt)}
+          <div className="text-xs text-muted-foreground">{fmtTime(c.createdAt)}</div>
+        </div>
+      ),
     },
     {
       key: 'perf',

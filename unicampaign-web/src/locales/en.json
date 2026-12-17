@@ -353,7 +353,8 @@
       "from": "Start date",
       "to": "End date",
       "performance": "Performance",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "createdBy": "Created by"
     },
     "mode": {
       "OFFICIAL": "Official",

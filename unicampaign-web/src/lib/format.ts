@@ -51,6 +51,11 @@ export function fmtDateTime(v: string | Date | null | undefined) {
   return format(toDate(v), 'dd/MM/yyyy HH:mm')
 }
 
+export function fmtTime(v: string | Date | null | undefined) {
+  if (!v) return '—'
+  return format(toDate(v), 'HH:mm')
+}
+
 /** "3 ngày trước" — Intl.RelativeTimeFormat hỗ trợ cả vi/en/lo (date-fns không có locale Lào). */
 export function fmtRelative(v: string | Date | null | undefined) {
   if (!v) return '—'
