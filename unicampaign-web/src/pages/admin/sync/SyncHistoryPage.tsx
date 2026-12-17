@@ -14,7 +14,7 @@ import { DataTable, type Column } from '@/components/common/DataTable'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format'
+import { fmtDate, fmtNumber, fmtTime } from '@/lib/format'
 
 interface Filters {
   processId: string
@@ -58,15 +58,27 @@ export default function SyncHistoryPage() {
   }
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  // Không cuộn ngang: khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày dữ liệu → Thời lượng → Chạy bởi → Số dòng → Bắt đầu
+  // (mở chi tiết lần chạy để xem đủ). Ngưỡng = tổng bề rộng tối thiểu các cột còn hiện, lấy cột rộng nhất trong vi/en/lo và tính dư
+  // cho mã 5 chữ số, số dòng 8 chữ số, thời lượng "23 giờ 59 phút": STT 44 · Lần chạy 97 · Tiến trình 176 · Trạng thái 144 ·
+  // Bắt đầu 109 · Thời lượng 127 · Số dòng 107 · Ngày dữ liệu 109 · Chạy bởi 128 · nút 64. Vì vậy Bắt đầu / Chạy bởi xếp hai dòng,
+  // tên tiến trình tối đa hai dòng, "↻ #…" xuống dòng riêng và lý do lỗi ngắt ở bất kỳ ký tự nào.
+  const SHOW = {
+    snapshot: 'hidden @min-[1106px]:table-cell',
+    duration: 'hidden @min-[997px]:table-cell',
+    by: 'hidden @min-[870px]:table-cell',
+    rows: 'hidden @min-[742px]:table-cell',
+    started: 'hidden @min-[635px]:table-cell',
+  }
   const columns: Column<SyncRun>[] = [
     {
       key: 'run',
       header: t('sync.history.col.run'),
       cell: (r) => (
-        <span className="font-mono text-xs whitespace-nowrap">
-          #{r.id}
+        <span className="inline-flex flex-wrap gap-x-1.5 font-mono text-xs">
+          <span>#{r.id}</span>
           {r.retryOf && (
-            <span className="ml-1.5 text-muted-foreground" title={t('sync.history.retryOfShort', { id: r.retryOf })}>
+            <span className="whitespace-nowrap text-muted-foreground" title={t('sync.history.retryOfShort', { id: r.retryOf })}>
               ↻ #{r.retryOf}
             </span>
           )}
@@ -77,7 +89,7 @@ export default function SyncHistoryPage() {
       key: 'process',
       header: t('sync.history.col.process'),
       cell: (r) => (
-        <Link to={`/admin/sync/processes/${r.processId}`} onClick={stop} className="block max-w-64 min-w-40 truncate font-medium text-link hover:underline" title={r.processName ?? undefined}>
+        <Link to={`/admin/sync/processes/${r.processId}`} onClick={stop} className="line-clamp-2 max-w-64 min-w-36 font-medium text-link [overflow-wrap:anywhere] hover:underline" title={r.processName ?? undefined}>
           {r.processName ?? `#${r.processId}`}
         </Link>
       ),
@@ -89,10 +101,10 @@ export default function SyncHistoryPage() {
         // Lý do lỗi / bị chặn ngay dưới trạng thái — bảng không cần thêm cột
         const msg = r.status === 'FAILED' ? r.errorMessage : r.status === 'BLOCKED' ? r.blockedReason : null
         return (
-          <div className="grid max-w-72 min-w-32 justify-items-start gap-1">
+          <div className="grid max-w-72 min-w-28 justify-items-start gap-1">
             <RunStatusBadge status={r.status} />
             {msg && (
-              <span className={`line-clamp-1 text-xs ${r.status === 'FAILED' ? 'text-danger' : 'text-warning'}`} title={msg}>
+              <span className={`line-clamp-1 text-xs [overflow-wrap:anywhere] ${r.status === 'FAILED' ? 'text-danger' : 'text-warning'}`} title={msg}>
                 {msg}
               </span>
             )}
@@ -100,18 +112,35 @@ export default function SyncHistoryPage() {
         )
       },
     },
-    { key: 'started', header: t('sync.history.col.started'), cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDateTime(r.startedAt)}</span> },
-    { key: 'duration', header: t('sync.history.col.duration'), align: 'right', cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDuration(r.durationSec, t)}</span> },
-    { key: 'rows', header: t('sync.history.col.rows'), align: 'right', cell: (r) => <span className="tabular">{r.rows != null ? fmtNumber(r.rows) : '—'}</span> },
-    { key: 'snapshot', header: t('sync.history.col.snapshot'), cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(r.snapshotDate)}</span> },
+    {
+      key: 'started',
+      header: t('sync.history.col.started'),
+      headerClassName: SHOW.started,
+      className: SHOW.started,
+      cell: (r) => (
+        <div className="text-[13px] whitespace-nowrap tabular">
+          {fmtDate(r.startedAt)}
+          <div className="text-xs text-muted-foreground">{fmtTime(r.startedAt)}</div>
+        </div>
+      ),
+    },
+    { key: 'duration', header: t('sync.history.col.duration'), align: 'right', headerClassName: SHOW.duration, className: SHOW.duration, cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDuration(r.durationSec, t)}</span> },
+    { key: 'rows', header: t('sync.history.col.rows'), align: 'right', headerClassName: SHOW.rows, className: SHOW.rows, cell: (r) => <span className="tabular">{r.rows != null ? fmtNumber(r.rows) : '—'}</span> },
+    { key: 'snapshot', header: t('sync.history.col.snapshot'), headerClassName: SHOW.snapshot, className: SHOW.snapshot, cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(r.snapshotDate)}</span> },
     {
       key: 'by',
       header: t('sync.history.col.runBy'),
+      headerClassName: SHOW.by,
+      className: SHOW.by,
       cell: (r) => (
-        <span className="text-[13px] whitespace-nowrap">
+        <div className="text-[13px] whitespace-nowrap">
           {t(`sync.runBy.${r.runBy}`)}
-          {r.runByUser && <span className="text-muted-foreground"> · {r.runByUser}</span>}
-        </span>
+          {r.runByUser && (
+            <div className="max-w-24 truncate text-xs text-muted-foreground" title={r.runByUser}>
+              {r.runByUser}
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -159,6 +188,7 @@ export default function SyncHistoryPage() {
       />
       <SyncTabs />
       <DataTable
+        className="@container"
         dense
         toolbar={
           <>
