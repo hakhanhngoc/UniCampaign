@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Check, KeyRound, Languages, LogOut, Menu, Monitor, Moon, Plus, Sun } from 'lucide-react'
+import { Bell, Check, KeyRound, Languages, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
 import { useMe, logout } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
 import { useApprovals } from '@/features/campaign/api'
@@ -171,7 +171,6 @@ function UserMenu() {
 
 export function Topbar() {
   const { t } = useTranslation()
-  const can = useCan()
   const [mobileOpen, setMobileOpen] = React.useState(false)
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur-md md:px-6">
@@ -182,14 +181,6 @@ export function Topbar() {
         <Brand />
       </div>
       <div className="ml-auto flex items-center gap-1">
-        {can('CAMPAIGN_CREATE') && (
-          <Button asChild size="sm" className="mr-2 hidden sm:inline-flex">
-            <Link to="/campaigns/new">
-              <Plus />
-              {t('campaign.create')}
-            </Link>
-          </Button>
-        )}
         <LanguageMenu />
         <ThemeMenu />
         <Notifications />
