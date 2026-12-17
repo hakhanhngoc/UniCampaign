@@ -14,9 +14,13 @@ const CAMPAIGN: Record<CampaignStatus, BadgeVariant> = {
   REJECTED: 'danger',
   CANCELLED: 'neutral',
 }
-export function CampaignStatusBadge({ status }: { status: CampaignStatus }) {
+export function CampaignStatusBadge({ status, className }: { status: CampaignStatus; className?: string }) {
   const { t } = useTranslation()
-  return <StatusDot variant={CAMPAIGN[status]}>{t(`campaignStatus.${status}`)}</StatusDot>
+  return (
+    <StatusDot variant={CAMPAIGN[status]} className={className}>
+      {t(`campaignStatus.${status}`)}
+    </StatusDot>
+  )
 }
 
 const SEGMENT: Record<SegmentStatus, BadgeVariant> = { BUILDING: 'info', READY: 'success', FAILED: 'danger', ARCHIVED: 'neutral' }

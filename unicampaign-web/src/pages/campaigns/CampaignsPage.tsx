@@ -75,75 +75,143 @@ export default function CampaignsPage() {
   const list = useCampaigns({ page, size, query, status, groupId: groupId ? Number(groupId) : '' })
   const groups = useCampaignGroups()
 
+  const meta = list.data?.meta
+  const rowNo = (i: number) => (meta ? meta.currentPage * meta.pageSize : page * size) + i + 1
+
+  // Không cuộn ngang ở mọi mức zoom: bảng table-fixed, cột tên lấy phần còn lại (cắt "…"), cột khác rộng cố định.
+  // Khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày tạo → Kênh → Tệp KH → Hiệu quả → Từ/Đến ngày → Trạng thái
+  // (khi đó trạng thái hiện dưới tên). Ngưỡng = tổng độ rộng các cột cố định còn hiện + 222px tối thiểu cho cột tên.
+  const SHOW = {
+    createdAt: 'hidden @min-[1270px]:table-cell',
+    channels: 'hidden @min-[1118px]:table-cell',
+    segment: 'hidden @min-[998px]:table-cell',
+    perf: 'hidden @min-[838px]:table-cell',
+    dates: 'hidden @min-[710px]:table-cell',
+    status: 'hidden @min-[486px]:table-cell',
+  }
   const columns: Column<CampaignSummary>[] = [
+    {
+      key: 'no',
+      header: t('campaign.col.no'),
+      width: '56px',
+      align: 'center',
+      headerClassName: 'px-2',
+      className: 'px-2',
+      cell: (_c, i) => <span className="text-[13px] tabular text-muted-foreground">{rowNo(i)}</span>,
+    },
     {
       key: 'name',
       header: t('campaign.col.name'),
-      cell: (c) => (
-        <div className="flex min-w-64 items-center gap-3">
-          <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${c.mode === 'TEST' ? 'bg-info-soft text-info' : 'bg-accent text-brand-600'}`}>
-            {c.type === 'EVENT' ? <Zap className="size-4" /> : c.mode === 'TEST' ? <FlaskConical className="size-4" /> : <Rocket className="size-4" />}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate font-medium">{c.name}</div>
-            <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="font-mono">{c.code}</span>
-              {c.groupName && (
-                <span className="inline-flex items-center gap-1">
-                  <FolderKanban className="size-3" />
-                  {c.groupName}
-                </span>
-              )}
-              {c.mode === 'TEST' && <Badge variant="info">{t('campaign.mode.TEST')}</Badge>}
+      cell: (c) => {
+        // Icon bình thí nghiệm đã báo chế độ Thử nghiệm nên không lặp tag; chiến dịch sự kiện dùng icon tia sét nên vẫn giữ tag
+        const flask = c.mode === 'TEST' && c.type !== 'EVENT'
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={`grid size-9 shrink-0 place-items-center rounded-lg ${c.mode === 'TEST' ? 'bg-info-soft text-info' : 'bg-accent text-brand-600'}`}
+              {...(flask ? { role: 'img', title: t('campaign.mode.TEST'), 'aria-label': t('campaign.mode.TEST') } : {})}
+            >
+              {c.type === 'EVENT' ? <Zap className="size-4" /> : flask ? <FlaskConical className="size-4" /> : <Rocket className="size-4" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium" title={c.name}>
+                {c.name}
+              </div>
+              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @min-[486px]:flex-nowrap">
+                <span className="shrink-0 font-mono">{c.code}</span>
+                <CampaignStatusBadge status={c.status} className="shrink-0 @min-[486px]:hidden" />
+                {c.groupName && (
+                  <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
+                    <FolderKanban className="size-3 shrink-0" />
+                    <span className="truncate">{c.groupName}</span>
+                  </span>
+                )}
+                {c.mode === 'TEST' && !flask && (
+                  <Badge variant="info" className="shrink-0">
+                    {t('campaign.mode.TEST')}
+                  </Badge>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ),
+        )
+      },
     },
     {
       key: 'segment',
       header: t('campaign.col.segment'),
+      width: '160px',
+      headerClassName: SHOW.segment,
+      className: SHOW.segment,
       cell: (c) => (
-        <div className="max-w-56">
-          <div className="truncate text-[13px]">{c.segmentName ?? '—'}</div>
-          <div className="text-xs text-muted-foreground tabular">{t('campaign.customers', { n: fmtNumber(c.targetCount) })}</div>
+        <div className="min-w-0">
+          <div className="truncate text-[13px]" title={c.segmentName ?? undefined}>
+            {c.segmentName ?? '—'}
+          </div>
+          <div className="truncate text-xs text-muted-foreground tabular">{t('campaign.customers', { n: fmtNumber(c.targetCount) })}</div>
         </div>
       ),
     },
-    { key: 'channels', header: t('campaign.col.channels'), cell: (c) => <ChannelChips channels={c.channels} /> },
-    { key: 'status', header: t('common.status'), cell: (c) => <CampaignStatusBadge status={c.status} /> },
     {
-      key: 'time',
-      header: t('campaign.col.time'),
-      cell: (c) => (
-        <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">
-          {fmtDate(c.startAt)} <span className="text-muted-foreground">→</span> {fmtDate(c.endAt)}
-        </span>
-      ),
+      key: 'channels',
+      header: t('campaign.col.channels'),
+      width: '120px',
+      headerClassName: SHOW.channels,
+      className: SHOW.channels,
+      cell: (c) => <ChannelChips channels={c.channels} className="flex-col items-start" />,
     },
     {
-      // SRS 3.2.7.1.5 (QA DEV-020); ẩn trên màn nhỏ để bảng không cuộn ngang thêm
+      key: 'status',
+      header: t('common.status'),
+      width: '144px',
+      headerClassName: SHOW.status,
+      className: SHOW.status,
+      // nhãn dài (vd. "Pending approval") xuống dòng trong ô thay vì tràn sang cột bên cạnh
+      cell: (c) => <CampaignStatusBadge status={c.status} className="max-w-full whitespace-normal" />,
+    },
+    {
+      key: 'from',
+      header: t('campaign.col.from'),
+      width: '112px',
+      headerClassName: SHOW.dates,
+      className: SHOW.dates,
+      cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDate(c.startAt)}</span>,
+    },
+    {
+      key: 'to',
+      header: t('campaign.col.to'),
+      width: '112px',
+      headerClassName: SHOW.dates,
+      className: SHOW.dates,
+      cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDate(c.endAt)}</span>,
+    },
+    {
+      // SRS 3.2.7.1.5 (QA DEV-020); ẩn khi khung bảng hẹp để không cuộn ngang
       key: 'createdAt',
       header: t('campaign.col.createdAt'),
-      headerClassName: 'hidden xl:table-cell',
-      className: 'hidden xl:table-cell',
+      width: '152px',
+      headerClassName: SHOW.createdAt,
+      className: SHOW.createdAt,
       cell: (c) => <span className="text-[13px] whitespace-nowrap tabular text-foreground/80">{fmtDateTime(c.createdAt)}</span>,
     },
     {
       key: 'perf',
       header: t('campaign.col.performance'),
       align: 'right',
+      width: '128px',
+      headerClassName: SHOW.perf,
+      className: SHOW.perf,
       cell: (c) =>
         ['RUNNING', 'PAUSED', 'COMPLETED'].includes(c.status) ? (
           <div className="text-right">
             <div className="font-semibold tabular">{fmtPercent(c.conversionRate)}</div>
-            <div className="text-xs text-muted-foreground tabular">{t('campaign.sentShort', { v: fmtPercent(c.sentRate, 0) })}</div>
+            <div className="text-xs whitespace-nowrap text-muted-foreground tabular">{t('campaign.sentShort', { v: fmtPercent(c.sentRate, 0) })}</div>
           </div>
         ) : (
-          <span className="text-xs text-muted-foreground">{t('campaign.estCost', { v: fmtCompact(c.expectedCost) })}</span>
+          <span className="text-xs whitespace-nowrap text-muted-foreground">{t('campaign.estCost', { v: fmtCompact(c.expectedCost) })}</span>
         ),
     },
-    { key: 'menu', header: '', width: '48px', cell: (c) => <CampaignRowMenu c={c} /> },
+    { key: 'menu', header: '', width: '64px', cell: (c) => <CampaignRowMenu c={c} /> },
   ]
 
   return (
@@ -168,6 +236,8 @@ export default function CampaignsPage() {
 
         <TabsContent value="campaigns">
           <DataTable
+            className="@container"
+            fixed
             toolbar={
               <>
                 <SearchInput value={query} onChange={(v) => setParam('q', v)} placeholder={t('campaign.searchPh')} />

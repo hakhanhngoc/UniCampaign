@@ -346,10 +346,12 @@
     "emptyTitle": "No campaigns yet",
     "emptyDesc": "Create your first campaign to reach customers via SMS, WhatsApp, Email or USSD.",
     "col": {
+      "no": "No.",
       "name": "Campaign",
       "segment": "Audience",
       "channels": "Channels",
-      "time": "Schedule",
+      "from": "Start date",
+      "to": "End date",
       "performance": "Performance",
       "createdAt": "Created"
     },

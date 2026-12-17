@@ -37,6 +37,8 @@ interface Props<T> {
   toolbar?: React.ReactNode
   className?: string
   dense?: boolean
+  /** table-layout: fixed — độ rộng cột lấy từ `width`, cột không có `width` chia phần còn lại; nội dung tự cắt "…" thay vì kéo giãn bảng */
+  fixed?: boolean
 }
 
 export function DataTable<T>({
@@ -57,6 +59,7 @@ export function DataTable<T>({
   toolbar,
   className,
   dense,
+  fixed,
 }: Props<T>) {
   const { t } = useTranslation()
   const data = rows ?? []
@@ -80,7 +83,7 @@ export function DataTable<T>({
     <div className={cn('overflow-hidden rounded-xl border bg-card shadow-card', className)}>
       {toolbar && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">{toolbar}</div>}
       <div className="overflow-x-auto scrollbar-thin">
-        <table className="w-full border-collapse text-sm">
+        <table className={cn('w-full border-collapse text-sm', fixed && 'table-fixed')}>
           <thead>
             <tr className="border-b bg-muted/50">
               {selectable && (
@@ -98,6 +101,7 @@ export function DataTable<T>({
                   style={c.width ? { width: c.width } : undefined}
                   className={cn(
                     'px-4 py-2.5 text-xs font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase',
+                    fixed && 'overflow-hidden text-ellipsis',
                     align(c.align),
                     c.headerClassName,
                   )}
@@ -111,8 +115,9 @@ export function DataTable<T>({
             {loading &&
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={`sk-${i}`} className="border-b last:border-0">
-                  {Array.from({ length: colCount }).map((__, j) => (
-                    <td key={j} className={cn('px-4', py)}>
+                  {selectable && <td className={cn('px-4', py)} />}
+                  {columns.map((c) => ( // className của cột để cột bị ẩn theo màn hình cũng ẩn ở dòng skeleton
+                    <td key={c.key} className={cn('px-4', py, c.className)}>
                       <Skeleton className="h-4 w-full max-w-40" />
                     </td>
                   ))}
