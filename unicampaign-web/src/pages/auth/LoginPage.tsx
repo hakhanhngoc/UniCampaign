@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, Lock, ShieldCheck, Sparkles, Target, TrendingUp, User } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, MessageCircle, MessageSquareText, Phone, ShieldCheck, User } from 'lucide-react'
+import logo from '@/assets/unitel-logo.png'
 import { errorMessage } from '@/api/client'
 import { useLogin, useVsaConfig } from '@/features/auth/api'
 import { useAuthStore } from '@/stores/auth'
@@ -12,13 +13,6 @@ import { Label } from '@/components/ui/label'
 import { Tooltip } from '@/components/ui/misc'
 import { Brand } from '@/components/layout/Brand'
 import { cn } from '@/lib/utils'
-
-const DEMO = [
-  { u: 'superadmin', p: 'superadmin', role: 'SUPER_ADMIN' },
-  { u: 'owner_bsd', p: 'owner', role: 'OWNER' },
-  { u: 'admin_bsd', p: 'admin', role: 'ADMIN' },
-  { u: 'member_bsd', p: 'member', role: 'MEMBER' },
-]
 
 function LangSwitch() {
   const { i18n } = useTranslation()
@@ -39,13 +33,37 @@ function LangSwitch() {
   )
 }
 
+/** Vị trí icon kênh trên vòng: r = bán kính theo % khung, deg = góc (0° = bên phải, chiều kim đồng hồ). */
+const ORBIT = [
+  { icon: MessageSquareText, r: 50, deg: -55 },
+  { icon: MessageCircle, r: 50, deg: 35 },
+  { icon: Phone, r: 50, deg: 155 },
+  { icon: Mail, r: 32, deg: 235 },
+].map(({ icon, r, deg }) => {
+  const a = (deg * Math.PI) / 180
+  return { icon, style: { left: `${50 + r * Math.cos(a)}%`, top: `${50 + r * Math.sin(a)}%` } }
+})
+
+/** Hình minh hoạ: logo Unitel ở tâm, các kênh gửi tin (SMS, WhatsApp, USSD, Email) trên hai vòng. */
+function ChannelOrbit() {
+  return (
+    <div className="relative aspect-square w-full max-w-[340px]" aria-hidden>
+      <div className="absolute inset-0 rounded-full border border-white/25" />
+      <div className="absolute inset-[18%] rounded-full border border-white/20" />
+      <div className="absolute inset-[34%] rounded-full bg-white/15 blur-2xl" />
+      <div className="absolute top-1/2 left-1/2 grid size-24 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-3xl bg-white shadow-xl">
+        <img src={logo} alt="" className="size-16 rounded-2xl" />
+      </div>
+      {ORBIT.map(({ icon: Icon, style }, i) => (
+        <span key={i} style={style} className="absolute grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-2xl bg-white/15 shadow-lg ring-1 ring-white/30 backdrop-blur">
+          <Icon className="size-5" />
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function BrandPanel() {
-  const { t } = useTranslation()
-  const features = [
-    { icon: Target, title: t('login.f1'), desc: t('login.f1d') },
-    { icon: Sparkles, title: t('login.f2'), desc: t('login.f2d') },
-    { icon: TrendingUp, title: t('login.f3'), desc: t('login.f3d') },
-  ]
   return (
     <div className="relative hidden overflow-hidden bg-brand-gradient p-12 text-white lg:flex lg:flex-col">
       {/* hoạ tiết nền */}
@@ -61,27 +79,10 @@ function BrandPanel() {
       </svg>
 
       <Brand inverted className="relative" />
-      <div className="relative mt-auto max-w-lg">
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
-          <span className="size-1.5 rounded-full bg-white" /> Unitel Campaign Platform
-        </span>
-        <h1 className="mt-5 text-[40px] leading-[1.1] font-bold tracking-tight">{t('login.headline')}</h1>
-        <p className="mt-4 text-[15px] leading-relaxed text-white/85">{t('login.subhead')}</p>
-        <ul className="mt-10 grid gap-5">
-          {features.map((f) => (
-            <li key={f.title} className="flex gap-4">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15 ring-1 ring-white/25 backdrop-blur">
-                <f.icon className="size-5" />
-              </span>
-              <span>
-                <span className="block font-semibold">{f.title}</span>
-                <span className="mt-0.5 block text-sm text-white/75">{f.desc}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+      <div className="relative flex flex-1 items-center justify-center py-10">
+        <ChannelOrbit />
       </div>
-      <p className="relative mt-12 text-xs text-white/60">© {new Date().getFullYear()} Star Telecom Co., Ltd (Unitel)</p>
+      <p className="relative text-xs text-white/60">© {new Date().getFullYear()} Star Telecom Co., Ltd (Unitel)</p>
     </div>
   )
 }
@@ -167,28 +168,6 @@ export default function LoginPage() {
               </Button>
             </span>
           </Tooltip>
-
-          {import.meta.env.DEV && (
-            <div className="mt-8 rounded-xl border border-dashed p-4">
-              <p className="text-xs font-medium text-muted-foreground">{t('login.demo')}</p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {DEMO.map((d) => (
-                  <button
-                    key={d.u}
-                    type="button"
-                    onClick={() => {
-                      setUsername(d.u)
-                      setPassword(d.p)
-                    }}
-                    className="cursor-pointer rounded-lg border bg-card px-2.5 py-1.5 text-left text-xs transition hover:border-brand-300 hover:bg-accent"
-                  >
-                    <span className="block font-semibold">{d.u}</span>
-                    <span className="text-muted-foreground">{t(`role.${d.role}`)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

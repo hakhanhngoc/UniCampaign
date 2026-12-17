@@ -259,14 +259,6 @@
     "sqlNote": "Thuộc tính sự kiện đọc bảng lads_stg_f013 (đồng bộ từ f013_vas_month_stream); :journey_start = lúc thuê bao vào hành trình."
   },
   "login": {
-    "headline": "Chạm đúng khách hàng, đúng thời điểm.",
-    "subhead": "Nền tảng tạo, phê duyệt và đo lường chiến dịch marketing đa kênh cho thuê bao Unitel.",
-    "f1": "Phân tệp khách hàng thông minh",
-    "f1d": "Lọc theo thuộc tính thuê bao từ OCS/BI, import file hoặc theo sự kiện.",
-    "f2": "Kịch bản đa kênh",
-    "f2d": "SMS, WhatsApp, Email, USSD kết hợp ưu đãi data, phút gọi, gói cước.",
-    "f3": "Đo lường chuyển đổi thật",
-    "f3d": "Nhóm đối chứng, uplift và báo cáo hiệu quả theo từng kênh.",
     "title": "Đăng nhập",
     "subtitle": "Chào mừng trở lại! Đăng nhập để tiếp tục làm việc.",
     "username": "Tên đăng nhập",
@@ -280,8 +272,7 @@
     "vsaProcessing": "Đang xác thực với VSA…",
     "vsaFailed": "Đăng nhập VSA không thành công",
     "vsaNoTicket": "Không nhận được ticket từ VSA.",
-    "backToLogin": "Về trang đăng nhập",
-    "demo": "Tài khoản demo (môi trường dev)"
+    "backToLogin": "Về trang đăng nhập"
   },
   "selectWs": {
     "title": "Xin chào, {{name}}",

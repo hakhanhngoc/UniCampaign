@@ -55,14 +55,18 @@ There is no test runner in the FE. Verify UI changes against a running BE (local
 
 The Vite dev proxy strips the `Origin` header on `/api` (same-origin via proxy) — otherwise the BE's CORS filter 403s whenever Vite auto-increments to a port outside the whitelist (BOC hit this as troubleshooting #3).
 
-### ⚠️ HIGH PRIORITY — every UI change must also update Figma (user rule 2026-12-15)
-Whenever a screen, field, column, label, state or dialog changes in `unicampaign-web`, update the Figma design to match **in the same task**. A UI task is not done until Figma matches. The screens are drawn by a local Figma dev plugin that lives outside this public repo (`D:\UniCampain\unicampaign-figma-plugin`; its README lists the plugin-API gotchas).
+### ⚠️ HIGH PRIORITY — committed UI changes must also update Figma (user rule 2026-12-15, timing 2026-12-17)
+Whenever a screen, field, column, label, state or dialog changes in `unicampaign-web`, the Figma design must be updated to match. A UI task is not done until Figma matches.
+
+**When:** only after the UI change is committed to git. Do not redraw Figma while the UI is still being iterated locally; local tweaks change often. Once the commit lands, update Figma from the committed code.
+
+The screens are drawn by a local Figma dev plugin that lives outside this public repo (`D:\UniCampain\unicampaign-figma-plugin`; its README lists the plugin-API gotchas).
 1. Edit the matching screen in `src/*.js`. Frames 01–06 were drawn via MCP, so patch those in `patchBase()`.
 2. Run `node build.mjs`, then `node tools/mock-figma.mjs code.js <group>`.
 3. Run that group in Figma Desktop: Plugins → Development → UniCampaign – vẽ màn hình.
 4. Export the affected frames and check them.
 
-If Figma can't be updated in that task, say so explicitly in the reply.
+If a UI change is left uncommitted, say in the reply that Figma will be updated after the commit. If Figma can't be updated after a commit, say so explicitly.
 
 ### No mock data (user decision 2026-11-28)
 MSW, `src/mocks/`, `public/mockServiceWorker.js`, `.env.mock`, `dev:mock` and `VITE_API_MODE` were **removed**: the FE always calls the real BE and every screen shows DB data. Don't reintroduce fixtures or fake numbers; where a backend source doesn't exist yet (sending engine, OCS/BI sync — đợt 3) the BE returns honest zeros/empty and the UI shows that. The only "demo" data is what `DevDataSeeder` writes into the DB (dev/uat profiles). Hooks for campaigns, approvals, segments, dashboard and sending settings live in `src/features/campaign/api.ts`.
@@ -143,7 +147,7 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
 - Keep `messages.properties` + `_vi` / `_en` / `_lo` in sync; parameterised messages need `''` for a literal quote.
 - Contract deviations the FE already handles: extra codes (the "Bổ sung" group in `ErrorCode.java`) `USER_LOCKED` 403, `DB_UNAVAILABLE` 503, `VSA_UNAVAILABLE` 503, `EXPORT_TOO_LARGE` 400 (returned as a JSON envelope *inside the blob* — `download()` parses it), `METHOD_NOT_ALLOWED` 405; every success is HTTP 200 (creates too); removing a member sets `REVOKED` and re-adding reactivates the same row; usernames are lowercased; workspace codes uppercased; BE minimum password length is 6 (FE asks for 8); paging params are clamped, not rejected.
 - VSA: CAS 2.0 `serviceValidate`; the VSA user must already exist locally (else 403 `VSA_USER_NOT_PROVISIONED`); `service` must start with the configured service-url. FE callback route: `/auth/vsa/callback`.
-- Dev seed (dev/uat only): `superadmin/superadmin`, `owner_bsd/owner`, `admin_bsd/admin`, `member_bsd/member`; workspaces `BSD`, `BCD` (BCD has no owner); a DRAFT price quote covering all 13 action types. Idempotent. The login page lists them only in dev builds (`import.meta.env.DEV`).
+- Dev seed (dev/uat only): `superadmin/superadmin`, `owner_bsd/owner`, `admin_bsd/admin`, `member_bsd/member`; workspaces `BSD`, `BCD` (BCD has no owner); a DRAFT price quote covering all 13 action types. Idempotent. The login page does not list them, not even in dev builds: since 2026-12-17 it looks the same as production (user decision).
 - The read-only Hikari pool (`readOnlyDataSource` / `readOnlyJdbc` JdbcTemplate beans) is configured for future OCS/segment reads but nothing uses it yet.
 - **Đợt 2 (V3, 2026-11-28) — campaigns, segments, sending settings**:
   - Packages `domain/{settings,segment,campaign}`, controllers in `api/{settings,segment,campaign}`. DTO field names mirror `src/api/types.ts`; the state machine copies what the old mock did (see `CampaignService` javadoc).

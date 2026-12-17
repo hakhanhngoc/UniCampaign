@@ -259,14 +259,6 @@
     "sqlNote": "Event attributes read lads_stg_f013 (synced from f013_vas_month_stream); :journey_start = when the subscriber entered the journey."
   },
   "login": {
-    "headline": "Reach the right customer, at the right moment.",
-    "subhead": "Create, approve and measure multi-channel marketing campaigns for Unitel subscribers.",
-    "f1": "Smart audience segmentation",
-    "f1d": "Filter by subscriber attributes from OCS/BI, import files or trigger by events.",
-    "f2": "Multi-channel journeys",
-    "f2d": "SMS, WhatsApp, Email and USSD combined with data, minutes and package offers.",
-    "f3": "Real conversion measurement",
-    "f3d": "Control groups, uplift and per-channel performance reports.",
     "title": "Sign in",
     "subtitle": "Welcome back! Sign in to continue.",
     "username": "Username",
@@ -280,8 +272,7 @@
     "vsaProcessing": "Verifying with VSA…",
     "vsaFailed": "VSA sign-in failed",
     "vsaNoTicket": "No ticket received from VSA.",
-    "backToLogin": "Back to sign in",
-    "demo": "Demo accounts (dev environment)"
+    "backToLogin": "Back to sign in"
   },
   "selectWs": {
     "title": "Hello, {{name}}",
