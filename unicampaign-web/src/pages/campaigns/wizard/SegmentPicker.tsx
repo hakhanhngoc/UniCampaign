@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { RadioGroup as RadioPrimitive } from 'radix-ui'
 import { CheckCircle2, Users2 } from 'lucide-react'
+import { SEGMENT_FILTER_TYPES } from '@/api/types'
 import { useSegment, useSegments } from '@/features/campaign/api'
 import { SearchInput } from '@/components/common/SearchInput'
 import { SegmentStatusBadge } from '@/components/common/status'
@@ -43,12 +44,7 @@ export function SegmentPicker({ value, onChange }: { value: number | null; onCha
           aria-label={t('segment.type')}
           value={type || 'ALL'}
           onValueChange={(v) => setType(v === 'ALL' ? '' : v)}
-          options={[
-            { value: 'ALL', label: t('segment.allTypes') },
-            { value: 'QUERY', label: t('segmentType.QUERY') },
-            { value: 'FILE', label: t('segmentType.FILE') },
-            { value: 'SUBTRACT', label: t('segmentType.SUBTRACT') },
-          ]}
+          options={[{ value: 'ALL', label: t('segment.allTypes') }, ...SEGMENT_FILTER_TYPES.map((x) => ({ value: x, label: t(`segmentType.${x}`) }))]}
         />
         {list.data && <span className="ml-auto text-xs text-muted-foreground">{t('campaign.wizard.segReady', { count: total })}</span>}
       </div>

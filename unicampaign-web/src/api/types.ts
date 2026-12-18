@@ -508,6 +508,11 @@ export interface TopWorkspace {
 
 /** SUBTRACT: phép trừ tệp A − B (SRS UC-11, BR-11.4) */
 export type SegmentType = 'FILE' | 'QUERY' | 'SUBTRACT' | 'EVENT' | 'CAMPAIGN_OUTCOME'
+/**
+ * Lựa chọn của bộ lọc Loại (danh sách tệp, Bước 2 wizard): chỉ các loại tạo được từ UI. EVENT / CAMPAIGN_OUTCOME (SRS UC-10)
+ * do engine đợt 3 sinh, hiện chưa có tệp nào nên bị ẩn khỏi bộ lọc (quyết định 2026-12-19); cột Loại vẫn hiển thị được.
+ */
+export const SEGMENT_FILTER_TYPES: SegmentType[] = ['QUERY', 'FILE', 'SUBTRACT']
 export type SegmentStatus = 'BUILDING' | 'READY' | 'FAILED' | 'ARCHIVED'
 export interface SegmentCondition {
   field: string
