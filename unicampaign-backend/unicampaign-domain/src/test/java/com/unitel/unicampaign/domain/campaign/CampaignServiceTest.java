@@ -12,6 +12,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.RecurUnit;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
@@ -47,6 +48,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -82,7 +84,7 @@ class CampaignServiceTest {
 
     static ActionGroup smsGroup(String senderId) {
         return new ActionGroup("g", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
-                List.of(new CampaignAction("a", ActionType.NOTIFICATION_SMS, 0, senderId, null, "nội dung", null, null, null, null, null)));
+                List.of(new CampaignAction("a", ActionType.NOTIFICATION_SMS, 0, senderId, null, "nội dung", null, null, null, null, null, null)));
     }
 
     void readySegment(long users) {
@@ -100,7 +102,7 @@ class CampaignServiceTest {
 
     static ActionGroup group(int pct, boolean control, ActionType... types) {
         List<CampaignAction> actions = java.util.Arrays.stream(types)
-                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null, null, null, null, null)).toList();
+                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null, null, null, null, null, null)).toList();
         return new ActionGroup("g", control ? "Đối chứng" : "Nhóm A", pct, control, GroupMode.SEQUENTIAL, actions);
     }
 
@@ -441,7 +443,7 @@ class CampaignServiceTest {
     static CampaignAction action(String id, ActionType type, int delayMinutes, Integer validityDays, List<SegmentCondition> conds) {
         boolean sms = type == ActionType.NOTIFICATION_SMS;
         return new CampaignAction(id, type, delayMinutes, sms ? "Unitel" : null, null, sms ? "nội dung" : null, null,
-                sms ? null : BigDecimal.valueOf(500), null, validityDays, conds);
+                sms ? null : BigDecimal.valueOf(500), null, validityDays, conds, null);
     }
 
     @Test
@@ -484,6 +486,65 @@ class CampaignServiceTest {
                         List.of(cond("g_volume", ConditionOperator.GT, "", ConditionJoin.AND)))))),
                 null, null, null, null, null, null, null, null);
         assertThat(service.create(5L, draft, false, "a").getStatus()).isEqualTo(CampaignStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt: mã chưa gắn link → unknownParam; văn bản link sai / trùng, URL sai → lỗi từng link; nhóm đối chứng bỏ qua")
+    void submitRejectsUnknownParams() {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
+        c.setActionGroups(List.of(
+                new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
+                        new CampaignAction("s", ActionType.NOTIFICATION_SMS, 0, "Unitel", null,
+                                "Chào {{name}}, bấm {{Xem ưu đãi}} hoặc {{Xem}} {{name}}", null, null, null, null, null,
+                                List.of(new TrackingLink("Xem ưu đãi", "https://unitel.la/km"))),
+                        new CampaignAction("e", ActionType.NOTIFICATION_EMAIL, 0, null, "Ưu đãi {{promo}}",
+                                "Xem {{ promo }}", null, null, null, null, null,
+                                List.of(new TrackingLink("promo", "unitel.la/km"), new TrackingLink("promo", "https://a.la"),
+                                        new TrackingLink("a{b}", "https://b.la"))))),
+                new ActionGroup("c", "Đối chứng", 0, true, GroupMode.SEQUENTIAL, List.of(
+                        new CampaignAction("x", ActionType.NOTIFICATION_SMS, 0, "Unitel", null, "{{khong_co}}", null, null, null, null, null, null)))));
+
+        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> true))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getErrors()).extracting(FieldViolation::field, FieldViolation::messageKey).containsExactly(
+                            tuple("actionGroups[0].actions[0].content", "error.validation.unknownParam"),
+                            tuple("actionGroups[0].actions[1].trackingLinks[0].url", "error.validation.trackingLink"),
+                            tuple("actionGroups[0].actions[1].trackingLinks[1].text", "error.validation.trackingLinkDuplicate"),
+                            tuple("actionGroups[0].actions[1].trackingLinks[2].text", "error.validation.trackingLinkText"));
+                    assertThat(e.getErrors().get(0).args()).containsExactly("{{name}}, {{Xem}}");
+                    assertThat(e.getErrors().get(1).args()).containsExactly("promo");
+                    assertThat(e.getErrors().get(2).args()).containsExactly("promo");
+                });
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt: mọi mã trong tiêu đề / nội dung khớp văn bản của một link → hợp lệ; link chưa dùng vẫn được")
+    void submitAcceptsTrackingLinks() {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
+        c.setActionGroups(List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
+                new CampaignAction("s", ActionType.NOTIFICATION_SMS, 0, "Unitel", null,
+                        "Ưu đãi tháng 12: {{mtung}} và {{ Xem ưu đãi }}", null, null, null, null, null,
+                        List.of(new TrackingLink("mtung", "https://abc.xyz"), new TrackingLink("Xem ưu đãi", "http://u.la/a?x=1"),
+                                new TrackingLink("chưa dùng", "https://c.la"))),
+                new CampaignAction("e", ActionType.NOTIFICATION_EMAIL, 0, null, "Ưu đãi", "Không có mã", null, null, null, null, null, null)))));
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
+    }
+
+    @Test
+    @DisplayName("Lưu: link tracking chỉ giữ cho SMS / Email và được trim; quá 10 link → 400")
+    void normalizesTrackingLinks() {
+        ActionGroup g = CampaignService.normalizeGroup(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
+                new CampaignAction("s", ActionType.NOTIFICATION_SMS, 0, "Unitel", null, "{{link}}", null, null, null, null, null,
+                        java.util.Arrays.asList(new TrackingLink(" link ", " https://abc.xyz "), null)),
+                new CampaignAction("u", ActionType.NOTIFICATION_USSD, 0, null, null, "{{link}}", null, null, null, null, null,
+                        List.of(new TrackingLink("link", "https://abc.xyz"))))));
+        assertThat(g.actions().get(0).trackingLinks()).containsExactly(new TrackingLink("link", "https://abc.xyz"));
+        assertThat(g.actions().get(1).trackingLinks()).isEmpty();
     }
 
     @Test

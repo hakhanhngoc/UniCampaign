@@ -14,7 +14,7 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react'
-import type { ActionGroup, ActionType, Channel, EventTemplate, SenderChannel } from '@/api/types'
+import type { ActionGroup, ActionType, CampaignAction, Channel, EventTemplate, SenderChannel, TrackingLink } from '@/api/types'
 
 /** Kênh đầu số của hành động: SMS / USSD chọn đầu số, WhatsApp chọn brand. */
 export const SENDER_CHANNEL_OF: Partial<Record<ActionType, SenderChannel>> = { NOTIFICATION_SMS: 'SMS', NOTIFICATION_USSD: 'USSD', NOTIFICATION_WHATSAPP: 'WHATSAPP' }
@@ -75,4 +75,80 @@ export const AMOUNT_UNIT: Partial<Record<ActionType, string>> = {
 export const WA_TEMPLATES = ['unitel_promo_v3', 'unitel_welcome_v2', 'unitel_data_offer', 'unitel_umoney_kyc']
 /** Danh mục template sự kiện — khớp đúng enum BE CampaignEnums.EventTemplate (QA DEV-006) */
 export const EVENT_TEMPLATES: EventTemplate[] = ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY']
-export const SMS_PARAMS = ['{{name}}', '{{isdn}}', '{{package}}', '{{link}}']
+
+// ───── Link tracking: nội dung chứa {{văn bản hiển thị}}, URL gốc lưu riêng trong trackingLinks của hành động; cùng quy tắc với BE (MessageParams) ─────
+const TOKEN_RE = /\{\{([^{}\r\n]*)\}\}/g
+const TEXT_RE = /^[^{}\r\n]+$/
+export const MAX_URL_LENGTH = 2000
+export const MAX_LINK_TEXT = 100
+export const MAX_LINKS = 10
+/** Hành động có nút "Chèn link tracking" (USSD không bấm được link). */
+export const TRACK_LINK_ACTIONS: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_EMAIL']
+
+/** Link của hành động; loại không hỗ trợ link luôn rỗng (BE cũng bỏ khi lưu). */
+export const linksOf = (a: CampaignAction): TrackingLink[] => (TRACK_LINK_ACTIONS.includes(a.type) ? (a.trackingLinks ?? []) : [])
+/** Mã của link trong nội dung. */
+export const linkToken = (text: string) => `{{${text.trim()}}}`
+/** Văn bản hiển thị dùng được: không trống, ≤ 100 ký tự, không ngoặc nhọn, không xuống dòng. */
+export const validLinkText = (text: string) => {
+  const v = text.trim()
+  return !!v && v.length <= MAX_LINK_TEXT && TEXT_RE.test(v)
+}
+/** URL gốc dùng được: http(s)://, không khoảng trắng, không ngoặc nhọn. */
+export const isHttpUrl = (url: string) => url.length <= MAX_URL_LENGTH && /^https?:\/\/[^\s{}]+$/i.test(url)
+/** URL gõ thiếu giao thức (abc.xyz, //abc.xyz) → thêm https://. */
+export function normalizeUrl(raw: string): string {
+  const v = raw.trim()
+  if (!v || /^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return v
+  return `https://${v.replace(/^\/+/, '')}`
+}
+/** Chữ bôi đen trông như URL (abc.com, https://unitel.la/km) → điền sẵn vào ô URL thay vì ô văn bản. */
+export const looksLikeUrl = (text: string) => /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(?::\d+)?([/?#][^\s{}]*)?$/i.test(text.trim())
+
+const byText = (links: TrackingLink[]) => {
+  const out = new Map<string, TrackingLink>()
+  for (const l of links) if (validLinkText(l.text) && !out.has(l.text.trim())) out.set(l.text.trim(), l)
+  return out
+}
+const tokens = (text: string | null | undefined) => (text && text.includes('{{') ? [...text.matchAll(TOKEN_RE)] : [])
+
+/** Mã không khớp văn bản của link nào (so chính xác, bỏ khoảng trắng hai đầu), giữ cách viết, không trùng lặp. */
+export function unknownTokens(text: string | null | undefined, links: TrackingLink[]): string[] {
+  const known = byText(links)
+  return [...new Set(tokens(text).filter((m) => !known.has(m[1].trim())).map((m) => m[0]))]
+}
+/** Văn bản (đã trim) của các link có mã trong các đoạn văn bản. */
+export function usedLinkTexts(...texts: (string | null | undefined)[]): Set<string> {
+  return new Set(texts.flatMap((t) => tokens(t).map((m) => m[1].trim())))
+}
+/** Nội dung như người nhận đọc: mã link → văn bản hiển thị (đếm ký tự SMS theo đó, như BE `displayText`). */
+export function displayText(text: string | null | undefined, links: TrackingLink[]): string {
+  if (!text) return ''
+  const known = byText(links)
+  return text.replace(TOKEN_RE, (m, inner: string) => known.get(inner.trim())?.text.trim() ?? m)
+}
+/** Link sai (văn bản / URL không hợp lệ, văn bản trùng) — chỉ có khi dữ liệu không đi qua popover. */
+export function invalidLinks(links: TrackingLink[]): TrackingLink[] {
+  const seen = new Set<string>()
+  return links.filter((l) => {
+    const v = l.text?.trim() ?? ''
+    const dup = seen.has(v)
+    seen.add(v)
+    return !validLinkText(v) || dup || !isHttpUrl(l.url ?? '')
+  })
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Thay URL gõ sẵn trong nội dung (đứng riêng, có thể kèm / cuối) bằng mã link; không thấy thì trả nguyên văn. */
+export function replaceUrl(text: string, urls: string[], token: string): string {
+  const alts = [...new Set(urls.map((u) => u.trim()).filter(Boolean))].sort((x, y) => y.length - x.length).map(escapeRe)
+  if (!alts.length) return text
+  const re = new RegExp(`(^|[\\s(])(?:${alts.join('|')})\\/?(?=$|[\\s.,!?;:)])`, 'gi')
+  return text.replace(re, (_m, pre: string) => `${pre}${token}`)
+}
+/** Bỏ link: mã `{{text}}` trở lại thành chữ thường (văn bản còn, link mất — như "Bỏ liên kết" của Google Docs). */
+export function unlinkText(text: string | null | undefined, linkText: string): string | null | undefined {
+  if (!text) return text
+  const v = linkText.trim()
+  return text.replace(TOKEN_RE, (m, inner: string) => (inner.trim() === v ? v : m))
+}

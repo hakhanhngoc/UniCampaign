@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ChevronDown, Code, Filter, GripVertical, Plus, Trash2 } from 'lucide-react'
-import type { ActionGroup, ActionType, CampaignAction, SenderChannel } from '@/api/types'
+import { AlignLeft, ArrowDown, ArrowRight, ChevronDown, Code, Filter, GripVertical, Info, Link2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import type { ActionGroup, ActionType, CampaignAction, SenderChannel, TrackingLink } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
 import { useAvailableSenders, useJourneyAttributes, type AvailableSenderCodes } from '@/features/campaign/api'
 import { ConditionRows, SqlPreview } from '@/components/common/ConditionEditor'
@@ -9,18 +9,43 @@ import { isComplete } from '@/lib/conditions'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { Switch } from '@/components/ui/misc'
+import { Popover, PopoverContent, PopoverTrigger, Switch } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/common/dialogs'
 import { cn } from '@/lib/utils'
-import { actionIcon, AMOUNT_UNIT, matchSender, MAX_VALIDITY_DAYS, NEEDS_AMOUNT, NEEDS_CONTENT, SENDER_CHANNEL_OF, SMS_PARAMS, VALIDITY_TYPES, WA_TEMPLATES } from './actionMeta'
+import {
+  actionIcon,
+  AMOUNT_UNIT,
+  displayText,
+  invalidLinks,
+  isHttpUrl,
+  linksOf,
+  linkToken,
+  looksLikeUrl,
+  matchSender,
+  MAX_LINK_TEXT,
+  MAX_LINKS,
+  MAX_VALIDITY_DAYS,
+  NEEDS_AMOUNT,
+  NEEDS_CONTENT,
+  normalizeUrl,
+  replaceUrl,
+  SENDER_CHANNEL_OF,
+  TRACK_LINK_ACTIONS,
+  unknownTokens,
+  unlinkText,
+  usedLinkTexts,
+  validLinkText,
+  VALIDITY_TYPES,
+  WA_TEMPLATES,
+} from './actionMeta'
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 /** `smsSender`: đầu số SMS mặc định (đầu tiên workspace được dùng); null = để trống, wizard tự điền khi kiểm tra / lưu. */
 export function newAction(type: ActionType, smsSender: string | null = null): CampaignAction {
-  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null, validityDays: null, sendConditions: [] }
+  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null, validityDays: null, sendConditions: [], trackingLinks: [] }
 }
 export function newGroup(name: string, allocationPercent: number, isControl = false, smsSender: string | null = null): ActionGroup {
   return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS', smsSender)] }
@@ -30,6 +55,8 @@ export function newGroup(name: string, allocationPercent: number, isControl = fa
  * Kiểm tra cấu hình hành động; trả về key lỗi i18n hoặc null.
  * `available`: mã đầu số workspace được dùng theo kênh — kênh chưa tải xong thì chỉ kiểm "đã chọn"; BE vẫn đối chiếu
  * (tồn tại, đang bật, trong phạm vi workspace, hỗ trợ kênh) khi gửi duyệt (QA DEV-014).
+ * Nội dung / tiêu đề chỉ được có mã `{{văn bản}}` của link tracking đã gắn; SMS đếm ký tự theo văn bản hiển thị
+ * (BE kiểm lại khi gửi duyệt).
  */
 export function validateActions(groups: ActionGroup[], available: AvailableSenderCodes = {}): string | null {
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
@@ -48,7 +75,10 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
         if (channel !== 'SMS' && id && !ok) return 'campaign.wizard.err.senderUnavailable'
       }
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
-      if (a.type === 'NOTIFICATION_SMS' && (a.content?.length ?? 0) > 459) return 'campaign.wizard.err.smsLong'
+      const links = linksOf(a)
+      if (!g.isControl && (unknownTokens(a.content, links).length || unknownTokens(a.subject, links).length)) return 'campaign.wizard.err.unknownParam'
+      if (!g.isControl && (invalidLinks(links).length || links.length > MAX_LINKS)) return 'campaign.wizard.err.trackingLink'
+      if (a.type === 'NOTIFICATION_SMS' && displayText(a.content, links).length > 459) return 'campaign.wizard.err.smsLong'
       if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'
       if (NEEDS_AMOUNT.includes(a.type) && !(Number(a.amount) > 0)) return 'campaign.wizard.err.amount'
       if (VALIDITY_TYPES.includes(a.type) && a.validityDays != null && !validValidity(a.validityDays)) return 'campaign.wizard.err.validityDays'
@@ -90,6 +120,95 @@ function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction;
   )
 }
 
+/** Giá trị mở popover: chữ bôi đen / link đang sửa; `edit` = chỉ đổi URL của link đã có, không đụng nội dung. */
+type LinkSeed = { text: string; url: string; edit: boolean }
+
+/**
+ * Nội dung popover "Chèn link tracking" (kiểu chèn link của Google Docs): văn bản hiển thị + URL gốc, nút Áp dụng.
+ * Văn bản hiển thị cũng là mã trong nội dung (`{{văn bản}}`); URL thiếu http(s):// được thêm https://.
+ * Chỉ mount khi popover mở nên mỗi lần mở là trạng thái mới.
+ */
+function TrackLinkForm({ seed, links, onApply }: { seed: LinkSeed; links: TrackingLink[]; onApply: (link: TrackingLink, typedUrl: string) => void }) {
+  const { t } = useTranslation()
+  const [text, setText] = React.useState(seed.text)
+  const [url, setUrl] = React.useState(seed.url)
+  const [touched, setTouched] = React.useState(false)
+  const label = text.trim()
+  const href = normalizeUrl(url)
+  const urlOk = isHttpUrl(href)
+  const existing = links.find((l) => l.text.trim() === label)
+  const full = !existing && links.length >= MAX_LINKS
+  const ok = validLinkText(label) && urlOk && !full
+  const showError = touched && !!url.trim() && !urlOk
+  const errorId = React.useId()
+  const token = linkToken(label)
+  const note = full
+    ? t('campaign.wizard.trackLink.max', { n: MAX_LINKS })
+    : existing && !seed.edit && existing.url !== href
+      ? t('campaign.wizard.trackLink.replace', { token, url: existing.url })
+      : ok
+        ? t('campaign.wizard.trackLink.preview', { token, text: label })
+        : null
+  return (
+    <form
+      className="grid gap-2.5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ok) onApply({ text: label, url: href }, url.trim())
+      }}
+    >
+      <div className="relative mr-[5.5rem]">
+        <AlignLeft className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          aria-label={t('campaign.wizard.trackLink.text')}
+          value={text}
+          maxLength={MAX_LINK_TEXT}
+          readOnly={seed.edit}
+          autoFocus={!seed.edit && !seed.text}
+          // Ngoặc nhọn / xuống dòng làm hỏng mã {{…}} nên bỏ ngay khi gõ
+          onChange={(e) => setText(e.target.value.replace(/[{}\r\n]/g, ''))}
+          placeholder={t('campaign.wizard.trackLink.textPh')}
+          className="pl-9"
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Link2 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label={t('campaign.wizard.trackLink.url')}
+            inputMode="url"
+            autoFocus={seed.edit || !!seed.text}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onBlur={() => setTouched(true)}
+            placeholder={t('campaign.wizard.trackLink.urlPh')}
+            className="pl-9"
+            aria-invalid={showError || undefined}
+            aria-describedby={showError ? errorId : undefined}
+          />
+        </div>
+        <Button type="submit" variant="ghost" size="sm" className="w-20 font-semibold text-brand-600 hover:text-brand-700" disabled={!ok}>
+          {t('campaign.wizard.trackLink.apply')}
+        </Button>
+      </div>
+      {showError && (
+        <p id={errorId} className="text-xs text-danger">
+          {t('campaign.wizard.trackLink.urlInvalid')}
+        </p>
+      )}
+      {note && <p className={cn('text-xs', full ? 'text-danger' : 'text-muted-foreground')}>{note}</p>}
+    </form>
+  )
+}
+
+/** Thay [start, end) của `text` bằng `snippet`, thêm khoảng trắng ngăn cách nếu cần; trả nội dung mới và vị trí con trỏ sau snippet. */
+function splice(text: string, start: number, end: number, snippet: string) {
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  const head = `${before}${before && !/\s$/.test(before) ? ' ' : ''}${snippet}`
+  return { text: `${head}${after && !/^\s/.test(after) ? ' ' : ''}${after}`, caret: head.length }
+}
+
 function ActionEditor({
   a,
   index,
@@ -107,9 +226,63 @@ function ActionEditor({
 }) {
   const { t } = useTranslation()
   const senderChannel = SENDER_CHANNEL_OF[a.type]
-  const smsLen = a.content?.length ?? 0
+  const links = linksOf(a)
+  // SMS đếm theo chữ người nhận đọc: {{mtung}} tính là "mtung"
+  const smsLen = displayText(a.content, links).length
   const segments = smsLen <= 160 ? 1 : Math.ceil(smsLen / 153)
-  const insert = (p: string) => onChange({ ...a, content: `${a.content ?? ''}${a.content && !a.content.endsWith(' ') ? ' ' : ''}${p}` })
+  const [linkSeed, setLinkSeed] = React.useState<LinkSeed | null>(null)
+  // Vùng chọn khi rời ô nội dung (bấm nút chèn): chữ đang bôi đen bị thay bằng mã link; chưa vào ô lần nào → chèn vào cuối
+  const sel = React.useRef<{ start: number; end: number } | null>(null)
+  const range = () => {
+    const len = (a.content ?? '').length
+    const r = sel.current ?? { start: len, end: len }
+    return { start: Math.min(r.start, len), end: Math.min(r.end, len) }
+  }
+  const openLink = (open: boolean) => {
+    if (!open) return setLinkSeed(null)
+    const { start, end } = range()
+    const selected = (a.content ?? '').slice(start, end).trim()
+    // Bôi đen "abc.com" → điền ô URL; bôi đen chữ khác (kể cả {{mã}}) → điền ô văn bản hiển thị
+    setLinkSeed(
+      looksLikeUrl(selected)
+        ? { text: '', url: selected, edit: false }
+        : { text: selected.replace(/[{}\r\n]+/g, ' ').trim().slice(0, MAX_LINK_TEXT), url: '', edit: false },
+    )
+  }
+  /**
+   * Áp dụng: lưu/đổi link rồi đặt `{{văn bản}}` vào nội dung — thay chữ đang bôi đen; không bôi đen thì thay URL đó nếu
+   * đã gõ sẵn trong nội dung; nếu không thì chèn tại con trỏ (trừ khi chỉ đổi URL của mã đã có trong nội dung).
+   */
+  const applyLink = (link: TrackingLink, typedUrl: string, edit: boolean) => {
+    const at = links.findIndex((l) => l.text.trim() === link.text)
+    const nextLinks = at >= 0 ? links.map((l, i) => (i === at ? link : l)) : [...links, link]
+    let content = a.content ?? ''
+    if (!edit) {
+      const token = linkToken(link.text)
+      const { start, end } = range()
+      const replaced = start < end ? null : replaceUrl(content, [link.url, typedUrl], token)
+      if (replaced != null && replaced !== content) content = replaced
+      else if (start < end || !(at >= 0 && usedLinkTexts(content, a.subject).has(link.text))) {
+        const r = splice(content, start, end, token)
+        content = r.text
+        sel.current = { start: r.caret, end: r.caret }
+      }
+    }
+    onChange({ ...a, content, trackingLinks: nextLinks })
+    setLinkSeed(null)
+  }
+  /** Bỏ link: mã trong tiêu đề / nội dung trở lại thành chữ thường. */
+  const removeLink = (link: TrackingLink) =>
+    onChange({ ...a, trackingLinks: links.filter((l) => l !== link), content: unlinkText(a.content, link.text), subject: unlinkText(a.subject, link.text) })
+  const usedTexts = usedLinkTexts(a.content, a.subject)
+  const contentUnknown = unknownTokens(a.content, links)
+  const badLinks = invalidLinks(links)
+  const contentError = [
+    ...(contentUnknown.length ? [t('campaign.wizard.unknownParams', { list: contentUnknown.join(', ') })] : []),
+    ...(badLinks.length ? [t('campaign.wizard.trackLink.invalid', { list: badLinks.map((l) => linkToken(l.text ?? '')).join(', ') })] : []),
+  ]
+  const subjectUnknown = unknownTokens(a.subject, links)
+  const subjectError = subjectUnknown.length ? t('campaign.wizard.unknownParams', { list: subjectUnknown.join(', ') }) : null
   return (
     <div className="rounded-xl border bg-card">
       <div className="flex items-center gap-3 border-b px-4 py-2.5">
@@ -134,8 +307,8 @@ function ActionEditor({
       <div className="grid gap-4 p-4">
         {senderChannel && <SenderSelect a={a} channel={senderChannel} defaultSms={defaultSms} onChange={onChange} />}
         {a.type === 'NOTIFICATION_EMAIL' && (
-          <Field label={t('campaign.wizard.subject')} required>
-            <Input value={a.subject ?? ''} onChange={(e) => onChange({ ...a, subject: e.target.value })} />
+          <Field label={t('campaign.wizard.subject')} required error={subjectError}>
+            <Input value={a.subject ?? ''} onChange={(e) => onChange({ ...a, subject: e.target.value })} aria-invalid={!!subjectError || undefined} />
           </Field>
         )}
         {a.type === 'NOTIFICATION_WHATSAPP' && (
@@ -144,23 +317,95 @@ function ActionEditor({
           </Field>
         )}
         {NEEDS_CONTENT.includes(a.type) && (
-          <Field
-            label={t('campaign.wizard.content')}
-            required
-            hint={
-              a.type === 'NOTIFICATION_SMS' ? (
-                <span className={cn('tabular', smsLen > 459 && 'text-danger')}>{t('campaign.wizard.smsCounter', { n: smsLen, seg: segments })}</span>
-              ) : undefined
-            }
-          >
-            <Textarea rows={a.type === 'NOTIFICATION_EMAIL' ? 6 : 3} value={a.content ?? ''} onChange={(e) => onChange({ ...a, content: e.target.value })} placeholder={t('campaign.wizard.contentPh')} />
-            <div className="flex flex-wrap gap-1.5">
-              {SMS_PARAMS.map((p) => (
-                <button key={p} type="button" onClick={() => insert(p)} className="cursor-pointer rounded-md border border-dashed px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition hover:border-brand-300 hover:text-brand-600">
-                  + {p}
-                </button>
-              ))}
-            </div>
+          <Field label={t('campaign.wizard.content')} required>
+            <Textarea
+              rows={a.type === 'NOTIFICATION_EMAIL' ? 6 : 3}
+              value={a.content ?? ''}
+              onChange={(e) => onChange({ ...a, content: e.target.value })}
+              onBlur={(e) => (sel.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })}
+              placeholder={t('campaign.wizard.contentPh')}
+              aria-invalid={contentError.length > 0 || undefined}
+            />
+            {a.type === 'NOTIFICATION_SMS' && (
+              <span className={cn('justify-self-end text-xs text-muted-foreground tabular', smsLen > 459 && 'text-danger')}>{t('campaign.wizard.smsCounter', { n: smsLen, seg: segments })}</span>
+            )}
+            {contentError.map((msg) => (
+              <p key={msg} className="text-xs text-danger">
+                {msg}
+              </p>
+            ))}
+            {TRACK_LINK_ACTIONS.includes(a.type) && (
+              <div className="grid justify-items-start gap-2 pt-1">
+                <Popover open={linkSeed != null} onOpenChange={openLink}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="soft" size="sm" className="border border-brand-200">
+                      <Link2 />
+                      {t('campaign.wizard.trackLink.button')}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label={t('campaign.wizard.trackLink.button')} onOpenAutoFocus={(e) => e.preventDefault()}>
+                    {linkSeed && (
+                      <TrackLinkForm
+                        key={`${linkSeed.edit}|${linkSeed.text}|${linkSeed.url}`}
+                        seed={linkSeed}
+                        links={links}
+                        onApply={(link, typedUrl) => applyLink(link, typedUrl, linkSeed.edit)}
+                      />
+                    )}
+                  </PopoverContent>
+                </Popover>
+                <p className="flex gap-1.5 text-xs text-muted-foreground">
+                  <Info className="mt-px size-3.5 shrink-0" />
+                  {t('campaign.wizard.trackLink.hint')}
+                </p>
+                {links.length > 0 && (
+                  <ul className="grid w-full gap-1.5" aria-label={t('campaign.wizard.trackLink.list')}>
+                    {links.map((l, i) => {
+                      const token = linkToken(l.text ?? '')
+                      return (
+                        <li key={`${i}|${l.text}`} className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/40 py-1 pr-1 pl-2.5 text-xs">
+                          <Link2 className="size-3.5 shrink-0 text-brand-600" />
+                          <span className="shrink-0 font-semibold">{token}</span>
+                          <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
+                          <a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className="min-w-0 truncate text-muted-foreground hover:text-foreground hover:underline">
+                            {l.url}
+                          </a>
+                          {!usedTexts.has((l.text ?? '').trim()) && (
+                            <Badge variant="warning" className="shrink-0">
+                              {t('campaign.wizard.trackLink.unused')}
+                            </Badge>
+                          )}
+                          <span className="ml-auto flex shrink-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground"
+                              onClick={() => setLinkSeed({ text: l.text, url: l.url, edit: true })}
+                              aria-label={t('campaign.wizard.trackLink.edit', { token })}
+                              title={t('campaign.wizard.trackLink.edit', { token })}
+                            >
+                              <Pencil />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-danger"
+                              onClick={() => removeLink(l)}
+                              aria-label={t('campaign.wizard.trackLink.remove', { token })}
+                              title={t('campaign.wizard.trackLink.remove', { token })}
+                            >
+                              <X />
+                            </Button>
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
           </Field>
         )}
         {NEEDS_AMOUNT.includes(a.type) && (

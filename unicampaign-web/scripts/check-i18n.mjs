@@ -40,7 +40,7 @@ const DYNAMIC = {
   'campaign.wizard.everyOne': ['DAY', 'WEEK', 'MONTH'],
   'campaign.wizard.ordinal': ['1', '2', '3', '4', '-1'],
   'campaign.wizard.goal': ['AUTO_OCS', 'MANUAL_FILE', 'NONE', 'AUTO_OCS_desc', 'MANUAL_FILE_desc', 'NONE_desc'],
-  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender', 'senderUnavailable', 'validityDays', 'condition', 'goalCondition', 'end', 'frames', 'frameTime', 'frameEvery', 'frameWeekdays', 'frameMaxRuns'],
+  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'unknownParam', 'trackingLink', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender', 'senderUnavailable', 'validityDays', 'condition', 'goalCondition', 'end', 'frames', 'frameTime', 'frameEvery', 'frameWeekdays', 'frameMaxRuns'],
   weekday: ['0', '1', '2', '3', '4', '5', '6'],
   weekdayLong: ['0', '1', '2', '3', '4', '5', '6'],
   langName: ['LO', 'EN', 'VI'],

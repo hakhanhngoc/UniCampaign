@@ -28,10 +28,20 @@ public final class CampaignJson {
      *                       null = theo mặc định của loại tài khoản (CGGW AddDays = 0)
      * @param sendConditions điều kiện gửi: chỉ thực hiện bước cho thuê bao thoả điều kiện lúc tới lượt (cú pháp như tệp
      *                       QUERY, thêm thuộc tính sự kiện — {@code SegmentSqlBuilder.buildJourney}); rỗng = không lọc
+     * @param trackingLinks  link tracking (chỉ SMS / Email): mã {@code {{văn bản}}} trong tiêu đề / nội dung hiện văn bản
+     *                       đó, bấm vào thì qua link tracking của {@code url} ({@link MessageParams}); rỗng = không có link
      */
     public record CampaignAction(String id, ActionType type, int delayMinutes, String senderId, String subject,
                                  String content, String templateId, BigDecimal amount, String packageCode,
-                                 Integer validityDays, List<SegmentCondition> sendConditions) {
+                                 Integer validityDays, List<SegmentCondition> sendConditions,
+                                 List<TrackingLink> trackingLinks) {
+    }
+
+    /**
+     * Một link tracking của hành động: {@code text} là văn bản hiển thị, cũng là mã trong nội dung ({@code {{text}}});
+     * {@code url} là URL gốc.
+     */
+    public record TrackingLink(String text, String url) {
     }
 
     /** Nhóm A/B… hoặc nhóm đối chứng (isControl — không gửi gì, để đo uplift). */

@@ -274,6 +274,13 @@ export interface CampaignAction {
   validityDays?: number | null
   /** Điều kiện gửi: chỉ thực hiện bước cho thuê bao thoả điều kiện lúc tới lượt; rỗng = không lọc */
   sendConditions?: SegmentCondition[]
+  /** Link tracking (chỉ SMS / Email): `{{text}}` trong tiêu đề / nội dung hiện văn bản `text`, bấm vào tới `url` qua link tracking */
+  trackingLinks?: TrackingLink[] | null
+}
+/** Một link tracking của hành động: văn bản hiển thị (cũng là mã `{{text}}` trong nội dung) → URL gốc */
+export interface TrackingLink {
+  text: string
+  url: string
 }
 export interface ActionGroup {
   id: string

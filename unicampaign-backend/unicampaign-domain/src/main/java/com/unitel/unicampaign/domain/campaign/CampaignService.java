@@ -13,6 +13,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -457,7 +459,7 @@ public class CampaignService {
      * Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, lịch hợp lệ,
      * hành động SMS (nhóm không đối chứng) phải chọn đầu số (QA DEV-014), và mọi đầu số đã chọn phải dùng được theo
      * {@code senders} (đang bật, workspace được phép, hỗ trợ kênh — V7). Đầu số bị tắt SAU khi đã gửi duyệt không bị
-     * chặn ở đây (engine đợt 3 xử lý lúc gửi).
+     * chặn ở đây (engine đợt 3 xử lý lúc gửi). Nội dung / tiêu đề chỉ được có mã link tracking ({@link MessageParams}).
      */
     static void validateForSubmit(Campaign c, SenderCheck senders) {
         List<FieldViolation> errors = new ArrayList<>();
@@ -490,6 +492,7 @@ public class CampaignService {
             validateRecurring(sch, c.getEndAt(), errors);
         }
         validateSenders(groups, senders, errors);
+        validateParams(groups, errors);
         validateJourney(groups, c.getGoal(), errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
@@ -621,6 +624,11 @@ public class CampaignService {
                             "error.validation.segmentTooMany", "Tối đa " + MAX_JOURNEY_CONDITIONS + " điều kiện",
                             MAX_JOURNEY_CONDITIONS));
                 }
+                if (a != null && a.trackingLinks() != null && a.trackingLinks().size() > MessageParams.MAX_LINKS) {
+                    errors.add(new FieldViolation("actionGroups[" + i + "].actions[" + j + "].trackingLinks",
+                            "error.validation.trackingLinksMax", "Tối đa " + MessageParams.MAX_LINKS + " link tracking",
+                            MessageParams.MAX_LINKS));
+                }
             }
         }
         if (cmd.goal() != null && cmd.goal().conditions() != null && cmd.goal().conditions().size() > MAX_JOURNEY_CONDITIONS) {
@@ -629,7 +637,7 @@ public class CampaignService {
         }
     }
 
-    /** Hạn dùng chỉ giữ cho loại cộng quà có hạn; điều kiện gửi null → rỗng. */
+    /** Hạn dùng chỉ giữ cho loại cộng quà có hạn; điều kiện gửi null → rỗng; link tracking chỉ giữ cho SMS / Email (đã trim). */
     static ActionGroup normalizeGroup(ActionGroup g) {
         if (g.actions() == null) {
             return g;
@@ -637,8 +645,20 @@ public class CampaignService {
         List<CampaignAction> actions = g.actions().stream().map(a -> a == null ? null : new CampaignAction(a.id(), a.type(),
                 a.delayMinutes(), a.senderId(), a.subject(), a.content(), a.templateId(), a.amount(), a.packageCode(),
                 VALIDITY_TYPES.contains(a.type()) ? a.validityDays() : null,
-                a.sendConditions() == null ? List.of() : a.sendConditions())).toList();
+                a.sendConditions() == null ? List.of() : a.sendConditions(),
+                normalizeLinks(a))).toList();
         return new ActionGroup(g.id(), g.name(), g.allocationPercent(), g.isControl(), g.mode(), actions);
+    }
+
+    static final Set<ActionType> TRACK_LINK_TYPES = EnumSet.of(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_EMAIL);
+
+    private static List<TrackingLink> normalizeLinks(CampaignAction a) {
+        if (!TRACK_LINK_TYPES.contains(a.type()) || a.trackingLinks() == null) {
+            return List.of();
+        }
+        return a.trackingLinks().stream().filter(l -> l != null)
+                .map(l -> new TrackingLink(l.text() == null ? null : l.text().strip(), l.url() == null ? null : l.url().strip()))
+                .toList();
     }
 
     static CampaignGoal normalizeGoal(CampaignGoal goal) {
@@ -647,6 +667,61 @@ public class CampaignService {
         }
         return goal.conditions() != null ? goal : new CampaignGoal(goal.mode(), goal.description(),
                 goal.attributionWindowDays(), goal.stopOnGoal(), goal.maxNoResponse(), List.of());
+    }
+
+    /**
+     * Link tracking (nhóm không đối chứng): văn bản hiển thị hợp lệ và không trùng, URL http(s), mọi {@code {{…}}} trong
+     * tiêu đề / nội dung phải khớp văn bản của một link của chính hành động đó ({@link MessageParams}).
+     */
+    private static void validateParams(List<ActionGroup> groups, List<FieldViolation> errors) {
+        for (int i = 0; i < groups.size(); i++) {
+            ActionGroup g = groups.get(i);
+            if (g == null || g.isControl() || g.actions() == null) {
+                continue;
+            }
+            for (int j = 0; j < g.actions().size(); j++) {
+                CampaignAction a = g.actions().get(j);
+                if (a == null) {
+                    continue;
+                }
+                String path = "actionGroups[" + i + "].actions[" + j + "]";
+                List<TrackingLink> links = a.trackingLinks() == null ? List.of() : a.trackingLinks();
+                validateLinks(path, links, errors);
+                addUnknownParams(path + ".subject", a.subject(), links, errors);
+                addUnknownParams(path + ".content", a.content(), links, errors);
+            }
+        }
+    }
+
+    private static void validateLinks(String path, List<TrackingLink> links, List<FieldViolation> errors) {
+        Set<String> seen = new HashSet<>();
+        for (int k = 0; k < links.size(); k++) {
+            TrackingLink l = links.get(k);
+            String text = l == null ? null : l.text();
+            String field = path + ".trackingLinks[" + k + "]";
+            if (!MessageParams.validText(text)) {
+                errors.add(new FieldViolation(field + ".text", "error.validation.trackingLinkText",
+                        "Văn bản hiển thị của link không được trống, tối đa " + MessageParams.MAX_TEXT_LENGTH
+                                + " ký tự, không chứa dấu ngoặc nhọn hoặc xuống dòng", MessageParams.MAX_TEXT_LENGTH));
+            } else if (!seen.add(text.strip())) {
+                errors.add(new FieldViolation(field + ".text", "error.validation.trackingLinkDuplicate",
+                        "Link {{" + text.strip() + "}} bị trùng", text.strip()));
+            }
+            if (!MessageParams.validUrl(l == null ? null : l.url())) {
+                String name = text == null ? "" : text.strip();
+                errors.add(new FieldViolation(field + ".url", "error.validation.trackingLink",
+                        "URL của {{" + name + "}} phải bắt đầu bằng http:// hoặc https:// và không có khoảng trắng", name));
+            }
+        }
+    }
+
+    private static void addUnknownParams(String field, String text, List<TrackingLink> links, List<FieldViolation> errors) {
+        List<String> unknown = MessageParams.unknownTokens(text, links);
+        if (!unknown.isEmpty()) {
+            String list = String.join(", ", unknown);
+            errors.add(new FieldViolation(field, "error.validation.unknownParam",
+                    "Nội dung có mã chưa gắn link tracking: " + list, list));
+        }
     }
 
     private static void validateSenders(List<ActionGroup> groups, SenderCheck senders, List<FieldViolation> errors) {

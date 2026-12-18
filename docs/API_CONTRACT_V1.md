@@ -425,3 +425,38 @@ ScheduleFrame = { unit: 'DAY' | 'WEEK' | 'MONTH'
 - Chỉ khi bật nâng cao: `every` ngoài 1..99 → `.every` (`frameEvery`); WEEK có `weekdays` rỗng / ngoài 0..6 → `.weekdays` (`frameWeekdays`); MONTH có `monthDay`, `weekOrdinal` hoặc `weekday` ngoài khoảng → `.monthDay` (`frameMonth`); `maxRuns` ngoài 1..1000 → `.maxRuns` (`frameMaxRuns`).
 
 Giới hạn hiện tại: `CampaignLifecycleJob` vẫn chỉ dùng `startAt` / `endAt` để chuyển SCHEDULED → RUNNING → COMPLETED. Chạy từng khung đúng giờ, đếm `maxRuns` và áp khung giờ không gửi thuộc engine đợt 3.
+
+## 16. Link tracking trong nội dung tin (BE có từ 2026-12-17, không đổi bảng, không có endpoint mới)
+
+Nội dung tin chỉ có **một** loại mã động: link tracking (SRS 3.2.3.6). Hành động SMS và Email có nút "Chèn link tracking", mở popover kiểu chèn link của Google Docs với ô "Văn bản hiển thị", ô "URL gốc" và nút "Áp dụng". Văn bản hiển thị cũng là mã trong nội dung. Ví dụ nhập `mtung` + `abc.xyz` thì nội dung hiện `{{mtung}}`, còn URL lưu riêng trong hành động:
+
+```json
+{ "type": "NOTIFICATION_SMS", "content": "Bấm {{mtung}} để nhận ưu đãi",
+  "trackingLinks": [ { "text": "mtung", "url": "https://abc.xyz" } ] }
+```
+
+- `CampaignAction.trackingLinks: { text, url }[]` nằm trong JSON hành động, không có cột mới. BE chỉ giữ trường này cho SMS / Email (loại khác → `[]`) và trim hai trường khi lưu.
+- **Áp dụng** lưu link (văn bản đã có thì đổi URL) rồi đặt `{{văn bản}}` vào nội dung theo thứ tự ưu tiên:
+  1. Thay chữ đang bôi đen. Chữ bôi đen trông như URL (`abc.com`) thì điền sẵn ô URL, chữ khác thì điền sẵn ô văn bản.
+  2. Không bôi đen: thay URL đó nếu đã gõ sẵn trong nội dung.
+  3. Không thì chèn tại con trỏ, trừ khi chỉ đổi URL của mã đã có trong nội dung.
+- URL thiếu giao thức được thêm `https://`. Dưới nút là danh sách `{{văn bản}} → URL`, có nút sửa URL, nút bỏ link và nhãn "Chưa dùng". Bỏ link biến `{{văn bản}}` trong nội dung lại thành chữ thường.
+- Người nhận thấy văn bản hiển thị. Bấm vào thì qua link tracking riêng của từng thuê bao (engine đợt 3), click được ghi nhận rồi chuyển hướng tới URL gốc. **Số ký tự SMS tính theo văn bản hiển thị**: `{{mtung}}` đếm 5 ký tự, không phải 9 (`MessageParams.displayText`, FE `displayText`). URL gõ tay (không qua nút) được gửi nguyên văn và **không** được theo dõi.
+- Quy tắc:
+  - Văn bản hiển thị: 1–100 ký tự, mọi chữ (kể cả tiếng Việt, tiếng Lào, khoảng trắng), không có `{`, `}` hay xuống dòng. So khớp mã ↔ link phân biệt hoa thường và bỏ khoảng trắng hai đầu (`{{ mtung }}` khớp `mtung`).
+  - URL: `http://` hoặc `https://`, không khoảng trắng hay ngoặc nhọn, tối đa 2000 ký tự.
+  - Tối đa 10 link mỗi hành động.
+- Không có tham số cá nhân hoá: `{{name}}`, `{{isdn}}`… là mã chưa gắn link.
+- **Lưu nháp**: quá 10 link → 400 `error.validation.trackingLinksMax`.
+- **Gửi duyệt** (`?submit=true` hoặc `/submit`, nhóm không đối chứng) trả 400 `VALIDATION_ERROR` với các lỗi sau:
+
+  | Field | Mã lỗi | Khi nào |
+  |---|---|---|
+  | `actionGroups[i].actions[j].content` \| `…subject` | `error.validation.unknownParam` "Nội dung có mã chưa gắn link tracking: {{name}}, {{Xem}}" | Mã không khớp văn bản của link nào; liệt kê các mã không trùng, giữ cách viết của người dùng |
+  | `…trackingLinks[k].text` | `error.validation.trackingLinkText` | Văn bản trống, quá 100 ký tự, có ngoặc nhọn / xuống dòng |
+  | `…trackingLinks[k].text` | `error.validation.trackingLinkDuplicate` "Link {{promo}} bị trùng" | Hai link cùng văn bản |
+  | `…trackingLinks[k].url` | `error.validation.trackingLink` "URL của {{promo}} phải bắt đầu bằng http:// hoặc https://…" | URL không hợp lệ |
+
+  FE báo lỗi ngay dưới ô nhập và chặn chuyển bước / lưu.
+
+Giới hạn hiện tại: chưa có engine nên chưa có link tracking thật, chưa có endpoint chuyển hướng và chưa đếm click. Engine dùng `MessageParams.usedLinks(links, subject, content)` để tạo bản ghi tracking, rồi `MessageParams.render(text, links, link -> …)` để dựng phần hiển thị theo kênh: Email là thẻ `<a>` có chữ là `text`. SMS thường không có siêu liên kết, nên engine phải chọn cách gửi kèm link tracking. Khi đó tin thực tế dài hơn số ký tự đếm ở wizard.

@@ -4726,6 +4726,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SegmentCondition"
+        trackingLinks:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackingLink"
     CampaignGoal:
       type: object
       properties:
@@ -4937,6 +4941,13 @@ components:
         from:
           type: string
         to:
+          type: string
+    TrackingLink:
+      type: object
+      properties:
+        text:
+          type: string
+        url:
           type: string
     ApiResponseCampaignDetailDto:
       type: object

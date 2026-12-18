@@ -1957,6 +1957,7 @@ export interface components {
             /** Format: int32 */
             validityDays?: number;
             sendConditions?: components["schemas"]["SegmentCondition"][];
+            trackingLinks?: components["schemas"]["TrackingLink"][];
         };
         CampaignGoal: {
             /** @enum {string} */
@@ -2043,6 +2044,10 @@ export interface components {
             enabled?: boolean;
             from?: string;
             to?: string;
+        };
+        TrackingLink: {
+            text?: string;
+            url?: string;
         };
         ApiResponseCampaignDetailDto: {
             success?: boolean;
