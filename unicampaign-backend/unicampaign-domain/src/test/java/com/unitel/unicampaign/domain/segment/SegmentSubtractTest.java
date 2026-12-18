@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.segment;
 
+import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
@@ -44,13 +45,15 @@ class SegmentSubtractTest {
     @Mock
     SegmentMemberStore members;
     @Mock
+    SubscriberSnapshotService snapshots;
+    @Mock
     ApplicationEventPublisher events;
 
     SegmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new SegmentService(repo, members, events);
+        service = new SegmentService(repo, members, snapshots, events);
         when(repo.findByIdAndWorkspaceId(anyLong(), eq(WS))).thenReturn(Optional.empty());
         when(repo.save(any(Segment.class))).thenAnswer(inv -> {
             Segment s = inv.getArgument(0);

@@ -248,6 +248,13 @@ public class SyncProcessService {
             throw UniCampaignException.validation(errors);
         }
         String target = SyncSql.normalizeTarget(in.targetTable());
+        LoadStrategy strategy = in.loadStrategy() == null ? LoadStrategy.TRUNCATE_LOAD : in.loadStrategy();
+        boolean snapshotTarget = SyncSql.SNAPSHOT_TABLE.equals(target);
+        if (snapshotTarget != (strategy == LoadStrategy.DAY_PARTITION)) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("loadStrategy",
+                    "error.validation.syncDayPartition", "Bảng " + SyncSql.SNAPSHOT_TABLE
+                    + " chỉ nạp được bằng cách DAY_PARTITION, và DAY_PARTITION chỉ dùng cho bảng đó", SyncSql.SNAPSHOT_TABLE)));
+        }
         boolean duplicate = creating ? repo.existsByNameIgnoreCase(name) : repo.existsByNameIgnoreCaseAndIdNot(name, p.getId());
         if (duplicate) {
             throw UniCampaignException.withKey(ErrorCode.SYNC_NAME_DUPLICATE, "error.SYNC_NAME_DUPLICATE",
@@ -265,7 +272,7 @@ public class SyncProcessService {
         p.setSqlCommand(sql);
         p.setTargetTable(target);
         p.setScheduleCron(cron);
-        p.setLoadStrategy(in.loadStrategy() == null ? LoadStrategy.TRUNCATE_LOAD : in.loadStrategy());
+        p.setLoadStrategy(strategy);
         if (in.enabled() != null) {
             p.setEnabled(in.enabled());
         }

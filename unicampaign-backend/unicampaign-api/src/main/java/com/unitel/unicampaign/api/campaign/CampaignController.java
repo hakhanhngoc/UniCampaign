@@ -216,7 +216,7 @@ public class CampaignController {
     @PostMapping("/conditions/sql-preview")
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
     @Operation(summary = "Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục tiêu)",
-            description = "Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS "
+            description = "Câu SELECT trên lads_subscriber_snapshot với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS "
                     + "trên bảng staging, mốc bắt đầu hành trình hiện là :journey_start. Không truy vấn DB. Điều kiện sai → "
                     + "400 kèm từng trường.")
     public ApiResponse<SqlPreviewResponse> conditionSqlPreview(@Valid @RequestBody ConditionPreviewRequest req) {

@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
-import { fmtDateTime, fmtNumber } from '@/lib/format'
+import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format'
 import { SEGMENT_ICON } from './SegmentsPage'
 import { useSegmentOps } from './useSegmentOps'
 
@@ -99,6 +99,8 @@ export default function SegmentDetailPage() {
               [t('segment.usedBy'), t('segment.usedByN', { n: s.referencedBy })],
               [t('common.createdAt'), `${fmtDateTime(s.createdAt)} · ${s.createdBy}`],
               ...(s.fileName ? [[t('segment.file'), s.fileName]] : []),
+              // tệp Từ thuộc tính: ngày ảnh chụp thuê bao dùng khi dựng lần gần nhất
+              ...(s.snapshotDay ? [[t('segment.snapshotDay'), fmtDate(s.snapshotDay)]] : []),
             ].map(([k, v]) => (
               <div key={k}>
                 <div className="text-xs text-muted-foreground">{k}</div>

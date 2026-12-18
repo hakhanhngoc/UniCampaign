@@ -8,7 +8,7 @@ import { useArchiveSyncProcess, useCronPreview, useSyncProcess } from '@/feature
 import { ArchivedBadge, RunDialog, RunProgressCard, RunStatusBadge, SourceTypeBadge, SqlBlock, StrategyBadge, type RunTarget } from '@/features/sync/components'
 import { DependencySection } from '@/features/sync/DependencySection'
 import { SqlPreviewPanel } from '@/features/sync/SqlPreviewPanel'
-import { describeCron, fmtDuration, SUBSCRIBER_PROFILE_TABLE } from '@/features/sync/meta'
+import { describeCron, fmtDuration, SUBSCRIBER_SNAPSHOT_TABLE } from '@/features/sync/meta'
 import { PageHeader } from '@/components/common/PageHeader'
 import { ConfirmDialog } from '@/components/common/dialogs'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -206,7 +206,7 @@ function ProcessView({ p }: { p: SyncProcessDetail }) {
                 <dt className="text-muted-foreground">{t('sync.process.targetTable')}</dt>
                 <dd className="flex flex-wrap items-center gap-2">
                   <code className="font-mono text-[13px]">{p.targetTable}</code>
-                  {p.targetTable === SUBSCRIBER_PROFILE_TABLE && <Badge variant="info">{t('sync.process.profileTable')}</Badge>}
+                  {p.targetTable === SUBSCRIBER_SNAPSHOT_TABLE && <Badge variant="info">{t('sync.process.snapshotTable')}</Badge>}
                 </dd>
                 <dt className="text-muted-foreground">{t('sync.process.strategy')}</dt>
                 <dd className="grid justify-items-start gap-1">

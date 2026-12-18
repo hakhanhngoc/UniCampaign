@@ -7,6 +7,19 @@ export interface Option {
   value: string
   label: React.ReactNode
   disabled?: boolean
+  /** Nhãn nhóm: các option liền nhau cùng nhóm hiện dưới một tiêu đề nhóm */
+  group?: string
+}
+
+/** Gom các option liền nhau cùng `group` (giữ nguyên thứ tự). */
+function sections(options: Option[]) {
+  const out: { group?: string; items: Option[] }[] = []
+  for (const o of options) {
+    const last = out[out.length - 1]
+    if (last && last.group === o.group) last.items.push(o)
+    else out.push({ group: o.group, items: [o] })
+  }
+  return out
 }
 
 /**
@@ -63,23 +76,36 @@ function Select({
           className="z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-pop data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <SelectPrimitive.Viewport className="p-1">
-            {opts.map((o) => (
-              <SelectPrimitive.Item
-                key={o.value}
-                value={o.value}
-                disabled={o.disabled}
-                className="relative flex cursor-pointer items-center rounded-lg py-2 pr-8 pl-2.5 text-sm outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
-              >
-                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
-                <SelectPrimitive.ItemIndicator className="absolute right-2.5">
-                  <CheckIcon className="size-4 text-brand-600" />
-                </SelectPrimitive.ItemIndicator>
-              </SelectPrimitive.Item>
-            ))}
+            {sections(opts).map((s, i) =>
+              s.group ? (
+                <SelectPrimitive.Group key={`${s.group}-${i}`}>
+                  <SelectPrimitive.Label className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{s.group}</SelectPrimitive.Label>
+                  {s.items.map(item)}
+                </SelectPrimitive.Group>
+              ) : (
+                <React.Fragment key={i}>{s.items.map(item)}</React.Fragment>
+              ),
+            )}
           </SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
+  )
+}
+
+function item(o: Option) {
+  return (
+    <SelectPrimitive.Item
+      key={o.value}
+      value={o.value}
+      disabled={o.disabled}
+      className="relative flex cursor-pointer items-center rounded-lg py-2 pr-8 pl-2.5 text-sm outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+    >
+      <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemIndicator className="absolute right-2.5">
+        <CheckIcon className="size-4 text-brand-600" />
+      </SelectPrimitive.ItemIndicator>
+    </SelectPrimitive.Item>
   )
 }
 

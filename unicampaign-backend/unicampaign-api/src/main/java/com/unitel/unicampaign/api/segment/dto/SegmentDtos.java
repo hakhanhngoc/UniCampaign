@@ -20,6 +20,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.time.LocalDate;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -39,7 +40,8 @@ public final class SegmentDtos {
      * {@code errorMessage} chỉ có khi FAILED. {@code referencedBy} = số chiến dịch dùng tệp ở mọi trạng thái (xoá được khi
      * = 0, SRS BR-10.1). {@code archivable} = READY và không còn chiến dịch chưa kết thúc dùng tệp (SRS BR-10.3) — FE
      * dùng để hiện nút Lưu trữ, không tự tính lại quy tắc. {@code subtract}: tệp gốc A và các tệp loại trừ B (id + tên lúc
-     * tạo) của tệp SUBTRACT; vắng mặt với loại khác.
+     * tạo) của tệp SUBTRACT; vắng mặt với loại khác. {@code snapshotDay}: ngày ảnh chụp thuê bao dùng khi dựng tệp Từ
+     * thuộc tính (vắng mặt với loại khác, hoặc khi lúc dựng chưa có dữ liệu thuê bao).
      */
     public record SegmentDto(Long id, String name, String description, SegmentType type, SegmentSource source,
                              SegmentStatus status, long totalUsers, String fileName, List<SegmentCondition> conditions,
@@ -47,14 +49,15 @@ public final class SegmentDtos {
                              OffsetDateTime updatedAt,
                              @JsonInclude(JsonInclude.Include.NON_NULL) String errorMessage,
                              @JsonInclude(JsonInclude.Include.NON_NULL) ImportStatsDto importStats,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) SubtractSource subtract) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) SubtractSource subtract,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate snapshotDay) {
 
         public static SegmentDto from(Segment s, long referencedBy, long activeReferencedBy) {
             return new SegmentDto(s.getId(), s.getName(), s.getDescription(), s.getType(), s.getSource(), s.getStatus(),
                     s.getTotalUsers(), s.getFileName(), s.getConditions() == null ? List.of() : s.getConditions(),
                     referencedBy, s.getStatus() == SegmentStatus.READY && activeReferencedBy == 0,
                     Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()),
-                    s.getErrorMessage(), ImportStatsDto.of(s), s.getSubtractSource());
+                    s.getErrorMessage(), ImportStatsDto.of(s), s.getSubtractSource(), s.getSnapshotDay());
         }
     }
 
@@ -76,8 +79,9 @@ public final class SegmentDtos {
     /** options vắng mặt khi nhập tự do — FE coi mảng rỗng là "có danh sách" và hiện ô chọn trống. */
     public record SegmentAttributeDto(String field, AttributeGroup group, AttributeDataType dataType,
                                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> options) {
-        public static SegmentAttributeDto from(SegmentAttribute a) {
-            return new SegmentAttributeDto(a.field(), a.group(), a.dataType(), a.options());
+        /** {@code options}: giá trị thật của ngày dữ liệu mới nhất cho thuộc tính dạng danh sách (rỗng = nhập tự do). */
+        public static SegmentAttributeDto from(SegmentAttribute a, List<String> options) {
+            return new SegmentAttributeDto(a.field(), a.group(), a.dataType(), a.listed() && options != null ? options : List.of());
         }
 
         /** Thuộc tính sự kiện (điều kiện hành trình): group / dataType EVENT, giá trị nhập tự do (mã gói…). */
@@ -135,7 +139,15 @@ public final class SegmentDtos {
     public record EstimateRequest(@NotNull @Size(min = 1, max = 20) List<SegmentCondition> conditions) {
     }
 
-    public record EstimateResponse(long estimatedCount) {
+    /** {@code snapshotDay}: ngày dữ liệu thuê bao đã đếm (null = chưa nạp ngày nào, hoặc phép trừ tệp). */
+    public record EstimateResponse(long estimatedCount, @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate snapshotDay) {
+        public EstimateResponse(long estimatedCount) {
+            this(estimatedCount, null);
+        }
+    }
+
+    /** Ngày ảnh chụp thuê bao mới nhất (nguồn tệp Từ thuộc tính) và số thuê bao ngày đó; null = chưa có dữ liệu. */
+    public record SubscriberSnapshotDto(LocalDate day, Long rowCount) {
     }
 
     /** Câu SELECT của điều kiện lọc, giá trị đã điền sẵn — chỉ để xem (BE luôn chạy bản bind tham số). */

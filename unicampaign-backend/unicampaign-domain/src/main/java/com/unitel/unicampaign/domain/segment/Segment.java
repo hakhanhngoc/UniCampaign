@@ -19,6 +19,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -88,6 +89,10 @@ public class Segment {
 
     @Column(name = "IMPORT_DUPLICATE_ROWS")
     private Integer importDuplicateRows;
+
+    /** Ngày ảnh chụp thuê bao dùng khi dựng tệp QUERY (V20); null = chưa có dữ liệu thuê bao lúc dựng. */
+    @Column(name = "SNAPSHOT_DAY")
+    private LocalDate snapshotDay;
 
     @Column(name = "CREATED_AT", nullable = false)
     private Instant createdAt;

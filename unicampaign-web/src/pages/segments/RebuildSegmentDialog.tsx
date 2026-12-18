@@ -8,6 +8,7 @@ import { isComplete } from '@/lib/conditions'
 import { fmtNumber } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SnapshotSourceNote } from './SnapshotSourceNote'
 
 /**
  * "Sửa điều kiện & tạo lại" tệp QUERY thất bại (SRS BR-12.2): sửa điều kiện đã lưu rồi dựng lại tại chỗ, không tạo tệp mới.
@@ -43,6 +44,7 @@ export function RebuildSegmentDialog({
           <DialogDescription>{t('segment.rebuildEditDesc')}</DialogDescription>
         </DialogHeader>
         <div className="rounded-xl border bg-muted/30 p-3">
+          <SnapshotSourceNote />
           <ConditionRows
             conditions={conds}
             onChange={(c) => {

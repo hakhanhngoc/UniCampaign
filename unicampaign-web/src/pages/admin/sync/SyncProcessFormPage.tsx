@@ -1,14 +1,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, CalendarDays, Info, Layers, RefreshCcw, Workflow } from 'lucide-react'
+import { Archive, CalendarDays, CalendarRange, Info, Layers, RefreshCcw, Workflow } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { SyncLoadStrategy, SyncProcessDetail, SyncProcessInput } from '@/api/types'
 import { SYNC_LOAD_STRATEGIES } from '@/api/types'
 import { useSaveSyncProcess, useSyncDatabases, useSyncProcess } from '@/features/sync/api'
 import { CronField } from '@/features/sync/CronField'
 import { DependencySection, type LocalDependency } from '@/features/sync/DependencySection'
-import { SUBSCRIBER_PROFILE_TABLE } from '@/features/sync/meta'
+import { SUBSCRIBER_SNAPSHOT_TABLE } from '@/features/sync/meta'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Field } from '@/components/common/dialogs'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -19,14 +19,11 @@ import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
 import { notifyFail, notifyOk } from '@/lib/notify'
 
-/** Cột của lads_subscriber_profile (V8) — gợi ý alias cho câu SELECT từ OCS all_report_stl_new. */
-const PROFILE_COLUMNS =
-  'isdn, province_code_active, customer_age, gender, tenure, act_status, device_type, infras_data_4g, is_smartphone, real_package_data, data_package, g_volume, t_org_charge, laostv_total_volume, login_superapp, active_umoney, balance_basic, updated_at'
-
 const STRATEGY_ICON: Record<SyncLoadStrategy, React.ComponentType<{ className?: string }>> = {
   TRUNCATE_LOAD: RefreshCcw,
   APPEND_SNAPSHOT: CalendarDays,
   APPEND_ALL: Layers,
+  DAY_PARTITION: CalendarRange,
 }
 
 interface Form {
@@ -117,7 +114,7 @@ function ProcessForm({ initial }: { initial: SyncProcessDetail | null }) {
       sqlCommand: form.sqlCommand,
       targetTable: form.targetTable.trim(),
       scheduleCron: form.scheduleCron.trim() || null,
-      loadStrategy: form.loadStrategy,
+      loadStrategy: strategy,
       enabled: form.enabled,
       ...(creating ? { dependencies: deps.map((d) => ({ dependsOnId: d.dependsOnId, lookbackHours: d.lookbackHours })) } : {}),
     }
@@ -138,7 +135,9 @@ function ProcessForm({ initial }: { initial: SyncProcessDetail | null }) {
     )
   }
 
-  const isProfile = form.targetTable.trim().toLowerCase() === SUBSCRIBER_PROFILE_TABLE
+  // Bảng ảnh chụp thuê bao chỉ nạp bằng DAY_PARTITION; bảng khác không dùng được DAY_PARTITION (BE kiểm tra lại)
+  const isSnapshot = form.targetTable.trim().toLowerCase() === SUBSCRIBER_SNAPSHOT_TABLE
+  const strategy: SyncLoadStrategy = isSnapshot ? 'DAY_PARTITION' : form.loadStrategy === 'DAY_PARTITION' ? 'TRUNCATE_LOAD' : form.loadStrategy
 
   return (
     <form
@@ -238,30 +237,39 @@ function ProcessForm({ initial }: { initial: SyncProcessDetail | null }) {
                   placeholder="stg_ocs_daily"
                   className="font-mono sm:max-w-80"
                 />
-                {!isProfile && (
-                  <Button type="button" size="sm" variant="soft" onClick={() => set({ targetTable: SUBSCRIBER_PROFILE_TABLE, loadStrategy: 'TRUNCATE_LOAD' })}>
-                    {t('sync.process.useProfileTable')}
+                {!isSnapshot && (
+                  <Button type="button" size="sm" variant="soft" onClick={() => set({ targetTable: SUBSCRIBER_SNAPSHOT_TABLE, loadStrategy: 'DAY_PARTITION' })}>
+                    {t('sync.process.useSnapshotTable')}
                   </Button>
                 )}
               </div>
             </Field>
-            {isProfile && (
+            {isSnapshot && (
               <div className="grid gap-1.5 rounded-xl bg-info-soft p-4 text-sm text-info">
                 <span className="flex items-start gap-2 font-medium">
                   <Info className="mt-0.5 size-4 shrink-0" />
-                  {t('sync.process.profileNote')}
+                  {t('sync.process.snapshotTableNote')}
                 </span>
-                <code className="font-mono text-xs break-words text-foreground/80">{PROFILE_COLUMNS}</code>
+                <code className="font-mono text-xs break-words text-foreground/80">SELECT * FROM all_report_stl_new WHERE day = 20260729</code>
+                <Link to="/admin/subscriber-data" className="text-xs text-link hover:underline">
+                  {t('sync.process.snapshotDaysLink')}
+                </Link>
               </div>
             )}
             <Field label={t('sync.process.strategy')}>
-              <RadioGroup value={form.loadStrategy} onValueChange={(v) => set({ loadStrategy: v as SyncLoadStrategy })} className="grid gap-3 md:grid-cols-3">
-                {SYNC_LOAD_STRATEGIES.map((s) => (
-                  <RadioCard key={s} value={s} className="p-3" icon={React.createElement(STRATEGY_ICON[s], { className: 'size-5' })} title={t(`sync.strategy.${s}`)} description={t(`sync.strategy.${s}_desc`)} />
-                ))}
-              </RadioGroup>
+              {isSnapshot ? (
+                <RadioGroup value="DAY_PARTITION" onValueChange={() => {}} className="grid gap-3">
+                  <RadioCard value="DAY_PARTITION" className="p-3" icon={React.createElement(STRATEGY_ICON.DAY_PARTITION, { className: 'size-5' })} title={t('sync.strategy.DAY_PARTITION')} description={t('sync.strategy.DAY_PARTITION_desc')} />
+                </RadioGroup>
+              ) : (
+                <RadioGroup value={strategy} onValueChange={(v) => set({ loadStrategy: v as SyncLoadStrategy })} className="grid gap-3 md:grid-cols-3">
+                  {SYNC_LOAD_STRATEGIES.map((s) => (
+                    <RadioCard key={s} value={s} className="p-3" icon={React.createElement(STRATEGY_ICON[s], { className: 'size-5' })} title={t(`sync.strategy.${s}`)} description={t(`sync.strategy.${s}_desc`)} />
+                  ))}
+                </RadioGroup>
+              )}
             </Field>
-            {form.loadStrategy === 'APPEND_SNAPSHOT' && <p className="-mt-2 text-xs text-warning">{t('sync.process.snapshotNeedsColumn')}</p>}
+            {strategy === 'APPEND_SNAPSHOT' && <p className="-mt-2 text-xs text-warning">{t('sync.process.snapshotNeedsColumn')}</p>}
           </CardContent>
         </Card>
 

@@ -24,6 +24,7 @@ import type {
   Segment,
   SegmentAttribute,
   SegmentCondition,
+  SegmentEstimate,
   SegmentMember,
   SenderChannel,
   SenderNumber,
@@ -228,15 +229,26 @@ export function useSegmentMembers(id: number | null, page: number) {
     placeholderData: keepPreviousData,
   })
 }
+/** Nguồn của tệp Từ thuộc tính: ngày ảnh chụp thuê bao mới nhất + số thuê bao (day null = chưa có dữ liệu). */
+export function useSubscriberSnapshot(enabled = true) {
+  return useQuery({
+    queryKey: ['segment-attributes', 'snapshot', useWs()],
+    queryFn: () => request<{ day: string | null; rowCount: number | null }>({ url: '/segments/subscriber-snapshot' }),
+    enabled,
+    staleTime: 5 * 60_000,
+  })
+}
+/** Danh sách chọn của thuộc tính lấy từ ngày dữ liệu thuê bao mới nhất → làm mới sau 5 phút (và khi tải dữ liệu mới). */
+const ATTRIBUTES_STALE = 5 * 60_000
 export function useSegmentAttributes() {
-  return useQuery({ queryKey: ['segment-attributes'], queryFn: () => request<SegmentAttribute[]>({ url: '/segment-attributes' }), staleTime: Infinity })
+  return useQuery({ queryKey: ['segment-attributes'], queryFn: () => request<SegmentAttribute[]>({ url: '/segment-attributes' }), staleTime: ATTRIBUTES_STALE })
 }
 /** Thuộc tính cho điều kiện hành trình (điều kiện gửi / điều kiện đạt): như tệp QUERY + thuộc tính sự kiện. */
 export function useJourneyAttributes() {
   return useQuery({
     queryKey: ['segment-attributes', 'JOURNEY'],
     queryFn: () => request<SegmentAttribute[]>({ url: '/segment-attributes', params: { scope: 'JOURNEY' } }),
-    staleTime: Infinity,
+    staleTime: ATTRIBUTES_STALE,
   })
 }
 /** SQL của điều kiện hành trình (mốc bắt đầu hành trình hiện là :journey_start) — hàm thuần nên cache mãi. */
@@ -252,7 +264,7 @@ export function useJourneySqlPreview(conditions: SegmentCondition[], enabled: bo
 export function useEstimateSegment() {
   return useMutation({
     mutationFn: (conditions: SegmentCondition[]) =>
-      request<{ estimatedCount: number }>({ url: '/segments/estimate', method: 'POST', data: { conditions } }),
+      request<SegmentEstimate>({ url: '/segments/estimate', method: 'POST', data: { conditions } }),
   })
 }
 /** Câu SQL BE sinh từ điều kiện (cùng bộ dựng WHERE sẽ chạy, giá trị điền sẵn) — chỉ để xem. Hàm thuần nên cache mãi. */

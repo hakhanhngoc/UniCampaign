@@ -539,6 +539,8 @@ export interface Segment {
   importStats?: SegmentImportStats
   /** Tệp SUBTRACT: tệp gốc A và các tệp loại trừ B (id + tên lúc tạo) */
   subtract?: SegmentSubtractSource
+  /** Tệp QUERY: ngày ảnh chụp thuê bao dùng khi dựng (yyyy-MM-dd); vắng = chưa có dữ liệu thuê bao lúc dựng */
+  snapshotDay?: string
 }
 export interface SegmentSubtractSource {
   baseId: number
@@ -551,12 +553,21 @@ export interface SegmentImportStats {
   duplicate: number
   invalid: number
 }
+/** Nhóm thuộc tính lọc (SegmentEnums.AttributeGroup) — thứ tự hiển thị theo BE. */
+export type AttributeGroup = 'PROFILE' | 'LOCATION' | 'PACKAGE' | 'USAGE' | 'RECHARGE' | 'BALANCE' | 'DEVICE' | 'SERVICE' | 'EVENT'
 export interface SegmentAttribute {
   field: string
   /** EVENT: thuộc tính sự kiện — chỉ có khi lấy với scope=JOURNEY (điều kiện hành trình chiến dịch) */
-  group: 'PROFILE' | 'DEVICE' | 'PACKAGE' | 'USAGE' | 'BALANCE' | 'EVENT'
+  group: AttributeGroup
+  /** DATE: so theo ngày, giá trị yyyy-MM-dd */
   dataType: 'STRING' | 'NUMBER' | 'BOOLEAN' | 'DATE' | 'EVENT'
+  /** Danh sách chọn = tối đa 200 giá trị phổ biến nhất trong ngày dữ liệu thuê bao mới nhất; vắng = nhập tự do */
   options?: string[]
+}
+/** POST /segments/estimate — snapshotDay vắng khi chưa có dữ liệu thuê bao (số ước tính là 0) */
+export interface SegmentEstimate {
+  estimatedCount: number
+  snapshotDay?: string
 }
 export interface SegmentMember {
   recipientKey: string
@@ -845,8 +856,12 @@ export interface NotificationSettings {
 /** Loại CSDL nguồn — mỗi loại chỉ nhận URL JDBC có tiền tố tương ứng. MYSQL = BCCS3. */
 export type SyncSourceType = 'ORACLE' | 'HIVE' | 'POSTGRES' | 'MYSQL' | 'MARIADB'
 export const SYNC_SOURCE_TYPES: SyncSourceType[] = ['ORACLE', 'HIVE', 'POSTGRES', 'MYSQL', 'MARIADB']
-/** TRUNCATE_LOAD = thay toàn bộ · APPEND_SNAPSHOT = thay các dòng snapshot_date hôm nay · APPEND_ALL = nạp thêm */
-export type SyncLoadStrategy = 'TRUNCATE_LOAD' | 'APPEND_SNAPSHOT' | 'APPEND_ALL'
+/**
+ * TRUNCATE_LOAD = thay toàn bộ · APPEND_SNAPSHOT = thay các dòng snapshot_date hôm nay · APPEND_ALL = nạp thêm ·
+ * DAY_PARTITION = ảnh chụp thuê bao theo ngày — chỉ cho bảng lads_subscriber_snapshot và bảng đó chỉ nạp bằng cách này.
+ */
+export type SyncLoadStrategy = 'TRUNCATE_LOAD' | 'APPEND_SNAPSHOT' | 'APPEND_ALL' | 'DAY_PARTITION'
+/** Các cách nạp cho bảng tuỳ chọn (DAY_PARTITION tự chọn khi đích là bảng ảnh chụp thuê bao). */
 export const SYNC_LOAD_STRATEGIES: SyncLoadStrategy[] = ['TRUNCATE_LOAD', 'APPEND_SNAPSHOT', 'APPEND_ALL']
 /** BLOCKED = không chạy vì tiến trình phụ thuộc chưa SUCCESS trong khoảng lookback */
 export type SyncRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'BLOCKED'
@@ -1008,4 +1023,36 @@ export interface SyncHistoryQuery extends PageQuery {
   /** yyyy-MM-dd */
   from?: string
   to?: string
+}
+
+// ───── Dữ liệu thuê bao (ảnh chụp theo ngày) — /admin/subscriber-data, SUPER_ADMIN ─────
+export interface SubscriberDataDay {
+  /** yyyy-MM-dd */
+  day: string
+  rowCount: number
+  /** Dòng bỏ qua: ISDN không hợp lệ hoặc trùng trong ngày */
+  skippedRows: number
+  source: 'SYNC' | 'UPLOAD'
+  /** Tên tiến trình đồng bộ hoặc tên file */
+  sourceRef: string | null
+  loadedAt: string
+  loadedBy: string | null
+}
+export interface SubscriberDataOverview {
+  /** Số ngày giữ lại (UNICAMPAIGN_SUBSCRIBER_RETENTION_DAYS) */
+  retentionDays: number
+  /** Ngày tệp khách hàng đang đọc; null = chưa có dữ liệu */
+  latestDay: string | null
+  /** Mới nhất trước */
+  days: SubscriberDataDay[]
+}
+export interface SubscriberImportResult {
+  fileName: string
+  days: { day: string; rows: number; skipped: number }[]
+  rows: number
+  skipped: number
+  /** Cột trong file không có trong bảng (thông tin định danh…) — bị bỏ qua */
+  ignoredColumns: string[]
+  /** Ngày cũ bị xoá do quá số ngày giữ lại */
+  pruned: string[]
 }

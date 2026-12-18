@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, Code2, Loader2, RefreshCw, Table2, Wand2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Code2, Info, Loader2, RefreshCw, Table2, Wand2, XCircle } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SyncColumnInfo, SyncSqlPreview } from '@/api/types'
 import { ConfirmDialog } from '@/components/common/dialogs'
@@ -74,6 +74,8 @@ function PreviewBody({ data, processId, targetTable }: { data: SyncSqlPreview; p
   const create = useCreateTargetTable()
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const source = data.mapping.filter((c) => !c.meta)
+  // DAY_PARTITION (ảnh chụp thuê bao): cột không có trong bảng (thông tin định danh…) được bỏ qua, không phải lỗi
+  const skipMissing = data.strategy === 'DAY_PARTITION'
   const missing = data.targetExists ? data.mapping.filter((c) => c.existsInTarget === false) : []
   return (
     <div className="grid gap-5">
@@ -86,7 +88,12 @@ function PreviewBody({ data, processId, targetTable }: { data: SyncSqlPreview; p
       </div>
 
       {data.targetExists ? (
-        missing.length > 0 ? (
+        missing.length > 0 && skipMissing ? (
+          <p className="flex items-start gap-2 rounded-xl border border-info/30 bg-info-soft p-3 text-sm text-info">
+            <Info className="mt-0.5 size-4 shrink-0" />
+            {t('sync.preview.skippedCols', { cols: missing.map((c) => c.name).join(', ') })}
+          </p>
+        ) : missing.length > 0 ? (
           <p className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
             <XCircle className="mt-0.5 size-4 shrink-0" />
             {t('sync.preview.missingCols', { cols: missing.map((c) => c.name).join(', ') })}
@@ -116,7 +123,7 @@ function PreviewBody({ data, processId, targetTable }: { data: SyncSqlPreview; p
         </div>
       )}
 
-      <MappingTable mapping={data.mapping} targetExists={data.targetExists} />
+      <MappingTable mapping={data.mapping} targetExists={data.targetExists} skipMissing={skipMissing} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SqlBlock title={t('sync.preview.cleanupSql')} sql={data.cleanupSql} />
@@ -147,7 +154,7 @@ function PreviewBody({ data, processId, targetTable }: { data: SyncSqlPreview; p
   )
 }
 
-function MappingTable({ mapping, targetExists }: { mapping: SyncColumnInfo[]; targetExists: boolean }) {
+function MappingTable({ mapping, targetExists, skipMissing }: { mapping: SyncColumnInfo[]; targetExists: boolean; skipMissing: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="grid gap-1.5">
@@ -167,7 +174,7 @@ function MappingTable({ mapping, targetExists }: { mapping: SyncColumnInfo[]; ta
           </thead>
           <tbody>
             {mapping.map((c, i) => (
-              <tr key={`${c.name}-${i}`} className={cn('border-b last:border-0', c.existsInTarget === false && 'bg-danger-soft/60', c.meta && 'bg-muted/30')}>
+              <tr key={`${c.name}-${i}`} className={cn('border-b last:border-0', c.existsInTarget === false && (skipMissing ? 'text-muted-foreground' : 'bg-danger-soft/60'), c.meta && 'bg-muted/30')}>
                 <td className="px-3 py-1.5 text-right text-muted-foreground tabular">{i + 1}</td>
                 <td className="px-3 py-1.5 font-mono">
                   {c.name}
@@ -184,6 +191,8 @@ function MappingTable({ mapping, targetExists }: { mapping: SyncColumnInfo[]; ta
                       <CheckCircle2 />
                       {t('sync.preview.exists')}
                     </Badge>
+                  ) : c.existsInTarget === false && skipMissing ? (
+                    <Badge variant="neutral">{t('sync.preview.skipped')}</Badge>
                   ) : c.existsInTarget === false ? (
                     <Badge variant="danger">
                       <XCircle />

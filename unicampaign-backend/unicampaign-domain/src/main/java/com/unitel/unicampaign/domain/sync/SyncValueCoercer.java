@@ -16,7 +16,7 @@ import java.util.Set;
  * {@code birth_date = 'yyyyMMdd'}), Oracle trả NUMBER(1) cho cờ đúng/sai, mà PostgreSQL không tự ép chuỗi sang
  * integer / date khi bind tham số. Không đổi được → {@link IllegalArgumentException} (engine thêm số dòng, tên cột).
  */
-final class SyncValueCoercer {
+public final class SyncValueCoercer {
 
     private static final Set<String> INTEGERS = Set.of("smallint", "integer", "bigint");
     private static final Set<String> DECIMALS = Set.of("numeric", "real", "double precision");
@@ -31,7 +31,7 @@ final class SyncValueCoercer {
     private SyncValueCoercer() {
     }
 
-    static Object coerce(Object v, String targetType) {
+    public static Object coerce(Object v, String targetType) {
         if (v == null || targetType == null) {
             return v;
         }
@@ -104,6 +104,11 @@ final class SyncValueCoercer {
         }
         if (FALSE_WORDS.contains(s)) {
             return Boolean.FALSE;
+        }
+        try {
+            return new BigDecimal(s).signum() != 0;       // cờ dạng "1.0" / "0.0" / "2" của Hive
+        } catch (NumberFormatException ignored) {
+            // không phải số → lỗi bên dưới
         }
         throw new IllegalArgumentException("không đổi được '" + abbreviate(s) + "' sang true/false");
     }

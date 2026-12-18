@@ -23,8 +23,11 @@ public final class SyncSql {
     public static final String META_RUN_ID = "run_id";
     public static final String META_SNAPSHOT_DATE = "snapshot_date";
 
-    /** Bảng hồ sơ thuê bao cho tệp QUERY — bảng {@code lads_} duy nhất được làm đích (ngoài {@code lads_stg_*}). */
-    public static final String PROFILE_TABLE = "lads_subscriber_profile";
+    /**
+     * Ảnh chụp thuê bao cho tệp QUERY (V20) — bảng {@code lads_} duy nhất được làm đích (ngoài {@code lads_stg_*}), chỉ
+     * với cách nạp DAY_PARTITION. Bảng con theo ngày ({@code _dYYYYMMDD}) vẫn được bảo vệ.
+     */
+    public static final String SNAPSHOT_TABLE = "lads_subscriber_snapshot";
     static final String STAGING_PREFIX = "lads_stg_";
 
     private static final Pattern IDENTIFIER = Pattern.compile("^[a-z_][a-z0-9_]{0,62}$");
@@ -54,7 +57,7 @@ public final class SyncSql {
     }
 
     static boolean isProtected(String lowerName) {
-        return lowerName.startsWith("lads_") && !lowerName.equals(PROFILE_TABLE) && !lowerName.startsWith(STAGING_PREFIX);
+        return lowerName.startsWith("lads_") && !lowerName.equals(SNAPSHOT_TABLE) && !lowerName.startsWith(STAGING_PREFIX);
     }
 
     /**
@@ -133,6 +136,7 @@ public final class SyncSql {
                                     List<Long> staleRunIds) {
         return switch (strategy) {
             case TRUNCATE_LOAD -> "DELETE FROM " + table;
+            case DAY_PARTITION -> "DELETE FROM " + table + " WHERE day = ?  -- từng ngày có trong dữ liệu nguồn, cùng giao dịch với lần nạp";
             case APPEND_SNAPSHOT -> "DELETE FROM " + table + " WHERE " + META_SNAPSHOT_DATE + " = DATE '" + snapshotDate + "'";
             case APPEND_ALL -> {
                 if (!hasRunId) {

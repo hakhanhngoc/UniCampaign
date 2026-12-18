@@ -53,6 +53,8 @@ tags:
   description: Dashboard Super Admin (toàn hệ thống)
 - name: goal-categories
   description: Danh mục Mục tiêu chuẩn
+- name: subscriber-data
+  description: Ảnh chụp thuê bao hằng ngày (nguồn tệp khách hàng Từ thuộc tính)
 - name: admin-workspace
   description: Quản trị workspace (SUPER_ADMIN)
 paths:
@@ -1731,9 +1733,10 @@ paths:
       tags:
       - segment
       summary: Xem câu SQL của điều kiện lọc
-      description: Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE
-        với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy
-        vấn DB. Điều kiện sai → 400 kèm từng trường.
+      description: Cùng body với /segments/estimate. Trả câu SELECT trên lads_subscriber_snapshot
+        (ngày dữ liệu mới nhất hiện là :snapshot_day) với giá trị điền sẵn để đọc
+        — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400
+        kèm từng trường.
       operationId: sqlPreview
       parameters:
       - name: X-Workspace-Id
@@ -1823,6 +1826,8 @@ paths:
       tags:
       - segment
       summary: Ước tính số thuê bao thoả điều kiện
+      description: "Đếm trên ngày dữ liệu thuê bao mới nhất (snapshotDay); chưa nạ\
+        p ngày nào → 0, không có snapshotDay."
       operationId: estimate
       parameters:
       - name: X-Workspace-Id
@@ -2449,7 +2454,7 @@ paths:
       - campaign
       summary: Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục
         tiêu)
-      description: "Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn;\
+      description: "Câu SELECT trên lads_subscriber_snapshot với giá trị điền sẵn;\
         \ thuộc tính sự kiện thành EXISTS trên bảng staging, mốc bắt đầu hành trì\
         nh hiện là :journey_start. Không truy vấn DB. Điều kiện sai → 400 kèm từng\
         \ trường."
@@ -3339,6 +3344,52 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseConnectionTestDto"
+  /v1/admin/subscriber-data/import:
+    post:
+      tags:
+      - subscriber-data
+      summary: "Tải file ảnh chụp thuê bao (.csv / .csv.gz, UTF-8, tối đa 10MB)"
+      description: "Dòng đầu là tên cột như nguồn all_report_stl_new (nhận tiền tố\
+        \ 'bảng.'); bắt buộc cột isdn. Ngày lấy từ cột day (yyyyMMdd); file không\
+        \ có cột day thì cần tham số day (yyyy-MM-dd). Mỗi ngày có trong file đượ\
+        c thay toàn bộ; cột không có trong bảng (thông tin định danh…) bị bỏ qua;\
+        \ ISDN không hợp lệ / trùng bị bỏ và đếm vào skipped. Lỗi kiểu dữ liệu → 400\
+        \ INVALID_PARAM nêu dòng, cột; không ghi gì."
+      operationId: importFile_1
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseImportResultDto"
   /v1/settings/sender-numbers/{id}/enabled:
     patch:
       tags:
@@ -3697,6 +3748,39 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListSegmentMemberDto"
+  /v1/segments/subscriber-snapshot:
+    get:
+      tags:
+      - segment
+      summary: Nguồn dữ liệu của tệp Từ thuộc tính
+      description: "Ngày ảnh chụp thuê bao mới nhất mà ước tính / dựng tệp đọc, và\
+        \ số thuê bao của ngày đó. Chưa có dữ liệu → day, rowCount null (ước tính\
+        \ và dựng tệp ra 0)."
+      operationId: subscriberSnapshot
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSubscriberSnapshotDto"
   /v1/segments/import-template:
     get:
       tags:
@@ -3735,9 +3819,12 @@ paths:
       tags:
       - segment
       summary: Danh sách thuộc tính lọc tệp QUERY
-      description: "scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT,\
-        \ vd vas_registered) — chỉ dùng cho điều kiện hành trình chiến dịch (điều\
-        \ kiện gửi từng bước, điều kiện đạt mục tiêu)."
+      description: "Cột của ảnh chụp thuê bao (lads_subscriber_snapshot). options:\
+        \ tối đa 200 giá trị phổ biến nhất của ngày dữ liệu mới nhất cho thuộc tí\
+        nh dạng danh sách (tỉnh, gói…); chưa có dữ liệu → không có options. scope=JOURNEY:\
+        \ thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ\
+        \ dùng cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều\
+        \ kiện đạt mục tiêu)."
       operationId: attributes
       parameters:
       - name: scope
@@ -4715,6 +4802,29 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCronPreviewDto"
+  /v1/admin/subscriber-data:
+    get:
+      tags:
+      - subscriber-data
+      summary: Các ngày ảnh chụp thuê bao đã nạp (mới nhất trước) và số ngày giữ lại
+      operationId: overview
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseOverviewDto"
   /v1/admin/roles:
     get:
       tags:
@@ -6248,6 +6358,7 @@ components:
           - TRUNCATE_LOAD
           - APPEND_SNAPSHOT
           - APPEND_ALL
+          - DAY_PARTITION
         enabled:
           type: boolean
         dependencies:
@@ -6313,6 +6424,7 @@ components:
           - TRUNCATE_LOAD
           - APPEND_SNAPSHOT
           - APPEND_ALL
+          - DAY_PARTITION
         lastRunAt:
           type: string
           format: date-time
@@ -6856,6 +6968,9 @@ components:
           $ref: "#/components/schemas/ImportStatsDto"
         subtract:
           $ref: "#/components/schemas/SubtractSource"
+        snapshotDay:
+          type: string
+          format: date
     SubtractSource:
       type: object
       properties:
@@ -6938,6 +7053,9 @@ components:
         estimatedCount:
           type: integer
           format: int64
+        snapshotDay:
+          type: string
+          format: date
     EstimateRequest:
       type: object
       properties:
@@ -7615,6 +7733,7 @@ components:
           - TRUNCATE_LOAD
           - APPEND_SNAPSHOT
           - APPEND_ALL
+          - DAY_PARTITION
         targetExists:
           type: boolean
         createTableDdl:
@@ -7652,6 +7771,61 @@ components:
         testedAt:
           type: string
           format: date-time
+    ApiResponseImportResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ImportResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ImportDayDto:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        rows:
+          type: integer
+          format: int64
+        skipped:
+          type: integer
+          format: int64
+    ImportResultDto:
+      type: object
+      properties:
+        fileName:
+          type: string
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportDayDto"
+        rows:
+          type: integer
+          format: int64
+        skipped:
+          type: integer
+          format: int64
+        ignoredColumns:
+          type: array
+          items:
+            type: string
+        pruned:
+          type: array
+          items:
+            type: string
+            format: date
     EnabledRequest:
       type: object
       properties:
@@ -7965,6 +8139,34 @@ components:
         attributes:
           type: object
           additionalProperties: {}
+    ApiResponseSubscriberSnapshotDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SubscriberSnapshotDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    SubscriberSnapshotDto:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        rowCount:
+          type: integer
+          format: int64
     ApiResponseListSegmentAttributeDto:
       type: object
       properties:
@@ -7995,10 +8197,13 @@ components:
           type: string
           enum:
           - PROFILE
-          - DEVICE
+          - LOCATION
           - PACKAGE
           - USAGE
+          - RECHARGE
           - BALANCE
+          - DEVICE
+          - SERVICE
           - EVENT
         dataType:
           type: string
@@ -8674,6 +8879,7 @@ components:
           - TRUNCATE_LOAD
           - APPEND_SNAPSHOT
           - APPEND_ALL
+          - DAY_PARTITION
         lastRunAt:
           type: string
           format: date-time
@@ -8812,6 +9018,59 @@ components:
           items:
             type: string
             format: date-time
+    ApiResponseOverviewDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/OverviewDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    DayDto:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        rowCount:
+          type: integer
+          format: int64
+        skippedRows:
+          type: integer
+          format: int64
+        source:
+          type: string
+        sourceRef:
+          type: string
+        loadedAt:
+          type: string
+          format: date-time
+        loadedBy:
+          type: string
+    OverviewDto:
+      type: object
+      properties:
+        retentionDays:
+          type: integer
+          format: int32
+        latestDay:
+          type: string
+          format: date
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayDto"
     ApiResponseListRoleDef:
       type: object
       properties:

@@ -41,9 +41,12 @@ public final class SyncEnums {
      *   <li>APPEND_SNAPSHOT: xoá các dòng SNAPSHOT_DATE = ngày chạy rồi nạp (giữ lịch sử theo ngày, chạy lại
      *       cùng ngày không trùng). Bảng đích cần cột SNAPSHOT_DATE.</li>
      *   <li>APPEND_ALL: nạp thêm (luỹ kế); dọn dữ liệu của các lần chạy lỗi trước qua cột RUN_ID nếu bảng có.</li>
+     *   <li>DAY_PARTITION: chỉ cho bảng ảnh chụp thuê bao LADS_SUBSCRIBER_SNAPSHOT — mỗi ngày (cột {@code day} của nguồn)
+     *       có trong dữ liệu được thay toàn bộ, partition ngày mới tự tạo, giữ N ngày mới nhất (xem
+     *       {@code SubscriberSnapshotService}). Cột nguồn không có trong bảng (thông tin định danh) bị bỏ qua.</li>
      * </ul>
      */
-    public enum LoadStrategy { TRUNCATE_LOAD, APPEND_SNAPSHOT, APPEND_ALL }
+    public enum LoadStrategy { TRUNCATE_LOAD, APPEND_SNAPSHOT, APPEND_ALL, DAY_PARTITION }
 
     /** BLOCKED: không chạy vì tiến trình phụ thuộc chưa SUCCESS trong khoảng lookback. */
     public enum RunStatus { RUNNING, SUCCESS, FAILED, BLOCKED }

@@ -97,7 +97,8 @@
     "adminRoles": "Permissions",
     "adminSending": "Sending settings",
     "systemDashboard": "System overview",
-    "sync": "Data sync"
+    "sync": "Data sync",
+    "subscriberData": "Subscriber data"
   },
   "layout": {
     "workspace": "Workspace",
@@ -261,14 +262,14 @@
     "province_code_active": "Activation province",
     "customer_age": "Customer age",
     "gender": "Gender",
-    "tenure": "Tenure (months)",
+    "tenure": "Tenure (days)",
     "act_status": "Two-way status",
     "device_type": "Device type",
-    "infras_data_4g": "4G capable",
+    "infras_data_4g": "Data on 4G network",
     "is_smartphone": "Smartphone",
     "real_package_data": "Current data package",
     "data_package": "Data package cycle",
-    "g_volume": "Data usage (GB)",
+    "g_volume": "Data usage",
     "t_org_charge": "Original charge (Kip)",
     "laostv_total_volume": "LaoTV usage (MB)",
     "login_superapp": "Super App logins",
@@ -277,11 +278,47 @@
     "province": "Province",
     "package": "Package",
     "g_volume_gb": "Data (GB)",
-    "vas_registered": "VAS package registration (since entering the campaign)"
+    "vas_registered": "VAS package registration (since entering the campaign)",
+    "sub_type": "Subscriber type",
+    "cust_type_id": "Customer type",
+    "type_of_sim": "SIM type",
+    "active_datetime": "Activation date",
+    "is_register": "Info registered",
+    "district_code_active": "Activation district",
+    "area_type_active": "Activation area type",
+    "province_code_home": "Home province",
+    "province_code_reg": "Registration province",
+    "bts_code_active": "Activation BTS",
+    "product_code": "Main plan",
+    "num_register_day": "Days with a package",
+    "g_register_times": "Data package registrations",
+    "g_register_charge": "Data package fees (Kip)",
+    "num_usage_day": "Active days",
+    "num_usage_day_4g": "Days on 4G",
+    "num_usage_day_5g": "Days on 5G",
+    "t_tot_charge": "Total charge (Kip)",
+    "v_tot_charge": "Voice charge (Kip)",
+    "v_duration": "Call duration",
+    "v_times": "Calls",
+    "s_tot_charge": "SMS charge (Kip)",
+    "s_times": "SMS sent",
+    "vas_org_charge": "VAS original charge (Kip)",
+    "is_15c3d": "15c3d subscriber",
+    "calling_flag": "Made calls",
+    "re_amount": "Top-up amount (Kip)",
+    "re_times": "Top-ups",
+    "digital_topup": "Digital top-up",
+    "balance_promotion": "Promotion balance",
+    "type_of_device": "Device type",
+    "brand": "Device brand",
+    "infras_data_5g": "Data on 5G network",
+    "volte": "Uses VoLTE"
   },
   "condition": {
     "packagePh": "Package code, e.g. 10K6S",
-    "sqlNote": "Event attributes read lads_stg_f013 (synced from f013_vas_month_stream); :journey_start = when the subscriber entered the journey."
+    "sqlNote": "Event attributes read lads_stg_f013 (synced from f013_vas_month_stream); :journey_start = when the subscriber entered the journey.",
+    "from": "From",
+    "to": "To"
   },
   "login": {
     "title": "Sign in",
@@ -781,7 +818,7 @@
       "formula": "Segment subtraction (A − B)",
       "snapshotNote": "Segment names as at creation or the last rebuild. The customer list does not follow later changes to A / B."
     },
-    "sourceNote": "Source: all_report_stl_new (OCS) — latest daily snapshot",
+    "sourceNote": "Source: newest daily subscriber snapshot (all_report_stl_new)",
     "where": "WHERE",
     "addCondition": "Add condition",
     "estimate": "Estimate",
@@ -831,7 +868,10 @@
     "rebuildStarted": "“{{name}}” is being rebuilt",
     "viewFailure": "View failure reason",
     "archivedTitle": "Archived customer list",
-    "archivedDesc": "It cannot be picked for new campaigns but stays linked to the reports of earlier campaigns."
+    "archivedDesc": "It cannot be picked for new campaigns but stays linked to the reports of earlier campaigns.",
+    "sourceNoteDay": "Source: subscriber data of {{day}} ({{count}} subscribers) — estimates and builds use this day",
+    "noSnapshot": "No subscriber data yet — every estimate will be 0. A SUPER_ADMIN must sync or upload it under Subscriber data.",
+    "snapshotDay": "Data day"
   },
   "workspace": {
     "name": "Workspace name",
@@ -959,7 +999,8 @@
     "SYNC_PROCESS": "Sync process",
     "SYNC_DEPENDENCY": "Sync dependency",
     "SYNC_TARGET_TABLE": "Sync target table",
-    "SYNC_RUN": "Sync run history"
+    "SYNC_RUN": "Sync run history",
+    "SUBSCRIBER_SNAPSHOT": "Subscriber data"
   },
   "adminWs": {
     "desc": "Create a workspace per department and assign its owner.",
@@ -1338,7 +1379,9 @@
       "APPEND_ALL": "Append (cumulative)",
       "TRUNCATE_LOAD_desc": "Deletes everything and reloads in one transaction — readers keep seeing the old data until the load commits. Suits the subscriber-profile table.",
       "APPEND_SNAPSHOT_desc": "Replaces rows whose snapshot_date is the run date and keeps earlier days. The target table needs a snapshot_date column.",
-      "APPEND_ALL_desc": "Only appends rows (cumulative); leftovers of earlier failed runs are cleaned up via the run_id column."
+      "APPEND_ALL_desc": "Only appends rows (cumulative); leftovers of earlier failed runs are cleaned up via the run_id column.",
+      "DAY_PARTITION": "Daily subscriber snapshot",
+      "DAY_PARTITION_desc": "Each day in the result (day column) replaces all of that day’s data in one transaction; only the most recent days are kept. Only for the lads_subscriber_snapshot table."
     },
     "neverRun": "Never run",
     "allLastStatus": "Any result",
@@ -1431,7 +1474,8 @@
       "effect": {
         "TRUNCATE_LOAD": "All rows of {{table}} will be replaced by the SELECT result (in one transaction — on failure the old data stays).",
         "APPEND_SNAPSHOT": "This data date's rows in {{table}} will be replaced; other days stay untouched.",
-        "APPEND_ALL": "The SELECT result will be appended to {{table}} (cumulative)."
+        "APPEND_ALL": "The SELECT result will be appended to {{table}} (cumulative).",
+        "DAY_PARTITION": "Each data day (day column) in the SELECT result replaces all of that day’s data in {{table}}; other days stay, and days beyond the retention are deleted."
       },
       "forceWarn": "A force run skips the dependency check and replaces a stuck run (if any). Use it only when you are sure the source data is ready.",
       "forceTitle": "Skip the dependency check and replace a stuck run",
@@ -1484,7 +1528,6 @@
       "strategy": "Load strategy",
       "schedule": "Schedule",
       "rowsLast": "Rows in last successful run",
-      "profileTable": "Subscriber profile",
       "sqlCommand": "Source SQL",
       "recentRuns": "Last 5 runs",
       "noRuns": "Never run",
@@ -1496,13 +1539,15 @@
       "noDatabases": "No source databases yet.",
       "sqlHint": "SELECT or WITH … SELECT only. Column names / aliases must match the target table columns; run_id and snapshot_date are written by the system.",
       "previewAfterSave": "After saving, use “SQL preview” on the detail page to check the column mapping against the target table.",
-      "targetHint": "A PostgreSQL table in UniCampaign (lowercase letters, digits, _; max 63 chars). System tables lads_* are not allowed — except lads_subscriber_profile and lads_stg_*. If the table does not exist, create it from “SQL preview”.",
-      "useProfileTable": "Load into subscriber profile",
-      "profileNote": "lads_subscriber_profile is the subscriber-profile table that condition-based (QUERY) audiences read. Use “Replace all”; alias the SELECT columns to:",
+      "targetHint": "A PostgreSQL table in UniCampaign (lowercase letters, digits, _; max 63 chars). System tables lads_* are not allowed — except lads_subscriber_snapshot and lads_stg_*. If the table does not exist, create it from “SQL preview”.",
       "snapshotNeedsColumn": "The target table needs a snapshot_date column (tables made with “Create target table” already have run_id and snapshot_date).",
       "enabledLabel": "Schedule enabled",
       "enabledHint": "Off = no scheduled runs; manual runs still work.",
-      "createdHint": "Open “SQL preview” to check the columns and create the target table if needed."
+      "createdHint": "Open “SQL preview” to check the columns and create the target table if needed.",
+      "useSnapshotTable": "Load into subscriber data",
+      "snapshotTableNote": "lads_subscriber_snapshot is the daily subscriber snapshot that attribute-based audiences read. The SELECT needs day (yyyyMMdd) and isdn columns; columns named like table columns are loaded, others (personal identity…) are skipped. Filter one day, for example:",
+      "snapshotDaysLink": "See the loaded days under Subscriber data",
+      "snapshotTable": "Subscriber data"
     },
     "db": {
       "add": "Add source database",
@@ -1600,7 +1645,9 @@
       "meta": "system",
       "metaTitle": "Written by the system (run id / data date)",
       "cleanupSql": "Cleanup before load",
-      "insertSql": "INSERT statement"
+      "insertSql": "INSERT statement",
+      "skippedCols": "These columns are not in the table and are skipped (not stored): {{cols}}",
+      "skipped": "Skipped"
     },
     "history": {
       "col": {
@@ -1748,10 +1795,69 @@
       "goalCategoryCreate": "Add standard goal",
       "goalCategoryUpdate": "Update standard goal",
       "goalCategoryEnable": "Enable standard goal",
-      "goalCategoryDisable": "Disable standard goal"
+      "goalCategoryDisable": "Disable standard goal",
+      "subscriberImport": "Upload subscriber data"
     }
   },
   "validation": {
     "phone": "Phone number must have 8–15 digits and use only digits, a leading +, spaces and - ( ) ."
+  },
+  "attrGroup": {
+    "PROFILE": "Profile",
+    "LOCATION": "Location",
+    "PACKAGE": "Package",
+    "USAGE": "Usage",
+    "RECHARGE": "Top-up",
+    "BALANCE": "Balance",
+    "DEVICE": "Device",
+    "SERVICE": "Digital services",
+    "EVENT": "Events"
+  },
+  "subscriberData": {
+    "desc": "Daily subscriber snapshot (source: OCS all_report_stl_new) that attribute-based audiences read. Loaded by a sync process or by uploading a CSV file.",
+    "none": "None yet",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "stat": {
+      "latestDay": "Data day in use",
+      "latestDayHint": "Audiences are estimated and built from this day",
+      "rows": "Subscribers that day",
+      "retention": "Days kept",
+      "retentionHint": "Older days are deleted after each load"
+    },
+    "uploadTitle": "Upload a file",
+    "uploadDesc": "A .csv or .csv.gz file (UTF-8) whose first row holds the column names of the source table all_report_stl_new. It needs isdn and day (yyyyMMdd) columns; personal-identity columns (name, address, IMSI…) are not stored. Uploading a day again replaces all of that day’s data.",
+    "dropFile": "Drop a file here or click to choose",
+    "fileRule": ".csv or .csv.gz · up to 10 MB (compress larger files to .csv.gz)",
+    "fileType": "Only .csv or .csv.gz files are accepted",
+    "tooLarge": "The file is over 10 MB — compress it to .csv.gz, or load it with a sync process",
+    "day": "Data day",
+    "dayHint": "Only used when the file has no day column",
+    "upload": "Upload",
+    "uploading": "Loading data — a large file can take a few minutes…",
+    "uploaded": "{{rows}} subscribers, day {{days}}",
+    "result": "“{{file}}”: loaded {{rows}} subscribers, skipped {{skipped}} rows",
+    "resultDay": "Day {{day}}: {{rows}} subscribers, skipped {{skipped}} rows (invalid or duplicate ISDN)",
+    "ignored_one": "Skipped {{count}} column that is not stored:",
+    "ignored_other": "Skipped {{count}} columns that are not stored:",
+    "pruned": "Deleted days older than the retention: {{days}}",
+    "daysTitle": "Loaded days",
+    "daysDesc": "Newest first. Audiences read only the newest day.",
+    "inUse": "In use",
+    "col": {
+      "day": "Data day",
+      "rows": "Subscribers",
+      "skipped": "Skipped rows",
+      "source": "Source",
+      "loadedAt": "Loaded at",
+      "loadedBy": "Loaded by"
+    },
+    "source": {
+      "SYNC": "Sync",
+      "UPLOAD": "Upload"
+    },
+    "emptyTitle": "No subscriber data yet",
+    "emptyDesc": "Attribute-based audiences count 0 until data exists. Create a sync process into lads_subscriber_snapshot or upload a file.",
+    "createSync": "Create a sync process"
   }
 }

@@ -613,7 +613,7 @@ export interface paths {
         put?: never;
         /**
          * Xem câu SQL của điều kiện lọc
-         * @description Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
+         * @description Cùng body với /segments/estimate. Trả câu SELECT trên lads_subscriber_snapshot (ngày dữ liệu mới nhất hiện là :snapshot_day) với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
          */
         post: operations["sqlPreview"];
         delete?: never;
@@ -651,7 +651,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ước tính số thuê bao thoả điều kiện */
+        /**
+         * Ước tính số thuê bao thoả điều kiện
+         * @description Đếm trên ngày dữ liệu thuê bao mới nhất (snapshotDay); chưa nạp ngày nào → 0, không có snapshotDay.
+         */
         post: operations["estimate"];
         delete?: never;
         options?: never;
@@ -917,7 +920,7 @@ export interface paths {
         put?: never;
         /**
          * Xem SQL của điều kiện hành trình (điều kiện gửi / điều kiện đạt mục tiêu)
-         * @description Câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS trên bảng staging, mốc bắt đầu hành trình hiện là :journey_start. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
+         * @description Câu SELECT trên lads_subscriber_snapshot với giá trị điền sẵn; thuộc tính sự kiện thành EXISTS trên bảng staging, mốc bắt đầu hành trình hiện là :journey_start. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.
          */
         post: operations["conditionSqlPreview"];
         delete?: never;
@@ -1306,6 +1309,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/subscriber-data/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải file ảnh chụp thuê bao (.csv / .csv.gz, UTF-8, tối đa 10MB)
+         * @description Dòng đầu là tên cột như nguồn all_report_stl_new (nhận tiền tố 'bảng.'); bắt buộc cột isdn. Ngày lấy từ cột day (yyyyMMdd); file không có cột day thì cần tham số day (yyyy-MM-dd). Mỗi ngày có trong file được thay toàn bộ; cột không có trong bảng (thông tin định danh…) bị bỏ qua; ISDN không hợp lệ / trùng bị bỏ và đếm vào skipped. Lỗi kiểu dữ liệu → 400 INVALID_PARAM nêu dòng, cột; không ghi gì.
+         */
+        post: operations["importFile_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/sender-numbers/{id}/enabled": {
         parameters: {
             query?: never;
@@ -1491,6 +1514,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/segments/subscriber-snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nguồn dữ liệu của tệp Từ thuộc tính
+         * @description Ngày ảnh chụp thuê bao mới nhất mà ước tính / dựng tệp đọc, và số thuê bao của ngày đó. Chưa có dữ liệu → day, rowCount null (ước tính và dựng tệp ra 0).
+         */
+        get: operations["subscriberSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/segments/import-template": {
         parameters: {
             query?: never;
@@ -1520,7 +1563,7 @@ export interface paths {
         };
         /**
          * Danh sách thuộc tính lọc tệp QUERY
-         * @description scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu).
+         * @description Cột của ảnh chụp thuê bao (lads_subscriber_snapshot). options: tối đa 200 giá trị phổ biến nhất của ngày dữ liệu mới nhất cho thuộc tính dạng danh sách (tỉnh, gói…); chưa có dữ liệu → không có options. scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu).
          */
         get: operations["attributes"];
         put?: never;
@@ -1922,6 +1965,23 @@ export interface paths {
          * @description Cú pháp Quartz: giây phút giờ ngày tháng thứ [năm].
          */
         get: operations["previewCron"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/subscriber-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Các ngày ảnh chụp thuê bao đã nạp (mới nhất trước) và số ngày giữ lại */
+        get: operations["overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2651,7 +2711,7 @@ export interface components {
             targetTable: string;
             scheduleCron?: string;
             /** @enum {string} */
-            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL" | "DAY_PARTITION";
             enabled?: boolean;
             dependencies?: components["schemas"]["DependencyRequest"][];
         };
@@ -2677,7 +2737,7 @@ export interface components {
             targetTable?: string;
             enabled?: boolean;
             /** @enum {string} */
-            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL" | "DAY_PARTITION";
             /** Format: date-time */
             lastRunAt?: string;
             /** @enum {string} */
@@ -2920,6 +2980,8 @@ export interface components {
             errorMessage?: string;
             importStats?: components["schemas"]["ImportStatsDto"];
             subtract?: components["schemas"]["SubtractSource"];
+            /** Format: date */
+            snapshotDay?: string;
         };
         SubtractSource: {
             /** Format: int64 */
@@ -2954,6 +3016,8 @@ export interface components {
         EstimateResponse: {
             /** Format: int64 */
             estimatedCount?: number;
+            /** Format: date */
+            snapshotDay?: string;
         };
         EstimateRequest: {
             conditions: components["schemas"]["SegmentCondition"][];
@@ -3255,7 +3319,7 @@ export interface components {
             cleanupSql?: string;
             mapping?: components["schemas"]["ColumnInfo"][];
             /** @enum {string} */
-            strategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            strategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL" | "DAY_PARTITION";
             targetExists?: boolean;
             createTableDdl?: string;
             canCreateTarget?: boolean;
@@ -3275,6 +3339,33 @@ export interface components {
             message?: string;
             /** Format: date-time */
             testedAt?: string;
+        };
+        ApiResponseImportResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["ImportResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ImportDayDto: {
+            /** Format: date */
+            day?: string;
+            /** Format: int64 */
+            rows?: number;
+            /** Format: int64 */
+            skipped?: number;
+        };
+        ImportResultDto: {
+            fileName?: string;
+            days?: components["schemas"]["ImportDayDto"][];
+            /** Format: int64 */
+            rows?: number;
+            /** Format: int64 */
+            skipped?: number;
+            ignoredColumns?: string[];
+            pruned?: string[];
         };
         EnabledRequest: {
             enabled: boolean;
@@ -3416,6 +3507,21 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ApiResponseSubscriberSnapshotDto: {
+            success?: boolean;
+            data?: components["schemas"]["SubscriberSnapshotDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        SubscriberSnapshotDto: {
+            /** Format: date */
+            day?: string;
+            /** Format: int64 */
+            rowCount?: number;
+        };
         ApiResponseListSegmentAttributeDto: {
             success?: boolean;
             data?: components["schemas"]["SegmentAttributeDto"][];
@@ -3428,7 +3534,7 @@ export interface components {
         SegmentAttributeDto: {
             field?: string;
             /** @enum {string} */
-            group?: "PROFILE" | "DEVICE" | "PACKAGE" | "USAGE" | "BALANCE" | "EVENT";
+            group?: "PROFILE" | "LOCATION" | "PACKAGE" | "USAGE" | "RECHARGE" | "BALANCE" | "DEVICE" | "SERVICE" | "EVENT";
             /** @enum {string} */
             dataType?: "STRING" | "NUMBER" | "BOOLEAN" | "DATE" | "EVENT";
             options?: string[];
@@ -3754,7 +3860,7 @@ export interface components {
             targetTable?: string;
             enabled?: boolean;
             /** @enum {string} */
-            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL";
+            loadStrategy?: "TRUNCATE_LOAD" | "APPEND_SNAPSHOT" | "APPEND_ALL" | "DAY_PARTITION";
             /** Format: date-time */
             lastRunAt?: string;
             /** @enum {string} */
@@ -3816,6 +3922,35 @@ export interface components {
             valid?: boolean;
             message?: string;
             nextRuns?: string[];
+        };
+        ApiResponseOverviewDto: {
+            success?: boolean;
+            data?: components["schemas"]["OverviewDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        DayDto: {
+            /** Format: date */
+            day?: string;
+            /** Format: int64 */
+            rowCount?: number;
+            /** Format: int64 */
+            skippedRows?: number;
+            source?: string;
+            sourceRef?: string;
+            /** Format: date-time */
+            loadedAt?: string;
+            loadedBy?: string;
+        };
+        OverviewDto: {
+            /** Format: int32 */
+            retentionDays?: number;
+            /** Format: date */
+            latestDay?: string;
+            days?: components["schemas"]["DayDto"][];
         };
         ApiResponseListRoleDef: {
             success?: boolean;
@@ -6301,6 +6436,37 @@ export interface operations {
             };
         };
     };
+    importFile_1: {
+        parameters: {
+            query?: {
+                day?: string;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseImportResultDto"];
+                };
+            };
+        };
+    };
     setEnabled: {
         parameters: {
             query?: never;
@@ -6560,6 +6726,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListSegmentMemberDto"];
+                };
+            };
+        };
+    };
+    subscriberSnapshot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSubscriberSnapshotDto"];
                 };
             };
         };
@@ -7181,6 +7371,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCronPreviewDto"];
+                };
+            };
+        };
+    };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseOverviewDto"];
                 };
             };
         };

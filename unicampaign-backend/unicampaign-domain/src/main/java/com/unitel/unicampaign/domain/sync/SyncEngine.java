@@ -8,6 +8,8 @@ import com.unitel.unicampaign.domain.sync.SyncEnums.LoadStrategy;
 import com.unitel.unicampaign.domain.sync.SyncEnums.RunBy;
 import com.unitel.unicampaign.domain.sync.SyncEnums.RunStatus;
 import com.unitel.unicampaign.domain.sync.SyncEnums.SourceType;
+import com.unitel.unicampaign.domain.subscriber.SnapshotWriter;
+import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -73,6 +75,7 @@ public class SyncEngine {
     private final SyncDependencyService dependencies;
     private final SourceConnector sources;
     private final JdbcTemplate jdbc;
+    private final SubscriberSnapshotService snapshots;
 
     /** Một cột trong câu INSERT (kể cả 2 cột meta). {@code existsInTarget} null khi bảng đích chưa có. */
     public record ColumnInfo(String name, String typeLabel, Boolean existsInTarget, boolean meta) {
@@ -113,6 +116,14 @@ public class SyncEngine {
             mapping.add(new ColumnInfo(SyncSql.META_SNAPSHOT_DATE, "DATE", exists ? Boolean.TRUE : null, true));
         }
         List<String> names = src.stream().map(SourceColumn::name).toList();
+        if (p.getLoadStrategy() == LoadStrategy.DAY_PARTITION && exists) {
+            // Ảnh chụp thuê bao: cột nguồn không có trong bảng (thông tin định danh…) bị bỏ qua, không phải lỗi
+            List<ColumnInfo> snapMapping = src.stream()
+                    .map(c -> new ColumnInfo(c.name(), c.typeLabel(), targetCols.containsKey(c.name()), false)).toList();
+            return new SqlPreview(SnapshotWriter.insertSql(names.stream().filter(targetCols::containsKey).toList()),
+                    SyncSql.cleanupSql(target, LoadStrategy.DAY_PARTITION, null, false, List.of()),
+                    snapMapping, LoadStrategy.DAY_PARTITION, true, null, false, "Bảng đích đã tồn tại");
+        }
         List<Long> stale = p.getLoadStrategy() == LoadStrategy.APPEND_ALL && hasRunId
                 ? historyRepo.findFailedAndUnsupersededRunIds(p.getId()) : List.of();
         return new SqlPreview(
@@ -353,6 +364,9 @@ public class SyncEngine {
         String target = SyncSql.normalizeTarget(p.getTargetTable());
         LoadStrategy strategy = p.getLoadStrategy();
         LocalDate snapshot = h.getSnapshotDate() != null ? h.getSnapshotDate() : today();
+        if (strategy == LoadStrategy.DAY_PARTITION) {
+            return loadSnapshot(p, h, ctx, db, sql, target);
+        }
 
         Map<String, String> targetCols = targetColumns(target);
         if (targetCols.isEmpty()) {
@@ -417,6 +431,81 @@ public class SyncEngine {
         }
     }
 
+    /**
+     * DAY_PARTITION: nạp vào ảnh chụp thuê bao qua {@link SnapshotWriter} (partition theo cột {@code day} của nguồn, ISDN
+     * chuẩn hoá, cột không có trong bảng bị bỏ qua) trong một giao dịch, rồi gỡ ngày quá hạn.
+     */
+    private long loadSnapshot(SyncProcess p, SyncRunHistory h, LoadContext ctx, DbConnection db, String sql, String target)
+            throws SQLException {
+        if (!SyncSql.SNAPSHOT_TABLE.equals(target)) {
+            throw UniCampaignException.withKey(ErrorCode.SYNC_TARGET_INVALID, "error.SYNC_TARGET_INVALID.dayPartition",
+                    "Cách nạp DAY_PARTITION chỉ dùng cho bảng " + SyncSql.SNAPSHOT_TABLE, SyncSql.SNAPSHOT_TABLE);
+        }
+        ctx.cleanupSql = SyncSql.cleanupSql(target, LoadStrategy.DAY_PARTITION, null, false, List.of());
+        DataSource ds = jdbc.getDataSource();
+        if (ds == null) {
+            throw new IllegalStateException("Không có DataSource đích");
+        }
+        Connection src = openSource(db);
+        try (src; Connection tgt = ds.getConnection()) {
+            tgt.setNetworkTimeout(Runnable::run, TARGET_NETWORK_TIMEOUT_MS);
+            prepareSource(src, db.getSourceType());
+            Statement st = sourceStatement(src);
+            ResultSet rs = sourceQuery(st, sql);
+            try (st; rs) {
+                List<SourceColumn> cols = sourceColumns(rs.getMetaData());
+                boolean autoCommit = tgt.getAutoCommit();
+                tgt.setAutoCommit(false);
+                try {
+                    SnapshotWriter w;
+                    try {
+                        w = snapshots.openWriter(tgt, cols.stream().map(SourceColumn::name).toList());
+                    } catch (IllegalArgumentException e) {
+                        throw UniCampaignException.withKey(ErrorCode.SYNC_TARGET_INVALID,
+                                "error.SYNC_TARGET_INVALID.snapshotColumns", e.getMessage(), e.getMessage());
+                    }
+                    ctx.insertSql = w.insertSql();
+                    Object[] values = new Object[cols.size()];
+                    while (next(rs)) {
+                        ctx.rows++;
+                        for (int k = 0; k < cols.size(); k++) {
+                            values[k] = read(rs, cols.get(k));
+                        }
+                        try {
+                            w.write(values);
+                        } catch (IllegalArgumentException e) {
+                            throw new RowFailure(e.getMessage());
+                        }
+                        if (ctx.rows % PROGRESS_EVERY == 0) {
+                            progress(h.getId(), ctx.rows);
+                        }
+                    }
+                    SnapshotWriter.Result r = w.finish(SnapshotWriter.Source.SYNC, p.getName(),
+                            h.getRunByUser() != null ? h.getRunByUser() : "system");
+                    tgt.commit();
+                    log.info("[SYNC] tiến trình #{} nạp ảnh chụp thuê bao: {} dòng, bỏ {} dòng, ngày {}{}", p.getId(),
+                            r.rows(), r.skipped(), r.days().stream().map(d -> d.day().toString()).toList(),
+                            w.ignoredColumns().isEmpty() ? "" : ", bỏ qua cột " + w.ignoredColumns());
+                } catch (SQLException | RuntimeException e) {
+                    try {
+                        tgt.rollback();
+                    } catch (SQLException ignored) {
+                        // giữ lỗi gốc
+                    }
+                    throw e;
+                } finally {
+                    try {
+                        tgt.setAutoCommit(autoCommit);
+                    } catch (SQLException ignored) {
+                        // kết nối trả về pool, Hikari tự đặt lại
+                    }
+                }
+            }
+        }
+        snapshots.afterLoad();
+        return ctx.rows;
+    }
+
     private void cleanup(Connection tgt, String table, LoadStrategy strategy, LocalDate snapshot, boolean hasRunId,
                          List<Long> stale) throws SQLException {
         switch (strategy) {
@@ -432,6 +521,7 @@ public class SyncEngine {
                     ps.executeUpdate();
                 }
             }
+            case DAY_PARTITION -> throw new IllegalStateException("DAY_PARTITION nạp qua loadSnapshot");
             case APPEND_ALL -> {
                 if (hasRunId && !stale.isEmpty()) {
                     try (PreparedStatement ps = tgt.prepareStatement(

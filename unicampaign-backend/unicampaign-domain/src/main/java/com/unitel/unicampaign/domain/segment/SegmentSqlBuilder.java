@@ -9,6 +9,7 @@ import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionOperator;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -47,7 +48,10 @@ public final class SegmentSqlBuilder {
             AttributeDataType.DATE, EnumSet.complementOf(EnumSet.of(ConditionOperator.IN)),
             AttributeDataType.EVENT, EnumSet.of(ConditionOperator.EQ, ConditionOperator.NEQ, ConditionOperator.IN));
 
-    static final String PROFILE_TABLE = "lads_subscriber_profile";
+    /** Ảnh chụp thuê bao theo ngày (V20). Câu đếm / dựng thêm {@code day = ?} (ngày mới nhất) trước WHERE này. */
+    public static final String PROFILE_TABLE = "lads_subscriber_snapshot";
+    /** Ngày dữ liệu trong câu xem trước — khi chạy là ngày mới nhất đã nạp xong. */
+    static final String DAY_PLACEHOLDER = ":snapshot_day";
 
     /** Mốc bắt đầu hành trình trong câu xem trước ({@link #previewJourney}) — engine bind thời điểm thật. */
     private enum Placeholder { JOURNEY_START }
@@ -64,7 +68,12 @@ public final class SegmentSqlBuilder {
 
     /** Câu SELECT tương ứng điều kiện (giá trị điền sẵn) để hiển thị. Không cần DB; điều kiện sai → 400 như {@link #build}. */
     public static String preview(List<SegmentCondition> conditions) {
-        return "SELECT isdn\nFROM " + PROFILE_TABLE + "\nWHERE " + build(conditions).readable();
+        return selectPreview(build(conditions).readable());
+    }
+
+    private static String selectPreview(String readable) {
+        return "SELECT isdn\nFROM " + PROFILE_TABLE + "\nWHERE day = " + DAY_PLACEHOLDER + "  -- ngày dữ liệu mới nhất\n  AND ("
+                + readable.replace("\n", "\n  ") + ")";
     }
 
     public static SqlFilter build(List<SegmentCondition> conditions) {
@@ -83,7 +92,7 @@ public final class SegmentSqlBuilder {
 
     /** Câu SELECT của điều kiện hành trình để hiển thị; mốc bắt đầu hành trình hiện thành {@code :journey_start}. */
     public static String previewJourney(List<SegmentCondition> conditions) {
-        return "SELECT isdn\nFROM " + PROFILE_TABLE + "\nWHERE " + build(conditions, true, Placeholder.JOURNEY_START, "conditions").readable();
+        return selectPreview(build(conditions, true, Placeholder.JOURNEY_START, "conditions").readable());
     }
 
     /**
@@ -222,7 +231,8 @@ public final class SegmentSqlBuilder {
     }
 
     private static String expression(SegmentAttribute a, ConditionOperator op, SegmentCondition c, List<Object> params) {
-        String col = a.field();
+        // Thuộc tính ngày có thể là cột TIMESTAMPTZ (vd active_datetime): so theo ngày (giờ phiên = giờ Lào)
+        String col = a.dataType() == AttributeDataType.DATE ? a.field() + "::date" : a.field();
         switch (op) {
             case IS_NULL:
                 return col + " IS NULL";
@@ -278,7 +288,13 @@ public final class SegmentSqlBuilder {
                 case "false" -> Boolean.FALSE;
                 default -> throw new IllegalArgumentException(v);
             };
-            case DATE -> LocalDate.parse(v);
+            case DATE -> {
+                try {
+                    yield LocalDate.parse(v);   // yyyy-MM-dd
+                } catch (DateTimeParseException e) {
+                    throw new IllegalArgumentException(v, e);
+                }
+            }
             case STRING, EVENT -> {
                 if (v.length() > MAX_STRING) {
                     throw new IllegalArgumentException("too long");

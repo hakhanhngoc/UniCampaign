@@ -1,5 +1,8 @@
 package com.unitel.unicampaign.domain.segment;
 
+import java.time.LocalDate;
+import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
+import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder.SqlFilter;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
@@ -52,6 +55,7 @@ public class SegmentService {
 
     private final SegmentRepository repo;
     private final SegmentMemberStore members;
+    private final SubscriberSnapshotService snapshots;
     private final ApplicationEventPublisher events;
 
     /** Chiến dịch đã kết thúc — không cản lưu trữ tệp (SRS BR-10.3). */
@@ -206,9 +210,15 @@ public class SegmentService {
         return s;
     }
 
+    /** Ước tính trên ngày dữ liệu mới nhất; {@code snapshotDay} null = chưa nạp ngày nào (đếm 0). */
+    public record Estimate(long count, LocalDate snapshotDay) {
+    }
+
     @Transactional(readOnly = true)
-    public long estimate(List<SegmentCondition> conditions) {
-        return members.countProfiles(SegmentSqlBuilder.build(conditions));
+    public Estimate estimate(List<SegmentCondition> conditions) {
+        SqlFilter filter = SegmentSqlBuilder.build(conditions);
+        LocalDate day = snapshots.latestDay().orElse(null);
+        return new Estimate(members.countProfiles(filter, day), day);
     }
 
     /** Câu SQL của điều kiện lọc (giá trị điền sẵn) để người dùng xem — không chạm DB nên dùng được cả khi DB chết. */
@@ -321,8 +331,14 @@ public class SegmentService {
         if (s == null || s.getStatus() != SegmentStatus.BUILDING || !BUILT_TYPES.contains(s.getType())) {
             return;
         }
-        int n = s.getType() == SegmentType.SUBTRACT ? buildSubtract(s)
-                : members.materialize(segmentId, SegmentSqlBuilder.build(s.getConditions()));
+        int n;
+        if (s.getType() == SegmentType.SUBTRACT) {
+            n = buildSubtract(s);
+        } else {
+            LocalDate day = snapshots.latestDay().orElse(null);
+            n = members.materialize(segmentId, SegmentSqlBuilder.build(s.getConditions()), day);
+            s.setSnapshotDay(day);
+        }
         s.setTotalUsers(n);
         s.setStatus(SegmentStatus.READY);
         s.setErrorMessage(null);

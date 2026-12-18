@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.api.segment;
 
+import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
 import com.unitel.unicampaign.api.common.ApiPaths;
 import com.unitel.unicampaign.api.common.ApiResponse;
 import com.unitel.unicampaign.api.common.CurrentUser;
@@ -15,6 +16,7 @@ import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentAttributeDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentMemberDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubscriberSnapshotDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractEstimateRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractSegmentRequest;
 import com.unitel.unicampaign.domain.audit.Auditable;
@@ -70,17 +72,39 @@ public class SegmentController {
 
     private final SegmentService service;
     private final WorkspaceContext workspace;
+    private final SubscriberSnapshotService snapshots;
 
     @GetMapping("/segment-attributes")
     @Operation(summary = "Danh sách thuộc tính lọc tệp QUERY",
-            description = "scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng "
+            description = "Cột của ảnh chụp thuê bao (lads_subscriber_snapshot). options: tối đa 200 giá trị phổ biến nhất "
+                    + "của ngày dữ liệu mới nhất cho thuộc tính dạng danh sách (tỉnh, gói…); chưa có dữ liệu → không có options. "
+                    + "scope=JOURNEY: thêm thuộc tính sự kiện (group / dataType EVENT, vd vas_registered) — chỉ dùng "
                     + "cho điều kiện hành trình chiến dịch (điều kiện gửi từng bước, điều kiện đạt mục tiêu).")
     public ApiResponse<List<SegmentAttributeDto>> attributes(@RequestParam(required = false) String scope) {
-        Stream<SegmentAttributeDto> attrs = Arrays.stream(SegmentAttribute.values()).map(SegmentAttributeDto::from);
+        Map<String, List<String>> options;
+        try {
+            options = snapshots.latestOptions();
+        } catch (RuntimeException e) {
+            options = Map.of();                         // CSDL chưa sẵn sàng: vẫn trả danh sách thuộc tính, nhập tự do
+        }
+        Map<String, List<String>> opts = options;
+        Stream<SegmentAttributeDto> attrs = Arrays.stream(SegmentAttribute.values())
+                .map(a -> SegmentAttributeDto.from(a, opts.get(a.field())));
         if ("JOURNEY".equalsIgnoreCase(scope)) {
             attrs = Stream.concat(attrs, Arrays.stream(EventAttribute.values()).map(SegmentAttributeDto::from));
         }
         return ApiResponse.ok(attrs.toList());
+    }
+
+    @GetMapping("/segments/subscriber-snapshot")
+    @PreAuthorize("@perm.has('SEGMENT_VIEW') or @perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Nguồn dữ liệu của tệp Từ thuộc tính",
+            description = "Ngày ảnh chụp thuê bao mới nhất mà ước tính / dựng tệp đọc, và số thuê bao của ngày đó. "
+                    + "Chưa có dữ liệu → day, rowCount null (ước tính và dựng tệp ra 0).")
+    public ApiResponse<SubscriberSnapshotDto> subscriberSnapshot() {
+        return ApiResponse.ok(snapshots.latest()
+                .map(d -> new SubscriberSnapshotDto(d.day(), d.rowCount()))
+                .orElse(new SubscriberSnapshotDto(null, null)));
     }
 
     @GetMapping("/segments")
@@ -172,10 +196,12 @@ public class SegmentController {
 
     @PostMapping("/segments/estimate")
     @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
-    @Operation(summary = "Ước tính số thuê bao thoả điều kiện")
+    @Operation(summary = "Ước tính số thuê bao thoả điều kiện",
+            description = "Đếm trên ngày dữ liệu thuê bao mới nhất (snapshotDay); chưa nạp ngày nào → 0, không có snapshotDay.")
     public ApiResponse<EstimateResponse> estimate(@Valid @RequestBody EstimateRequest req) {
         workspace.requireWorkspaceId();
-        return ApiResponse.ok(new EstimateResponse(service.estimate(req.conditions())));
+        SegmentService.Estimate e = service.estimate(req.conditions());
+        return ApiResponse.ok(new EstimateResponse(e.count(), e.snapshotDay()));
     }
 
     @PostMapping("/segments/subtract")
@@ -203,8 +229,8 @@ public class SegmentController {
     @PostMapping("/segments/sql-preview")
     @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
     @Operation(summary = "Xem câu SQL của điều kiện lọc",
-            description = "Cùng body với /segments/estimate. Trả câu SELECT trên LADS_SUBSCRIBER_PROFILE với giá trị điền "
-                    + "sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.")
+            description = "Cùng body với /segments/estimate. Trả câu SELECT trên lads_subscriber_snapshot (ngày dữ liệu mới nhất hiện là "
+                    + ":snapshot_day) với giá trị điền sẵn để đọc — khi chạy thật BE luôn bind tham số. Không truy vấn DB. Điều kiện sai → 400 kèm từng trường.")
     public ApiResponse<SqlPreviewResponse> sqlPreview(@Valid @RequestBody EstimateRequest req) {
         workspace.requireWorkspaceId();
         return ApiResponse.ok(new SqlPreviewResponse(service.previewSql(req.conditions())));

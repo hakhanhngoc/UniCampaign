@@ -96,7 +96,8 @@
     "adminRoles": "Phân quyền",
     "adminSending": "Cấu hình gửi tin",
     "systemDashboard": "Tổng quan hệ thống",
-    "sync": "Đồng bộ dữ liệu"
+    "sync": "Đồng bộ dữ liệu",
+    "subscriberData": "Dữ liệu thuê bao"
   },
   "layout": {
     "workspace": "Workspace",
@@ -260,14 +261,14 @@
     "province_code_active": "Tỉnh kích hoạt",
     "customer_age": "Tuổi khách hàng",
     "gender": "Giới tính",
-    "tenure": "Tuổi thuê bao (tháng)",
+    "tenure": "Tuổi thuê bao (ngày)",
     "act_status": "Trạng thái 2 chiều",
     "device_type": "Loại thiết bị",
-    "infras_data_4g": "Hỗ trợ 4G",
+    "infras_data_4g": "Data trên hạ tầng 4G",
     "is_smartphone": "Smartphone",
     "real_package_data": "Gói data hiện tại",
     "data_package": "Chu kỳ gói data",
-    "g_volume": "Lưu lượng data (GB)",
+    "g_volume": "Lưu lượng data",
     "t_org_charge": "Cước gốc (Kip)",
     "laostv_total_volume": "Lưu lượng LaoTV (MB)",
     "login_superapp": "Số lần login Super App",
@@ -276,11 +277,47 @@
     "province": "Tỉnh",
     "package": "Gói cước",
     "g_volume_gb": "Data (GB)",
-    "vas_registered": "Đăng ký gói VAS (kể từ khi vào chiến dịch)"
+    "vas_registered": "Đăng ký gói VAS (kể từ khi vào chiến dịch)",
+    "sub_type": "Loại thuê bao",
+    "cust_type_id": "Loại khách hàng",
+    "type_of_sim": "Loại SIM",
+    "active_datetime": "Ngày kích hoạt",
+    "is_register": "Đã đăng ký thông tin",
+    "district_code_active": "Huyện kích hoạt",
+    "area_type_active": "Loại khu vực kích hoạt",
+    "province_code_home": "Tỉnh cư trú",
+    "province_code_reg": "Tỉnh đăng ký",
+    "bts_code_active": "Trạm BTS kích hoạt",
+    "product_code": "Gói cước chính",
+    "num_register_day": "Số ngày đăng ký gói",
+    "g_register_times": "Số lần đăng ký gói data",
+    "g_register_charge": "Cước đăng ký gói data (Kip)",
+    "num_usage_day": "Số ngày phát sinh sử dụng",
+    "num_usage_day_4g": "Số ngày dùng 4G",
+    "num_usage_day_5g": "Số ngày dùng 5G",
+    "t_tot_charge": "Tổng cước (Kip)",
+    "v_tot_charge": "Cước thoại (Kip)",
+    "v_duration": "Thời lượng gọi",
+    "v_times": "Số cuộc gọi",
+    "s_tot_charge": "Cước SMS (Kip)",
+    "s_times": "Số SMS",
+    "vas_org_charge": "Cước VAS gốc (Kip)",
+    "is_15c3d": "Thuê bao 15c3d",
+    "calling_flag": "Có phát sinh cuộc gọi",
+    "re_amount": "Số tiền nạp (Kip)",
+    "re_times": "Số lần nạp tiền",
+    "digital_topup": "Nạp tiền qua kênh số",
+    "balance_promotion": "Số dư TK khuyến mại",
+    "type_of_device": "Loại thiết bị",
+    "brand": "Hãng thiết bị",
+    "infras_data_5g": "Data trên hạ tầng 5G",
+    "volte": "Dùng VoLTE"
   },
   "condition": {
     "packagePh": "Mã gói, vd 10K6S",
-    "sqlNote": "Thuộc tính sự kiện đọc bảng lads_stg_f013 (đồng bộ từ f013_vas_month_stream); :journey_start = lúc thuê bao vào hành trình."
+    "sqlNote": "Thuộc tính sự kiện đọc bảng lads_stg_f013 (đồng bộ từ f013_vas_month_stream); :journey_start = lúc thuê bao vào hành trình.",
+    "from": "Từ",
+    "to": "Đến"
   },
   "login": {
     "title": "Đăng nhập",
@@ -777,7 +814,7 @@
       "formula": "Phép trừ tệp (A − B)",
       "snapshotNote": "Tên tệp ghi lúc tạo hoặc tạo lại. Danh sách khách hàng không tự cập nhật khi tệp A / B thay đổi."
     },
-    "sourceNote": "Nguồn: all_report_stl_new (OCS) — snapshot ngày gần nhất",
+    "sourceNote": "Nguồn: ảnh chụp thuê bao ngày mới nhất (all_report_stl_new)",
     "where": "NẾU",
     "addCondition": "Thêm điều kiện",
     "estimate": "Ước tính",
@@ -827,7 +864,10 @@
     "rebuildStarted": "“{{name}}” — hệ thống đang dựng lại",
     "viewFailure": "Xem lý do lỗi",
     "archivedTitle": "Tệp đã lưu trữ",
-    "archivedDesc": "Tệp không chọn được khi tạo chiến dịch mới nhưng vẫn giữ liên kết với báo cáo của các chiến dịch cũ."
+    "archivedDesc": "Tệp không chọn được khi tạo chiến dịch mới nhưng vẫn giữ liên kết với báo cáo của các chiến dịch cũ.",
+    "sourceNoteDay": "Nguồn: dữ liệu thuê bao ngày {{day}} ({{count}} thuê bao) — ước tính và dựng tệp theo ngày này",
+    "noSnapshot": "Chưa có dữ liệu thuê bao — mọi ước tính sẽ ra 0. SUPER_ADMIN cần đồng bộ hoặc tải lên ở mục Dữ liệu thuê bao.",
+    "snapshotDay": "Dữ liệu ngày"
   },
   "workspace": {
     "name": "Tên workspace",
@@ -955,7 +995,8 @@
     "SYNC_PROCESS": "Tiến trình đồng bộ",
     "SYNC_DEPENDENCY": "Phụ thuộc đồng bộ",
     "SYNC_TARGET_TABLE": "Bảng đích đồng bộ",
-    "SYNC_RUN": "Lịch sử đồng bộ"
+    "SYNC_RUN": "Lịch sử đồng bộ",
+    "SUBSCRIBER_SNAPSHOT": "Dữ liệu thuê bao"
   },
   "adminWs": {
     "desc": "Tạo workspace cho từng phòng ban và gán chủ sở hữu.",
@@ -1334,7 +1375,9 @@
       "APPEND_ALL": "Nạp thêm (luỹ kế)",
       "TRUNCATE_LOAD_desc": "Xoá hết rồi nạp lại trong một transaction — nơi đọc vẫn thấy dữ liệu cũ cho tới khi nạp xong. Hợp với bảng hồ sơ thuê bao.",
       "APPEND_SNAPSHOT_desc": "Thay các dòng có snapshot_date = ngày chạy, giữ lịch sử các ngày trước. Bảng đích cần cột snapshot_date.",
-      "APPEND_ALL_desc": "Chỉ thêm dòng mới (luỹ kế); dữ liệu dở dang của lần chạy lỗi trước được dọn qua cột run_id."
+      "APPEND_ALL_desc": "Chỉ thêm dòng mới (luỹ kế); dữ liệu dở dang của lần chạy lỗi trước được dọn qua cột run_id.",
+      "DAY_PARTITION": "Ảnh chụp thuê bao theo ngày",
+      "DAY_PARTITION_desc": "Mỗi ngày có trong kết quả (cột day) thay toàn bộ dữ liệu của ngày đó, trong cùng một transaction; chỉ giữ số ngày gần nhất theo cấu hình. Chỉ dùng cho bảng lads_subscriber_snapshot."
     },
     "neverRun": "Chưa chạy",
     "allLastStatus": "Mọi kết quả",
@@ -1427,7 +1470,8 @@
       "effect": {
         "TRUNCATE_LOAD": "Toàn bộ dữ liệu bảng {{table}} sẽ được thay bằng kết quả câu SELECT (trong một transaction — lỗi thì giữ nguyên dữ liệu cũ).",
         "APPEND_SNAPSHOT": "Các dòng của ngày dữ liệu này trong bảng {{table}} sẽ được thay mới; các ngày khác giữ nguyên.",
-        "APPEND_ALL": "Kết quả câu SELECT sẽ được nạp thêm vào bảng {{table}} (luỹ kế)."
+        "APPEND_ALL": "Kết quả câu SELECT sẽ được nạp thêm vào bảng {{table}} (luỹ kế).",
+        "DAY_PARTITION": "Mỗi ngày dữ liệu (cột day) có trong kết quả câu SELECT sẽ thay toàn bộ dữ liệu của ngày đó trong bảng {{table}}; các ngày khác giữ nguyên, ngày quá số ngày giữ lại bị xoá."
       },
       "forceWarn": "Chạy ép buộc bỏ qua kiểm tra phụ thuộc và thay lần chạy đang treo (nếu có). Chỉ dùng khi chắc chắn dữ liệu nguồn đã sẵn sàng.",
       "forceTitle": "Bỏ qua kiểm tra phụ thuộc, thay lần chạy đang treo",
@@ -1479,7 +1523,6 @@
       "strategy": "Cách nạp",
       "schedule": "Lịch chạy",
       "rowsLast": "Số dòng lần thành công gần nhất",
-      "profileTable": "Hồ sơ thuê bao",
       "sqlCommand": "Câu SQL nguồn",
       "recentRuns": "5 lần chạy gần nhất",
       "noRuns": "Chưa chạy lần nào",
@@ -1491,13 +1534,15 @@
       "noDatabases": "Chưa có CSDL nguồn nào.",
       "sqlHint": "Chỉ SELECT hoặc WITH … SELECT. Tên cột / alias phải trùng tên cột của bảng đích; run_id và snapshot_date do hệ thống tự ghi.",
       "previewAfterSave": "Sau khi lưu, dùng “Xem trước SQL” ở trang chi tiết để kiểm tra ánh xạ cột với bảng đích.",
-      "targetHint": "Bảng PostgreSQL trong UniCampaign (chữ thường, số, dấu _; tối đa 63 ký tự). Không ghi được vào bảng hệ thống lads_* — trừ lads_subscriber_profile và lads_stg_*. Bảng chưa có thì tạo từ “Xem trước SQL”.",
-      "useProfileTable": "Nạp vào hồ sơ thuê bao",
-      "profileNote": "lads_subscriber_profile là bảng hồ sơ thuê bao mà tệp khách hàng dạng điều kiện (QUERY) đọc. Nên dùng cách nạp “Thay toàn bộ”; đặt alias cột SELECT theo các cột:",
+      "targetHint": "Bảng PostgreSQL trong UniCampaign (chữ thường, số, dấu _; tối đa 63 ký tự). Không ghi được vào bảng hệ thống lads_* — trừ lads_subscriber_snapshot và lads_stg_*. Bảng chưa có thì tạo từ “Xem trước SQL”.",
       "snapshotNeedsColumn": "Bảng đích phải có cột snapshot_date (bảng tạo bằng “Tạo bảng đích” đã có sẵn run_id và snapshot_date).",
       "enabledLabel": "Bật lịch chạy",
       "enabledHint": "Tắt = không chạy theo lịch; vẫn chạy tay được.",
-      "createdHint": "Mở “Xem trước SQL” để kiểm tra cột và tạo bảng đích nếu chưa có."
+      "createdHint": "Mở “Xem trước SQL” để kiểm tra cột và tạo bảng đích nếu chưa có.",
+      "useSnapshotTable": "Nạp vào dữ liệu thuê bao",
+      "snapshotTableNote": "lads_subscriber_snapshot là ảnh chụp thuê bao theo ngày mà tệp khách hàng Từ thuộc tính đọc. Câu SELECT cần cột day (yyyyMMdd) và isdn; cột trùng tên cột bảng được nạp, cột khác (thông tin định danh…) bị bỏ qua. Nên lọc một ngày, ví dụ:",
+      "snapshotDaysLink": "Xem các ngày đã nạp ở Dữ liệu thuê bao",
+      "snapshotTable": "Dữ liệu thuê bao"
     },
     "db": {
       "add": "Thêm CSDL nguồn",
@@ -1594,7 +1639,9 @@
       "meta": "tự ghi",
       "metaTitle": "Cột do hệ thống ghi (mã lần chạy / ngày dữ liệu)",
       "cleanupSql": "Câu dọn trước khi nạp",
-      "insertSql": "Câu INSERT"
+      "insertSql": "Câu INSERT",
+      "skippedCols": "Các cột sau không có trong bảng nên được bỏ qua (không lưu): {{cols}}",
+      "skipped": "Bỏ qua"
     },
     "history": {
       "col": {
@@ -1742,10 +1789,69 @@
       "goalCategoryCreate": "Thêm mục tiêu chuẩn",
       "goalCategoryUpdate": "Cập nhật mục tiêu chuẩn",
       "goalCategoryEnable": "Bật mục tiêu chuẩn",
-      "goalCategoryDisable": "Tắt mục tiêu chuẩn"
+      "goalCategoryDisable": "Tắt mục tiêu chuẩn",
+      "subscriberImport": "Tải dữ liệu thuê bao"
     }
   },
   "validation": {
     "phone": "Số điện thoại gồm 8–15 chữ số, chỉ dùng chữ số, dấu + ở đầu, khoảng trắng và - ( ) ."
+  },
+  "attrGroup": {
+    "PROFILE": "Hồ sơ",
+    "LOCATION": "Vị trí",
+    "PACKAGE": "Gói cước",
+    "USAGE": "Sử dụng",
+    "RECHARGE": "Nạp tiền",
+    "BALANCE": "Số dư",
+    "DEVICE": "Thiết bị",
+    "SERVICE": "Dịch vụ số",
+    "EVENT": "Sự kiện"
+  },
+  "subscriberData": {
+    "desc": "Ảnh chụp thuê bao theo ngày (nguồn OCS all_report_stl_new) mà tệp khách hàng Từ thuộc tính đọc. Nạp tự động bằng tiến trình đồng bộ hoặc tải file CSV lên.",
+    "none": "Chưa có",
+    "days_one": "{{count}} ngày",
+    "days_other": "{{count}} ngày",
+    "stat": {
+      "latestDay": "Ngày dữ liệu đang dùng",
+      "latestDayHint": "Tệp khách hàng ước tính và dựng theo ngày này",
+      "rows": "Thuê bao ngày đó",
+      "retention": "Số ngày giữ lại",
+      "retentionHint": "Ngày cũ hơn tự xoá sau mỗi lần nạp"
+    },
+    "uploadTitle": "Tải file lên",
+    "uploadDesc": "File .csv hoặc .csv.gz (UTF-8), dòng đầu là tên cột như bảng nguồn all_report_stl_new. Cần cột isdn và cột day (yyyyMMdd); cột thông tin định danh (tên, địa chỉ, IMSI…) không được lưu. Tải lại một ngày đã có sẽ thay toàn bộ dữ liệu ngày đó.",
+    "dropFile": "Kéo thả file vào đây hoặc bấm để chọn",
+    "fileRule": ".csv hoặc .csv.gz · tối đa 10 MB (file lớn hơn hãy nén .csv.gz)",
+    "fileType": "Chỉ nhận file .csv hoặc .csv.gz",
+    "tooLarge": "File quá 10 MB — nén thành .csv.gz rồi tải lại, hoặc nạp bằng tiến trình đồng bộ",
+    "day": "Ngày dữ liệu",
+    "dayHint": "Chỉ dùng khi file không có cột day",
+    "upload": "Tải lên",
+    "uploading": "Đang nạp dữ liệu — file lớn có thể mất vài phút…",
+    "uploaded": "{{rows}} thuê bao, ngày {{days}}",
+    "result": "“{{file}}”: nạp {{rows}} thuê bao, bỏ qua {{skipped}} dòng",
+    "resultDay": "Ngày {{day}}: {{rows}} thuê bao, bỏ qua {{skipped}} dòng (ISDN sai hoặc trùng)",
+    "ignored_one": "Bỏ qua {{count}} cột không lưu:",
+    "ignored_other": "Bỏ qua {{count}} cột không lưu:",
+    "pruned": "Đã xoá ngày cũ quá số ngày giữ lại: {{days}}",
+    "daysTitle": "Các ngày đã nạp",
+    "daysDesc": "Mới nhất trước. Tệp khách hàng chỉ đọc ngày mới nhất.",
+    "inUse": "Đang dùng",
+    "col": {
+      "day": "Ngày dữ liệu",
+      "rows": "Số thuê bao",
+      "skipped": "Dòng bỏ qua",
+      "source": "Nguồn",
+      "loadedAt": "Nạp lúc",
+      "loadedBy": "Người nạp"
+    },
+    "source": {
+      "SYNC": "Đồng bộ",
+      "UPLOAD": "Tải lên"
+    },
+    "emptyTitle": "Chưa có dữ liệu thuê bao",
+    "emptyDesc": "Tệp khách hàng Từ thuộc tính sẽ ra 0 cho tới khi có dữ liệu. Tạo tiến trình đồng bộ vào bảng lads_subscriber_snapshot hoặc tải file lên.",
+    "createSync": "Tạo tiến trình đồng bộ"
   }
 }

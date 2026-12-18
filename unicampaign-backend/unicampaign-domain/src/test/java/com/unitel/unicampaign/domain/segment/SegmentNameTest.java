@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.segment;
 
+import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.ConditionJoin;
@@ -40,13 +41,15 @@ class SegmentNameTest {
     @Mock
     SegmentMemberStore members;
     @Mock
+    SubscriberSnapshotService snapshots;
+    @Mock
     ApplicationEventPublisher events;
 
     SegmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new SegmentService(repo, members, events);
+        service = new SegmentService(repo, members, snapshots, events);
         when(repo.save(any(Segment.class))).thenAnswer(inv -> {
             Segment s = inv.getArgument(0);
             s.setId(99L);

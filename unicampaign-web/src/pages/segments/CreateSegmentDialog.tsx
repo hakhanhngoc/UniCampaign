@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { fmtNumber } from '@/lib/format'
 import { SEGMENT_NAME_MAX } from '@/lib/validation'
 import { cn } from '@/lib/utils'
+import { SnapshotSourceNote } from './SnapshotSourceNote'
 import { SubtractSegmentPanel, type SegRef } from './SubtractSegmentPanel'
 
 export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -133,7 +134,7 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
           </TabsList>
           <TabsContent value="QUERY" className="mt-4">
             <div className="rounded-xl border bg-muted/30 p-3">
-              <div className="mb-2 px-1 text-xs text-muted-foreground">{t('segment.sourceNote')}</div>
+              <SnapshotSourceNote />
               <ConditionRows
                 conditions={conds}
                 onChange={(c) => {

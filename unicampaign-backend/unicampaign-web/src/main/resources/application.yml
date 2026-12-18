@@ -109,6 +109,9 @@ unicampaign:
     send-timeout: PT15S
     # Gốc Graph API của WhatsApp Cloud API (kiểm tra kết nối brand WhatsApp, chỉ đọc thông tin số)
     whatsapp-graph-url: ${UNICAMPAIGN_WHATSAPP_GRAPH_URL:https://graph.facebook.com}
+  # Ảnh chụp thuê bao hằng ngày (V20): số ngày mới nhất được giữ, ngày cũ hơn bị gỡ partition sau mỗi lần nạp
+  subscriber-snapshot:
+    retention-days: ${UNICAMPAIGN_SUBSCRIBER_RETENTION_DAYS:7}
   # SSO VSA (CAS 2.0) — tắt mặc định
   vsa:
     enabled: ${UNICAMPAIGN_VSA_ENABLED:false}

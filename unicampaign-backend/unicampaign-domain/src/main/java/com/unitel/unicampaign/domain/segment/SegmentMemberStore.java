@@ -6,12 +6,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Truy cập LADS_SEGMENT_MEMBER / LADS_SUBSCRIBER_PROFILE bằng JDBC (nạp hàng loạt, INSERT … SELECT) — JPA không
+ * Truy cập LADS_SEGMENT_MEMBER / LADS_SUBSCRIBER_SNAPSHOT bằng JDBC (nạp hàng loạt, INSERT … SELECT) — JPA không
  * hợp với bảng có thể lên hàng triệu dòng. WHERE nhận từ {@link SegmentSqlBuilder} (chỉ cột trong danh sách trắng).
  */
 @Component
@@ -37,21 +38,31 @@ public class SegmentMemberStore {
         }
     }
 
-    /** Số thuê bao thoả điều kiện (ước tính trước khi tạo tệp). */
-    public long countProfiles(SqlFilter filter) {
-        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_subscriber_profile WHERE " + filter.where(),
-                Long.class, filter.params().toArray());
+    /** Số thuê bao của ngày {@code day} thoả điều kiện (ước tính trước khi tạo tệp). Chưa có ngày nào → 0. */
+    public long countProfiles(SqlFilter filter, LocalDate day) {
+        if (day == null) {
+            return 0;
+        }
+        List<Object> args = new ArrayList<>(filter.params().size() + 1);
+        args.add(day);
+        args.addAll(filter.params());
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + SegmentSqlBuilder.PROFILE_TABLE + " WHERE day = ? AND ("
+                + filter.where() + ")", Long.class, args.toArray());
         return n == null ? 0 : n;
     }
 
-    /** Chụp lại danh sách thuê bao thoả điều kiện vào tệp (xoá bản cũ trước). Trả số dòng đã nạp. */
-    public int materialize(long segmentId, SqlFilter filter) {
+    /** Chụp lại thuê bao của ngày {@code day} thoả điều kiện vào tệp (xoá bản cũ trước). Trả số dòng đã nạp. */
+    public int materialize(long segmentId, SqlFilter filter, LocalDate day) {
         jdbc.update("DELETE FROM lads_segment_member WHERE segment_id = ?", segmentId);
-        List<Object> args = new ArrayList<>(filter.params().size() + 1);
+        if (day == null) {
+            return 0;
+        }
+        List<Object> args = new ArrayList<>(filter.params().size() + 2);
         args.add(segmentId);
+        args.add(day);
         args.addAll(filter.params());
-        return jdbc.update("INSERT INTO lads_segment_member (segment_id, isdn) SELECT ?, isdn FROM lads_subscriber_profile WHERE "
-                + filter.where(), args.toArray());
+        return jdbc.update("INSERT INTO lads_segment_member (segment_id, isdn) SELECT ?, isdn FROM "
+                + SegmentSqlBuilder.PROFILE_TABLE + " WHERE day = ? AND (" + filter.where() + ")", args.toArray());
     }
 
     /** Số thuê bao của tệp {@code baseId} không thuộc tệp nào trong {@code excludeIds} (ước tính phép trừ tệp A − B). */
@@ -88,10 +99,11 @@ public class SegmentMemberStore {
         return n == null ? 0 : n;
     }
 
-    /** Trang thành viên kèm vài thuộc tính hồ sơ (nếu thuê bao có trong LADS_SUBSCRIBER_PROFILE). */
+    /** Trang thành viên kèm vài thuộc tính của ngày dữ liệu mới nhất (nếu thuê bao có trong ảnh chụp ngày đó). */
     public List<MemberRow> page(long segmentId, int offset, int limit) {
         return jdbc.query("SELECT m.isdn, p.province_code_active, p.real_package_data, p.g_volume "
-                        + "FROM lads_segment_member m LEFT JOIN lads_subscriber_profile p ON p.isdn = m.isdn "
+                        + "FROM lads_segment_member m LEFT JOIN " + SegmentSqlBuilder.PROFILE_TABLE + " p "
+                        + "ON p.day = (SELECT MAX(day) FROM lads_subscriber_snapshot_day) AND p.isdn = m.isdn "
                         + "WHERE m.segment_id = ? ORDER BY m.isdn LIMIT ? OFFSET ?",
                 (rs, i) -> new MemberRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)),
                 segmentId, limit, offset);

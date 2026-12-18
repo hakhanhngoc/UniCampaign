@@ -30,8 +30,11 @@ export const RUN_TONE: Record<SyncRunStatus, BadgeVariant> = {
   BLOCKED: 'warning',
 }
 
-/** Bảng hồ sơ thuê bao mà tệp khách hàng dạng QUERY đọc — đích chính của đồng bộ OCS. */
-export const SUBSCRIBER_PROFILE_TABLE = 'lads_subscriber_profile'
+/**
+ * Bảng ảnh chụp thuê bao theo ngày mà tệp khách hàng Từ thuộc tính đọc — đích chính của đồng bộ OCS all_report_stl_new.
+ * Chỉ nạp bằng DAY_PARTITION (BE bắt buộc).
+ */
+export const SUBSCRIBER_SNAPSHOT_TABLE = 'lads_subscriber_snapshot'
 
 // ───────────── Cron (cú pháp Quartz: giây phút giờ ngày tháng thứ [năm], giờ Lào) ─────────────
 export type CronMode = 'MANUAL' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'MINUTES' | 'HOURS' | 'CUSTOM'

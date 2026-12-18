@@ -19,9 +19,11 @@ class SyncSqlTest {
     @DisplayName("Bảng đích: đưa về chữ thường; sai cú pháp hoặc bảng hệ thống lads_* → 400 SYNC_TARGET_INVALID")
     void targetTable() {
         assertThat(SyncSql.normalizeTarget("  STG_All_Report ")).isEqualTo("stg_all_report");
-        assertThat(SyncSql.normalizeTarget("LADS_SUBSCRIBER_PROFILE")).isEqualTo("lads_subscriber_profile");
+        assertThat(SyncSql.normalizeTarget("LADS_SUBSCRIBER_SNAPSHOT")).isEqualTo("lads_subscriber_snapshot");
         assertThat(SyncSql.normalizeTarget("lads_stg_ocs")).isEqualTo("lads_stg_ocs");
-        for (String bad : new String[]{"lads_user", "LADS_FLYWAY_HISTORY", "lads_sync_process"}) {
+        // bảng hồ sơ cũ (V3) không còn là đích; bảng con theo ngày của ảnh chụp cũng được bảo vệ
+        for (String bad : new String[]{"lads_user", "LADS_FLYWAY_HISTORY", "lads_sync_process", "lads_subscriber_profile",
+                "lads_subscriber_snapshot_d20260701", "lads_subscriber_snapshot_day"}) {
             assertThatThrownBy(() -> SyncSql.normalizeTarget(bad))
                     .isInstanceOfSatisfying(UniCampaignException.class, e -> {
                         assertThat(e.getCode()).isEqualTo(ErrorCode.SYNC_TARGET_INVALID);
@@ -74,6 +76,7 @@ class SyncSqlTest {
                 .isEqualTo("DELETE FROM t WHERE run_id IN (7, 9)");
         assertThat(SyncSql.cleanupSql("t", LoadStrategy.APPEND_ALL, d, true, List.of())).startsWith("-- ");
         assertThat(SyncSql.cleanupSql("t", LoadStrategy.APPEND_ALL, d, false, List.of(7L))).startsWith("-- ");
+        assertThat(SyncSql.cleanupSql("t", LoadStrategy.DAY_PARTITION, null, false, List.of())).startsWith("DELETE FROM t WHERE day = ?");
     }
 
     @Test

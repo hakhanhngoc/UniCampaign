@@ -51,7 +51,11 @@ class SyncProcessServiceTest {
     static final String SQL = "SELECT isdn, act_status, g_volume FROM all_report_stl_new";
 
     static SyncProcessInput input(String sql, String target, String cron) {
-        return new SyncProcessInput("OCS hồ sơ thuê bao", 1L, sql, target, cron, LoadStrategy.TRUNCATE_LOAD, true, List.of());
+        return input(sql, target, cron, LoadStrategy.TRUNCATE_LOAD);
+    }
+
+    static SyncProcessInput input(String sql, String target, String cron, LoadStrategy strategy) {
+        return new SyncProcessInput("OCS hồ sơ thuê bao", 1L, sql, target, cron, strategy, true, List.of());
     }
 
     static DbConnection db(boolean archived) {
@@ -72,8 +76,10 @@ class SyncProcessServiceTest {
             p.setId(9L);
             return p;
         });
-        SyncProcess p = service.create(input(SQL + " ;", " LADS_SUBSCRIBER_PROFILE ", "0 0 9 3 * ?"), "superadmin");
-        assertThat(p.getTargetTable()).isEqualTo("lads_subscriber_profile");
+        SyncProcess p = service.create(input(SQL + " ;", " LADS_SUBSCRIBER_SNAPSHOT ", "0 0 9 3 * ?",
+                LoadStrategy.DAY_PARTITION), "superadmin");
+        assertThat(p.getTargetTable()).isEqualTo("lads_subscriber_snapshot");
+        assertThat(p.getLoadStrategy()).isEqualTo(LoadStrategy.DAY_PARTITION);
         assertThat(p.getSqlCommand()).isEqualTo(SQL);
         assertThat(p.getCreatedBy()).isEqualTo("superadmin");
         verify(scheduler).register(p);
@@ -86,6 +92,18 @@ class SyncProcessServiceTest {
         assertThatThrownBy(() -> service.create(input("DELETE FROM all_report_stl_new", "stg_ocs", "bad cron"), "sa"))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(FieldViolation::field).containsExactly("sqlCommand", "scheduleCron"));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("Ảnh chụp thuê bao chỉ nạp bằng DAY_PARTITION, DAY_PARTITION chỉ cho bảng đó → 400 field loadStrategy")
+    void dayPartitionOnlyForSnapshot() {
+        assertThatThrownBy(() -> service.create(input(SQL, "lads_subscriber_snapshot", null), "sa"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::messageKey).containsExactly("error.validation.syncDayPartition"));
+        assertThatThrownBy(() -> service.create(input(SQL, "stg_ocs", null, LoadStrategy.DAY_PARTITION), "sa"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::field).containsExactly("loadStrategy"));
         verify(repo, never()).saveAndFlush(any());
     }
 

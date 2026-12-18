@@ -86,12 +86,13 @@ Chưa làm trong đợt 1: mục 6, 7, 8, 9, 10, 11, 14, 17, 20, mục 15 (thao 
 - Mục 10: `GoalCategoryServiceTest` 4 test (chuẩn hoá mã / tên, mã sai dạng, trùng mã / tên, sửa giữ mã, `findEnabled`), `DashboardExcelServiceTest` 2 test (5 sheet theo ngôn ngữ, KPI / kỳ so sánh, chỉ chiến dịch có lúc chạy trong kỳ, gom theo nhóm / mục tiêu), `CampaignServiceTest` thêm `goalCategory` (50); Flyway áp V18; smoke API 42/42 (4 mục mặc định, SA 200 / OWNER 403, `/available` thiếu header 400, thêm / trùng mã / trùng tên khác hoa thường 409, mã sai / tên trống 400, sửa không đổi mã, tắt thì biến khỏi `/available`, nhật ký; chiến dịch chọn mục đã tắt / không có 400 `goal.categoryId`, mục đã lưu rồi bị tắt vẫn lưu được, nhân bản, bỏ chọn; xuất Excel đúng tên tệp, 5 sheet vi / en / lo, KPI khớp `/dashboard/summary`, kỳ so sánh, Top 5 chỉ tiêu đề, 91 ngày 400 envelope, nhật ký `EXPORT` có workspace, dòng mục tiêu đếm đúng chiến dịch chạy trong kỳ); UI headless 28/28 (thẻ SA: thêm, trùng mã báo dưới ô, ô Mã khoá khi sửa, tắt / bật; wizard bước 5 chọn mục, xem lại, lưu; chi tiết, khung duyệt; mục đã tắt hiện "(đã tắt)"; nút Xuất Excel tải `dashboard-BSD-<from>_<to>.xlsx`; không lỗi JS); `check-i18n` 1455 key. Sau mục 10: `./mvnw clean verify` qua 394 test (domain 269, infra 47, api 29, web 49; đếm cả lớp `@Nested`), 0 lỗi; `npm run lint` 0 lỗi, `npm run build` qua; đã xuất lại `docs/openapi.yaml` và chạy `gen:api`.
 - **Sửa kèm — luồng thông báo SSE treo trình duyệt** (phát hiện khi chạy UI mục 6): Chrome giữ trang cũ trong back/forward cache cùng `fetch` của `/notifications/stream` đang mở, nên sau 5 lần chuyển trang toàn phần (gõ URL, mở link cùng tab) 6 kết nối / host bị chiếm hết và mọi request kế tiếp, kể cả tải trang, đứng chờ. `useNotificationStream` nay đóng luồng ở `pagehide` và nối lại ở `pageshow` khi trang được khôi phục từ bfcache. Kiểm: 8 lần chuyển trang rồi mở wizard → tải trong 0,5 s (trước: treo); bấm Back → trang từ bfcache nối lại đúng 1 luồng.
 
-### Phản hồi bổ sung — 18/12/2026 (chưa commit)
+### Phản hồi bổ sung — 18/12/2026
 
 | # | Yêu cầu | Đã làm | Còn lại |
 |---|---|---|---|
 | P2 | Thông báo duyệt chiến dịch: 3 popup theo thời gian chạy (Ngay lập tức, Theo lịch, Theo chu kỳ), có tiêu đề xác nhận và thông tin lịch chạy. | FE: `ReviewDialog` nhận `campaignId`, tải chi tiết chiến dịch và chọn tiêu đề / mô tả theo `schedule.type` (`approval.confirm.{now,once,recurring}*`). Khung lịch chạy: kiểu chạy, bắt đầu, kết thúc, các khung thời gian (chu kỳ), giờ im lặng, và dòng "chạy ngay khi duyệt" / "chạy lúc …". Dùng ở trang Phê duyệt và khối Phê duyệt nhanh của Dashboard. Không đổi BE. | — |
 | P3 | Cấu hình gửi tin: tách SMS, USSD, WhatsApp thành 3 bản ghi riêng, chi tiết từng loại có thông tin riêng. Người dùng chốt: mỗi đầu số một kênh; 3 tab con; USSD chưa kết nối, chỉ thông tin; WhatsApp kết nối qua WhatsApp Cloud API của Meta. | Migration **V19**: cột `CHANNEL` (một kênh, không đổi sau khi tạo) thay `CHANNELS`; duy nhất theo `(CHANNEL, LOWER(CODE))`; bản ghi cũ nhiều kênh được tách (bản gốc giữ kênh đầu theo SMS → USSD → WhatsApp, kênh còn lại thành bản sao cùng phạm vi workspace và chính sách, chỉ bản SMS giữ gateway); cột `WA_*` (Phone Number ID, WABA ID, phiên bản Graph API, access token mã hoá bằng `SecretCipher`). BE: SMS giữ loại + gateway; USSD luôn Đầu số ngắn, không có kết nối (kiểm kết nối → 400 `ussdNoConnection`); WhatsApp luôn Brandname, kiểm kết nối = `GET` chỉ đọc tới Graph API (`WhatsAppCloudProbe`, không gửi tin), token không bao giờ trả về (`hasAccessToken`), để trống khi sửa thì giữ, đổi số / phiên bản / token thì xoá kết quả kiểm cũ. Kiểm đầu số khi gửi duyệt, xoá (`SENDER_IN_USE`) và `/available` tra theo kênh của hành động + mã. FE `/admin/sending` tab Đầu số: 3 tab con có đếm số bản ghi, nút thêm và mô tả theo kênh; drawer hiện kênh cố định, ô Loại chỉ chọn được ở SMS, USSD ẩn tab Kết nối, WhatsApp có form Cloud API. | Gửi tin WhatsApp thật qua Cloud API và gateway USSD thuộc engine đợt 3 (chưa có đặc tả gateway USSD). Chiến dịch vẫn lưu `senderId` là mã, tra theo (kênh, mã). |
+| P4 | Báo cáo thuê bao hằng ngày `all_report_stl_new` (ảnh chụp theo ngày, khoá `isdn`): tạo bảng riêng, đổ dữ liệu vào, tệp khách hàng lấy dữ liệu ở đó thay vì OCS. Người dùng chốt: bỏ cột định danh cá nhân; giữ N ngày, partition theo `day`; nạp bằng cả tiến trình đồng bộ lẫn SUPER_ADMIN tải CSV; mở rộng thuộc tính tệp theo cột thật. | Migration **V20**: `LADS_SUBSCRIBER_SNAPSHOT` (`PARTITION BY LIST (DAY)`, khoá `(DAY, ISDN)`, 272 cột nguồn trừ 14 cột định danh), sổ ngày `…_DAY`, bảng giá trị `…_VALUE` (top 200), `LADS_SEGMENT.SNAPSHOT_DAY`; cách nạp đồng bộ mới `DAY_PARTITION`. Gói `domain/subscriber` (`SnapshotWriter`, `SubscriberSnapshotStore`, `SubscriberSnapshotService`, `CsvRecordReader`). Tệp QUERY và điều kiện hành trình đọc ngày mới nhất; `snapshotDay` trên tệp và `/segments/estimate`; `GET /segments/subscriber-snapshot`. Màn mới `/admin/subscriber-data` (SUPER_ADMIN: danh sách ngày + tải `.csv` / `.csv.gz`); form tiến trình đồng bộ có nút "Bảng ảnh chụp thuê bao". `/segment-attributes`: 48 trường, 8 nhóm, giá trị gợi ý lấy từ dữ liệu. Hợp đồng §22. | Tạm làm: giữ 7 ngày (env `UNICAMPAIGN_SUBSCRIBER_RETENTION_DAYS`); bảng `lads_subscriber_profile` giữ nhưng không dùng; điều kiện cũ trên `device_type` / `is_smartphone` / `province` / `package` / `g_volume_gb` không còn hợp lệ khi tạo / dựng lại tệp; giới hạn tải 10MB (nén `.gz`). **Cần PO xác nhận** nhãn suy từ tên cột: `is_15c3d`, `num_register_day`, `infras_data_4g/5g`, đơn vị `v_duration`, `g_volume`; nghĩa mã `act_status`, `cust_type_id`, `vip` (cột `vip` có trong nguồn nhưng chưa đưa vào thuộc tính tệp). `lads_stg_f013` cũng phải lưu ISDN dạng `856…` để điều kiện sự kiện khớp. |
 
 **Kiểm tra P2, P3**
 - P2: `tsc -b`, lint, `check-i18n`, build; UI headless 23/23 (3 loại lịch ở trang Phê duyệt và Dashboard, nội dung khung lịch) và 7/7 với en / lo.
@@ -156,8 +157,8 @@ Chỗ SRS_UniCampaign khác quyết định đã có, khác code hiện tại, h
    - Các mục 5, 6, 7.2, 9 và một phần mục 10 chỉ làm trước được phần cấu hình và dữ liệu. Logic thực thi phải gắn vào engine.
    - LaoAds (`D:\laoads`, chỉ đọc) đã có bảng `LADS_CAMPAIGN_RUN / TARGET / MESSAGE` và khuôn loại trừ khi nạp người nhận (`StopConditions`, `CampaignRunner`). Nên port các phần này khi dựng engine.
 3. **Dữ liệu thuê bao chưa đủ.**
-   - `lads_subscriber_profile` chỉ là ảnh chụp mới nhất, không có lịch sử theo ngày, và đang trống ở mọi môi trường cho tới khi cấu hình job đồng bộ OCS/BI.
-   - Bảng này không có cột VIP, loại khách hàng hay rời mạng.
+   - Từ V20 (P4) tệp QUERY đọc `lads_subscriber_snapshot`: ảnh chụp theo ngày, giữ N ngày gần nhất (mặc định 7), nạp bằng tiến trình đồng bộ `DAY_PARTITION` hoặc SUPER_ADMIN tải CSV. Các môi trường chưa nạp ngày nào. `lads_subscriber_profile` cũ giữ nhưng không dùng.
+   - Bảng này có cột `VIP` và `CUST_TYPE_ID` nhưng chưa rõ nghĩa từng mã; không có cột rời mạng.
    - Các chỉ số như "kích hoạt lại", "ARPU tăng thêm", hay việc lọc thuê bao rời mạng đều cần thêm luồng đồng bộ BI.
 
 ## 3. Tổng hợp
@@ -496,13 +497,13 @@ Yêu cầu gồm 6 ý:
 **Hiện trạng ❌**
 - Không có bảng hay entity nào cho blacklist, opt-out, DND hay frequency cap. Đã rà toàn repo và migration V1–V12.
 - `LADS_NOTIFICATION_SETTING` (một dòng) và phần ghi đè theo từng đầu số (`RETRY_*`, `SILENT_*`, `DAILY_LIMIT`, `MIG/V7`) chỉ lưu cấu hình, chưa có gì thực thi. `DAILY_LIMIT` là giới hạn số tin mỗi ngày **của đầu số**, không phải của từng thuê bao.
-- `lads_subscriber_profile`:
+- `lads_subscriber_snapshot` (V20, thay `lads_subscriber_profile`):
   - Có `ACT_STATUS` (00–03, nhãn "Trạng thái 2 chiều"). Ý nghĩa từng mã chưa có tài liệu.
-  - **Không có** cột VIP, loại khách hàng, doanh nghiệp, nội bộ hay rời mạng.
-  - Đang trống.
+  - Có cột `VIP` và `CUST_TYPE_ID` (loại khách hàng) từ nguồn, nhưng chưa rõ nghĩa từng mã và chưa đưa vào thuộc tính tệp. **Không có** cột doanh nghiệp, nội bộ hay rời mạng.
+  - Chưa nạp ngày nào ở các môi trường.
 - Không có luồng nhận tin MO, nên chưa có opt-out bằng SMS. Hiện chỉ có gửi MT qua SOAP.
 - Không có lịch sử gửi theo thuê bao, nên chưa làm được các ý 3, 4, 6.
-- Bảng nạp từ nguồn ngoài qua module đồng bộ chỉ được ghi vào `lads_subscriber_profile` và `lads_stg_*` (`SyncSql.java:26-28`).
+- Bảng nạp từ nguồn ngoài qua module đồng bộ chỉ được ghi vào `lads_subscriber_snapshot` (V20, trước là `lads_subscriber_profile`) và `lads_stg_*` (`SyncSql.normalizeTarget`).
 - LaoAds (`D:\laoads`) cũng **không có** blacklist, opt-out hay frequency cap. Có thể dùng làm khuôn:
   - `reentryDays` / `stopOnGoal` (loại trong phạm vi một chiến dịch), gần với ý 6;
   - `LADS_CAMPAIGN_MESSAGE.SENT_AT`, nguồn để đếm tần suất;
@@ -552,7 +553,7 @@ Yêu cầu bổ sung:
 - ❌ Chưa có chỉ số nào trong danh sách bổ sung ở trên.
 - Nguồn dữ liệu:
   - Không có bảng nạp tiền, ARPU, sự kiện kích hoạt hay dữ liệu app.
-  - `lads_subscriber_profile` có vài cột gần nghĩa (`T_ORG_CHARGE`, `BALANCE_BASIC`, `ACT_STATUS`, `DATA_PACKAGE`, `LOGIN_SUPERAPP`), nhưng chỉ là ảnh chụp, không có lịch sử, và đang trống.
+  - `lads_subscriber_snapshot` (V20) có vài cột gần nghĩa (`T_ORG_CHARGE`, `RE_AMOUNT`, `RE_TIMES`, `BALANCE_BASIC`, `ACT_STATUS`, `DATA_PACKAGE`, `LOGIN_SUPERAPP`), lịch sử chỉ N ngày gần nhất (mặc định 7), và chưa nạp ở các môi trường.
   - Bảng staging duy nhất là `LADS_STG_F013` (đăng ký VAS).
 - **Nhóm chiến dịch** đã là bảng thật (`LADS_CAMPAIGN_GROUP`, theo workspace). Trang Chiến dịch có tab "Nhóm chiến dịch". API chỉ có GET và POST, chưa sửa hay xoá được.
 - **Mục tiêu** chỉ gồm chế độ đo (`AUTO_OCS / MANUAL_FILE / NONE`, enum cố định) và mô tả tự do. Không có danh mục mục tiêu như "kích hoạt lại / nâng gói / app".
@@ -722,7 +723,7 @@ Không có câu hỏi.
 **Hiện trạng**
 - **(a) Lọc thuê bao ❌**
   - `IsdnNormalizer` chỉ kiểm định dạng số Lào: nhận +856/00856/0…, đầu 20 (10 số) hoặc 30 (9 số), và dạng số mũ của Excel.
-  - **Không có danh sách đầu số Unitel**, không đối chiếu với `lads_subscriber_profile` (rời mạng, khoá 2 chiều).
+  - **Không có danh sách đầu số Unitel**, không đối chiếu với `lads_subscriber_snapshot` (rời mạng, khoá 2 chiều).
 - **(b) Thống kê kết quả 🟡**
   - Parser đã đếm tổng số dòng và số dòng lỗi (`ParseResult(isdns, totalRows, invalidRows)`). Số dòng trùng suy ra được = tổng − lỗi − số hợp lệ.
   - Các con số này **chỉ ghi vào log** (`SegmentService.java:103-104`). `POST /segments/import` trả `SegmentDto` không kèm thống kê.
@@ -740,11 +741,11 @@ Không có câu hỏi.
 **Hướng phát triển**
 - **(b)** Response import thêm `stats { totalRows, valid, duplicate, invalid, filtered }`, theo tên field của SRS nếu PO muốn khớp. Lưu thống kê vào tệp (cột mới hoặc JSON) để xem lại trên trang chi tiết. FE hiện bảng tóm tắt sau khi import.
 - **(c)** Parser thu dòng lỗi (số dòng, giá trị gốc, lý do). Lưu tối đa N dòng vào bảng `LADS_SEGMENT_IMPORT_ERROR` hoặc file tạm có hạn lưu. Thêm endpoint `GET /segments/{id}/import-errors/export` trả xlsx, và nút "Tải dòng lỗi" trên FE.
-- **(a)** Lọc theo danh sách đầu số Unitel ngay ở parser (không cần dữ liệu khác). Lọc rời mạng/khoá 2 chiều bằng cách đối chiếu `lads_subscriber_profile` sau khi nạp; chỉ có tác dụng khi bảng này đã được đồng bộ. Dòng bị lọc ghi lý do vào file lỗi.
+- **(a)** Lọc theo danh sách đầu số Unitel ngay ở parser (không cần dữ liệu khác). Lọc rời mạng/khoá 2 chiều bằng cách đối chiếu ngày mới nhất của `lads_subscriber_snapshot` sau khi nạp; chỉ có tác dụng khi bảng này đã được đồng bộ. Dòng bị lọc ghi lý do vào file lỗi.
 
 **Cần PO chốt**
 - **Q16.1** Danh sách đầu số Unitel chính thức để lọc "không phải Unitel" là gì?
-- **Q16.2** Lọc rời mạng/khoá 2 chiều dựa trên snapshot OCS (`lads_subscriber_profile`) có chấp nhận được không? Khi bảng này còn trống thì bỏ qua bước lọc, hay chặn import?
+- **Q16.2** Lọc rời mạng/khoá 2 chiều dựa trên snapshot OCS (`lads_subscriber_snapshot`, ngày mới nhất) có chấp nhận được không? Khi bảng này còn trống thì bỏ qua bước lọc, hay chặn import?
 - **Q16.3** Dòng trùng trong file: tính là "lỗi" (có trong file lỗi), hay chỉ thống kê riêng?
 - **Q16.4** File lỗi: định dạng xlsx (dòng, giá trị, lý do)? Lưu tối đa bao nhiêu dòng và trong bao lâu?
 - **Q16.5** Có giữ cho phép import csv không, hay chỉ xlsx/xls như SRS?

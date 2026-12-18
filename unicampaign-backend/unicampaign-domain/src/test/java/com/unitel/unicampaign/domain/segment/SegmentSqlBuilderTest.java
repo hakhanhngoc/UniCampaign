@@ -28,11 +28,22 @@ class SegmentSqlBuilderTest {
         SqlFilter f = SegmentSqlBuilder.build(List.of(
                 c("act_status", ConditionOperator.EQ, "00", null, ConditionJoin.AND),
                 c("t_org_charge", ConditionOperator.BETWEEN, "50000", "30000", ConditionJoin.AND),
-                c("data_package", ConditionOperator.NEQ, "MONTH", null, ConditionJoin.OR),
-                c("infras_data_4g", ConditionOperator.EQ, "TRUE", null, ConditionJoin.AND)));
+                c("data_package", ConditionOperator.NEQ, "10K3", null, ConditionJoin.OR),
+                c("active_umoney", ConditionOperator.EQ, "TRUE", null, ConditionJoin.AND)));
         assertThat(f.where()).isEqualTo("(act_status = ?) AND (t_org_charge BETWEEN ? AND ?) "
-                + "OR (data_package IS DISTINCT FROM ?) AND (infras_data_4g = ?)");
-        assertThat(f.params()).containsExactly("00", new BigDecimal("30000"), new BigDecimal("50000"), "MONTH", Boolean.TRUE);
+                + "OR (data_package IS DISTINCT FROM ?) AND (active_umoney = ?)");
+        assertThat(f.params()).containsExactly("00", new BigDecimal("30000"), new BigDecimal("50000"), "10K3",
+                Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("Thuộc tính ngày (cột TIMESTAMPTZ như active_datetime) so theo ngày: col::date, tham số LocalDate")
+    void dateAttributeComparesByDay() {
+        SqlFilter f = SegmentSqlBuilder.build(List.of(
+                c("active_datetime", ConditionOperator.EQ, "2026-01-31", null, ConditionJoin.AND),
+                c("active_datetime", ConditionOperator.IS_NULL, null, null, ConditionJoin.OR)));
+        assertThat(f.where()).isEqualTo("(active_datetime::date = ?) OR (active_datetime::date IS NULL)");
+        assertThat(f.params()).containsExactly(java.time.LocalDate.of(2026, 1, 31));
     }
 
     @Test
@@ -51,10 +62,12 @@ class SegmentSqlBuilderTest {
         assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of(
                 c("isdn; DROP TABLE x", ConditionOperator.EQ, "1", null, ConditionJoin.AND),
                 c("gender", ConditionOperator.GT, "M", null, ConditionJoin.AND),
-                c("g_volume", ConditionOperator.EQ, "abc", null, ConditionJoin.AND))))
+                c("g_volume", ConditionOperator.EQ, "abc", null, ConditionJoin.AND),
+                c("active_datetime", ConditionOperator.GTE, "31/01/2026", null, ConditionJoin.AND))))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(v -> v.field())
-                        .containsExactly("conditions[0].field", "conditions[1].operator", "conditions[2].value"));
+                        .containsExactly("conditions[0].field", "conditions[1].operator", "conditions[2].value",
+                                "conditions[3].value"));
     }
 
     @Test
@@ -64,16 +77,17 @@ class SegmentSqlBuilderTest {
                 c("act_status", ConditionOperator.EQ, "00", null, ConditionJoin.AND),
                 c("t_org_charge", ConditionOperator.BETWEEN, "50000", "30000.5", ConditionJoin.AND),
                 c("province_code_active", ConditionOperator.IN, "VTE, LPB", null, ConditionJoin.OR),
-                c("infras_data_4g", ConditionOperator.EQ, "true", null, ConditionJoin.AND),
+                c("active_umoney", ConditionOperator.EQ, "true", null, ConditionJoin.AND),
                 c("gender", ConditionOperator.IS_NULL, null, null, ConditionJoin.AND)));
         assertThat(sql).isEqualTo("""
                 SELECT isdn
-                FROM lads_subscriber_profile
-                WHERE (act_status = '00')
-                  AND (t_org_charge BETWEEN 30000.5 AND 50000)
-                   OR (province_code_active IN ('VTE', 'LPB'))
-                  AND (infras_data_4g = TRUE)
-                  AND (gender IS NULL)""");
+                FROM lads_subscriber_snapshot
+                WHERE day = :snapshot_day  -- ngày dữ liệu mới nhất
+                  AND ((act_status = '00')
+                    AND (t_org_charge BETWEEN 30000.5 AND 50000)
+                     OR (province_code_active IN ('VTE', 'LPB'))
+                    AND (active_umoney = TRUE)
+                    AND (gender IS NULL))""");
     }
 
     @Test
@@ -81,7 +95,7 @@ class SegmentSqlBuilderTest {
     void previewEscapesLiterals() {
         String sql = SegmentSqlBuilder.preview(List.of(
                 c("gender", ConditionOperator.NEQ, "x' OR '1'='1", null, ConditionJoin.AND)));
-        assertThat(sql).endsWith("WHERE (gender IS DISTINCT FROM 'x'' OR ''1''=''1')");
+        assertThat(sql).endsWith("AND ((gender IS DISTINCT FROM 'x'' OR ''1''=''1'))");
         assertThat(SegmentSqlBuilder.literal(java.time.LocalDate.of(2026, 1, 31))).isEqualTo("DATE '2026-01-31'");
         assertThat(SegmentSqlBuilder.literal(new BigDecimal("1E+3"))).isEqualTo("1000");
     }
@@ -112,9 +126,9 @@ class SegmentSqlBuilderTest {
                 c("vas_registered", ConditionOperator.EQ, " 10K6S ", null, ConditionJoin.OR),
                 c("vas_registered", ConditionOperator.NEQ, "10K3", null, ConditionJoin.AND)), start);
         assertThat(f.where()).isEqualTo("(g_volume > ?)"
-                + " OR (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn"
+                + " OR (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_snapshot.isdn"
                 + " AND e.vas_service = ? AND e.sta_datetime >= ?))"
-                + " AND (NOT EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn"
+                + " AND (NOT EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_snapshot.isdn"
                 + " AND e.vas_service = ? AND e.sta_datetime >= ?))");
         OffsetDateTime utc = OffsetDateTime.ofInstant(start, ZoneOffset.UTC);
         assertThat(f.params()).containsExactly(new BigDecimal("0"), "10K6S", utc, "10K3", utc);
@@ -128,10 +142,11 @@ class SegmentSqlBuilderTest {
                 c("vas_registered", ConditionOperator.IN, "10K6S, 10K7", null, ConditionJoin.AND)));
         assertThat(sql).isEqualTo("""
                 SELECT isdn
-                FROM lads_subscriber_profile
-                WHERE (g_volume = 0)
-                  AND (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_profile.isdn \
-                AND e.vas_service IN ('10K6S', '10K7') AND e.sta_datetime >= :journey_start))""");
+                FROM lads_subscriber_snapshot
+                WHERE day = :snapshot_day  -- ngày dữ liệu mới nhất
+                  AND ((g_volume = 0)
+                    AND (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = lads_subscriber_snapshot.isdn \
+                AND e.vas_service IN ('10K6S', '10K7') AND e.sta_datetime >= :journey_start)))""");
     }
 
     @Test

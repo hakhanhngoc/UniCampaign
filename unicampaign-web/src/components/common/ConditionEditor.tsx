@@ -26,6 +26,20 @@ const OPS_BY_TYPE: Record<SegmentAttribute['dataType'], Op[]> = {
 }
 const ALL_OPS = OPS_BY_TYPE.NUMBER
 
+/** Ô nhập theo kiểu thuộc tính: DATE dùng ô chọn ngày (giá trị yyyy-MM-dd), NUMBER ô số, còn lại ô chữ. */
+function inputType(a: SegmentAttribute | undefined) {
+  return a?.dataType === 'DATE' ? 'date' : a?.dataType === 'NUMBER' ? 'number' : 'text'
+}
+
+/**
+ * Danh sách chọn: true/false cho BOOLEAN, giá trị phổ biến của ngày dữ liệu mới nhất cho thuộc tính có danh sách. Giá trị
+ * đã lưu nhưng không còn trong danh sách (dữ liệu ngày mới khác) vẫn giữ để không mất điều kiện cũ.
+ */
+function valueOptions(a: SegmentAttribute, current: string) {
+  const list = a.dataType === 'BOOLEAN' ? ['true', 'false'] : (a.options ?? [])
+  return (current && !list.includes(current) ? [current, ...list] : list).map((o) => ({ value: o, label: o }))
+}
+
 /** Thuộc tính sự kiện đọc thành "đã đăng ký / chưa đăng ký / đã đăng ký một trong", còn lại theo phép so sánh. */
 function opLabel(t: TFunction, op: Op, a: SegmentAttribute | undefined) {
   return a?.dataType === 'EVENT' && OPS_BY_TYPE.EVENT.includes(op) ? t(`opEvent.${op}`) : t(`op.${op}`)
@@ -85,23 +99,23 @@ export function ConditionRows({
                 size="sm"
                 value={c.field}
                 onValueChange={(v) => pickField(i, v)}
-                options={(attributes ?? []).map((x) => ({ value: x.field, label: t(`attr.${x.field}`, { defaultValue: x.field }) }))}
+                options={(attributes ?? []).map((x) => ({ value: x.field, label: t(`attr.${x.field}`, { defaultValue: x.field }), group: t(`attrGroup.${x.group}`) }))}
               />
               <div className="col-span-full grid grid-cols-2 gap-2 sm:contents">
                 <Select size="sm" value={c.operator} onValueChange={(v) => upd(i, { operator: v as Op })} options={ops.map((o) => ({ value: o, label: opLabel(t, o, a) }))} />
                 {c.operator === 'IS_NULL' ? (
                   <span />
                 ) : a?.options?.length || a?.dataType === 'BOOLEAN' ? (
-                  <Select size="sm" value={c.value} onValueChange={(v) => upd(i, { value: v })} placeholder={t('common.choose')} options={(a.dataType === 'BOOLEAN' ? ['true', 'false'] : a.options!).map((o) => ({ value: o, label: o }))} />
+                  <Select size="sm" value={c.value} onValueChange={(v) => upd(i, { value: v })} placeholder={t('common.choose')} options={valueOptions(a, c.value)} />
                 ) : c.operator === 'BETWEEN' ? (
                   <div className="flex gap-1.5">
-                    <Input className="h-8 min-w-0" type="number" step="any" value={c.value} onChange={(e) => upd(i, { value: e.target.value })} />
-                    <Input className="h-8 min-w-0" type="number" step="any" value={c.valueTo ?? ''} onChange={(e) => upd(i, { valueTo: e.target.value })} />
+                    <Input className="h-8 min-w-0" type={a?.dataType === 'DATE' ? 'date' : 'number'} step="any" value={c.value} onChange={(e) => upd(i, { value: e.target.value })} aria-label={t('condition.from')} />
+                    <Input className="h-8 min-w-0" type={a?.dataType === 'DATE' ? 'date' : 'number'} step="any" value={c.valueTo ?? ''} onChange={(e) => upd(i, { valueTo: e.target.value })} aria-label={t('condition.to')} />
                   </div>
                 ) : (
                   <Input
                     className={cn('h-8', a?.dataType === 'EVENT' && 'font-mono')}
-                    type={a?.dataType === 'NUMBER' ? 'number' : 'text'}
+                    type={inputType(a)}
                     step="any"
                     value={c.value}
                     placeholder={a?.dataType === 'EVENT' ? t('condition.packagePh') : undefined}
