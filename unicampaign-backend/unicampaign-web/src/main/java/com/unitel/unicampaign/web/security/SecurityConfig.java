@@ -1,6 +1,7 @@
 package com.unitel.unicampaign.web.security;
 
 import com.unitel.unicampaign.web.config.CorsProperties;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -61,6 +62,9 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Lượt dispatch ASYNC (SSE thông báo đóng / hết giờ) thuộc request đã qua xác thực lúc mở;
+                        // JWT filter không chạy lại ở lượt này nên phải cho qua, nếu không Spring báo 401 trên response đã gửi.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .anyRequest().authenticated())

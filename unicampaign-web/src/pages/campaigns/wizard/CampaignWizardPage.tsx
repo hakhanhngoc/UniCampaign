@@ -1,19 +1,24 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, Rocket, Send, XCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, FlaskConical, Rocket, Lock, Send } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import type { CampaignDetail, CampaignInput, CampaignSchedule } from '@/api/types'
+import type { CampaignDetail, CampaignInput, CampaignRef, CampaignSchedule, CostEstimateInput } from '@/api/types'
 import { describeFrame, loadSchedule, newFrame, scheduleForSave, validateSchedule, type ScheduleError } from '@/features/campaign/schedule'
-import { useAvailableSenderCodes, useCampaign, useNotificationSettings, useSaveCampaign, useSegment, useTestSend } from '@/features/campaign/api'
-import { useActivePriceQuote } from '@/features/price/api'
+import { useAvailableGoalCategories, useAvailableSenderCodes, useCampaign, useNotificationSettings, useSaveCampaign, useSegment } from '@/features/campaign/api'
+import { goalCategoryLabel } from '@/features/campaign/goalCategory'
+import { useCostEstimate } from '@/features/campaign/cost'
 import { PageHeader } from '@/components/common/PageHeader'
+import { EmptyState } from '@/components/common/EmptyState'
+import { useMayOperateCampaign } from '@/features/campaign/ownership'
+import { useCan } from '@/features/auth/permissions'
 import { Field } from '@/components/common/dialogs'
 import { ChannelChips } from '@/components/common/status'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
 import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
+import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { fmtDateTime, fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -23,6 +28,10 @@ import { BasicsStep } from './BasicsStep'
 import { SegmentPicker } from './SegmentPicker'
 import { GoalConditions } from './GoalConditions'
 import { ScheduleStep } from './ScheduleStep'
+import { TestSendPanel } from './TestSendPanel'
+import { CostBreakdown } from './CostBreakdown'
+import { ExcludeCampaignsField } from './ExcludeCampaignsField'
+import { campaignRefLabel } from '@/features/campaign/exclusion'
 import { isComplete } from '@/lib/conditions'
 import { ACTION_CHANNEL, withDefaultSender } from './actionMeta'
 
@@ -44,6 +53,7 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
     type: 'STATIC',
     groupId: null,
     segmentId: null,
+    excludeCampaignIds: [],
     targetCount: 0,
     channels: [],
     startAt: start.toISOString(),
@@ -54,7 +64,7 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
     actionGroups: [newGroup(`${t('campaign.wizard.group')} A`, 100)],
     // silentHours để trống: mặc định theo cấu hình hệ thống GET /settings/notification (QA DEV-015), xem `silent`
     schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), advanced: false, frames: [newFrame()] },
-    goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3, conditions: [] },
+    goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3, conditions: [], categoryId: null },
     budget: { expected: 0, max: null },
     // R1 (SRS 3.2.1.4.1): người dùng tự nhập giới hạn chạy thử — không điền sẵn
     testLimit: null,
@@ -63,8 +73,8 @@ function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): Campai
 }
 
 function fromDetail(c: CampaignDetail): CampaignInput {
-  const { id: _i, code: _c, status: _s, createdAt: _ca, createdBy: _cb, sentRate: _sr, openRate: _or, conversionRate: _cr, uplift: _u, rejectReason: _rr, history: _h, groupName: _gn, segmentName: _sn, expectedCost: _ec, ...rest } = c
-  void [_i, _c, _s, _ca, _cb, _sr, _or, _cr, _u, _rr, _h, _gn, _sn, _ec]
+  const { id: _i, code: _c, status: _s, createdAt: _ca, createdBy: _cb, sentRate: _sr, openRate: _or, conversionRate: _cr, uplift: _u, rejectReason: _rr, history: _h, groupName: _gn, segmentName: _sn, expectedCost: _ec, excludeCampaigns: _ex, goalCategory: _gc, ...rest } = c
+  void [_i, _c, _s, _ca, _cb, _sr, _or, _cr, _u, _rr, _h, _gn, _sn, _ec, _ex, _gc]
   return { ...rest, schedule: loadSchedule(rest.schedule) }
 }
 
@@ -117,24 +127,38 @@ export default function CampaignWizardPage() {
   const [error, setError] = React.useState<string | null>(null)
   /** Lỗi 409 CAMPAIGN_NAME_DUPLICATE hiển thị ngay ở trường Tên (QA DEV-004) */
   const [nameError, setNameError] = React.useState<string | null>(null)
+  /** Chiến dịch loại trừ kèm tên / mã để hiển thị; draft chỉ giữ id (gửi lên BE). */
+  const [excluded, setExcluded] = React.useState<CampaignRef[]>([])
   const loaded = React.useRef(false)
+  const mayOperate = useMayOperateCampaign()
+  const can = useCan()
 
   React.useEffect(() => {
     if (existing.data && !loaded.current) {
       loaded.current = true
       setDraft(fromDetail(existing.data))
+      setExcluded(existing.data.excludeCampaigns ?? [])
       setDone(new Set(STEPS))
     }
   }, [existing.data])
 
+  // Mục tiêu chuẩn: danh mục đang bật + mục đã lưu (có thể đã bị tắt sau khi gắn — vẫn hiện để không mất lựa chọn)
+  const goalCategories = useAvailableGoalCategories()
+  const goalOptions = React.useMemo(() => {
+    const opts = (goalCategories.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))
+    const stored = existing.data?.goalCategory
+    if (stored && !opts.some((o) => o.value === String(stored.id))) {
+      opts.push({ value: String(stored.id), label: goalCategoryLabel(stored, t) ?? stored.name })
+    }
+    return opts
+  }, [goalCategories.data, existing.data, t])
+  const goalCategoryName = goalOptions.find((o) => o.value === String(draft.goal.categoryId ?? ''))?.label
+
   // Tệp đang chọn đọc riêng theo id: danh sách ở bước 2 có tìm / lọc nên tệp đang chọn có thể không nằm trong đó
   const selectedSegment = useSegment(draft.segmentId)
-  const price = useActivePriceQuote()
   const notif = useNotificationSettings()
   const availableSenders = useAvailableSenderCodes()
   const save = useSaveCampaign()
-  const testSend = useTestSend()
-  const [testList, setTestList] = React.useState('')
   // Hành động SMS chưa chọn đầu số dùng đầu số SMS đầu tiên workspace được dùng (điền khi kiểm tra / lưu)
   const defaultSms = availableSenders.SMS?.[0] ?? null
   const actionGroups = withDefaultSender(draft.actionGroups, defaultSms)
@@ -150,10 +174,20 @@ export default function CampaignWizardPage() {
   const silent = draft.schedule.silentHours ?? (editId ? { ...systemSilent, enabled: false } : systemSilent)
   const setSilent = (p: Partial<typeof silent>) => setSchedule({ silentHours: { ...silent, ...p } })
 
-  // Ước tính chi phí theo bảng giá đang khoá
-  const unit = (type: string) => price.data?.items.find((i) => i.actionType === type)?.unitPrice ?? 0
   const target = draft.mode === 'TEST' ? Math.min(segment?.totalUsers ?? 0, Number(draft.testLimit) || 0) : (segment?.totalUsers ?? 0)
-  const expected = Math.round(draft.actionGroups.reduce((s, g) => s + (g.isControl ? 0 : ((target * g.allocationPercent) / 100) * g.actions.reduce((x, a) => x + unit(a.type), 0)), 0))
+  // Chi phí dự kiến (SRS BR-06.6) do BE tính theo bảng giá đang khoá — chỉ hỏi ở bước Xem lại; lưu thì BE tính lại
+  const costInput: CostEstimateInput = {
+    segmentId: draft.segmentId,
+    mode: draft.mode,
+    testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) || null : null,
+    type: draft.type,
+    actionGroups: draft.actionGroups,
+    schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
+    startAt: draft.schedule.startAt,
+    endAt: draft.schedule.endAt,
+  }
+  const cost = useCostEstimate(costInput, step === 'review')
+  const expected = cost.data?.total ?? null
 
   const validate = (s: Step): string | ScheduleError | null => {
     if (s === 'basics') {
@@ -169,7 +203,7 @@ export default function CampaignWizardPage() {
     if (s === 'schedule') return validateSchedule(draft.schedule)
     // Điều kiện đạt chỉ dùng ở chế độ tự động; BE cũng bỏ qua ở chế độ khác
     if (s === 'goal' && draft.goal.mode === 'AUTO_OCS' && !(draft.goal.conditions ?? []).every(isComplete)) return 'campaign.wizard.err.goalCondition'
-    if (s === 'review' && draft.budget.max != null && draft.budget.max > 0 && draft.budget.max < expected) return 'campaign.wizard.err.budget'
+    if (s === 'review' && expected != null && draft.budget.max != null && draft.budget.max > 0 && draft.budget.max < expected) return 'campaign.wizard.err.budget'
     return null
   }
 
@@ -212,7 +246,7 @@ export default function CampaignWizardPage() {
       targetCount: target,
       startAt: draft.schedule.type === 'NOW' ? new Date().toISOString() : draft.schedule.startAt,
       endAt: draft.schedule.endAt,
-      budget: { ...draft.budget, expected },
+      budget: { ...draft.budget, expected: expected ?? draft.budget.expected },
     }
     save.mutate(
       { ...payload, id: editId ?? undefined, submit: submitForApproval },
@@ -250,6 +284,16 @@ export default function CampaignWizardPage() {
   )
 
   if (editId && existing.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
+  // SRS BR-08.9: Thành viên mở thẳng URL sửa chiến dịch của người khác → báo luôn, không để điền xong mới bị 403
+  if (existing.data && !mayOperate(existing.data.createdBy)) {
+    return (
+      <EmptyState
+        icon={<Lock />}
+        title={t('campaign.ops.notOwner')}
+        action={<Button variant="outline" asChild><Link to={`/campaigns/${existing.data.id}`}>{t('common.back')}</Link></Button>}
+      />
+    )
+  }
 
   return (
     <>
@@ -300,15 +344,27 @@ export default function CampaignWizardPage() {
                   <SegmentPicker value={draft.segmentId} onChange={(id) => set('segmentId', id)} />
                   <p className="text-sm text-muted-foreground">
                     {t('campaign.wizard.noSegment')}{' '}
-                    <Link to="/segments?create=1" className="font-medium text-link hover:underline">
-                      {t('segment.create')}
-                    </Link>
+                    {can('SEGMENT_VIEW') && can('SEGMENT_MANAGE') && (
+                      <Link to="/segments?create=1" className="font-medium text-link hover:underline">
+                        {t('segment.create')}
+                      </Link>
+                    )}
                   </p>
                   {draft.mode === 'TEST' && (
                     <Field label={t('campaign.wizard.testLimit')} required hint={t('campaign.wizard.testLimitHint', { max: fmtNumber(TEST_LIMIT_MAX) })} className="max-w-sm">
                       <Input type="number" min={1} max={TEST_LIMIT_MAX} step={1} value={draft.testLimit ?? ''} onChange={(e) => set('testLimit', e.target.value === '' ? null : Number(e.target.value))} />
                     </Field>
                   )}
+                  <div className="border-t pt-5">
+                    <ExcludeCampaignsField
+                      value={excluded}
+                      excludeId={editId}
+                      onChange={(v) => {
+                        setExcluded(v)
+                        set('excludeCampaignIds', v.map((c) => c.id))
+                      }}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -342,6 +398,15 @@ export default function CampaignWizardPage() {
 
               {step === 'goal' && (
                 <div className="grid gap-6">
+                  <Field label={t('campaign.goalCategory.label')} hint={t('campaign.goalCategory.hint')} className="max-w-md">
+                    <Select
+                      value={draft.goal.categoryId ? String(draft.goal.categoryId) : ''}
+                      onValueChange={(v) => set('goal', { ...draft.goal, categoryId: v ? Number(v) : null })}
+                      allLabel={t('campaign.goalCategory.none')}
+                      options={goalOptions}
+                      aria-label={t('campaign.goalCategory.label')}
+                    />
+                  </Field>
                   <RadioGroup value={draft.goal.mode} onValueChange={(v) => set('goal', { ...draft.goal, mode: v as CampaignInput['goal']['mode'] })} className="grid gap-3 md:grid-cols-3">
                     {(['AUTO_OCS', 'MANUAL_FILE', 'NONE'] as const).map((k) => (
                       <RadioCard key={k} value={k} title={t(`campaign.wizard.goal.${k}`)} description={t(`campaign.wizard.goal.${k}_desc`)} />
@@ -382,13 +447,25 @@ export default function CampaignWizardPage() {
                     </div>
                     <div className="rounded-xl border bg-muted/40 p-4">
                       <div className="text-xs text-muted-foreground">{t('campaign.wizard.expectedCost')}</div>
-                      <div className="mt-1 text-xl font-semibold tabular">{fmtKip(expected)}</div>
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground">{price.data ? price.data.name : t('campaign.wizard.noPrice')}</div>
+                      {cost.data ? (
+                        <>
+                          <div className="mt-1 text-xl font-semibold tabular" data-testid="expected-cost">{fmtKip(cost.data.total)}</div>
+                          <div className="mt-0.5 truncate text-xs text-muted-foreground">{cost.data.priceQuoteName ?? t('campaign.wizard.noPrice')}</div>
+                        </>
+                      ) : cost.isError ? (
+                        <div className="mt-1 text-sm text-danger">{t('campaign.cost.error')}</div>
+                      ) : (
+                        <>
+                          <Skeleton className="mt-1.5 h-6 w-28" />
+                          <Skeleton className="mt-1.5 h-3 w-20" />
+                        </>
+                      )}
                     </div>
                     <Field label={t('campaign.wizard.maxBudget')} hint={t('campaign.wizard.maxBudgetHint')}>
-                      <Input type="number" min={0} step="any" value={draft.budget.max ?? ''} onChange={(e) => set('budget', { ...draft.budget, max: e.target.value ? Number(e.target.value) : null })} placeholder={String(expected)} />
+                      <Input type="number" min={0} step="any" value={draft.budget.max ?? ''} onChange={(e) => set('budget', { ...draft.budget, max: e.target.value ? Number(e.target.value) : null })} placeholder={expected != null ? String(expected) : ''} />
                     </Field>
                   </div>
+                  {cost.data && <CostBreakdown cost={cost.data} />}
                   <dl className="grid gap-x-8 gap-y-3 rounded-xl border p-5 text-sm md:grid-cols-2">
                     {(
                       [
@@ -396,6 +473,8 @@ export default function CampaignWizardPage() {
                         [t('campaign.wizard.steps.basics'), `${t(`campaign.mode.${draft.mode}`)} · ${t(`campaign.type.${draft.type}`)}`],
                         [t('campaign.wizard.steps.schedule'), scheduleSummary],
                         [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${draft.goal.mode}`)],
+                        [t('campaign.goalCategory.label'), goalCategoryName ?? t('campaign.goalCategory.none')],
+                        [t('campaign.exclude.title'), excluded.length ? excluded.map(campaignRefLabel).join(', ') : t('campaign.exclude.empty')],
                       ] as [string, React.ReactNode][]
                     ).map(([k, v]) => (
                       <div key={k}>
@@ -416,37 +495,8 @@ export default function CampaignWizardPage() {
                     </div>
                   </dl>
 
-                  {/* Bắn tin thử (YC bổ sung 6) */}
-                  <div className="rounded-xl border p-5">
-                    <div className="flex items-center gap-2 font-medium">
-                      <Send className="size-4 text-brand-600" />
-                      {t('campaign.wizard.testSend')}
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{t('campaign.wizard.testSendDesc')}</p>
-                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                      <Input value={testList} onChange={(e) => setTestList(e.target.value)} placeholder="8562055510001, 8562055510002" className="font-mono" />
-                      <Button
-                        variant="outline"
-                        loading={testSend.isPending}
-                        disabled={!testList.trim()}
-                        onClick={() => testSend.mutate({ id: editId ?? undefined, isdns: testList.split(/[\s,;]+/).filter(Boolean).slice(0, 10) })}
-                      >
-                        {t('campaign.wizard.sendTest')}
-                      </Button>
-                    </div>
-                    {testSend.data && (
-                      <ul className="mt-3 grid gap-1.5 text-[13px]">
-                        {testSend.data.map((r, i) => (
-                          <li key={i} className="flex items-center gap-2">
-                            {r.status === 'SENT' ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-danger" />}
-                            <span className="font-mono">{r.isdn}</span>
-                            <Badge variant="outline">{r.channel}</Badge>
-                            <span className="text-muted-foreground">{r.detail}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                  {/* Bắn tin thử (YC bổ sung 6, whitelist BR-06.17) */}
+                  <TestSendPanel campaignId={editId ?? undefined} />
                 </div>
               )}
 

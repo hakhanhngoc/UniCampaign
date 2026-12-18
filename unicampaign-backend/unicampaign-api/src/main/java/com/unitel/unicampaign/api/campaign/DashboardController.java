@@ -4,6 +4,8 @@ import com.unitel.unicampaign.api.common.ApiPaths;
 import com.unitel.unicampaign.api.common.ApiResponse;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
+import com.unitel.unicampaign.domain.audit.Auditable;
+import com.unitel.unicampaign.domain.campaign.DashboardExcelService;
 import com.unitel.unicampaign.domain.campaign.DashboardService;
 import com.unitel.unicampaign.domain.campaign.DashboardService.ChannelStat;
 import com.unitel.unicampaign.domain.campaign.DashboardService.Range;
@@ -14,6 +16,10 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,7 +42,11 @@ import java.util.List;
 @Tag(name = "dashboard", description = "Tổng quan")
 public class DashboardController {
 
+    private static final MediaType XLSX =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private final DashboardService service;
+    private final DashboardExcelService excel;
     private final WorkspaceContext workspace;
 
     @GetMapping("/summary")
@@ -72,5 +82,26 @@ public class DashboardController {
         Range range = Range.of(from, to, days);
         workspace.requireWorkspaceId();
         return ApiResponse.ok(service.channels(range));
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("@perm.has('REPORT_VIEW')")
+    @Operation(summary = "Xuất Excel dashboard (.xlsx, không bọc envelope)",
+            description = "SRS BR-04.6: workspace hiện tại, khoảng from..to (tối đa 90 ngày) kèm kỳ so sánh N ngày liền trước. "
+                    + "5 sheet: Tổng quan KPI, Xu hướng theo ngày, Hiệu quả theo kênh, Top 5 chiến dịch ROI, Hiệu quả theo "
+                    + "Nhóm & Mục tiêu; tiêu đề theo Accept-Language. Lỗi (400 khoảng ngày…) trả envelope JSON.")
+    @Auditable(actionType = "EXPORT", entityType = "DASHBOARD", workspaceId = "#workspaceHeader",
+            summary = "'Xuất Excel dashboard ' + (#from ?: '') + ' → ' + (#to ?: '')")
+    public ResponseEntity<byte[]> export(
+            @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+            @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
+            @Parameter(description = "Dùng khi không có from/to") @RequestParam(defaultValue = "7") int periodDays) {
+        long ws = workspace.requireWorkspaceId();
+        Range range = Range.of(from, to, periodDays);
+        return ResponseEntity.ok()
+                .contentType(XLSX)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(excel.fileName(ws, range)).build().toString())
+                .body(excel.export(ws, range));
     }
 }

@@ -111,6 +111,38 @@ public final class CampaignRunState {
         return last;
     }
 
+    /**
+     * Có lúc nào RUNNING trong {@code [from, to)}: đang chạy tại {@code from}, hoặc trong khoảng có {@code START} /
+     * {@code RESUME} / {@code APPROVE} chạy ngay (xuất Excel dashboard — chiến dịch "phát sinh trong kỳ").
+     */
+    public static boolean ranDuring(Campaign c, Instant from, Instant to) {
+        if (wasRunningAt(c, from)) {
+            return true;
+        }
+        for (HistoryEntry h : c.getHistory()) {
+            if (h == null || h.action() == null) {
+                continue;
+            }
+            Instant at = parse(h.at());
+            if (at == null || !at.isAfter(from) || !at.isBefore(to)) {
+                continue;
+            }
+            switch (h.action()) {
+                case "START", "RESUME" -> {
+                    return true;
+                }
+                case "APPROVE" -> {
+                    if (startsImmediately(c, at)) {
+                        return true;
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        return false;
+    }
+
     public static long countRunningAt(Collection<Campaign> campaigns, Instant t) {
         return campaigns.stream().filter(c -> wasRunningAt(c, t)).count();
     }

@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.api.admin.dto;
 
+import com.unitel.unicampaign.api.common.PhoneNumber;
 import com.unitel.unicampaign.domain.user.SystemRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -12,7 +13,7 @@ public record CreateUserRequest(
         @NotBlank @Pattern(regexp = "^[A-Za-z0-9._-]{3,64}$") String username,
         @NotBlank @Size(max = 255) String fullName,
         @Email @Size(max = 255) String email,
-        @Size(max = 32) String phone,
+        @Size(max = 32) @PhoneNumber String phone,
         @NotBlank @Size(min = 6, max = 100) String password,
         @NotNull SystemRole systemRole
 ) {

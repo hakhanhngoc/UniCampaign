@@ -41,6 +41,8 @@ interface Props<T> {
   fixed?: boolean
   /** Cột STT đầu bảng (sau ô chọn), rộng 56px, đánh số nối tiếp qua các trang theo `meta`. Mặc định bật; tắt cho bảng đã có cột thứ tự riêng (vd. xếp hạng). */
   numbered?: boolean
+  /** Lớp thêm cho từng dòng (vd. tô nền thông báo chưa đọc). */
+  rowClassName?: (row: T) => string | undefined
 }
 
 export function DataTable<T>({
@@ -63,6 +65,7 @@ export function DataTable<T>({
   dense,
   fixed,
   numbered = true,
+  rowClassName,
 }: Props<T>) {
   const { t } = useTranslation()
   const data = rows ?? []
@@ -175,6 +178,7 @@ export function DataTable<T>({
                       'border-b transition-colors last:border-0',
                       onRowClick && 'cursor-pointer hover:bg-muted/40',
                       selected && 'bg-accent/50',
+                      rowClassName?.(row),
                     )}
                   >
                     {selectable && (

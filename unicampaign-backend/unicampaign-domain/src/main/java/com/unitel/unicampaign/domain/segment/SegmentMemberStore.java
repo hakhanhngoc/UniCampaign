@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -51,6 +52,35 @@ public class SegmentMemberStore {
         args.addAll(filter.params());
         return jdbc.update("INSERT INTO lads_segment_member (segment_id, isdn) SELECT ?, isdn FROM lads_subscriber_profile WHERE "
                 + filter.where(), args.toArray());
+    }
+
+    /** Số thuê bao của tệp {@code baseId} không thuộc tệp nào trong {@code excludeIds} (ước tính phép trừ tệp A − B). */
+    public long countSubtract(long baseId, List<Long> excludeIds) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_segment_member a WHERE a.segment_id = ? AND "
+                + notIn(excludeIds), Long.class, subtractArgs(null, baseId, excludeIds));
+        return n == null ? 0 : n;
+    }
+
+    /** Chụp A − B vào tệp {@code segmentId} (xoá bản cũ trước). Trả số dòng đã nạp. */
+    public int materializeSubtract(long segmentId, long baseId, List<Long> excludeIds) {
+        jdbc.update("DELETE FROM lads_segment_member WHERE segment_id = ?", segmentId);
+        return jdbc.update("INSERT INTO lads_segment_member (segment_id, isdn) SELECT ?, a.isdn FROM lads_segment_member a "
+                + "WHERE a.segment_id = ? AND " + notIn(excludeIds), subtractArgs(segmentId, baseId, excludeIds));
+    }
+
+    private static String notIn(List<Long> excludeIds) {
+        return "NOT EXISTS (SELECT 1 FROM lads_segment_member b WHERE b.isdn = a.isdn AND b.segment_id IN ("
+                + String.join(", ", Collections.nCopies(excludeIds.size(), "?")) + "))";
+    }
+
+    private static Object[] subtractArgs(Long segmentId, long baseId, List<Long> excludeIds) {
+        List<Object> args = new ArrayList<>(excludeIds.size() + 2);
+        if (segmentId != null) {
+            args.add(segmentId);
+        }
+        args.add(baseId);
+        args.addAll(excludeIds);
+        return args.toArray();
     }
 
     public long countMembers(long segmentId) {

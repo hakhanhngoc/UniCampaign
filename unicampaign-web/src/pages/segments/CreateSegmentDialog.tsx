@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Calculator, Code, FileDown, FileSpreadsheet, Filter, UploadCloud } from 'lucide-react'
-import { errorMessage } from '@/api/client'
+import { Calculator, Code, FileDown, FileSpreadsheet, Filter, SquareMinus, UploadCloud } from 'lucide-react'
+import { ApiError, errorMessage } from '@/api/client'
 import type { Segment, SegmentCondition } from '@/api/types'
 import {
   downloadSegmentTemplate,
   useCreateSegment,
+  useCreateSubtractSegment,
   useEstimateSegment,
   useImportSegment,
   useSegmentAttributes,
@@ -19,7 +20,9 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { fmtNumber } from '@/lib/format'
+import { SEGMENT_NAME_MAX } from '@/lib/validation'
 import { cn } from '@/lib/utils'
+import { SubtractSegmentPanel, type SegRef } from './SubtractSegmentPanel'
 
 export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t } = useTranslation()
@@ -27,13 +30,17 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
   const estimate = useEstimateSegment()
   const create = useCreateSegment()
   const importFile = useImportSegment()
-  const [tab, setTab] = React.useState<'QUERY' | 'FILE'>('QUERY')
+  const createSubtract = useCreateSubtractSegment()
+  const [tab, setTab] = React.useState<'QUERY' | 'FILE' | 'SUBTRACT'>('QUERY')
+  const [base, setBase] = React.useState<SegRef | null>(null)
+  const [excludes, setExcludes] = React.useState<SegRef[]>([])
   const [name, setName] = React.useState('')
   const [desc, setDesc] = React.useState('')
   const [conds, setConds] = React.useState<SegmentCondition[]>([{ field: 'act_status', operator: 'EQ', value: '00', join: 'AND' }])
   const [file, setFile] = React.useState<File | null>(null)
   const [drag, setDrag] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
+  const [nameErr, setNameErr] = React.useState<string | null>(null)
   const [downloading, setDownloading] = React.useState(false)
   const [showSql, setShowSql] = React.useState(false)
   // State form được làm mới mỗi lần mở: SegmentsPage chỉ mount dialog khi open=true
@@ -44,14 +51,16 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
     if (f.size > 10 * 1024 * 1024) return setErr(t('segment.fileSize'))
     setErr(null)
     setFile(f)
-    if (!name) setName(f.name.replace(/\.[^.]+$/, ''))
+    // Tự điền theo tên file (bỏ đuôi), cắt cho vừa giới hạn tên tệp (SRS UC-11)
+    if (!name) setName(f.name.replace(/\.[^.]+$/, '').slice(0, SEGMENT_NAME_MAX))
   }
 
   const submit = () => {
-    if (!name.trim()) return setErr(t('segment.nameRequired'))
+    if (!name.trim()) return setNameErr(t('segment.nameRequired'))
     if (tab === 'QUERY' && !conds.every(isComplete)) return setErr(t('segment.condInvalid'))
     if (tab === 'FILE' && !file) return setErr(t('segment.fileRequired'))
-    const action = tab === 'QUERY' ? t('notify.action.segmentCreate') : t('notify.action.segmentImport')
+    if (tab === 'SUBTRACT' && (!base || excludes.length === 0)) return setErr(t('segment.subtract.required'))
+    const action = tab === 'FILE' ? t('notify.action.segmentImport') : t('notify.action.segmentCreate')
     const handlers = {
       onSuccess: (seg: Segment) => {
         // Import tệp FILE: kèm thống kê hợp lệ / trùng / lỗi (yêu cầu bổ sung 18/12/2026, mục 16)
@@ -65,11 +74,16 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
         onOpenChange(false)
       },
       onError: (e: unknown) => {
-        setErr(errorMessage(e))
+        // Tên trùng / sai hiện ngay dưới ô Tên, lỗi khác ở cuối hộp thoại
+        const fieldMsg = e instanceof ApiError ? e.errors.find((x) => x.field === 'name')?.message : undefined
+        if (e instanceof ApiError && e.statusCode === 'SEGMENT_NAME_DUPLICATE') setNameErr(e.message)
+        else if (fieldMsg) setNameErr(fieldMsg)
+        else setErr(errorMessage(e))
         notifyFail(action, e)
       },
     }
     if (tab === 'QUERY') create.mutate({ name: name.trim(), description: desc, type: 'QUERY', conditions: conds }, handlers)
+    else if (tab === 'SUBTRACT') createSubtract.mutate({ name: name.trim(), description: desc, baseSegmentId: base!.id, excludeSegmentIds: excludes.map((x) => x.id) }, handlers)
     else importFile.mutate({ name: name.trim(), description: desc, file: file! }, handlers)
   }
 
@@ -81,14 +95,28 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
           <DialogDescription>{t('segment.createDesc')}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label={t('segment.name')} required>
-            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+          <Field label={t('segment.name')} required error={nameErr}>
+            <Input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value)
+                setNameErr(null)
+              }}
+              maxLength={SEGMENT_NAME_MAX}
+              aria-invalid={!!nameErr}
+            />
           </Field>
           <Field label={t('segment.description')}>
-            <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
+            <Input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={1000} />
           </Field>
         </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as 'QUERY' | 'FILE')}>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v as typeof tab)
+            setErr(null)
+          }}
+        >
           <TabsList>
             <TabsTrigger value="QUERY">
               <Filter />
@@ -97,6 +125,10 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
             <TabsTrigger value="FILE">
               <FileSpreadsheet />
               {t('segment.fromFile')}
+            </TabsTrigger>
+            <TabsTrigger value="SUBTRACT">
+              <SquareMinus />
+              {t('segment.fromSubtract')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="QUERY" className="mt-4">
@@ -173,13 +205,24 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
               </Button>
             </div>
           </TabsContent>
+          <TabsContent value="SUBTRACT" className="mt-4">
+            <SubtractSegmentPanel
+              base={base}
+              excludes={excludes}
+              onChange={(a, b) => {
+                setBase(a)
+                setExcludes(b)
+                setErr(null)
+              }}
+            />
+          </TabsContent>
         </Tabs>
         {err && <p className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} loading={create.isPending || importFile.isPending}>
+          <Button onClick={submit} loading={create.isPending || importFile.isPending || createSubtract.isPending}>
             {t('segment.createBtn')}
           </Button>
         </DialogFooter>

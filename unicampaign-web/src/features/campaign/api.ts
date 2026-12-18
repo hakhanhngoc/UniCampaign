@@ -10,6 +10,7 @@ import type {
   CampaignDetail,
   CampaignGroup,
   CampaignInput,
+  CampaignRef,
   CampaignReport,
   CampaignSummary,
   ChannelStat,
@@ -28,6 +29,12 @@ import type {
   SenderNumber,
   SenderNumberInput,
   SenderTestSendResult,
+  GoalCategory,
+  GoalCategoryAvailable,
+  GoalCategoryInput,
+  TestWhitelistAvailable,
+  TestWhitelistEntry,
+  TestWhitelistInput,
   TimePoint,
 } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -59,6 +66,14 @@ export function useDashboardChannels(range: DateRange) {
     queryFn: () => request<ChannelStat[]>({ url: '/dashboard/channels', params: { ...range } }),
   })
 }
+/**
+ * Xuất Excel dashboard (SRS BR-04.6): workspace hiện tại + khoảng ngày đang lọc, 5 sheet, tiêu đề theo ngôn ngữ đang chọn.
+ * Quyền REPORT_VIEW; BE ghi nhật ký EXPORT / DASHBOARD.
+ */
+export function exportDashboard(range: DateRange, workspaceCode: string) {
+  const code = workspaceCode.replace(/[^A-Za-z0-9_-]/g, '_')
+  return download('/dashboard/export', { ...range }, `dashboard-${code}-${range.from}_${range.to}.xlsx`)
+}
 
 // ───── Chiến dịch ─────
 export interface CampaignQuery extends PageQuery {
@@ -78,6 +93,19 @@ export function useCampaign(id: number | null) {
     queryKey: ['campaign', id],
     queryFn: () => request<CampaignDetail>({ url: `/campaigns/${id}` }),
     enabled: id != null && Number.isFinite(id),
+  })
+}
+/**
+ * Ứng viên "Chiến dịch loại trừ" (SRS UC-06 trường 8, BR-06.11): chiến dịch Đang chạy của mọi workspace, tìm theo tên / mã,
+ * bỏ chiến dịch đang sửa, tối đa 20.
+ */
+export function useExclusionCandidates(query: string, excludeId: number | null, enabled = true) {
+  const ws = useWs()
+  return useQuery({
+    queryKey: ['campaigns', ws, 'exclusion-candidates', query, excludeId],
+    queryFn: () => request<CampaignRef[]>({ url: '/campaigns/exclusion-candidates', params: cleanParams({ query, excludeId }) }),
+    placeholderData: keepPreviousData,
+    enabled,
   })
 }
 /** Báo cáo chiến dịch trong khoảng ngày (như dashboard: tính cả hai đầu, tối đa 365 ngày); timeseries mỗi ngày một điểm. */
@@ -180,6 +208,8 @@ export function useSegments(q: SegmentQuery) {
     queryKey: ['segments', useWs(), q],
     queryFn: () => requestPage<Segment>({ url: '/segments', params: cleanParams({ ...q }) }),
     placeholderData: keepPreviousData,
+    // Tệp đang dựng (tạo mới / tạo lại) tự chuyển READY / FAILED ở nền — hỏi lại tới khi xong
+    refetchInterval: (query) => (query.state.data?.items.some((s) => s.status === 'BUILDING') ? 3000 : false),
   })
 }
 export function useSegment(id: number | null) {
@@ -187,6 +217,7 @@ export function useSegment(id: number | null) {
     queryKey: ['segment', id],
     queryFn: () => request<Segment>({ url: `/segments/${id}` }),
     enabled: id != null && Number.isFinite(id),
+    refetchInterval: (query) => (query.state.data?.status === 'BUILDING' ? 3000 : false),
   })
 }
 export function useSegmentMembers(id: number | null, page: number) {
@@ -242,6 +273,21 @@ export function useCreateSegment() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
   })
 }
+/** Phép trừ tệp A − B (SRS UC-11, BR-11.4): tệp mới = thuê bao của A không thuộc tệp B nào, dựng nền như tệp QUERY. */
+export function useCreateSubtractSegment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; description?: string; baseSegmentId: number; excludeSegmentIds: number[] }) =>
+      request<Segment>({ url: '/segments/subtract', method: 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
+  })
+}
+export function useEstimateSubtract() {
+  return useMutation({
+    mutationFn: (body: { baseSegmentId: number; excludeSegmentIds: number[] }) =>
+      request<{ estimatedCount: number }>({ url: '/segments/subtract/estimate', method: 'POST', data: body }),
+  })
+}
 /** Tệp FILE: tải file thật (multipart) — BE đọc .xlsx/.xls/.csv, chuẩn hoá số, bỏ trùng. */
 export function useImportSegment() {
   const qc = useQueryClient()
@@ -259,6 +305,18 @@ export function useImportSegment() {
 /** "Tải file mẫu" import tệp KH (QA DEV-013) — .xlsx tiêu đề ISDN + 2 số mẫu, import nguyên file → 2 thuê bao. */
 export function downloadSegmentTemplate() {
   return download('/segments/import-template', {}, 'segment-template.xlsx')
+}
+/** Lưu trữ / khôi phục / tạo lại (SRS UC-10, UC-12). Tạo lại: conditions vắng = dựng lại với điều kiện đã lưu. */
+export function useSegmentTransition() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, op, conditions }: { id: number; op: 'archive' | 'unarchive' | 'rebuild'; conditions?: SegmentCondition[] }) =>
+      request<Segment>({ url: `/segments/${id}/${op}`, method: 'POST', data: conditions ? { conditions } : undefined }),
+    onSuccess: (s) => {
+      qc.setQueryData(['segment', s.id], s)
+      return qc.invalidateQueries({ queryKey: ['segments'] })
+    },
+  })
 }
 export function useDeleteSegments() {
   const qc = useQueryClient()
@@ -324,6 +382,57 @@ export function useTestSendSender() {
   return useMutation({
     mutationFn: ({ id, isdn, content }: { id: number; isdn: string; content: string }) =>
       request<SenderTestSendResult>({ url: `/settings/sender-numbers/${id}/test-send`, method: 'POST', data: { isdn, content }, timeout: 45_000 }),
+  })
+}
+// ───── Whitelist bắn thử (SUPER_ADMIN quản lý; wizard đọc số đang bật) ─────
+const WHITELIST_KEY = ['settings', 'test-whitelist'] as const
+export function useTestWhitelist() {
+  return useQuery({ queryKey: WHITELIST_KEY, queryFn: () => request<TestWhitelistEntry[]>({ url: '/settings/test-whitelist' }) })
+}
+/** Trùng số → 409 TEST_WHITELIST_DUPLICATE; số sai định dạng → 400 VALIDATION_ERROR field `isdn`. */
+export function useSaveTestWhitelist() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: TestWhitelistInput }) =>
+      request<TestWhitelistEntry>({ url: id ? `/settings/test-whitelist/${id}` : '/settings/test-whitelist', method: id ? 'PUT' : 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'test-whitelist'] }),
+  })
+}
+export function useDeleteTestWhitelist() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => request<TestWhitelistEntry>({ url: `/settings/test-whitelist/${id}`, method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'test-whitelist'] }),
+  })
+}
+/** Số đang bật cho ô bắn thử của wizard (cùng quyền CAMPAIGN_CREATE với POST /campaigns/test-send). */
+export function useAvailableTestIsdns(enabled = true) {
+  return useQuery({
+    queryKey: ['settings', 'test-whitelist', 'available', useWs()],
+    queryFn: () => request<TestWhitelistAvailable[]>({ url: '/settings/test-whitelist/available' }),
+    enabled,
+  })
+}
+// ───── Danh mục Mục tiêu chuẩn (SUPER_ADMIN quản lý; wizard đọc mục đang bật) ─────
+const GOAL_CATEGORY_KEY = ['settings', 'goal-categories'] as const
+export function useGoalCategories() {
+  return useQuery({ queryKey: GOAL_CATEGORY_KEY, queryFn: () => request<GoalCategory[]>({ url: '/settings/goal-categories' }) })
+}
+/** Trùng mã / tên → 409 GOAL_CATEGORY_DUPLICATE; mã sai dạng / tên trống → 400 VALIDATION_ERROR field `code` / `name`. */
+export function useSaveGoalCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: GoalCategoryInput }) =>
+      request<GoalCategory>({ url: id ? `/settings/goal-categories/${id}` : '/settings/goal-categories', method: id ? 'PUT' : 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'goal-categories'] }),
+  })
+}
+/** Mục tiêu đang bật cho wizard bước 5 (quyền CAMPAIGN_CREATE hoặc CAMPAIGN_UPDATE). */
+export function useAvailableGoalCategories(enabled = true) {
+  return useQuery({
+    queryKey: ['settings', 'goal-categories', 'available', useWs()],
+    queryFn: () => request<GoalCategoryAvailable[]>({ url: '/settings/goal-categories/available' }),
+    enabled,
   })
 }
 /** Đầu số workspace hiện tại được dùng, đang bật, hỗ trợ kênh (bỏ trống = mọi kênh). Cần quyền CAMPAIGN_VIEW. */

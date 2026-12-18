@@ -85,11 +85,21 @@ class PermissionEvaluatorTest {
             "CAMPAIGN_UPDATE", "CAMPAIGN_SUBMIT", "CAMPAIGN_APPROVE", "CAMPAIGN_DELETE", "SEGMENT_MANAGE", "REPORT_VIEW");
 
     @Test
-    @DisplayName("Danh mục quyền có 13 mã, MEMBER_ADD thuộc nhóm MEMBER và đứng trước MEMBER_MANAGE")
+    @DisplayName("Danh mục quyền có 16 mã (SRS UC-20), MEMBER_ADD thuộc nhóm MEMBER và đứng trước MEMBER_MANAGE")
     void catalogHasMemberAdd() {
-        assertThat(Permission.allCodes()).hasSize(13).contains("MEMBER_ADD", "MEMBER_MANAGE");
+        assertThat(Permission.allCodes()).hasSize(16).contains("MEMBER_ADD", "MEMBER_MANAGE");
         assertThat(Permission.MEMBER_ADD.group()).isEqualTo(PermissionGroup.MEMBER);
         assertThat(Permission.MEMBER_ADD.ordinal()).isLessThan(Permission.MEMBER_MANAGE.ordinal());
+    }
+
+    @Test
+    @DisplayName("V14 (SRS BR-20.3): SEGMENT_VIEW, CAMPAIGN_CANCEL, AUDIT_VIEW tách riêng, đúng nhóm và thứ tự hiển thị của ma trận SRS")
+    void catalogSplitViewCancelAudit() {
+        assertThat(Permission.SEGMENT_VIEW.group()).isEqualTo(PermissionGroup.SEGMENT);
+        assertThat(Permission.CAMPAIGN_CANCEL.group()).isEqualTo(PermissionGroup.CAMPAIGN);
+        assertThat(Permission.AUDIT_VIEW.group()).isEqualTo(PermissionGroup.REPORT);
+        assertThat(Permission.allCodes()).containsSubsequence("CAMPAIGN_APPROVE", "CAMPAIGN_CANCEL", "CAMPAIGN_DELETE",
+                "SEGMENT_VIEW", "SEGMENT_MANAGE", "SECRET_KEY_MANAGE", "REPORT_VIEW", "AUDIT_VIEW");
     }
 
     @Test

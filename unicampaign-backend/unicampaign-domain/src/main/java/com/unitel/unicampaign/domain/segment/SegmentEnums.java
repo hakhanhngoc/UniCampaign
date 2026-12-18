@@ -6,10 +6,14 @@ public final class SegmentEnums {
     private SegmentEnums() {
     }
 
-    /** FILE, QUERY tạo từ UI; EVENT, CAMPAIGN_OUTCOME do hệ thống sinh (đợt 3). */
-    public enum SegmentType { FILE, QUERY, EVENT, CAMPAIGN_OUTCOME }
+    /**
+     * FILE, QUERY, SUBTRACT (phép trừ tệp A − B, SRS UC-11 / BR-11.4) tạo từ UI; EVENT, CAMPAIGN_OUTCOME do hệ thống sinh
+     * (đợt 3).
+     */
+    public enum SegmentType { FILE, QUERY, SUBTRACT, EVENT, CAMPAIGN_OUTCOME }
 
-    public enum SegmentSource { OCS, DWH, FILE, CAMPAIGN, EVENT }
+    /** SEGMENT: dựng từ tệp khác (SUBTRACT). */
+    public enum SegmentSource { OCS, DWH, FILE, SEGMENT, CAMPAIGN, EVENT }
 
     public enum SegmentStatus { BUILDING, READY, FAILED, ARCHIVED }
 

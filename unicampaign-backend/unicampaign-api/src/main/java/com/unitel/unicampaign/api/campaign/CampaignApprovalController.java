@@ -12,6 +12,7 @@ import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
+import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,8 +63,8 @@ public class CampaignApprovalController {
     public ApiResponse<CampaignDetailDto> approve(@PathVariable Long id,
                                                   @RequestBody(required = false) ReasonRequest ignored) {
         AuthUser me = CurrentUser.require();
-        return ApiResponse.ok(CampaignDetailDto.from(service.approve(workspace.requireWorkspaceId(), id,
-                me.username(), me.isSuperAdmin())));
+        Campaign c = service.approve(workspace.requireWorkspaceId(), id, me.username(), me.isSuperAdmin());
+        return ApiResponse.ok(CampaignDetailDto.from(c, service.excludedCampaigns(c), service.goalCategoryOf(c).orElse(null)));
     }
 
     @PostMapping("/{id}/reject")
@@ -74,7 +75,8 @@ public class CampaignApprovalController {
             summary = "'Từ chối chiến dịch ' + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> reject(@PathVariable Long id, @Valid @RequestBody(required = false) ReasonRequest req) {
         AuthUser me = CurrentUser.require();
-        return ApiResponse.ok(CampaignDetailDto.from(service.reject(workspace.requireWorkspaceId(), id,
-                req == null ? null : req.reason(), me.username(), me.isSuperAdmin())));
+        Campaign c = service.reject(workspace.requireWorkspaceId(), id, req == null ? null : req.reason(), me.username(),
+                me.isSuperAdmin());
+        return ApiResponse.ok(CampaignDetailDto.from(c, service.excludedCampaigns(c), service.goalCategoryOf(c).orElse(null)));
     }
 }

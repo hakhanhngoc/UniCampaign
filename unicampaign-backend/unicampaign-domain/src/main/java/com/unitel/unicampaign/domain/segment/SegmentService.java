@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.domain.segment;
 
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.common.ErrorCode;
+import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Texts;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentSource;
@@ -25,6 +27,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Tệp khách hàng.
@@ -32,7 +35,14 @@ import java.util.Map;
  *   <li>QUERY: lưu điều kiện → BUILDING → sau commit, {@link SegmentBuildListener} chụp danh sách thuê bao thoả điều
  *       kiện từ LADS_SUBSCRIBER_PROFILE → READY (hoặc FAILED). Bảng hồ sơ chưa có job đồng bộ OCS thì ra 0.</li>
  *   <li>FILE: đọc file tải lên, chuẩn hoá ISDN, nạp ngay → READY.</li>
- *   <li>Xoá: chỉ khi không chiến dịch nào dùng.</li>
+ *   <li>Xoá: chỉ khi không chiến dịch nào dùng, kể cả đã kết thúc (SRS BR-10.1).</li>
+ *   <li>Lưu trữ / Khôi phục (SRS BR-10.3, BR-12.3): READY → ARCHIVED khi không còn chiến dịch chưa kết thúc dùng tệp;
+ *       ARCHIVED → READY. Tệp lưu trữ không chọn được khi tạo chiến dịch (wizard chỉ lấy READY).</li>
+ *   <li>SUBTRACT — phép trừ tệp A − B (SRS UC-11, BR-11.4): A và các tệp B cùng workspace, đang READY, B khác A →
+ *       BUILDING → sau commit chụp thuê bao của A không thuộc B nào vào tệp mới → READY (hoặc FAILED). Tệp mới độc lập:
+ *       không đổi khi A / B đổi hay bị xoá sau đó.</li>
+ *   <li>Tạo lại (SRS BR-12.2): tệp QUERY / SUBTRACT FAILED dựng lại tại chỗ (QUERY với điều kiện cũ hoặc điều kiện mới;
+ *       SUBTRACT với cùng tệp A, B — phải còn và đang READY).</li>
  * </ul>
  */
 @Service
@@ -43,6 +53,18 @@ public class SegmentService {
     private final SegmentRepository repo;
     private final SegmentMemberStore members;
     private final ApplicationEventPublisher events;
+
+    /** Chiến dịch đã kết thúc — không cản lưu trữ tệp (SRS BR-10.3). */
+    static final List<CampaignStatus> FINISHED = List.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED);
+
+    /** Độ dài tối đa của tên tệp, tính sau khi bỏ khoảng trắng đầu / cuối (SRS UC-11). Cột DB vẫn 255 cho dữ liệu cũ. */
+    public static final int NAME_MAX = 120;
+
+    /** Số tệp loại trừ (B) tối đa của một phép trừ tệp. */
+    public static final int SUBTRACT_MAX_EXCLUDES = 20;
+
+    /** Loại tệp được dựng nền sau khi tạo (BUILDING → READY / FAILED). */
+    static final List<SegmentType> BUILT_TYPES = List.of(SegmentType.QUERY, SegmentType.SUBTRACT);
 
     public record BulkDeleteResult(int deleted, List<Failure> failed) {
     }
@@ -63,6 +85,19 @@ public class SegmentService {
             return out;
         }
         for (Object[] row : repo.countCampaignRefs(ids)) {
+            out.put((Long) row[0], (Long) row[1]);
+        }
+        return out;
+    }
+
+    /** segmentId → số chiến dịch chưa kết thúc đang dùng (không có key = 0). */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> activeCampaignRefs(Collection<Long> ids) {
+        Map<Long, Long> out = new HashMap<>();
+        if (ids.isEmpty()) {
+            return out;
+        }
+        for (Object[] row : repo.countActiveCampaignRefs(ids, FINISHED)) {
             out.put((Long) row[0], (Long) row[1]);
         }
         return out;
@@ -108,6 +143,69 @@ public class SegmentService {
         return saved;
     }
 
+    /** Tệp "Phép trừ tệp (A − B)": trả về BUILDING, thành viên dựng nền như tệp QUERY. */
+    @Transactional
+    public Segment createSubtract(long workspaceId, String name, String description, Long baseId, List<Long> excludeIds,
+                                  String actor) {
+        String n = requireUniqueName(workspaceId, name);
+        SubtractSource src = resolveSubtract(workspaceId, baseId, excludeIds);
+        Segment s = newSegment(workspaceId, n, description, SegmentType.SUBTRACT, SegmentSource.SEGMENT, SegmentStatus.BUILDING, actor);
+        s.setSubtractSource(src);
+        Segment saved = repo.save(s);
+        events.publishEvent(new SegmentBuildRequested(saved.getId()));
+        log.info("[SEGMENT] {} tạo tệp SUBTRACT #{} '{}' = #{} − {}", actor, saved.getId(), n, src.baseId(), src.excludeIds());
+        return saved;
+    }
+
+    /** Số thuê bao còn lại của A − B (nút Ước tính) — kiểm A / B như khi tạo. */
+    @Transactional(readOnly = true)
+    public long estimateSubtract(long workspaceId, Long baseId, List<Long> excludeIds) {
+        SubtractSource src = resolveSubtract(workspaceId, baseId, excludeIds);
+        return members.countSubtract(src.baseId(), src.excludeIds());
+    }
+
+    /**
+     * Tệp A và các tệp B của phép trừ: chọn đủ, B khác A, tối đa {@value #SUBTRACT_MAX_EXCLUDES} tệp B (trùng bỏ qua)
+     * → 400; tệp không thuộc workspace → 404; tệp chưa READY → 409 SEGMENT_NOT_READY.
+     */
+    SubtractSource resolveSubtract(long workspaceId, Long baseId, List<Long> excludeIds) {
+        List<Long> ids = excludeIds == null ? List.of() : excludeIds.stream().filter(Objects::nonNull).distinct().toList();
+        List<FieldViolation> errors = new ArrayList<>();
+        if (baseId == null) {
+            errors.add(new FieldViolation("baseSegmentId", "error.validation.subtractBase", "Chưa chọn tệp gốc (A)"));
+        }
+        if (ids.isEmpty()) {
+            errors.add(new FieldViolation("excludeSegmentIds", "error.validation.subtractExcludes",
+                    "Chọn ít nhất một tệp loại trừ (B)"));
+        } else if (ids.size() > SUBTRACT_MAX_EXCLUDES) {
+            errors.add(new FieldViolation("excludeSegmentIds", "error.validation.subtractExcludesMax",
+                    "Chọn tối đa " + SUBTRACT_MAX_EXCLUDES + " tệp loại trừ (B)", SUBTRACT_MAX_EXCLUDES));
+        }
+        if (baseId != null && ids.contains(baseId)) {
+            errors.add(new FieldViolation("excludeSegmentIds", "error.validation.subtractSame",
+                    "Tệp loại trừ (B) phải khác tệp gốc (A)"));
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+        Segment base = readySource(workspaceId, baseId);
+        List<SubtractSource.Ref> refs = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            Segment b = readySource(workspaceId, id);
+            refs.add(new SubtractSource.Ref(b.getId(), b.getName()));
+        }
+        return new SubtractSource(base.getId(), base.getName(), refs);
+    }
+
+    private Segment readySource(long workspaceId, long id) {
+        Segment s = repo.findByIdAndWorkspaceId(id, workspaceId).orElseThrow(() -> notFound(id));
+        if (!s.isReady()) {
+            throw UniCampaignException.withKey(ErrorCode.SEGMENT_NOT_READY, "error.SEGMENT_NOT_READY.source",
+                    "Tệp '" + s.getName() + "' chưa ở trạng thái Sẵn sàng", s.getName());
+        }
+        return s;
+    }
+
     @Transactional(readOnly = true)
     public long estimate(List<SegmentCondition> conditions) {
         return members.countProfiles(SegmentSqlBuilder.build(conditions));
@@ -148,19 +246,106 @@ public class SegmentService {
         return new BulkDeleteResult(deleted, failed);
     }
 
-    /** Dựng tệp QUERY (gọi sau commit, xem {@link SegmentBuildListener}). Lỗi ném ra → listener ghi FAILED. */
+    /** READY → ARCHIVED. Còn chiến dịch chưa kết thúc dùng tệp → 409 SEGMENT_IN_USE kèm mã chiến dịch. */
+    @Transactional
+    public Segment archive(long workspaceId, long id, String actor) {
+        Segment s = get(workspaceId, id);
+        if (s.getStatus() != SegmentStatus.READY) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_TRANSITION, "error.INVALID_TRANSITION.segmentArchive",
+                    "Chỉ lưu trữ được tệp ở trạng thái Sẵn sàng");
+        }
+        List<String> active = repo.findActiveCampaignCodes(id, FINISHED);
+        if (!active.isEmpty()) {
+            String codes = String.join(", ", active.size() > 5 ? active.subList(0, 5) : active)
+                    + (active.size() > 5 ? "…" : "");
+            throw new UniCampaignException(ErrorCode.SEGMENT_IN_USE,
+                    "Tệp đang được dùng ở chiến dịch chưa kết thúc: " + codes, codes);
+        }
+        s.setStatus(SegmentStatus.ARCHIVED);
+        s.setUpdatedAt(Instant.now());
+        log.info("[SEGMENT] {} lưu trữ tệp #{} '{}'", actor, id, s.getName());
+        return s;
+    }
+
+    /** ARCHIVED → READY. */
+    @Transactional
+    public Segment unarchive(long workspaceId, long id, String actor) {
+        Segment s = get(workspaceId, id);
+        if (s.getStatus() != SegmentStatus.ARCHIVED) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_TRANSITION, "error.INVALID_TRANSITION.segmentUnarchive",
+                    "Chỉ khôi phục được tệp đang lưu trữ");
+        }
+        s.setStatus(SegmentStatus.READY);
+        s.setUpdatedAt(Instant.now());
+        log.info("[SEGMENT] {} khôi phục tệp #{} '{}'", actor, id, s.getName());
+        return s;
+    }
+
+    /**
+     * Tạo lại tệp QUERY / SUBTRACT FAILED tại chỗ (SRS BR-12.2, UC-12 bước 4a): xoá lý do lỗi cũ, về BUILDING rồi dựng nền
+     * như lúc tạo. QUERY: {@code conditions} null = giữ điều kiện đã lưu; có giá trị = thay điều kiện (kiểm tra như khi
+     * tạo). SUBTRACT: bỏ qua {@code conditions}; tệp A, B phải còn và đang READY (kiểm như khi tạo).
+     * Tệp FILE không bao giờ FAILED (import lỗi bị từ chối ngay, không tạo tệp — BR-11.7) nên không có "tải lại file".
+     */
+    @Transactional
+    public Segment rebuild(long workspaceId, long id, List<SegmentCondition> conditions, String actor) {
+        Segment s = get(workspaceId, id);
+        if (s.getStatus() != SegmentStatus.FAILED || !BUILT_TYPES.contains(s.getType())) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_TRANSITION, "error.INVALID_TRANSITION.segmentRebuild",
+                    "Chỉ tạo lại được tệp lọc theo thuộc tính hoặc phép trừ tệp đang ở trạng thái Thất bại");
+        }
+        if (s.getType() == SegmentType.SUBTRACT) {
+            SubtractSource old = s.getSubtractSource();
+            s.setSubtractSource(old == null ? resolveSubtract(workspaceId, null, null)
+                    : resolveSubtract(workspaceId, old.baseId(), old.excludeIds()));
+            conditions = null;
+        }
+        if (conditions != null) {
+            SegmentSqlBuilder.build(conditions);              // lỗi → 400 kèm trường sai, tệp giữ nguyên FAILED
+            s.setConditions(new ArrayList<>(conditions));
+        }
+        s.setStatus(SegmentStatus.BUILDING);
+        s.setErrorMessage(null);
+        s.setTotalUsers(0);
+        s.setUpdatedAt(Instant.now());
+        events.publishEvent(new SegmentBuildRequested(s.getId()));
+        log.info("[SEGMENT] {} tạo lại tệp {} #{} '{}'{}", actor, s.getType(), id, s.getName(),
+                conditions != null ? " với " + conditions.size() + " điều kiện mới" : "");
+        return s;
+    }
+
+    /** Dựng tệp QUERY / SUBTRACT (gọi sau commit, xem {@link SegmentBuildListener}). Lỗi ném ra → listener ghi FAILED. */
     @Transactional
     public void build(long segmentId) {
         Segment s = repo.findById(segmentId).orElse(null);
-        if (s == null || s.getStatus() != SegmentStatus.BUILDING || s.getType() != SegmentType.QUERY) {
+        if (s == null || s.getStatus() != SegmentStatus.BUILDING || !BUILT_TYPES.contains(s.getType())) {
             return;
         }
-        int n = members.materialize(segmentId, SegmentSqlBuilder.build(s.getConditions()));
+        int n = s.getType() == SegmentType.SUBTRACT ? buildSubtract(s)
+                : members.materialize(segmentId, SegmentSqlBuilder.build(s.getConditions()));
         s.setTotalUsers(n);
         s.setStatus(SegmentStatus.READY);
         s.setErrorMessage(null);
         s.setUpdatedAt(Instant.now());
-        log.info("[SEGMENT] dựng xong tệp QUERY #{}: {} thuê bao", segmentId, n);
+        log.info("[SEGMENT] dựng xong tệp {} #{}: {} thuê bao", s.getType(), segmentId, n);
+    }
+
+    /**
+     * A − B: tệp A, B phải còn trong workspace (thành viên của tệp đã xoá không còn, trừ đi sẽ ra kết quả sai). A, B đổi
+     * trạng thái sau khi tạo (vd lưu trữ) vẫn dựng được — thành viên của chúng không đổi.
+     */
+    private int buildSubtract(Segment s) {
+        SubtractSource src = s.getSubtractSource();
+        if (src == null || src.excludeIds().isEmpty()) {
+            throw new IllegalStateException("Thiếu tệp gốc (A) hoặc tệp loại trừ (B)");
+        }
+        List<Long> all = new ArrayList<>(src.excludeIds());
+        all.add(src.baseId());
+        long found = repo.findAllById(all).stream().filter(x -> x.getWorkspaceId().equals(s.getWorkspaceId())).count();
+        if (found != all.size()) {
+            throw new IllegalStateException("Tệp gốc (A) hoặc tệp loại trừ (B) đã bị xoá");
+        }
+        return members.materializeSubtract(s.getId(), src.baseId(), src.excludeIds());
     }
 
     /** Transaction riêng — transaction của build() đã rollback. */
@@ -174,14 +359,18 @@ public class SegmentService {
         });
     }
 
-    /** Tệp QUERY còn kẹt BUILDING (vd BE tắt giữa chừng) — dựng lại khi DB sẵn sàng. */
+    /** Tệp QUERY / SUBTRACT còn kẹt BUILDING (vd BE tắt giữa chừng) — dựng lại khi DB sẵn sàng. */
     @Transactional(readOnly = true)
     public List<Long> pendingBuilds() {
-        return repo.findIdsByTypeAndStatus(SegmentType.QUERY, SegmentStatus.BUILDING);
+        return repo.findIdsByTypeInAndStatus(BUILT_TYPES, SegmentStatus.BUILDING);
     }
 
     private String requireUniqueName(long workspaceId, String name) {
         String n = name == null ? "" : name.trim();
+        if (n.isEmpty() || n.length() > NAME_MAX) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.segmentName",
+                    "Tên tệp bắt buộc, tối đa " + NAME_MAX + " ký tự");
+        }
         if (repo.existsName(workspaceId, n)) {
             throw new UniCampaignException(ErrorCode.SEGMENT_NAME_DUPLICATE,
                     "Tên tệp khách hàng '" + n + "' đã tồn tại trong workspace", n);

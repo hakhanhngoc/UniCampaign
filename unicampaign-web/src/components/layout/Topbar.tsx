@@ -1,10 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Check, KeyRound, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Bell, Check, CheckCheck, KeyRound, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
 import { useMe, logout } from '@/features/auth/api'
-import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
-import { useApprovals } from '@/features/campaign/api'
+import { useCurrentWorkspace } from '@/features/auth/permissions'
+import { useMarkAllRead, useMarkRead, useNotificationStream, useNotifications, useUnreadCount } from '@/features/notification/api'
+import { NOTIFICATION_META, notificationBody, notificationLink, notificationReason, notificationTitle } from '@/features/notification/present'
+import type { AppNotification } from '@/api/types'
 import { LANGS, LANG_LABEL, type Lang } from '@/i18n'
 import { useUiStore } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
@@ -20,7 +22,8 @@ import {
 import { Dialog, SheetContent } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/misc'
 import { Flag } from '@/components/common/Flag'
-import { initials } from '@/lib/utils'
+import { cn, initials } from '@/lib/utils'
+import { notifyFail, notifyOk } from '@/lib/notify'
 import { fmtRelative } from '@/lib/format'
 import { Brand } from './Brand'
 import { SidebarNav } from './Sidebar'
@@ -79,49 +82,139 @@ function ThemeMenu() {
   )
 }
 
+/** Số mục mới nhất trong hộp chuông (SRS UC-23: 5–10 mục). */
+const BELL_SIZE = 8
+
 function Notifications() {
   const { t } = useTranslation()
-  const can = useCan()
-  const enabled = can('CAMPAIGN_APPROVE')
-  const { data } = useApprovals({ page: 0, size: 5 }, enabled)
-  const items = enabled ? (data?.items ?? []) : []
+  const navigate = useNavigate()
+  const [open, setOpen] = React.useState(false)
+  useNotificationStream()
+  const count = useUnreadCount().data?.count ?? 0
+  const { data, isLoading } = useNotifications({ status: 'ALL', page: 0, size: BELL_SIZE })
+  const markRead = useMarkRead()
+  const markAll = useMarkAllRead()
+  const items = data?.items ?? []
+
+  const openItem = (n: AppNotification) => {
+    setOpen(false)
+    if (!n.readAt) markRead.mutate(n.id, { onError: (e) => notifyFail(t('notify.action.notificationRead'), e) })
+    const to = notificationLink(n)
+    if (to) navigate(to)
+  }
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={t('layout.notifications')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={count > 0 ? t('notif.bellUnread', { n: count }) : t('layout.notifications')}
+        >
           <Bell className="text-muted-foreground" />
-          {items.length > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-brand-500 ring-2 ring-card" />}
+          {count > 0 && (
+            <span
+              data-testid="notif-badge"
+              className="absolute top-1 left-[calc(50%+1px)] grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-background"
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[22rem] p-0">
-        <div className="flex items-center justify-between border-b px-4 py-3">
-          <span className="text-sm font-semibold">{t('layout.notifications')}</span>
-          {items.length > 0 && <span className="text-xs text-muted-foreground">{t('layout.pendingCount', { n: data?.meta.totalItems ?? 0 })}</span>}
+      <PopoverContent align="end" className="w-[24rem] max-w-[calc(100vw-1.5rem)] p-0">
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="text-sm font-semibold">{t('layout.notifications')}</span>
+            {count > 0 && <span className="text-xs text-muted-foreground">{t('notif.unreadCount', { n: count })}</span>}
+          </div>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto shrink-0 px-0 text-xs"
+            disabled={count === 0 || markAll.isPending}
+            onClick={() =>
+              markAll.mutate(undefined, {
+                onSuccess: () => notifyOk(t('notify.action.notificationReadAll')),
+                onError: (e) => notifyFail(t('notify.action.notificationReadAll'), e),
+              })
+            }
+          >
+            <CheckCheck />
+            {t('notif.markAllRead')}
+          </Button>
         </div>
-        {items.length === 0 ? (
+        {isLoading ? (
+          <div className="space-y-3 px-4 py-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-lg bg-muted" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-sm text-muted-foreground">
             <Check className="size-5" />
-            {t('layout.noNotifications')}
+            {t('notif.empty')}
           </div>
         ) : (
-          <ul className="max-h-80 overflow-y-auto">
-            {items.map((c) => (
-              <li key={c.id}>
-                <Link to={`/approvals?focus=${c.id}`} className="flex gap-3 border-b px-4 py-3 transition last:border-0 hover:bg-muted/60">
-                  <span className="mt-1 size-2 shrink-0 rounded-full bg-warning" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{c.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t('layout.waitingApproval')} · {c.createdBy} · {fmtRelative(c.createdAt)}
-                    </span>
-                  </span>
-                </Link>
+          <ul className="max-h-[26rem] overflow-y-auto">
+            {items.map((n) => (
+              <li key={n.id}>
+                <NotificationRow n={n} onOpen={() => openItem(n)} />
               </li>
             ))}
           </ul>
         )}
+        {items.length > 0 && (
+          <div className="border-t p-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setOpen(false)
+                navigate('/notifications')
+              }}
+            >
+              {t('notif.viewAll')}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
+  )
+}
+
+function NotificationRow({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
+  const { t } = useTranslation()
+  const meta = NOTIFICATION_META[n.type]
+  const reason = notificationReason(n)
+  const unread = !n.readAt
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-unread={unread || undefined}
+      className={cn(
+        'flex w-full cursor-pointer gap-3 border-b px-4 py-3 text-left transition last:border-0 hover:bg-muted/60',
+        unread && 'bg-brand-50/60 dark:bg-brand-500/10',
+      )}
+    >
+      <span className={cn('grid size-8 shrink-0 place-items-center rounded-full [&_svg]:size-4', meta.tone)}>
+        {React.createElement(meta.icon)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block text-sm', unread ? 'font-semibold' : 'font-medium')}>{notificationTitle(n, t)}</span>
+        <span className="line-clamp-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{notificationBody(n, t)}</span>
+        {reason && (
+          <span className="mt-0.5 line-clamp-2 text-xs text-danger [overflow-wrap:anywhere]">
+            {t('notif.reason', { reason })}
+          </span>
+        )}
+        <span className="mt-1 block text-[11px] text-muted-foreground">{fmtRelative(n.createdAt)}</span>
+      </span>
+      {unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" aria-label={t('notif.unread')} />}
+    </button>
   )
 }
 

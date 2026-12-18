@@ -32,6 +32,15 @@ public final class Texts {
     }
 
     /**
+     * Khoá so trùng tên: bỏ khoảng trắng đầu / cuối, gộp khoảng trắng liên tiếp thành một, chữ thường
+     * (SRS BR-13.2: "  Phòng   BSD " trùng "phòng bsd"). Null nếu rỗng.
+     */
+    public static String nameKey(String s) {
+        String t = trimToNull(s);
+        return t == null ? null : t.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * Chuỗi tìm kiếm → pattern {@code %q%} chữ thường đã escape {@code ! % _};
      * null nếu q rỗng (JPQL dùng {@code :q IS NULL OR ...}).
      */

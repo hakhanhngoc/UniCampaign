@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import {
   AlertOctagon,
+  Ban,
   CalendarClock,
   CheckCircle2,
   FileText,
@@ -19,6 +20,7 @@ import {
 import type { ActionGroup, CampaignDetail } from '@/api/types'
 import { useCampaign, useCampaignReport } from '@/features/campaign/api'
 import { describeFrame, loadSchedule } from '@/features/campaign/schedule'
+import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { ChartCard } from '@/components/common/ChartCard'
@@ -35,6 +37,7 @@ import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
+import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
 
 type Metric = 'sent' | 'opens' | 'clicks' | 'conversions'
 
@@ -263,6 +266,8 @@ function GroupBlock({ g }: { g: ActionGroup }) {
 }
 
 function ConfigTab({ c }: { c: CampaignDetail }) {
+  // Không có quyền xem tệp khách hàng (SEGMENT_VIEW) thì chỉ hiện tên tệp, không có link
+  const canSegment = useCan()('SEGMENT_VIEW')
   const { t } = useTranslation()
   // lịch lặp cũ (một chu kỳ) hiện như một khung thời gian
   const schedule = loadSchedule(c.schedule)
@@ -270,7 +275,8 @@ function ConfigTab({ c }: { c: CampaignDetail }) {
     // QA DEV-006: template sự kiện lưu riêng, mô tả hiển thị cho mọi loại chiến dịch
     ...(c.type === 'EVENT' ? [[Zap, t('campaign.wizard.eventTemplate'), c.eventTemplate ? t(`campaign.event.${c.eventTemplate}`, { defaultValue: c.eventTemplate }) : '—'] as [React.ElementType, string, React.ReactNode]] : []),
     ...(c.description ? [[FileText, t('campaign.wizard.description'), <span className="whitespace-pre-wrap">{c.description}</span>] as [React.ElementType, string, React.ReactNode]] : []),
-    [Users2, t('campaign.wizard.steps.audience'), c.segmentId ? <Link className="text-link hover:underline" to={`/segments/${c.segmentId}`}>{c.segmentName}</Link> : '—'],
+    [Users2, t('campaign.wizard.steps.audience'), c.segmentId ? (canSegment ? <Link className="text-link hover:underline" to={`/segments/${c.segmentId}`}>{c.segmentName}</Link> : c.segmentName) : '—'],
+    [Ban, t('campaign.exclude.title'), <ExcludedCampaigns refs={c.excludeCampaigns ?? []} />],
     [
       CalendarClock,
       t('campaign.wizard.steps.schedule'),
@@ -287,7 +293,16 @@ function ConfigTab({ c }: { c: CampaignDetail }) {
         )}
       </>,
     ],
-    [Goal, t('campaign.wizard.steps.goal'), `${t(`campaign.wizard.goal.${c.goal.mode}`)} · ${t('campaign.wizard.window', { n: c.goal.attributionWindowDays })}`],
+    [
+      Goal,
+      t('campaign.wizard.steps.goal'),
+      <>
+        <span data-testid="goal-category">{goalCategoryLabel(c.goalCategory, t) ?? t('campaign.goalCategory.none')}</span>
+        <div className="text-[13px] font-normal text-muted-foreground">
+          {`${t(`campaign.wizard.goal.${c.goal.mode}`)} · ${t('campaign.wizard.window', { n: c.goal.attributionWindowDays })}`}
+        </div>
+      </>,
+    ],
     [Wallet, t('campaign.wizard.budget'), `${fmtKip(c.budget.expected)}${c.budget.max ? ` (${t('campaign.wizard.maxBudget')}: ${fmtKip(c.budget.max)})` : ''}`],
   ]
   return (

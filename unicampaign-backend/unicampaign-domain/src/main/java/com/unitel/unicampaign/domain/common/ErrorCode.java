@@ -31,6 +31,8 @@ public enum ErrorCode {
     // ===== Workspace / thành viên (contract §1, §4, §5) =====
     WORKSPACE_REQUIRED(400),
     WORKSPACE_CODE_DUPLICATE(409),
+    /** SRS BR-13.2 / BR-18.2: tên workspace trùng (không phân biệt hoa thường, sau khi chuẩn hoá khoảng trắng). */
+    WORKSPACE_NAME_DUPLICATE(409),
     USER_NOT_FOUND(404),
     MEMBER_DUPLICATE(409),
     OWNER_ONLY(403),
@@ -58,9 +60,17 @@ public enum ErrorCode {
     SENDER_CODE_DUPLICATE(409),
     /** Còn chiến dịch chưa kết thúc dùng đầu số — tắt đầu số thay vì xoá. */
     SENDER_IN_USE(409),
+    /** SRS BR-06.17: số đã có trong whitelist bắn thử. */
+    TEST_WHITELIST_DUPLICATE(409),
+    /** SRS BR-06.17: bắn thử tới số sai định dạng hoặc ngoài whitelist đang bật — không gửi số nào. */
+    TEST_ISDN_NOT_ALLOWED(400),
+    /** Mã hoặc tên danh mục Mục tiêu chuẩn đã có (key {@code .code} / {@code .name}). */
+    GOAL_CATEGORY_DUPLICATE(409),
     SEGMENT_NAME_DUPLICATE(409),
     SEGMENT_NOT_READY(409),
     SEGMENT_FILE_INVALID(400),
+    /** SRS BR-10.3: còn chiến dịch chưa kết thúc dùng tệp — chưa lưu trữ được. */
+    SEGMENT_IN_USE(409),
     GROUP_NAME_DUPLICATE(409),
     CAMPAIGN_LOCKED(409),
     INVALID_TRANSITION(409),

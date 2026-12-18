@@ -1,11 +1,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, BadgeCheck, CalendarDays, Megaphone, Rocket, UsersRound } from 'lucide-react'
+import { ArrowRight, BadgeCheck, CalendarDays, Download, Megaphone, Rocket, UsersRound } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
-import { useApprovals, useCampaigns, useDashboardChannels, useDashboardSummary, useDashboardTrend, useReviewCampaign, type DateRange } from '@/features/campaign/api'
+import { exportDashboard, useApprovals, useCampaigns, useDashboardChannels, useDashboardSummary, useDashboardTrend, useReviewCampaign, type DateRange } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
 import { ReviewButtons, ReviewDialog, type ReviewDecision } from '@/features/campaign/review'
 import { StatCard } from '@/components/common/StatCard'
@@ -40,6 +40,7 @@ export default function DashboardPage() {
   const [now] = React.useState(() => Date.now())
   // Lịch chỉ cho chọn khoảng hợp lệ (from ≤ to ≤ hôm nay, tối đa MAX_DAYS ngày) nên gọi API thẳng bằng giá trị đang chọn
   const [range, setRange] = React.useState<DateRange>(() => lastDays(7))
+  const [exporting, setExporting] = React.useState(false)
   const summary = useDashboardSummary(range)
   const trend = useDashboardTrend(range)
   const channels = useDashboardChannels(range)
@@ -83,7 +84,29 @@ export default function DashboardPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('dashboard.subtitle')}</p>
         </div>
-        <DateRangeFilter value={range} onChange={setRange} maxDays={MAX_DAYS} className="md:justify-end" />
+        {/* SRS UC-04 trường 16 (BR-04.6): Xuất Excel đặt cạnh bộ chọn khoảng thời gian, theo đúng khoảng đang lọc */}
+        <div className="flex flex-wrap items-center gap-2 md:justify-end">
+          <DateRangeFilter value={range} onChange={setRange} maxDays={MAX_DAYS} className="md:justify-end" />
+          <Button
+            variant="outline"
+            loading={exporting}
+            disabled={summary.isError}
+            data-testid="dashboard-export"
+            onClick={async () => {
+              setExporting(true)
+              try {
+                await exportDashboard(range, ws?.code ?? 'workspace')
+              } catch (e) {
+                notifyFail(t('notify.action.export'), e)
+              } finally {
+                setExporting(false)
+              }
+            }}
+          >
+            <Download />
+            {t('common.exportExcel')}
+          </Button>
+        </div>
       </div>
 
       {/* KPI */}

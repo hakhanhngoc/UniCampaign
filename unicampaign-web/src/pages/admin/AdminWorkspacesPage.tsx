@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, Lock, LockOpen, Plus } from 'lucide-react'
-import { errorMessage } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/client'
 import type { Workspace } from '@/api/types'
 import { useAdminWorkspaces, useCreateWorkspace, useSetWorkspaceStatus } from '@/features/workspace/api'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -14,6 +14,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtDate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { WORKSPACE_CODE_RE } from '@/lib/validation'
 
 export default function AdminWorkspacesPage() {
   const { t } = useTranslation()
@@ -25,6 +26,12 @@ export default function AdminWorkspacesPage() {
   const setSt = useSetWorkspaceStatus()
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState({ code: '', name: '', description: '', ownerUsername: '' })
+  // Lỗi hiện ngay dưới ô: mã sai quy chuẩn (kiểm khi bấm Lưu) hoặc mã / tên trùng (409 từ BE).
+  const [errs, setErrs] = React.useState<{ code?: string; name?: string }>({})
+  const openCreate = (o: boolean) => {
+    setOpen(o)
+    if (!o) setErrs({})
+  }
   const [target, setTarget] = React.useState<Workspace | null>(null)
   const lockLabel = target?.status === 'ACTIVE' ? t('notify.action.workspaceLock') : t('notify.action.workspaceUnlock')
 
@@ -89,34 +96,61 @@ export default function AdminWorkspacesPage() {
       />
       <FormDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={openCreate}
         title={t('adminWs.create')}
         description={t('adminWs.createDesc')}
         loading={create.isPending}
-        onSubmit={() =>
+        onSubmit={() => {
+          if (!WORKSPACE_CODE_RE.test(form.code)) {
+            setErrs({ code: t('adminWs.codeInvalid') })
+            return
+          }
+          setErrs({})
           create.mutate(form, {
             onSuccess: (w) => {
               notifyOk(t('notify.action.workspaceCreate'), `${w.code} · ${w.name}`)
               setOpen(false)
               setForm({ code: '', name: '', description: '', ownerUsername: '' })
             },
-            onError: (e) => notifyFail(t('notify.action.workspaceCreate'), e),
+            onError: (e) => {
+              if (e instanceof ApiError && e.statusCode === 'WORKSPACE_CODE_DUPLICATE') setErrs({ code: e.message })
+              if (e instanceof ApiError && e.statusCode === 'WORKSPACE_NAME_DUPLICATE') setErrs({ name: e.message })
+              notifyFail(t('notify.action.workspaceCreate'), e)
+            },
           })
-        }
+        }}
       >
-        <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
-          <Field label={t('adminWs.code')} required>
-            <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') })} maxLength={20} className="font-mono" required />
+        <div className="grid items-start gap-4 sm:grid-cols-[180px_1fr]">
+          <Field label={t('adminWs.code')} required error={errs.code}>
+            <Input
+              value={form.code}
+              onChange={(e) => {
+                setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })
+                if (errs.code) setErrs({ ...errs, code: undefined })
+              }}
+              maxLength={32}
+              className="font-mono"
+              required
+            />
           </Field>
-          <Field label={t('workspace.name')} required>
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <Field label={t('workspace.name')} required error={errs.name}>
+            <Input
+              value={form.name}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value })
+                if (errs.name) setErrs({ ...errs, name: undefined })
+              }}
+              maxLength={255}
+              required
+            />
           </Field>
         </div>
+        {!errs.code && <p className="-mt-2 text-xs text-muted-foreground">{t('adminWs.codeHint')}</p>}
         <Field label={t('segment.description')}>
-          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} />
         </Field>
         <Field label={t('adminWs.owner')} required hint={t('adminWs.ownerHint')}>
-          <Input value={form.ownerUsername} onChange={(e) => setForm({ ...form, ownerUsername: e.target.value })} required />
+          <Input value={form.ownerUsername} onChange={(e) => setForm({ ...form, ownerUsername: e.target.value })} maxLength={64} required />
         </Field>
       </FormDialog>
       <ConfirmDialog

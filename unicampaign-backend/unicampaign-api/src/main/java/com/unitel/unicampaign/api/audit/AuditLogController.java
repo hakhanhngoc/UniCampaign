@@ -38,7 +38,7 @@ import java.util.List;
 
 /**
  * Contract §8 — nhật ký hệ thống.
- * SUPER_ADMIN: xem tất cả (tuỳ chọn lọc {@code workspaceId}); user khác: cần REPORT_VIEW + X-Workspace-Id,
+ * SUPER_ADMIN: xem tất cả (tuỳ chọn lọc {@code workspaceId}); user khác: cần AUDIT_VIEW (tách khỏi REPORT_VIEW từ V14, SRS BR-20.3) + X-Workspace-Id,
  * chỉ thấy log của workspace đó.
  */
 @RestController
@@ -57,7 +57,7 @@ public class AuditLogController {
     private final WorkspaceContext workspaceContext;
 
     @GetMapping
-    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('REPORT_VIEW')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('AUDIT_VIEW')")
     @Operation(summary = "Tra cứu nhật ký", description = "from/to: yyyy-MM-dd (giờ Lào, to tính hết ngày) "
             + "hoặc ISO-8601. actor tìm 'chứa'. status SUCCESS | FAILED. workspaceId chỉ có tác dụng với SUPER_ADMIN.")
     public ApiResponse<List<AuditLogDto>> list(@RequestParam(required = false) Integer page,
@@ -75,7 +75,7 @@ public class AuditLogController {
     }
 
     @GetMapping("/export")
-    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('REPORT_VIEW')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('AUDIT_VIEW')")
     @Operation(summary = "Xuất Excel (.xlsx, không bọc envelope) — cùng bộ lọc, tối đa 10.000 dòng",
             description = "Vượt 10.000 dòng → 400 EXPORT_TOO_LARGE (JSON envelope).")
     @Auditable(actionType = "EXPORT", entityType = "AUDIT_LOG",

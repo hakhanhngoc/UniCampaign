@@ -20,6 +20,9 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     long countByWorkspaceIdAndStatus(Long workspaceId, MemberStatus status);
 
+    /** Thành viên theo trạng thái (kèm user, EAGER) — người nhận thông báo Chờ duyệt. */
+    List<WorkspaceMember> findByWorkspaceIdAndStatusOrderByIdAsc(Long workspaceId, MemberStatus status);
+
     long countByWorkspaceIdAndRoleAndStatus(Long workspaceId, MemberRole role, MemberStatus status);
 
     /**

@@ -20,6 +20,8 @@ import { fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtRelative, fmtTime } from '@
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
+import { ExcludedCampaigns } from '@/pages/campaigns/wizard/ExcludeCampaignsField'
+import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 
 /** Ngày / giờ hai dòng để cột hẹp (112px) vẫn không cuộn ngang. */
 function DateTime({ v }: { v: string | null }) {
@@ -58,12 +60,20 @@ function Preview({ id, onDecide }: { id: number; onDecide: (d: ReviewDecision, n
             [t('campaign.wizard.maxBudget'), c.budget.max ? fmtKip(c.budget.max) : '—'],
             [t('campaign.wizard.startAt'), fmtDateTime(c.schedule.startAt)],
             [t('campaign.wizard.endAt'), fmtDateTime(c.schedule.endAt)],
+            [t('campaign.goalCategory.label'), goalCategoryLabel(c.goalCategory, t) ?? t('campaign.goalCategory.none')],
+            [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${c.goal.mode}`)],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-xs text-muted-foreground">{k}</dt>
               <dd className="mt-0.5 font-medium">{v}</dd>
             </div>
           ))}
+          <div className="col-span-2">
+            <dt className="text-xs text-muted-foreground">{t('campaign.exclude.title')}</dt>
+            <dd className="mt-0.5 font-medium">
+              <ExcludedCampaigns refs={c.excludeCampaigns ?? []} />
+            </dd>
+          </div>
         </dl>
         <div className="mt-5">
           <div className="mb-2 text-xs text-muted-foreground">{t('campaign.col.channels')}</div>

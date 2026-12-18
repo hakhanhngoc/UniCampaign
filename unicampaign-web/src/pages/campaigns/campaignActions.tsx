@@ -5,6 +5,7 @@ import { Ban, Copy, Eye, MoreHorizontal, Pause, Pencil, Play, Send, Trash2 } fro
 import type { CampaignStatus, CampaignSummary } from '@/api/types'
 import { useCampaignCommand, useDeleteCampaign, type CampaignCommand } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
+import { useMayOperateCampaign } from '@/features/campaign/ownership'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/common/dialogs'
@@ -13,9 +14,11 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 export const EDITABLE: CampaignStatus[] = ['DRAFT', 'REJECTED']
 
 /** Các thao tác hợp lệ theo trạng thái (máy trạng thái chiến dịch). */
-export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable'>) {
+export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable' | 'createdBy'>) {
   const { t } = useTranslation()
   const can = useCan()
+  // Thành viên chỉ sửa / tạm dừng / tiếp tục / huỷ chiến dịch của mình (SRS BR-08.9)
+  const own = useMayOperateCampaign()(c.createdBy)
   const cmd = useCampaignCommand()
   const del = useDeleteCampaign()
   const navigate = useNavigate()
@@ -42,11 +45,11 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
 
   const s = c.status
   const ops = {
-    edit: EDITABLE.includes(s) && can('CAMPAIGN_UPDATE'),
+    edit: EDITABLE.includes(s) && can('CAMPAIGN_UPDATE') && own,
     submit: EDITABLE.includes(s) && can('CAMPAIGN_SUBMIT'),
-    pause: s === 'RUNNING' && can('CAMPAIGN_UPDATE'),
-    resume: s === 'PAUSED' && can('CAMPAIGN_UPDATE'),
-    cancel: ['SCHEDULED', 'RUNNING', 'PAUSED', 'PENDING_APPROVAL'].includes(s) && can('CAMPAIGN_UPDATE'),
+    pause: s === 'RUNNING' && can('CAMPAIGN_UPDATE') && own,
+    resume: s === 'PAUSED' && can('CAMPAIGN_UPDATE') && own,
+    cancel: ['SCHEDULED', 'RUNNING', 'PAUSED', 'PENDING_APPROVAL'].includes(s) && can('CAMPAIGN_CANCEL') && own,
     duplicate: can('CAMPAIGN_CREATE'),
     // Chỉ xoá chiến dịch chưa từng chạy — BE tính cờ deletable (Nháp / Bị từ chối / Đã huỷ khi chưa chạy lần nào)
     remove: c.deletable && can('CAMPAIGN_DELETE'),
@@ -98,7 +101,7 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
  * phải header trang chi tiết. Thứ tự theo SRS: Chỉnh sửa, Gửi duyệt, Tạm dừng, Tiếp tục, Nhân bản, Huỷ chiến dịch, Xoá
  * (dòng danh sách có thêm "Xem chi tiết" ở đầu). Mục nào hiện vẫn theo quyền + trạng thái (`useCampaignOps`).
  */
-export function CampaignMenu({ c, placement = 'row' }: { c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable'>; placement?: 'row' | 'header' }) {
+export function CampaignMenu({ c, placement = 'row' }: { c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable' | 'createdBy'>; placement?: 'row' | 'header' }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { ops, run, setConfirm, dialogs, pending } = useCampaignOps(c)

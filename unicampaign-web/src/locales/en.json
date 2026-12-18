@@ -114,9 +114,6 @@
       "system": "System"
     },
     "notifications": "Notifications",
-    "noNotifications": "You're all caught up",
-    "pendingCount": "{{n}} pending",
-    "waitingApproval": "Waiting for approval",
     "profile": "Account & password",
     "logout": "Sign out",
     "menu": "Menu"
@@ -131,17 +128,20 @@
   "perm": {
     "WORKSPACE_VIEW": "View workspace",
     "WORKSPACE_UPDATE": "Edit workspace info",
+    "MEMBER_ADD": "Add members",
     "MEMBER_MANAGE": "Change roles / remove members",
     "CAMPAIGN_VIEW": "View campaigns",
     "CAMPAIGN_CREATE": "Create campaigns",
     "CAMPAIGN_UPDATE": "Edit / pause campaigns",
     "CAMPAIGN_SUBMIT": "Submit campaigns",
     "CAMPAIGN_APPROVE": "Approve campaigns",
+    "CAMPAIGN_CANCEL": "Cancel campaigns",
     "CAMPAIGN_DELETE": "Delete campaigns",
+    "SEGMENT_VIEW": "View segments",
     "SEGMENT_MANAGE": "Manage audiences",
     "SECRET_KEY_MANAGE": "Manage secret keys",
     "REPORT_VIEW": "View reports",
-    "MEMBER_ADD": "Add members"
+    "AUDIT_VIEW": "View audit log"
   },
   "permGroup": {
     "WORKSPACE": "Workspace",
@@ -175,6 +175,7 @@
   "segmentType": {
     "FILE": "From file",
     "QUERY": "From attributes",
+    "SUBTRACT": "Segment subtraction",
     "EVENT": "Event based",
     "CAMPAIGN_OUTCOME": "From campaign outcome"
   },
@@ -381,6 +382,39 @@
       "startAt": "Start time",
       "endAt": "End time"
     },
+    "cost": {
+      "title": "How the estimated cost is calculated",
+      "runs": "Runs: {{n}}",
+      "runsPerCycle": "Open-ended campaign: estimate for 1 cycle",
+      "group": "Group",
+      "recipients": "Customers",
+      "perRecipient": "Per customer",
+      "timeFee": "Duration fee",
+      "amount": "Amount",
+      "parts": "{{n}} SMS",
+      "runsShort": "{{n}} runs",
+      "perCycleHint": "Event-based campaigns and recurring campaigns without an end date are estimated for 1 cycle only — set a maximum budget to keep the total cost under control.",
+      "error": "Could not calculate the estimated cost"
+    },
+    "exclude": {
+      "title": "Excluded campaigns",
+      "hint": "Customers currently receiving any of the running campaigns below will not receive this campaign. Optional, up to {{max}} campaigns.",
+      "selected": "Selected excluded campaigns",
+      "remove": "Remove {{name}}",
+      "searchPh": "Search running campaigns by name or code",
+      "count": "{{count}}/{{max}} selected",
+      "none": "No running campaigns",
+      "until": "until {{date}}",
+      "add": "Add",
+      "full": "Maximum of {{max}} excluded campaigns selected.",
+      "empty": "None"
+    },
+    "goalCategory": {
+      "label": "Standard goal",
+      "hint": "Used to group results by goal on the Dashboard",
+      "none": "None",
+      "disabled": "{{name}} (disabled)"
+    },
     "mode": {
       "OFFICIAL": "Official",
       "TEST": "Test",
@@ -408,7 +442,8 @@
       "cancelTitle": "Cancel campaign?",
       "cancelDesc": "\"{{name}}\" will stop sending immediately and cannot be restarted.",
       "deleteTitle": "Delete campaign?",
-      "deleteDesc": "\"{{name}}\" will be permanently deleted."
+      "deleteDesc": "\"{{name}}\" will be permanently deleted.",
+      "notOwner": "Members can only act on campaigns they created"
     },
     "history": {
       "CREATE": "Campaign created",
@@ -618,8 +653,13 @@
       "maxBudget": "Maximum budget (Kip)",
       "maxBudgetHint": "The campaign stops on its own once the actual cost goes over this amount.",
       "testSend": "Test send",
-      "testSendDesc": "Enter up to 10 ISDNs to receive a test of each channel before submitting.",
+      "testSendDesc": "Pick or type up to {{max}} internal whitelist numbers to preview each channel before submitting for approval.",
       "sendTest": "Send test",
+      "testPick": "Whitelist numbers (click to pick)",
+      "testNoWhitelist": "No internal number is enabled in the test-send whitelist. Ask a system administrator to add one.",
+      "testCount": "{{count}}/{{max}} numbers",
+      "testTooMany": "At most {{max}} numbers per test send.",
+      "testOutside": "Not in the enabled whitelist: {{list}}",
       "saveDraft": "Save draft",
       "submit": "Submit for approval",
       "err": {
@@ -695,7 +735,7 @@
   "segment": {
     "desc": "Audiences are reusable across campaigns in this workspace.",
     "create": "Create audience",
-    "createDesc": "Filter subscribers by attributes from Unitel data sources or import a list file.",
+    "createDesc": "Filter subscribers by attributes from Unitel data sources, import a list file or subtract segments (A − B).",
     "createBtn": "Create",
     "created": "“{{name}}” — processing",
     "name": "Audience name",
@@ -708,6 +748,19 @@
     "allTypes": "All types",
     "fromAttributes": "From subscriber attributes",
     "fromFile": "From Excel file",
+    "fromSubtract": "Subtract segments (A − B)",
+    "subtract": {
+      "desc": "The new segment contains customers in base segment A who are in none of the exclusion segments B. Only Ready segments can be chosen, up to {{max}} B segments. The list is computed once at creation and does not follow later changes to A / B.",
+      "base": "Base segment (A)",
+      "excludes": "Exclusion segments (B)",
+      "pickBase": "Pick one segment in column A",
+      "pickExcludes": "Pick one or more segments in column B",
+      "remaining": "Remaining",
+      "full": "Maximum of {{max}} exclusion segments selected.",
+      "required": "Choose a base segment (A) and at least one exclusion segment (B).",
+      "formula": "Segment subtraction (A − B)",
+      "snapshotNote": "Segment names as at creation or the last rebuild. The customer list does not follow later changes to A / B."
+    },
     "sourceNote": "Source: all_report_stl_new (OCS) — latest daily snapshot",
     "where": "WHERE",
     "addCondition": "Add condition",
@@ -749,7 +802,16 @@
     "sqlIncomplete": "Fill in every condition to see the statement.",
     "copySql": "Copy",
     "sqlCopied": "SQL statement copied",
-    "sqlCopyFailed": "Couldn't copy — select the statement and copy it manually"
+    "sqlCopyFailed": "Couldn't copy — select the statement and copy it manually",
+    "archive": "Archive",
+    "unarchive": "Restore",
+    "rebuild": "Rebuild",
+    "rebuildEdit": "Edit conditions & rebuild",
+    "rebuildEditDesc": "Edit the filter conditions, then rebuild the customer list in place. No new list is created.",
+    "rebuildStarted": "“{{name}}” is being rebuilt",
+    "viewFailure": "View failure reason",
+    "archivedTitle": "Archived customer list",
+    "archivedDesc": "It cannot be picked for new campaigns but stays linked to the reports of earlier campaigns."
   },
   "workspace": {
     "name": "Workspace name",
@@ -779,6 +841,11 @@
     "addBtn": "Add",
     "identifier": "Username, email or phone",
     "identifierHint": "Enter any one of the three to identify the account.",
+    "pickAccount": "{{count}} accounts match — pick the right person, then click Add:",
+    "pickAccountLabel": "Matching accounts",
+    "candidateLocked": "Locked",
+    "candidateMember": "Already a member",
+    "candidateRevoked": "Previously removed",
     "changeRole": "Change role",
     "remove": "Remove from workspace",
     "removeTitle": "Remove member?",
@@ -885,7 +952,9 @@
     "lockTitle": "Lock workspace?",
     "unlockTitle": "Unlock workspace?",
     "lockDesc": "Members can't access \"{{name}}\" until it's unlocked.",
-    "unlockDesc": "Members can access \"{{name}}\" again."
+    "unlockDesc": "Members can access \"{{name}}\" again.",
+    "codeHint": "2–32 characters: letters without accents, digits, _ or -. Converted to upper case; cannot be changed after creation.",
+    "codeInvalid": "Workspace code needs 2–32 characters: letters without accents, digits, _ or -"
   },
   "adminUsers": {
     "desc": "Sign-in accounts. Roles inside each workspace are assigned on the Members page.",
@@ -1066,6 +1135,51 @@
       "dailyLimit": "Daily message limit",
       "dailyLimitHint": "Leave empty for no limit. Over the limit, messages move to 00:00 the next day (Laos time)."
     }
+  },
+  "whitelist": {
+    "title": "Test-send whitelist",
+    "desc": "Only enabled internal numbers listed here can receive campaign test sends (wizard Review step). The list is shared by every workspace.",
+    "add": "Add number",
+    "addTitle": "Add a number to the whitelist",
+    "editTitle": "Edit number {{isdn}}",
+    "isdn": "Subscriber number",
+    "isdnHint": "Accepts 020…, 856…, +856…; stored as 856….",
+    "isdnInvalid": "Invalid Lao subscriber number",
+    "note": "Note",
+    "notePh": "e.g. QA team test phone",
+    "enabled": "Allow test sends to this number",
+    "col": {
+      "isdn": "Subscriber number",
+      "note": "Note",
+      "updated": "Updated",
+      "enabled": "On/off"
+    },
+    "empty": "No numbers yet. Add internal numbers so users can test-send campaigns.",
+    "delete": "Delete number",
+    "deleteTitle": "Remove {{isdn}} from the whitelist?",
+    "deleteDesc": "Users will no longer be able to test-send to this number. Earlier test-send logs are kept."
+  },
+  "goalCategory": {
+    "title": "Standard goal catalogue",
+    "desc": "Campaign creators pick one in the Goal step; the Dashboard groups results by it. Disabling only hides it from the wizard; campaigns keep it.",
+    "add": "Add goal",
+    "addTitle": "Add standard goal",
+    "editTitle": "Edit goal \"{{name}}\"",
+    "empty": "No standard goals yet",
+    "col": {
+      "code": "Code",
+      "name": "Name",
+      "updated": "Updated",
+      "enabled": "Enabled"
+    },
+    "code": "Code",
+    "codeHint": "Uppercase letters, digits and _, starting with a letter. Cannot be changed later.",
+    "codeInvalid": "Use uppercase letters, digits and _, start with a letter, at most 32 characters",
+    "name": "Display name",
+    "namePh": "e.g. Churn prevention",
+    "nameRequired": "Enter a goal name",
+    "description": "Description",
+    "enabled": "Selectable when creating campaigns"
   },
   "charging": {
     "title": "CGGW connection",
@@ -1467,6 +1581,49 @@
       "noSql": "This run has no SQL (blocked or failed before loading)."
     }
   },
+  "notif": {
+    "bellUnread": "Notifications, {{n}} unread",
+    "unreadCount": "{{n}} unread",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "empty": "No notifications",
+    "emptyFilter": {
+      "UNREAD": "No unread notifications",
+      "READ": "No read notifications yet"
+    },
+    "viewAll": "View all",
+    "unread": "Unread",
+    "read": "Read",
+    "system": "System",
+    "reason": "Reason: {{reason}}",
+    "openCampaign": "Open campaign",
+    "pageTitle": "Notifications",
+    "pageDesc": "Your notification history in the current workspace",
+    "col": {
+      "type": "Event",
+      "content": "Content",
+      "time": "Time"
+    },
+    "filter": {
+      "ALL": "All",
+      "UNREAD": "Unread",
+      "READ": "Read"
+    },
+    "type": {
+      "CAMPAIGN_PENDING_APPROVAL": "Campaign awaiting approval",
+      "CAMPAIGN_APPROVED": "Campaign approved",
+      "CAMPAIGN_REJECTED": "Campaign rejected",
+      "CAMPAIGN_STARTED": "Campaign started",
+      "CAMPAIGN_COMPLETED": "Campaign completed"
+    },
+    "body": {
+      "CAMPAIGN_PENDING_APPROVAL": "{{actor}} submitted campaign {{name}} ({{code}}) for approval",
+      "CAMPAIGN_APPROVED": "{{actor}} approved campaign {{name}} ({{code}}) — new status: {{status}}",
+      "CAMPAIGN_REJECTED": "{{actor}} rejected campaign {{name}} ({{code}})",
+      "CAMPAIGN_STARTED": "Campaign {{name}} ({{code}}) has started running",
+      "CAMPAIGN_COMPLETED": "Campaign {{name}} ({{code}}) has completed"
+    }
+  },
   "notify": {
     "ok": "{{action}} succeeded",
     "fail": "{{action}} failed",
@@ -1474,6 +1631,8 @@
     "reason": "Reason: {{reason}}",
     "requestId": "request ID {{id}}",
     "action": {
+      "notificationRead": "Mark notification as read",
+      "notificationReadAll": "Mark all notifications as read",
       "campaignCreate": "Create campaign",
       "campaignUpdate": "Save campaign",
       "campaignSubmit": "Submit campaign for approval",
@@ -1512,6 +1671,11 @@
       "senderEnable": "Enable sender",
       "senderDisable": "Disable sender",
       "senderDelete": "Delete sender",
+      "whitelistCreate": "Add test number",
+      "whitelistUpdate": "Update test number",
+      "whitelistEnable": "Enable test number",
+      "whitelistDisable": "Disable test number",
+      "whitelistDelete": "Delete test number",
       "notificationSave": "Save sending settings",
       "chargingSave": "Save CGGW connection",
       "testConnection": "Test connection",
@@ -1529,7 +1693,17 @@
       "depUpdate": "Update dependency",
       "depRemove": "Remove dependency",
       "tableCreate": "Create target table",
-      "export": "Export to Excel"
+      "export": "Export to Excel",
+      "segmentArchive": "Archive customer list",
+      "segmentUnarchive": "Restore customer list",
+      "segmentRebuild": "Rebuild customer list",
+      "goalCategoryCreate": "Add standard goal",
+      "goalCategoryUpdate": "Update standard goal",
+      "goalCategoryEnable": "Enable standard goal",
+      "goalCategoryDisable": "Disable standard goal"
     }
+  },
+  "validation": {
+    "phone": "Phone number must have 8–15 digits and use only digits, a leading +, spaces and - ( ) ."
   }
 }

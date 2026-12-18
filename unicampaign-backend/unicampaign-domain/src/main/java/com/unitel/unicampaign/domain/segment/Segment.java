@@ -70,6 +70,11 @@ public class Segment {
     @Column(name = "CONDITIONS", columnDefinition = "jsonb")
     private List<SegmentCondition> conditions = new ArrayList<>();
 
+    /** Tệp gốc A và các tệp loại trừ B của tệp SUBTRACT (null với loại khác). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "SUBTRACT_SOURCE", columnDefinition = "jsonb")
+    private SubtractSource subtractSource;
+
     /** Lý do FAILED (vd lỗi khi dựng tệp QUERY). */
     @Column(name = "ERROR_MESSAGE", length = 1000)
     private String errorMessage;

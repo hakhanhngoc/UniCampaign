@@ -43,10 +43,13 @@ export type Permission =
   | 'CAMPAIGN_UPDATE'
   | 'CAMPAIGN_SUBMIT'
   | 'CAMPAIGN_APPROVE'
+  | 'CAMPAIGN_CANCEL'
   | 'CAMPAIGN_DELETE'
+  | 'SEGMENT_VIEW'
   | 'SEGMENT_MANAGE'
   | 'SECRET_KEY_MANAGE'
   | 'REPORT_VIEW'
+  | 'AUDIT_VIEW'
 
 export const ALL_PERMISSIONS: Permission[] = [
   'WORKSPACE_VIEW',
@@ -58,10 +61,13 @@ export const ALL_PERMISSIONS: Permission[] = [
   'CAMPAIGN_UPDATE',
   'CAMPAIGN_SUBMIT',
   'CAMPAIGN_APPROVE',
+  'CAMPAIGN_CANCEL',
   'CAMPAIGN_DELETE',
+  'SEGMENT_VIEW',
   'SEGMENT_MANAGE',
   'SECRET_KEY_MANAGE',
   'REPORT_VIEW',
+  'AUDIT_VIEW',
 ]
 
 export interface UserDto {
@@ -129,6 +135,15 @@ export interface Member {
   role: WorkspaceRole
   status: 'ACTIVE' | 'REVOKED'
   joinedAt: string
+}
+
+/** GET /workspaces/{id}/members/candidates — tài khoản khớp username / email / SĐT để chọn khi thêm (SRS BR-14.6). */
+export interface MemberCandidate {
+  username: string
+  fullName: string | null
+  status: 'ACTIVE' | 'LOCKED'
+  /** null = chưa từng là thành viên workspace này */
+  membership: Member['status'] | null
 }
 
 export interface PermissionDef {
@@ -337,6 +352,8 @@ export interface CampaignGoal {
   maxNoResponse: number | null
   /** Điều kiện đạt mục tiêu (AUTO_OCS) — cú pháp như tệp QUERY, thêm thuộc tính sự kiện (vas_registered) */
   conditions?: SegmentCondition[]
+  /** Mục tiêu chuẩn (SRS UC-06 trường 15, contract §21): id mới chọn phải đang bật; id đã lưu giữ dù đã tắt */
+  categoryId?: number | null
 }
 export interface CampaignDetail extends CampaignSummary {
   description: string | null
@@ -352,6 +369,56 @@ export interface CampaignDetail extends CampaignSummary {
   testLimit: number | null
   /** QA DEV-006: bắt buộc khi type = EVENT; STATIC → null */
   eventTemplate: EventTemplate | null
+  /** Chiến dịch loại trừ (SRS BR-06.11): id chiến dịch, có thể thuộc workspace khác. Id mới thêm phải Đang chạy. */
+  excludeCampaignIds: number[]
+  /** Thông tin các chiến dịch loại trừ (BE tra, chỉ đọc) */
+  excludeCampaigns: CampaignRef[]
+  /** Mục tiêu chuẩn đã gắn (BE tra, chỉ đọc); null = chưa chọn */
+  goalCategory: GoalCategoryRef | null
+}
+/** Chiến dịch loại trừ / ứng viên (GET /campaigns/exclusion-candidates) — chỉ thông tin nhận diện, kể cả workspace khác. */
+export interface CampaignRef {
+  id: number
+  code: string
+  name: string
+  status: CampaignStatus
+  startAt: string | null
+  endAt: string | null
+  workspaceCode: string
+  workspaceName: string
+}
+/** Thân POST /campaigns/cost-estimate — phần của CampaignInput dùng để tính chi phí (contract §9). */
+export type CostEstimateInput = Pick<CampaignInput, 'segmentId' | 'mode' | 'testLimit' | 'type' | 'actionGroups' | 'schedule' | 'startAt' | 'endAt'>
+/** CostActionDto — `lineCost` = đơn giá × số tin SMS ghép × số kỳ lặp, cho một khách hàng. */
+export interface CostAction {
+  actionId: string
+  type: ActionType
+  unitPrice: number
+  smsParts: number
+  runs: number
+  lineCost: number
+  timeFee: number
+}
+/** CostGroupDto — nhóm không đối chứng: cost = recipients × perRecipient + timeFee. */
+export interface CostGroup {
+  groupId: string
+  name: string
+  allocationPercent: number
+  recipients: number
+  perRecipient: number
+  timeFee: number
+  cost: number
+  actions: CostAction[]
+}
+/** CostEstimateDto (SRS BR-06.6): `total` đã làm tròn — đúng số BE chốt khi lưu. `perCycle`: chiến dịch vô hạn, ước tính 1 kỳ. */
+export interface CostEstimate {
+  targetCount: number
+  runs: number
+  perCycle: boolean
+  priceQuoteId: number | null
+  priceQuoteName: string | null
+  total: number
+  groups: CostGroup[]
 }
 export type CampaignInput = Omit<
   CampaignDetail,
@@ -370,6 +437,8 @@ export type CampaignInput = Omit<
   | 'groupName'
   | 'segmentName'
   | 'expectedCost'
+  | 'excludeCampaigns'
+  | 'goalCategory'
 >
 
 export interface CampaignGroup {
@@ -437,7 +506,8 @@ export interface TopWorkspace {
   campaignCount: number
 }
 
-export type SegmentType = 'FILE' | 'QUERY' | 'EVENT' | 'CAMPAIGN_OUTCOME'
+/** SUBTRACT: phép trừ tệp A − B (SRS UC-11, BR-11.4) */
+export type SegmentType = 'FILE' | 'QUERY' | 'SUBTRACT' | 'EVENT' | 'CAMPAIGN_OUTCOME'
 export type SegmentStatus = 'BUILDING' | 'READY' | 'FAILED' | 'ARCHIVED'
 export interface SegmentCondition {
   field: string
@@ -451,12 +521,15 @@ export interface Segment {
   name: string
   description: string | null
   type: SegmentType
-  source: 'OCS' | 'DWH' | 'FILE' | 'CAMPAIGN' | 'EVENT'
+  source: 'OCS' | 'DWH' | 'FILE' | 'SEGMENT' | 'CAMPAIGN' | 'EVENT'
   status: SegmentStatus
   totalUsers: number
   fileName: string | null
   conditions: SegmentCondition[]
+  /** Số chiến dịch dùng tệp ở mọi trạng thái — chỉ xoá được khi = 0 (SRS BR-10.1). */
   referencedBy: number
+  /** READY và không còn chiến dịch chưa kết thúc dùng tệp → hiện nút Lưu trữ (SRS BR-10.3, BE tính). */
+  archivable: boolean
   createdAt: string
   createdBy: string
   updatedAt: string | null
@@ -464,6 +537,13 @@ export interface Segment {
   errorMessage?: string
   /** Kết quả import tệp FILE (vắng với tệp QUERY / tệp import trước V13): totalRows = valid + duplicate + invalid. */
   importStats?: SegmentImportStats
+  /** Tệp SUBTRACT: tệp gốc A và các tệp loại trừ B (id + tên lúc tạo) */
+  subtract?: SegmentSubtractSource
+}
+export interface SegmentSubtractSource {
+  baseId: number
+  baseName: string
+  excludes: { id: number; name: string }[]
 }
 export interface SegmentImportStats {
   totalRows: number
@@ -645,6 +725,87 @@ export interface AvailableSender {
   kind: SenderKind
   description: string | null
   channels: SenderChannel[]
+}
+/** WhitelistDto — số nội bộ được nhận tin bắn thử (SRS BR-06.17; SUPER_ADMIN quản lý, contract §11). ISDN dạng 856…. */
+export interface TestWhitelistEntry {
+  id: number
+  isdn: string
+  note: string | null
+  enabled: boolean
+  createdAt: string
+  createdBy: string | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** Thân POST / PUT; `enabled` vắng: tạo mới = bật, sửa = giữ nguyên. */
+export interface TestWhitelistInput {
+  isdn: string
+  note?: string | null
+  enabled?: boolean
+}
+/** AvailableDto — số đang bật để wizard chọn khi bắn thử (quyền CAMPAIGN_CREATE). */
+export interface TestWhitelistAvailable {
+  isdn: string
+  note: string | null
+}
+/** GoalCategoryDto — danh mục Mục tiêu chuẩn (SRS UC-21, UC-06 trường 15; SUPER_ADMIN quản lý, contract §21). Không xoá. */
+export interface GoalCategory {
+  id: number
+  /** Chữ in hoa / số / _, cố định sau khi tạo */
+  code: string
+  name: string
+  description: string | null
+  enabled: boolean
+  createdAt: string
+  createdBy: string | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** Thân POST (cần `code`) / PUT (bỏ qua `code`); `enabled` vắng: tạo mới = bật, sửa = giữ nguyên. */
+export interface GoalCategoryInput {
+  code?: string
+  name: string
+  description?: string | null
+  enabled?: boolean
+}
+/** AvailableDto — mục tiêu đang bật cho wizard bước 5. */
+export interface GoalCategoryAvailable {
+  id: number
+  code: string
+  name: string
+  description: string | null
+}
+/** GoalCategoryRefDto — mục tiêu chuẩn đã gắn với chiến dịch; `enabled` = false nếu đã tắt sau đó. */
+export interface GoalCategoryRef {
+  id: number
+  code: string
+  name: string
+  enabled: boolean
+}
+/** NotificationType — sự kiện chiến dịch sinh thông báo (SRS UC-14, contract §18). */
+export type NotificationType =
+  | 'CAMPAIGN_PENDING_APPROVAL'
+  | 'CAMPAIGN_APPROVED'
+  | 'CAMPAIGN_REJECTED'
+  | 'CAMPAIGN_STARTED'
+  | 'CAMPAIGN_COMPLETED'
+export type NotificationFilter = 'ALL' | 'UNREAD' | 'READ'
+/**
+ * NotificationDto — params do BE ghi lúc tạo: `code`, `name`, `actor` (người gây ra sự kiện, `system` cho job),
+ * `reason` (chỉ REJECTED), `status` (chỉ APPROVED: trạng thái sau duyệt). FE tự dịch theo ngôn ngữ đang chọn.
+ */
+export interface AppNotification {
+  id: number
+  type: NotificationType
+  campaignId: number | null
+  params: Record<string, string>
+  createdAt: string
+  readAt: string | null
+}
+/** Sự kiện SSE `notification` trên /notifications/stream. */
+export interface NotificationStreamEvent {
+  workspaceId: number
+  kind: 'NEW' | 'READ'
 }
 export interface NotificationSettings {
   retryMaxAttempts: number

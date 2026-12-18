@@ -51,12 +51,19 @@ Lỗi (HTTP status đúng ngữ nghĩa 400/401/403/404/409/500):
 | `CAMPAIGN_UPDATE` | ✔ | ✔ | ✔ |
 | `CAMPAIGN_SUBMIT` | ✔ | ✔ | ✔ |
 | `CAMPAIGN_APPROVE` | ✔ | ✔ | |
+| `CAMPAIGN_CANCEL` — huỷ chiến dịch (V14) | ✔ | ✔ | |
 | `CAMPAIGN_DELETE` | ✔ | ✔ | |
+| `SEGMENT_VIEW` — xem tệp khách hàng (V14) | ✔ | ✔ | ✔ |
 | `SEGMENT_MANAGE` | ✔ | ✔ | ✔ |
 | `SECRET_KEY_MANAGE` | ✔ | | |
 | `REPORT_VIEW` | ✔ | ✔ | ✔ |
+| `AUDIT_VIEW` — xem nhật ký (V14) | ✔ | ✔ | |
 
 Theo quyết định PO ngày 28/11/2026 (QA DEV-003): chỉ OWNER đổi vai trò, gỡ thành viên, sửa workspace; ADMIN chỉ thêm thành viên vai trò ADMIN/MEMBER (SRS 3.3.4, 3.4.2–3.4.4). Ma trận mặc định áp dụng qua migration V6 (OWNER 13 quyền, ADMIN 10, MEMBER 7); SUPER_ADMIN vẫn sửa được ma trận. Workspace không có OWNER thì chỉ SUPER_ADMIN đổi vai trò / gỡ / sửa workspace được.
+
+Từ 2026-12-18 (SRS UniCampaign UC-20, BR-20.3, migration V14): 16 quyền, mặc định OWNER 16 / ADMIN 13 / MEMBER 8. `SEGMENT_VIEW` tách khỏi `CAMPAIGN_VIEW` (xem danh sách / chi tiết / thuê bao của tệp), `CAMPAIGN_CANCEL` tách khỏi `CAMPAIGN_UPDATE` (POST `/campaigns/{id}/cancel`), `AUDIT_VIEW` tách khỏi `REPORT_VIEW` (`/audit-logs`). V14 chỉ cấp quyền mới cho role thuộc bộ mặc định **và** đang có quyền cũ tương ứng, nên ma trận SA đã chỉnh không bị nới thêm. Hệ quả: MEMBER mặc định không còn huỷ chiến dịch và xem nhật ký.
+
+**Thành viên chỉ thao tác chiến dịch của mình** (SRS BR-08.9, BR-20.4): workspace role `MEMBER` dù có `CAMPAIGN_UPDATE` / `CAMPAIGN_CANCEL` chỉ được sửa (PUT, kể cả `?submit=true`), tạm dừng, tiếp tục, huỷ chiến dịch có `createdBy` = mình (không phân biệt hoa thường); ngược lại 403 `FORBIDDEN` (key `error.FORBIDDEN.campaignOwner`). Thứ tự kiểm: 404 → 403 → 409. OWNER, ADMIN, SUPER_ADMIN không bị giới hạn. Xem, nhân bản, gửi duyệt (POST `/submit`) theo ma trận như cũ.
 
 Quy tắc thành viên (SRS 3.4): chỉ OWNER được gán/thu hồi vai trò OWNER; không đổi vai trò của chính mình; không gỡ OWNER; không tự gỡ mình; không thêm trùng.
 
@@ -90,9 +97,9 @@ Khoá tài khoản / đổi `systemRole` có hiệu lực từ request kế ti�
 |---|---|---|---|
 | GET | `/workspaces/my` | đăng nhập | = `MeResponse.workspaces` (chỉ ACTIVE) |
 | GET | `/workspaces/{id}` | `WORKSPACE_VIEW` (theo ma trận, như danh sách thành viên — QA DEV-102) hoặc SUPER_ADMIN | `Workspace` |
-| PUT | `/workspaces/{id}` | `WORKSPACE_UPDATE` | body `{ name, description, contactName, contactEmail, contactPhone }` |
+| PUT | `/workspaces/{id}` | `WORKSPACE_UPDATE` | body `{ name, description, contactName, contactEmail, contactPhone }`. Mã không đổi được. Tên trùng workspace khác → 409 `WORKSPACE_NAME_DUPLICATE` (chỉ kiểm khi tên đổi) |
 | GET | `/admin/workspaces?page&size&query&status` | SUPER_ADMIN | page `Workspace` (+ `memberCount`) |
-| POST | `/admin/workspaces` | SUPER_ADMIN | `{ code, name, description?, ownerUsername }` → tạo + gán OWNER. Trùng code → 409 `WORKSPACE_CODE_DUPLICATE`; owner đang bị khoá → 409 `MEMBER_USER_LOCKED` (2026-12-18) |
+| POST | `/admin/workspaces` | SUPER_ADMIN | `{ code, name, description?, ownerUsername }` → tạo + gán OWNER. Trùng code → 409 `WORKSPACE_CODE_DUPLICATE`; trùng tên → 409 `WORKSPACE_NAME_DUPLICATE`; owner đang bị khoá → 409 `MEMBER_USER_LOCKED` (2026-12-18) |
 | PATCH | `/admin/workspaces/{id}/status` | SUPER_ADMIN | `{ status: 'ACTIVE' \| 'LOCKED' }` |
 
 ```ts
@@ -101,12 +108,24 @@ Workspace = { id: number; code: string; name: string; description: string | null
               memberCount: number; createdAt: string; updatedAt: string | null }
 ```
 
+Quy chuẩn dữ liệu (SRS BR-13.2, BR-13.3, BR-18.2, BR-18.3; BE kiểm từ 2026-12-18, sai thì 400 `VALIDATION_ERROR` kèm `errors[]`):
+
+| Trường | Quy tắc |
+|---|---|
+| `code` | `^[A-Za-z0-9_-]{2,32}$`, lưu chữ HOA, duy nhất, không đổi sau khi tạo |
+| `name` | 1–255 ký tự, lưu đã bỏ khoảng trắng đầu / cuối. Duy nhất toàn hệ thống: so sau khi bỏ khoảng trắng đầu / cuối, gộp khoảng trắng giữa, không phân biệt hoa thường ("Phòng  bsd" trùng "Phòng BSD"). Chưa có unique index vì dữ liệu cũ có thể đã trùng |
+| `description` | ≤ 1000 |
+| `contactName` / `contactEmail` | ≤ 255; email đúng định dạng |
+| `contactPhone` | ≤ 32; sau khi bỏ khoảng trắng đầu / cuối khớp `^[+]?[0-9\s\-().]{8,32}$` và có 8–15 chữ số (`error.validation.phone`). Trống = xoá |
+| `ownerUsername` | 1–64 |
+
 ## 5. Thành viên 🏢 (`{id}` trong path phải trùng `X-Workspace-Id`)
 
 | Method | Path | Quyền | Body / Query |
 |---|---|---|---|
 | GET | `/workspaces/{id}/members` | `WORKSPACE_VIEW` | `?page&size&query&role&status` — query tìm theo tên/username/email |
-| POST | `/workspaces/{id}/members` | `MEMBER_ADD` | `{ identifier /* username, email hoặc SĐT */, role }` → 404 `USER_NOT_FOUND`, 409 `MEMBER_DUPLICATE`, 403 `OWNER_ONLY` (ADMIN gán OWNER); từ 2026-12-18: tài khoản đang bị khoá → 409 `MEMBER_USER_LOCKED`; `identifier` khớp nhiều hơn một tài khoản (vd. hai user cùng SĐT) → 409 `MEMBER_IDENTIFIER_AMBIGUOUS`, nhập username để chọn đúng người |
+| POST | `/workspaces/{id}/members` | `MEMBER_ADD` | `{ identifier /* username, email hoặc SĐT */, role }` → 404 `USER_NOT_FOUND`, 409 `MEMBER_DUPLICATE`, 403 `OWNER_ONLY` (ADMIN gán OWNER); từ 2026-12-18: tài khoản đang bị khoá → 409 `MEMBER_USER_LOCKED`; `identifier` khớp nhiều hơn một tài khoản (vd. hai user cùng SĐT) → 409 `MEMBER_IDENTIFIER_AMBIGUOUS`, nhập username hoặc chọn từ `GET …/members/candidates` |
+| GET | `/workspaces/{id}/members/candidates` | `MEMBER_ADD` | `?identifier=` (bắt buộc) → `[{ username, fullName, status: 'ACTIVE' \| 'LOCKED', membership: 'ACTIVE' \| 'REVOKED' \| null }]`: tài khoản khớp cùng thứ tự với POST (Username → Email không phân biệt hoa thường → SĐT), tối đa 20, không khớp → `[]`. Không trả email / SĐT, không ghi nhật ký. FE gọi khi POST trả `MEMBER_IDENTIFIER_AMBIGUOUS` để người dùng chọn đích danh @username (SRS BR-14.6, 2026-12-18); tài khoản khoá hoặc đang là thành viên hiện nhưng không chọn được |
 | PUT | `/workspaces/{id}/members/{memberId}/role` | `MEMBER_MANAGE` | `{ role }` → 400 `CANNOT_CHANGE_SELF`, 403 `OWNER_ONLY`; hạ vai trò OWNER ACTIVE cuối cùng của workspace → 409 `LAST_OWNER` (áp dụng cả SUPER_ADMIN, 2026-12-18) |
 | DELETE | `/workspaces/{id}/members/{memberId}` | `MEMBER_MANAGE` | → 400 `CANNOT_REMOVE_OWNER` / `CANNOT_REMOVE_SELF` |
 
@@ -127,6 +146,8 @@ Member = { id: number; userId: number; username: string; fullName: string | null
 | GET | `/admin/permissions` | `PermissionDef[]` = `{ code, group: 'WORKSPACE'\|'MEMBER'\|'CAMPAIGN'\|'SEGMENT'\|'SECRET_KEY'\|'REPORT', description }` |
 | GET | `/admin/roles` | `RoleDef[]` = `{ code: 'OWNER'\|'ADMIN'\|'MEMBER', name, permissions: string[] }` |
 | PUT | `/admin/roles/{code}/permissions` | `{ permissions: string[] }` → `RoleDef` |
+
+`phone` (tạo và sửa) dùng chung quy chuẩn SĐT của §4 (SRS UC-19: "đúng định dạng SĐT nếu nhập"; từ 2026-12-18). Email / SĐT không bắt buộc duy nhất (BR-19.3).
 
 ## 7. Bảng giá (Quản lý chi phí)
 
@@ -155,7 +176,7 @@ PriceQuote = { id: number; name: string; note: string | null; status: 'DRAFT' | 
 
 | Method | Path | Quyền |
 |---|---|---|
-| GET | `/audit-logs?page&size&actor&actionType&entityType&status&from&to` | SUPER_ADMIN: tất cả; còn lại cần `REPORT_VIEW` + 🏢 (chỉ log của workspace đó) |
+| GET | `/audit-logs?page&size&actor&actionType&entityType&status&from&to` | SUPER_ADMIN: tất cả; còn lại cần `AUDIT_VIEW` (trước V14 là `REPORT_VIEW`) + 🏢 (chỉ log của workspace đó) |
 | GET | `/audit-logs/export?…cùng filter` | như trên; trả file `.xlsx` (không bọc envelope), có cột Trạng thái và Mã lỗi |
 
 `from`, `to` (cả danh sách và export, từ 2026-12-18 theo SRS UniCampaign BR-17.6): để trống một hoặc cả hai mốc thì không giới hạn; nhập cả hai thì `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`) và **Đến − Từ > 90 ngày** → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`). FE chặn sớm hơn một ngày: lịch chỉ cho chọn tối đa 90 ngày tính cả hai đầu.
@@ -176,19 +197,27 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 
 | Nhóm | Endpoint | Quyền |
 |---|---|---|
-| Tổng quan | GET `/dashboard/summary`, `/dashboard/trend`, `/dashboard/channels` — cùng tham số `from`, `to` (xem dưới bảng) | REPORT_VIEW |
+| Tổng quan | GET `/dashboard/summary`, `/dashboard/trend`, `/dashboard/channels` — cùng tham số `from`, `to` (xem dưới bảng); GET `/dashboard/export` (.xlsx, §21) | REPORT_VIEW |
 | Nhóm | GET / POST `/campaign-groups` | VIEW / CREATE |
 | Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report?from&to` (khoảng ngày như dashboard, xem dưới bảng) | CAMPAIGN_VIEW / REPORT_VIEW |
 | | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
-| | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED **và chưa từng chạy**, xem dưới bảng) | SUBMIT · UPDATE · CREATE · DELETE |
-| | POST `/campaigns/test-send` `{campaignId?, isdns[1..20]}` | CREATE |
+| | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED **và chưa từng chạy**, xem dưới bảng) | SUBMIT · UPDATE · UPDATE · CANCEL · CREATE · DELETE (MEMBER: chỉ chiến dịch của mình, §2) |
+| | POST `/campaigns/test-send` `{campaignId?, isdns[1..20]}` — mọi số phải nằm trong whitelist bắn thử đang bật (§17), có số sai định dạng hoặc ngoài whitelist → 400 `TEST_ISDN_NOT_ALLOWED` cho cả yêu cầu (message liệt kê các số bị chặn, giữ cách viết của người dùng) | CREATE |
+| | POST `/campaigns/cost-estimate` — chi phí dự kiến của bản nháp đang soạn (không lưu), xem §19 | CREATE hoặc UPDATE |
+| | GET `/campaigns/exclusion-candidates` (`query`, `excludeId`) — chiến dịch Đang chạy của mọi workspace để chọn làm Chiến dịch loại trừ, xem §20 | CREATE hoặc UPDATE |
 | Phê duyệt | GET `/campaign-approvals`; POST `/campaign-approvals/{id}/approve` · `/reject` `{reason}` (bắt buộc) | CAMPAIGN_APPROVE |
-| Tệp KH | GET `/segment-attributes` (`?scope=JOURNEY` thêm thuộc tính sự kiện cho điều kiện hành trình — §14); GET `/segments` (`query,type,status`), `/segments/{id}`, `/segments/{id}/members` | CAMPAIGN_VIEW |
-| | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB — đuôi khác, kể cả `.txt`, → 400 `SEGMENT_FILE_INVALID`; `Segment` trả về có `importStats`, xem dưới bảng), POST `/segments/estimate`, POST `/segments/bulk-delete` | SEGMENT_MANAGE |
+| Tệp KH | GET `/segment-attributes` (`?scope=JOURNEY` thêm thuộc tính sự kiện cho điều kiện hành trình — §14) | đăng nhập |
+| | GET `/segments` (`query,type,status`) | SEGMENT_VIEW, hoặc CAMPAIGN_CREATE / CAMPAIGN_UPDATE (wizard chọn tệp) |
+| | GET `/segments/{id}`, `/segments/{id}/members` | SEGMENT_VIEW |
+| | POST `/segments` (chỉ QUERY, JSON), POST `/segments/import` (**multipart**: `name`, `description?`, `file` .xlsx/.xls/.csv ≤ 10MB — đuôi khác, kể cả `.txt`, → 400 `SEGMENT_FILE_INVALID`; `Segment` trả về có `importStats`, xem dưới bảng), POST `/segments/estimate`, POST `/segments/bulk-delete`. Tên tệp: bắt buộc, ≤ 120 ký tự, lưu đã bỏ khoảng trắng đầu / cuối — JSON: `name` trống hoặc > 120 ký tự → 400 `VALIDATION_ERROR` `errors[{field: "name"}]`; import: tên trống hoặc > 120 ký tự sau khi bỏ khoảng trắng → 400 `INVALID_PARAM`, kiểm trước khi đọc file; trùng tệp khác cùng workspace, không phân biệt hoa thường → 409 `SEGMENT_NAME_DUPLICATE`. Tên cũ dài hơn vẫn giữ nguyên (cột 255). SRS UC-11, BR-11.1 | SEGMENT_MANAGE |
 | | POST `/segments/sql-preview` — cùng body với `/estimate` (`{conditions}`), trả `{sql}`: câu `SELECT isdn FROM lads_subscriber_profile WHERE …` do chính bộ dựng WHERE sinh ra, giá trị điền sẵn thành literal (chuỗi `'…'` nhân đôi nháy, số, `TRUE/FALSE`, `DATE '…'`), mỗi điều kiện một dòng. Chỉ để xem — khi chạy thật BE luôn bind tham số. Không truy vấn DB; điều kiện sai → 400 `VALIDATION_ERROR` kèm `errors[{field: "conditions[i]…"}]` như khi tạo tệp | SEGMENT_MANAGE |
+| | POST `/segments/subtract`, POST `/segments/subtract/estimate` — phép trừ tệp A − B, xem §20 | SEGMENT_MANAGE |
 | | GET `/segments/import-template` — file mẫu `.xlsx` (không bọc envelope, `Content-Disposition: attachment; filename=segment-template.xlsx`): sheet đầu, dòng 1 `ISDN`, 2 số mẫu hợp lệ; import nguyên file → 2 thuê bao (QA DEV-013) | SEGMENT_MANAGE |
+| | POST `/segments/{id}/archive` (READY → ARCHIVED; còn chiến dịch chưa kết thúc — Nháp, Chờ duyệt, Bị từ chối, Đã lên lịch, Đang chạy, Tạm dừng — dùng tệp → 409 `SEGMENT_IN_USE` kèm mã chiến dịch), POST `/segments/{id}/unarchive` (ARCHIVED → READY), POST `/segments/{id}/rebuild` (tệp QUERY hoặc SUBTRACT FAILED → BUILDING, dựng lại tại chỗ; QUERY: body tuỳ chọn `{conditions}` thay điều kiện, vắng = điều kiện đã lưu; SUBTRACT: bỏ qua body, xem §20). Sai trạng thái → 409 `INVALID_TRANSITION`. Trả `Segment`. Nhật ký: `ARCHIVE` / `UNARCHIVE` / `UPDATE` ("Tạo lại tệp KH …"). SRS BR-10.3, BR-12.2, BR-12.3 (2026-12-18) | SEGMENT_MANAGE |
+| Thông báo | `/notifications/**` — chuông + lịch sử thông báo, luồng SSE `/notifications/stream`, xem §18 | thành viên workspace (stream: đăng nhập) |
 | Cài đặt | GET `/settings/notification` (chính sách gửi chung) | đăng nhập |
 | | PUT `/settings/notification` | SUPER_ADMIN |
+| | `/settings/test-whitelist/**` — whitelist số bắn thử, xem §17 | SUPER_ADMIN (GET `/available`: CAMPAIGN_CREATE + `X-Workspace-Id`) |
 | | Đầu số + cấu hình từng đầu số: xem §11 (`/settings/sender-numbers…`; danh sách đầy đủ chỉ SUPER_ADMIN, wizard dùng `/available`) | |
 
 **Khoảng thời gian của dashboard và báo cáo chiến dịch** (2026-12-17): `from`, `to` dạng `yyyy-MM-dd`, ngày theo giờ Lào, **tính cả hai đầu**; FE mặc định 7 ngày gần nhất (`from` = hôm nay − 6, `to` = hôm nay). Mọi bộ lọc thời gian của FE (dashboard, báo cáo chiến dịch, nhật ký, lịch sử đồng bộ) dùng chung một mẫu: nút chọn nhanh 1 / 7 / 30 ngày gần nhất (1 = hôm nay) + ô "Ngày bắt đầu – Ngày kết thúc" mở lịch; lịch không cho chọn ngày tương lai; dashboard không cho khoảng dài quá **90 ngày** (từ 2026-12-18, yêu cầu bổ sung mục 1), báo cáo chiến dịch vẫn 365 ngày.
@@ -208,7 +237,7 @@ Bổ sung 2026-12-18 (yêu cầu bổ sung mục 2, 15, 16 — `docs/tinh_nang_b
 - Duyệt chiến dịch đã quá `endAt` (job chưa kịp chạy) → BE chuyển ngay sang **CANCELLED** (lịch sử như job), rồi trả 409 `CAMPAIGN_LOCKED` (`error.CAMPAIGN_LOCKED.expired`). Thay đổi trạng thái được lưu dù request trả lỗi; FE tải lại chiến dịch sau cả khi lỗi (SRS UniCampaign UC-09).
 - Tiếp tục (`/resume`) chiến dịch Tạm dừng đã quá `endAt` → BE chuyển ngay sang **COMPLETED** (lịch sử `{actor: "system", action: "COMPLETE"}`), rồi trả 409 `CAMPAIGN_LOCKED` (`error.CAMPAIGN_LOCKED.resumeExpired`) (SRS UniCampaign 2.4.2, UC-08).
 - Chỉ xoá được chiến dịch **chưa từng chạy**: trạng thái DRAFT/REJECTED/CANCELLED, lịch sử không có START/RESUME/PAUSE/COMPLETE, cũng không có APPROVE vào lúc đã tới giờ bắt đầu. Chiến dịch đã chạy rồi bị huỷ → 409 `CAMPAIGN_LOCKED` (`error.CAMPAIGN_LOCKED.delete`). `CampaignSummary` / `CampaignDetail` có thêm `deletable: boolean` (đúng điều kiện trên) để FE ẩn nút Xoá.
-- `Segment.importStats` (tệp FILE import từ 2026-12-18, migration V13; tệp cũ và tệp QUERY không có field này): `{ totalRows, valid, duplicate, invalid }` = số dòng dữ liệu đã đọc (bỏ dòng tiêu đề, dòng trống), số thuê bao hợp lệ đã lưu, số dòng trùng số đã gặp trong file, số dòng không phải số hợp lệ. `Segment.errorMessage` = lý do khi `status = FAILED`.
+- `Segment.importStats` (tệp FILE import từ 2026-12-18, migration V13; tệp cũ và tệp QUERY không có field này): `{ totalRows, valid, duplicate, invalid }` = số dòng dữ liệu đã đọc (bỏ dòng tiêu đề, dòng trống), số thuê bao hợp lệ đã lưu, số dòng trùng số đã gặp trong file, số dòng không phải số hợp lệ. `Segment.errorMessage` = lý do khi `status = FAILED`. `Segment.referencedBy` = số chiến dịch dùng tệp ở mọi trạng thái (xoá được khi = 0, SRS BR-10.1); `Segment.archivable` (2026-12-18) = `status = READY` và không còn chiến dịch chưa kết thúc dùng tệp — FE hiện nút Lưu trữ theo cờ này.
 Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_DUPLICATE` (409), `SEGMENT_NOT_READY` (409), `SEGMENT_FILE_INVALID` (400), `CAMPAIGN_LOCKED`, `INVALID_TRANSITION` (409); 2026-12-18: `MEMBER_USER_LOCKED`, `MEMBER_IDENTIFIER_AMBIGUOUS`, `LAST_OWNER` (409, §4–§5).
 
 Bổ sung đợt QA 28/11/2026 (migration V5):
@@ -469,3 +498,187 @@ Nội dung tin chỉ có **một** loại mã động: link tracking (SRS 3.2.3.
   FE báo lỗi ngay dưới ô nhập và chặn chuyển bước / lưu.
 
 Giới hạn hiện tại: chưa có engine nên chưa có link tracking thật, chưa có endpoint chuyển hướng và chưa đếm click. Engine dùng `MessageParams.usedLinks(links, subject, content)` để tạo bản ghi tracking, rồi `MessageParams.render(text, links, link -> …)` để dựng phần hiển thị theo kênh: Email là thẻ `<a>` có chữ là `text`. SMS thường không có siêu liên kết, nên engine phải chọn cách gửi kèm link tracking. Khi đó tin thực tế dài hơn số ký tự đếm ở wizard.
+
+## 17. Whitelist số bắn thử (BE có từ 2026-12-18 — migration V15)
+
+SRS BR-06.17, UC-06 trường 17, UC-21 tab "Chính sách gửi chung". Một danh sách chung cho cả hệ thống (bảng `LADS_TEST_WHITELIST`), SUPER_ADMIN quản lý ở `/admin/sending` → tab Chính sách gửi chung. `POST /campaigns/test-send` chỉ gửi tới số **đang bật** trong danh sách. Bắn thử qua đầu số (§11 `test-send`) và cộng thử CGGW (§13) không bị whitelist chặn: hai thao tác đó chỉ SUPER_ADMIN làm được.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/test-whitelist` | SUPER_ADMIN | `WhitelistDto[]` (cả số đang tắt), sắp theo `isdn` |
+| GET `/settings/test-whitelist/available` | CAMPAIGN_CREATE + `X-Workspace-Id` | `{isdn, note}[]` — chỉ số đang bật; wizard bước Xem lại cho chọn nhanh. Cùng quyền với `POST /campaigns/test-send` |
+| POST `/settings/test-whitelist` | SUPER_ADMIN | body `WhitelistRequest` → `WhitelistDto`; `enabled` vắng = bật. Nhật ký `CREATE` entityType `TEST_WHITELIST` |
+| PUT `/settings/test-whitelist/{id}` | SUPER_ADMIN | body `WhitelistRequest`; `enabled` vắng = giữ nguyên. Nhật ký `UPDATE` |
+| DELETE `/settings/test-whitelist/{id}` | SUPER_ADMIN | trả bản ghi vừa xoá (xoá hẳn). Nhật ký `DELETE` |
+
+```ts
+WhitelistDto     = { id; isdn /* 856… */; note: string | null; enabled: boolean; createdAt; createdBy; updatedAt: string | null; updatedBy: string | null }
+WhitelistRequest = { isdn: string /* bắt buộc, ≤ 32 */; note?: string | null /* ≤ 255, bỏ khoảng trắng hai đầu, rỗng = null */; enabled?: boolean }
+```
+
+- `isdn` chuẩn hoá như import tệp (`IsdnNormalizer`: `020…`, `+856…`, `00856…`, `20XXXXXXXX` → `856…`); sai → 400 `VALIDATION_ERROR` field `isdn` (`error.validation.isdn`). Trùng số khác (sau chuẩn hoá) → 409 `TEST_WHITELIST_DUPLICATE`. Id không có → 404 `NOT_FOUND` (`error.notFound.testWhitelist`).
+- Các thao tác whitelist là hành động hệ thống: nhật ký không ghi `workspaceId`, OWNER không thấy (như `/admin/workspaces`). Nhật ký `TEST_SEND` của chiến dịch vẫn ghi `workspaceId`, detail có danh sách số và kết quả từng số × kênh; lần bị chặn ghi `FAILED` + `errorCode = TEST_ISDN_NOT_ALLOWED`.
+- FE: tối đa 10 số mỗi lần (BE nhận 1..20), số trùng gửi một lần, báo trước số ngoài whitelist và khoá nút "Gửi thử"; khi BE vẫn trả `TEST_ISDN_NOT_ALLOWED` (SA vừa tắt số), FE tải lại `/available`.
+- Chưa có engine gửi tin (đợt 3): bắn thử vẫn trả `FAILED` "Chưa kết nối gateway" cho từng số × kênh. Bản nháp vẫn lưu `testIsdns` mà không kiểm whitelist.
+
+Mã lỗi mới: `TEST_WHITELIST_DUPLICATE` (409), `TEST_ISDN_NOT_ALLOWED` (400).
+
+## 18. Thông báo trong ứng dụng (BE có từ 2026-12-18 — migration V16)
+
+SRS UC-23, BR-23.1–23.4. Thông báo lưu bền trong `LADS_NOTIFICATION`, cô lập theo cặp (workspace, người nhận), đẩy tức thời qua SSE; không gửi email.
+
+| Sự kiện chiến dịch | `type` | Người nhận | `params` |
+|---|---|---|---|
+| Gửi duyệt (→ PENDING_APPROVAL) | `CAMPAIGN_PENDING_APPROVAL` | thành viên ACTIVE của workspace (tài khoản ACTIVE) có `CAMPAIGN_APPROVE` theo ma trận, hoặc SUPER_ADMIN là thành viên | `code`, `name`, `actor` (người gửi) |
+| Duyệt | `CAMPAIGN_APPROVED` | người tạo (tài khoản ACTIVE) | `code`, `name`, `actor`, `status` (trạng thái sau duyệt: `SCHEDULED` / `RUNNING`) |
+| Từ chối | `CAMPAIGN_REJECTED` | người tạo | `code`, `name`, `actor`, `reason` |
+| Job: tới giờ chạy (→ RUNNING) | `CAMPAIGN_STARTED` | người tạo | `code`, `name`, `actor = system` |
+| Job: hết hạn (→ COMPLETED) | `CAMPAIGN_COMPLETED` | người tạo | `code`, `name`, `actor = system` |
+
+Mỗi người nhận chỉ có một thông báo cho một sự kiện (người tạo cũng là người duyệt không bị trùng — BR-23.2). Thông báo ghi sau khi giao dịch đổi trạng thái commit, trong giao dịch riêng: lỗi ghi thông báo chỉ log cảnh báo, không làm hỏng thao tác chiến dịch. BE chỉ lưu `type` + `params`; FE dịch tiêu đề / nội dung theo ngôn ngữ đang chọn.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| GET `/notifications?status=ALL\|UNREAD\|READ&page&size` | thành viên ACTIVE của workspace + `X-Workspace-Id` (SUPER_ADMIN mọi workspace) | `NotificationDto[]` của chính người gọi, mới nhất trước, có `metaData`. `status` sai → 400 `INVALID_PARAM` |
+| GET `/notifications/unread-count` | như trên | `{ count }` |
+| POST `/notifications/{id}/read` | như trên | → `NotificationDto`; đã đọc rồi thì giữ `readAt` cũ. Không phải của mình / khác workspace → 404 `NOT_FOUND` (`error.notFound.notification`) |
+| POST `/notifications/read-all` | như trên | → `{ updated }` — mọi thông báo chưa đọc của người gọi trong workspace |
+| GET `/notifications/stream` | đã đăng nhập (không cần `X-Workspace-Id`) | `text/event-stream`, header `X-Accel-Buffering: no`. Sự kiện `ready` khi mở, `notification` với `data = { workspaceId, kind: "NEW" \| "READ" }` khi số đếm của người dùng đổi (ở bất kỳ workspace nào), chú thích `:ping` mỗi 25 s. Kết nối đóng sau 30 phút; client nối lại |
+
+```ts
+NotificationDto = { id; type: NotificationType; campaignId: number | null; params: Record<string, string>; createdAt; readAt: string | null }
+```
+
+- Các thao tác đọc không ghi nhật ký hệ thống.
+- SSE: `EventSource` không gửi được header `Authorization`, nên FE đọc luồng bằng `fetch`. Hết hạn token → 401 như mọi API; FE làm mới token rồi nối lại. Mỗi người dùng giữ tối đa 8 kết nối (tab), kết nối cũ nhất bị đóng. Danh sách kết nối nằm trong bộ nhớ một tiến trình BE: chạy nhiều instance BE thì cần chuyển sang kênh dùng chung (Redis / PostgreSQL `LISTEN/NOTIFY`); FE vẫn tải lại số đếm mỗi 60 s làm dự phòng.
+- Chưa có: thông báo "Tự dừng" (chạm ngân sách / điều kiện dừng — cần engine đợt 3); thời hạn lưu (SRS không nói, chưa có job xoá).
+
+## 19. Chi phí dự kiến và ngân sách (BE có từ 2026-12-18 — không đổi bảng)
+
+SRS UniCampaign BR-06.4, BR-06.6, BR-06.16, BR-15.2. Chỉ BE tính; FE hỏi `/campaigns/cost-estimate` và hiển thị, không giữ công thức riêng.
+
+```
+chi phí = làm tròn( Σ nhóm không đối chứng [ số KH của nhóm × Σ hành động (đơn giá × số tin SMS × số kỳ lặp) + Σ hành động phí theo thời hạn ] )
+```
+
+- Bảng giá: bảng `LOCKED` hiện hành (§7). Không có → mọi đơn giá 0, chi phí 0, không chặn gì (BR-15.2); `priceQuoteId` / `priceQuoteName` = `null`.
+- Số KH của nhóm = `targetCount` × `allocationPercent` / 100, không làm tròn. `targetCount` như §9 (TEST: min(tệp, `testLimit`)).
+- Số tin SMS (chỉ `NOTIFICATION_SMS`) đếm trên văn bản hiển thị (§16: `{{text}}` tính là `text`): ≤ 160 ký tự = 1 tin, dài hơn = ⌈độ dài / 153⌉ (459 ký tự = 3 tin). Hành động khác = 1.
+- Phí theo thời hạn của loại hành động: `timePricePercentage` = true → đơn giá × `timePrice` / 100, ngược lại = `timePrice`. **Tạm làm**: cộng một lần cho mỗi hành động trong nhóm, đúng câu chữ SRS; không nhân số KH, số kỳ hay `validityDays`. Chờ PO chốt (mâu thuẫn M7 trong `docs/tinh_nang_bo_sung.md`).
+- Số kỳ lặp:
+  - NOW / ONCE = 1.
+  - RECURRING = số lần chạy của mọi khung (§15) trong `startAt`–`endAt` theo giờ Lào. Hai khung trùng giờ tính một lần, `maxRuns` áp cho từng khung, chặn trên 100 000.
+  - EVENT, hoặc RECURRING chưa có `endAt` / chưa có khung → ước tính cho **1 kỳ** (`perCycle = true`). FE nhắc đặt Ngân sách tối đa.
+- Làm tròn HALF_UP tới Kip.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| POST `/campaigns/cost-estimate` | `CAMPAIGN_CREATE` hoặc `CAMPAIGN_UPDATE` + `X-Workspace-Id` | Body `{ segmentId?, mode, testLimit?, type, actionGroups (≤ 10), schedule, startAt?, endAt? }` (cùng field với `CampaignInput`) → `CostEstimate`. Không lưu, không ghi nhật ký. Tệp không thuộc workspace → 404; chưa chọn tệp → `targetCount` 0. Thời gian sai định dạng coi như trống |
+
+```ts
+CostEstimate = { targetCount; runs; perCycle: boolean; priceQuoteId: number | null; priceQuoteName: string | null; total: number;
+  groups: { groupId; name; allocationPercent; recipients; perRecipient; timeFee; cost;
+            actions: { actionId; type: ActionType; unitPrice; smsParts; runs; lineCost; timeFee }[] }[] }
+```
+
+`total` là số nguyên Kip; các số tiền khác giữ 2 chữ số thập phân. `groups` chỉ có nhóm không đối chứng; `cost` = `recipients` × `perRecipient` + `timeFee`; `lineCost` = `unitPrice` × `smsParts` × `runs`.
+
+- Lưu chiến dịch (POST / PUT, kể cả nháp): BE tính lại bằng cùng hàm và ghi cả `expectedCost` lẫn `budget.expected`. Giá trị `budget.expected` FE gửi lên bị bỏ qua.
+- `budget.max` < 0 → 400 `VALIDATION_ERROR` `errors[{field: "budget.max"}]` (`error.validation.budgetMaxNegative`), kể cả khi lưu nháp.
+- Gửi duyệt (`?submit=true` hoặc `/submit`): `budget.max` > 0 mà nhỏ hơn chi phí dự kiến → 400 `errors[{field: "budget.max"}]`, `error.validation.budgetMax` "Ngân sách tối đa (m ₭) phải lớn hơn hoặc bằng chi phí dự kiến (e ₭)" (BR-06.16). `max` trống hoặc 0 = không giới hạn. Lưu nháp không chặn.
+- Chưa có: tự dừng chiến dịch khi chi phí thực tế chạm `budget.max` — cần engine gửi tin đợt 3.
+
+## 20. Phép trừ tệp (A − B) và chiến dịch loại trừ (BE có từ 2026-12-18 — migration V17)
+
+Yêu cầu bổ sung mục 6 (`docs/tinh_nang_bo_sung.md`); SRS UniCampaign UC-06 trường 8, BR-06.11, UC-11, BR-11.4. V17 thêm `SUBTRACT` vào loại tệp, `SEGMENT` vào nguồn tệp, cột `LADS_SEGMENT.SUBTRACT_SOURCE` (JSONB) và `LADS_CAMPAIGN.EXCLUDE_CAMPAIGN_IDS` (JSONB, mặc định `[]`).
+
+### Phép trừ tệp
+
+Tệp mới (`type = SUBTRACT`, `source = SEGMENT`) gồm các thuê bao thuộc tệp gốc A nhưng không thuộc tệp loại trừ B nào. BE dựng nền như tệp QUERY (BUILDING → READY / FAILED). Danh sách được tính **một lần**: đổi, lưu trữ hay xoá A / B sau đó không làm tệp mới thay đổi.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| POST `/segments/subtract` | SEGMENT_MANAGE | Body `{ name, description?, baseSegmentId, excludeSegmentIds }` → `Segment` (BUILDING). Tên như §9 (≤ 120 ký tự, trùng → 409 `SEGMENT_NAME_DUPLICATE`). Nhật ký `CREATE` SEGMENT "Tạo tệp KH "…" (phép trừ tệp)" |
+| POST `/segments/subtract/estimate` | SEGMENT_MANAGE | Body `{ baseSegmentId, excludeSegmentIds }` → `{ estimatedCount }`. Không lưu, không ghi nhật ký |
+| POST `/segments/{id}/rebuild` | SEGMENT_MANAGE | Tệp SUBTRACT FAILED: dựng lại với cùng A, B; bỏ qua `conditions`. A, B được kiểm lại như khi tạo, tên A / B cập nhật theo tên hiện tại |
+
+Kiểm tra, giống nhau ở tạo và ước tính:
+- Thiếu A → 400 `VALIDATION_ERROR` `errors[{field: "baseSegmentId"}]`. Không có B → `excludeSegmentIds`. Hơn 20 tệp B sau khi bỏ id trùng → `excludeSegmentIds` (`error.validation.subtractExcludesMax`). A nằm trong B → `excludeSegmentIds` (`subtractSame`).
+- A / B không tồn tại hoặc thuộc workspace khác → 404. Không ở trạng thái READY → 409 `SEGMENT_NOT_READY` (`error.SEGMENT_NOT_READY.source`, message nêu tên tệp).
+- Tệp SUBTRACT dùng được làm A / B của phép trừ khác.
+
+`Segment.subtract`, chỉ có ở tệp SUBTRACT: `{ baseId, baseName, excludes: { id, name }[] }`, tên ghi lúc tạo hoặc tạo lại. Tệp SUBTRACT có `conditions = []`, không có `importStats`.
+
+### Chiến dịch loại trừ
+
+Khách hàng đang nhận một trong các chiến dịch được chọn sẽ không nhận chiến dịch đang soạn (BR-06.11).
+
+- `CampaignInput.excludeCampaignIds?: number[]`. Khi lưu (POST / PUT, kể cả nháp):
+  - vắng hoặc `null` → giữ danh sách đã lưu; `[]` → xoá hết. Id trùng bị bỏ, giữ thứ tự.
+  - Hơn 20 → 400 `errors[{field: "excludeCampaignIds"}]` (`excludeCampaignsMax`). Chứa chính chiến dịch → `excludeCampaignSelf`.
+  - Id **mới** (chưa có trong danh sách đã lưu) phải là chiến dịch `RUNNING`, workspace nào cũng được. Không chạy hoặc không tồn tại → cùng một lỗi `excludeCampaignNotRunning` "Chiến dịch #id không ở trạng thái Đang chạy", để không lộ id nào có thật.
+  - Id đã lưu được giữ dù chiến dịch đó đã kết thúc. Gửi duyệt và duyệt không kiểm lại.
+- Nhân bản sao chép danh sách.
+- `CampaignDetail.excludeCampaignIds: number[]` và `excludeCampaigns: CampaignRef[]`, cùng thứ tự. Chiến dịch đã chạy không xoá được, nên mọi id đã lưu đều có `CampaignRef`.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| GET `/campaigns/exclusion-candidates?query&excludeId` | `CAMPAIGN_CREATE` hoặc `CAMPAIGN_UPDATE` + `X-Workspace-Id` | Tối đa 20 chiến dịch `RUNNING` của **mọi workspace**, tìm theo tên hoặc mã (không phân biệt hoa thường), bỏ `excludeId` (chiến dịch đang sửa), bắt đầu gần nhất trước → `CampaignRef[]` |
+
+```ts
+CampaignRef = { id; code; name; status: CampaignStatus; startAt; endAt; workspaceCode; workspaceName }
+```
+
+FE: wizard bước 2 có khối "Chiến dịch loại trừ" (tìm, thêm, bỏ, đếm n/20; chiến dịch đã chọn mà nay không chạy hiện nhãn trạng thái); bước tổng quan, tab Thiết lập của chi tiết chiến dịch và khung duyệt liệt kê `mã · tên · workspace`, không gắn link vì chiến dịch có thể thuộc workspace khác.
+
+**Tạm làm, chờ PO** (Q6.2, Q6.4 trong `docs/tinh_nang_bo_sung.md`): tối đa 20 chiến dịch loại trừ và 20 tệp B; giữ id đã lưu khi chiến dịch loại trừ kết thúc; chưa xét nhóm đối chứng của chiến dịch loại trừ.
+
+**Chưa có, cần engine gửi tin đợt 3**: loại thuê bao thật sự khi gửi. Engine đối chiếu ngay trước mỗi lần gửi với tập đối tượng của những chiến dịch loại trừ còn `RUNNING` lúc đó, rồi ghi số bị loại vào báo cáo.
+
+## 21. Danh mục Mục tiêu chuẩn và xuất Excel dashboard (BE có từ 2026-12-18 — migration V18)
+
+Yêu cầu bổ sung mục 10, phần không cần BI (`docs/tinh_nang_bo_sung.md`); SRS UniCampaign UC-21 tab Chính sách gửi chung, UC-06 bước 10 / trường 15, UC-04 bước 7A / trường 15–16, BR-04.5, BR-04.6.
+
+### Danh mục Mục tiêu chuẩn
+
+V18 thêm bảng `LADS_GOAL_CATEGORY` (một danh mục chung toàn hệ thống) và 4 mục mặc định: `REACTIVATION` Kích hoạt lại, `PACKAGE_UPGRADE` Nâng cấp gói, `APP_NEW_USER` Người dùng app mới, `REVENUE_ARPU` Tăng doanh thu/ARPU. SUPER_ADMIN thêm, sửa, bật / tắt; **không xoá**.
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/goal-categories` | SUPER_ADMIN | `GoalCategory[]`, cả mục đang tắt, theo thứ tự tạo |
+| GET `/settings/goal-categories/available` | `CAMPAIGN_CREATE` hoặc `CAMPAIGN_UPDATE` + `X-Workspace-Id` | Mục đang bật `{ id, code, name, description }[]` cho wizard bước 5 |
+| POST `/settings/goal-categories` | SUPER_ADMIN | Body `{ code, name, description?, enabled? }` (`enabled` vắng = bật). Nhật ký `CREATE` GOAL_CATEGORY |
+| PUT `/settings/goal-categories/{id}` | SUPER_ADMIN | Body `{ name, description?, enabled? }` (`enabled` vắng = giữ nguyên; `code` bị bỏ qua). Nhật ký `UPDATE` GOAL_CATEGORY "… (bật)/(tắt)" |
+
+```ts
+GoalCategory = { id; code; name; description: string | null; enabled; createdAt; createdBy; updatedAt; updatedBy }
+```
+
+- `code`: BE viết hoa rồi kiểm `^[A-Z][A-Z0-9_]{0,31}$`, sai → 400 `errors[{field: "code"}]`. Không đổi được sau khi tạo: engine / BI đợt 3 nhận biết mục tiêu theo mã (BR-04.5 "chiến dịch gắn mục tiêu Nâng cấp gói").
+- `name`: bắt buộc, ≤ 100 ký tự, lưu đúng như SA nhập (một chuỗi, không dịch theo ngôn ngữ). Trống / quá dài → 400 field `name`.
+- Trùng mã, hoặc trùng tên không phân biệt hoa thường → 409 `GOAL_CATEGORY_DUPLICATE` (key `.code` / `.name`). Id không có → 404.
+
+Chiến dịch: `CampaignGoal.categoryId?: number | null`, lưu trong JSON `goal` (không thêm cột).
+- Khi lưu (POST / PUT, kể cả nháp), id **khác** bản đã lưu phải là mục đang bật; không có hoặc đã tắt → 400 `errors[{field: "goal.categoryId"}]` (`error.validation.goalCategory`). Id đã lưu được giữ dù mục đó bị tắt sau này. `null` = bỏ chọn. Nhân bản sao chép.
+- `CampaignDetail.goalCategory: { id, code, name, enabled } | null` (BE tra; `enabled = false` khi mục đã tắt).
+
+FE: thẻ "Danh mục Mục tiêu chuẩn" dưới whitelist bắn thử ở tab Chính sách gửi chung của `/admin/sending`; wizard bước 5 có ô "Mục tiêu chuẩn" (tuỳ chọn; mục đã lưu mà nay đã tắt vẫn hiện kèm "(đã tắt)"); bước tổng quan, tab Thiết lập của chi tiết chiến dịch và khung duyệt hiện tên mục tiêu.
+
+### Xuất Excel dashboard workspace
+
+| Endpoint | Quyền | Ghi chú |
+|---|---|---|
+| GET `/dashboard/export?from&to` | REPORT_VIEW + `X-Workspace-Id` | File `.xlsx` (không bọc envelope), `Content-Disposition: attachment; filename="dashboard-<MÃ WS>-<from>_<to>.xlsx"`. Khoảng ngày như §9 (tối đa 90 ngày); lỗi trả envelope JSON. Nhật ký `EXPORT` DASHBOARD, có `workspaceId` |
+
+5 sheet, tên sheet và tiêu đề cột theo `Accept-Language` (vi / en / lo):
+1. **Tổng quan KPI**: workspace, kỳ báo cáo, kỳ so sánh (N ngày liền trước `from`), thời điểm xuất, ghi chú; bảng Chỉ số / Kỳ này / Kỳ so sánh / Thay đổi (%). 4 KPI vận hành lấy đúng như `/dashboard/summary`; chỉ tiêu kinh doanh (doanh thu / ARPU tăng thêm, kích hoạt lại, nâng cấp gói, người dùng app mới, đã chi, lợi nhuận gộp) = 0, ROI để trống.
+2. **Xu hướng theo ngày**: như `/dashboard/trend`.
+3. **Hiệu quả theo kênh**: như `/dashboard/channels`.
+4. **Top 5 chiến dịch ROI**: hai bảng "hiệu quả nhất" / "kém nhất" (Hạng, Mã, Tên, Chế độ, Nhóm, Mục tiêu chuẩn, Đã chi, Lợi nhuận gộp, ROI). Hiện chỉ có dòng tiêu đề vì chưa chiến dịch nào có chi phí thực tế.
+5. **Hiệu quả theo Nhóm & Mục tiêu**: hai bảng, theo nhóm chiến dịch và theo mục tiêu chuẩn ("(Không có nhóm)", "(Chưa chọn mục tiêu)"). Số chiến dịch và KH mục tiêu (`targetCount`) đếm thật trên các chiến dịch **có lúc Đang chạy trong kỳ** (dựng từ lịch sử như §10); đã chi / chuyển đổi / doanh thu / lợi nhuận = 0, tỷ lệ chuyển đổi và ROI để trống.
+
+FE: nút "Xuất Excel" cạnh bộ chọn khoảng thời gian ở `/dashboard`, xuất đúng khoảng đang lọc; lỗi báo qua `notifyFail`.
+
+**Tạm làm, chờ PO** (Q10.6–Q10.8 trong `docs/tinh_nang_bo_sung.md`): tên mục tiêu một chuỗi, không dịch; mục tiêu chuẩn không bắt buộc; chiến dịch tính vào sheet Nhóm & Mục tiêu = có lúc Đang chạy trong kỳ.
+
+**Chưa có, cần engine gửi tin đợt 3 và nguồn BI**: chỉ tiêu kinh doanh (BR-04.5), chi phí thực tế, ROI và xếp hạng Top 5; các khối trường 12–15 trên màn Dashboard.

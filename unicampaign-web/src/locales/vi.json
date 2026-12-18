@@ -113,9 +113,6 @@
       "system": "Theo hệ thống"
     },
     "notifications": "Thông báo",
-    "noNotifications": "Bạn đã xử lý hết thông báo",
-    "pendingCount": "{{n}} chờ duyệt",
-    "waitingApproval": "Chờ phê duyệt",
     "profile": "Tài khoản & mật khẩu",
     "logout": "Đăng xuất",
     "menu": "Menu"
@@ -130,17 +127,20 @@
   "perm": {
     "WORKSPACE_VIEW": "Xem workspace",
     "WORKSPACE_UPDATE": "Sửa thông tin workspace",
+    "MEMBER_ADD": "Thêm thành viên",
     "MEMBER_MANAGE": "Đổi vai trò / gỡ thành viên",
     "CAMPAIGN_VIEW": "Xem chiến dịch",
     "CAMPAIGN_CREATE": "Tạo chiến dịch",
     "CAMPAIGN_UPDATE": "Sửa / tạm dừng chiến dịch",
     "CAMPAIGN_SUBMIT": "Gửi duyệt chiến dịch",
     "CAMPAIGN_APPROVE": "Phê duyệt chiến dịch",
+    "CAMPAIGN_CANCEL": "Huỷ chiến dịch",
     "CAMPAIGN_DELETE": "Xoá chiến dịch",
+    "SEGMENT_VIEW": "Xem tệp khách hàng",
     "SEGMENT_MANAGE": "Quản lý tệp khách hàng",
     "SECRET_KEY_MANAGE": "Quản lý secret key",
     "REPORT_VIEW": "Xem báo cáo",
-    "MEMBER_ADD": "Thêm thành viên"
+    "AUDIT_VIEW": "Xem nhật ký"
   },
   "permGroup": {
     "WORKSPACE": "Workspace",
@@ -174,6 +174,7 @@
   "segmentType": {
     "FILE": "Từ file",
     "QUERY": "Từ thuộc tính",
+    "SUBTRACT": "Phép trừ tệp",
     "EVENT": "Theo sự kiện",
     "CAMPAIGN_OUTCOME": "Từ kết quả chiến dịch"
   },
@@ -380,6 +381,39 @@
       "startAt": "Thời gian bắt đầu",
       "endAt": "Thời gian kết thúc"
     },
+    "cost": {
+      "title": "Cách tính chi phí dự kiến",
+      "runs": "Số kỳ lặp: {{n}}",
+      "runsPerCycle": "Chiến dịch vô hạn: ước tính cho 1 kỳ",
+      "group": "Nhóm",
+      "recipients": "Số KH",
+      "perRecipient": "Mỗi khách hàng",
+      "timeFee": "Phí theo thời hạn",
+      "amount": "Thành tiền",
+      "parts": "{{n}} tin",
+      "runsShort": "{{n}} kỳ",
+      "perCycleHint": "Chiến dịch theo sự kiện hoặc lặp không có ngày kết thúc chỉ ước tính chi phí cho 1 kỳ — nên đặt Ngân sách tối đa để kiểm soát tổng chi phí.",
+      "error": "Không tính được chi phí dự kiến"
+    },
+    "exclude": {
+      "title": "Chiến dịch loại trừ",
+      "hint": "Khách hàng đang nhận một trong các chiến dịch đang chạy dưới đây sẽ không nhận chiến dịch này. Không bắt buộc, tối đa {{max}} chiến dịch.",
+      "selected": "Chiến dịch loại trừ đã chọn",
+      "remove": "Bỏ {{name}}",
+      "searchPh": "Tìm chiến dịch đang chạy theo tên hoặc mã",
+      "count": "Đã chọn {{count}}/{{max}}",
+      "none": "Không có chiến dịch nào đang chạy",
+      "until": "đến {{date}}",
+      "add": "Thêm",
+      "full": "Đã chọn tối đa {{max}} chiến dịch loại trừ.",
+      "empty": "Không có"
+    },
+    "goalCategory": {
+      "label": "Mục tiêu chuẩn",
+      "hint": "Dùng để tổng hợp hiệu quả theo mục tiêu trên Dashboard",
+      "none": "Không chọn",
+      "disabled": "{{name}} (đã tắt)"
+    },
     "mode": {
       "OFFICIAL": "Chính thức",
       "TEST": "Thử nghiệm",
@@ -407,7 +441,8 @@
       "cancelTitle": "Huỷ chiến dịch?",
       "cancelDesc": "Chiến dịch \"{{name}}\" sẽ dừng gửi ngay và không thể chạy lại.",
       "deleteTitle": "Xoá chiến dịch?",
-      "deleteDesc": "Chiến dịch \"{{name}}\" sẽ bị xoá vĩnh viễn."
+      "deleteDesc": "Chiến dịch \"{{name}}\" sẽ bị xoá vĩnh viễn.",
+      "notOwner": "Thành viên chỉ thao tác được chiến dịch do mình tạo"
     },
     "history": {
       "CREATE": "Tạo chiến dịch",
@@ -617,8 +652,13 @@
       "maxBudget": "Ngân sách tối đa (Kip)",
       "maxBudgetHint": "Chiến dịch sẽ tự dừng khi chi phí thực tế vượt mức này.",
       "testSend": "Bắn tin thử",
-      "testSendDesc": "Nhập tối đa 10 số ISDN để nhận thử nội dung các kênh trước khi gửi duyệt.",
+      "testSendDesc": "Chọn hoặc nhập tối đa {{max}} số nội bộ trong whitelist để nhận thử nội dung các kênh trước khi gửi duyệt.",
       "sendTest": "Gửi thử",
+      "testPick": "Số trong whitelist (bấm để chọn)",
+      "testNoWhitelist": "Chưa có số nội bộ nào được bật trong whitelist bắn thử. Liên hệ quản trị hệ thống để thêm số.",
+      "testCount": "{{count}}/{{max}} số",
+      "testTooMany": "Tối đa {{max}} số mỗi lần bắn thử.",
+      "testOutside": "Không có trong whitelist đang bật: {{list}}",
       "saveDraft": "Lưu nháp",
       "submit": "Gửi phê duyệt",
       "err": {
@@ -693,7 +733,7 @@
   "segment": {
     "desc": "Tệp khách hàng dùng lại cho nhiều chiến dịch trong workspace.",
     "create": "Tạo tệp khách hàng",
-    "createDesc": "Lọc thuê bao theo thuộc tính từ nguồn dữ liệu Unitel hoặc import file danh sách.",
+    "createDesc": "Lọc thuê bao theo thuộc tính từ nguồn dữ liệu Unitel, import file danh sách hoặc trừ tệp (A − B).",
     "createBtn": "Tạo tệp",
     "created": "“{{name}}” — hệ thống đang xử lý",
     "name": "Tên tệp",
@@ -706,6 +746,19 @@
     "allTypes": "Tất cả loại",
     "fromAttributes": "Từ thuộc tính thuê bao",
     "fromFile": "Từ file Excel",
+    "fromSubtract": "Phép trừ tệp (A − B)",
+    "subtract": {
+      "desc": "Tệp mới gồm khách hàng thuộc tệp gốc A nhưng không thuộc tệp loại trừ B nào. Chỉ chọn được tệp Sẵn sàng, tối đa {{max}} tệp B. Danh sách được tính một lần lúc tạo, không tự cập nhật khi tệp A / B thay đổi.",
+      "base": "Tệp gốc (A)",
+      "excludes": "Tệp loại trừ (B)",
+      "pickBase": "Chọn một tệp ở cột A",
+      "pickExcludes": "Chọn một hoặc nhiều tệp ở cột B",
+      "remaining": "Còn lại",
+      "full": "Đã chọn tối đa {{max}} tệp loại trừ.",
+      "required": "Chọn tệp gốc (A) và ít nhất một tệp loại trừ (B).",
+      "formula": "Phép trừ tệp (A − B)",
+      "snapshotNote": "Tên tệp ghi lúc tạo hoặc tạo lại. Danh sách khách hàng không tự cập nhật khi tệp A / B thay đổi."
+    },
     "sourceNote": "Nguồn: all_report_stl_new (OCS) — snapshot ngày gần nhất",
     "where": "NẾU",
     "addCondition": "Thêm điều kiện",
@@ -747,7 +800,16 @@
     "sqlIncomplete": "Nhập đủ giá trị cho mọi điều kiện để xem câu lệnh.",
     "copySql": "Sao chép",
     "sqlCopied": "Đã sao chép câu lệnh SQL",
-    "sqlCopyFailed": "Không sao chép được — hãy bôi đen câu lệnh và sao chép thủ công"
+    "sqlCopyFailed": "Không sao chép được — hãy bôi đen câu lệnh và sao chép thủ công",
+    "archive": "Lưu trữ",
+    "unarchive": "Khôi phục",
+    "rebuild": "Tạo lại",
+    "rebuildEdit": "Sửa điều kiện & tạo lại",
+    "rebuildEditDesc": "Sửa điều kiện lọc rồi dựng lại danh sách khách hàng ngay trên tệp này, không tạo tệp mới.",
+    "rebuildStarted": "“{{name}}” — hệ thống đang dựng lại",
+    "viewFailure": "Xem lý do lỗi",
+    "archivedTitle": "Tệp đã lưu trữ",
+    "archivedDesc": "Tệp không chọn được khi tạo chiến dịch mới nhưng vẫn giữ liên kết với báo cáo của các chiến dịch cũ."
   },
   "workspace": {
     "name": "Tên workspace",
@@ -777,6 +839,11 @@
     "addBtn": "Thêm",
     "identifier": "Username, email hoặc số điện thoại",
     "identifierHint": "Nhập một trong ba thông tin để xác định tài khoản.",
+    "pickAccount": "Có {{count}} tài khoản khớp — chọn đúng người cần thêm rồi bấm Thêm:",
+    "pickAccountLabel": "Tài khoản khớp",
+    "candidateLocked": "Đã khoá",
+    "candidateMember": "Đã là thành viên",
+    "candidateRevoked": "Từng bị gỡ",
     "changeRole": "Đổi vai trò",
     "remove": "Gỡ khỏi workspace",
     "removeTitle": "Gỡ thành viên?",
@@ -883,7 +950,9 @@
     "lockTitle": "Khoá workspace?",
     "unlockTitle": "Mở khoá workspace?",
     "lockDesc": "Thành viên sẽ không thể truy cập \"{{name}}\" cho tới khi mở khoá.",
-    "unlockDesc": "Thành viên có thể truy cập lại \"{{name}}\"."
+    "unlockDesc": "Thành viên có thể truy cập lại \"{{name}}\".",
+    "codeHint": "2–32 ký tự: chữ không dấu, số, _ hoặc -. Tự chuyển chữ in hoa, không đổi được sau khi tạo.",
+    "codeInvalid": "Mã workspace cần 2–32 ký tự: chữ không dấu, số, _ hoặc -"
   },
   "adminUsers": {
     "desc": "Tài khoản đăng nhập hệ thống. Vai trò trong từng workspace được gán ở trang Thành viên.",
@@ -1064,6 +1133,51 @@
       "dailyLimit": "Giới hạn tin mỗi ngày",
       "dailyLimitHint": "Để trống = không giới hạn. Vượt giới hạn, tin dời sang 00:00 ngày kế tiếp (giờ Lào)."
     }
+  },
+  "whitelist": {
+    "title": "Whitelist bắn tin thử",
+    "desc": "Chỉ các số nội bộ đang bật ở đây mới nhận được tin bắn thử của chiến dịch (bước Xem lại của wizard). Danh sách dùng chung cho mọi workspace.",
+    "add": "Thêm số",
+    "addTitle": "Thêm số vào whitelist",
+    "editTitle": "Sửa số {{isdn}}",
+    "isdn": "Số thuê bao",
+    "isdnHint": "Nhận 020…, 856…, +856…; lưu dạng 856….",
+    "isdnInvalid": "Số thuê bao Lào không hợp lệ",
+    "note": "Ghi chú",
+    "notePh": "VD: Máy test phòng QA",
+    "enabled": "Cho phép bắn thử tới số này",
+    "col": {
+      "isdn": "Số thuê bao",
+      "note": "Ghi chú",
+      "updated": "Cập nhật",
+      "enabled": "Bật/tắt"
+    },
+    "empty": "Chưa có số nào. Thêm số nội bộ để người dùng bắn thử được chiến dịch.",
+    "delete": "Xoá số",
+    "deleteTitle": "Xoá số {{isdn}} khỏi whitelist?",
+    "deleteDesc": "Người dùng sẽ không bắn thử tới số này được nữa. Nhật ký các lần bắn thử trước vẫn giữ nguyên."
+  },
+  "goalCategory": {
+    "title": "Danh mục Mục tiêu chuẩn",
+    "desc": "Người tạo chiến dịch chọn ở bước Mục tiêu; Dashboard tổng hợp hiệu quả theo danh mục này. Tắt chỉ ẩn khỏi wizard, chiến dịch đã gắn vẫn giữ.",
+    "add": "Thêm mục tiêu",
+    "addTitle": "Thêm mục tiêu chuẩn",
+    "editTitle": "Sửa mục tiêu \"{{name}}\"",
+    "empty": "Chưa có mục tiêu chuẩn",
+    "col": {
+      "code": "Mã",
+      "name": "Tên",
+      "updated": "Cập nhật",
+      "enabled": "Bật"
+    },
+    "code": "Mã",
+    "codeHint": "Chữ in hoa, số và dấu _, bắt đầu bằng chữ. Không đổi được sau khi tạo.",
+    "codeInvalid": "Mã gồm chữ in hoa, số và dấu _, bắt đầu bằng chữ, tối đa 32 ký tự",
+    "name": "Tên hiển thị",
+    "namePh": "VD: Giữ chân thuê bao",
+    "nameRequired": "Nhập tên mục tiêu",
+    "description": "Mô tả",
+    "enabled": "Cho phép chọn khi tạo chiến dịch"
   },
   "charging": {
     "title": "Kết nối CGGW",
@@ -1463,6 +1577,49 @@
       "noSql": "Lần chạy này không có câu SQL (bị chặn hoặc lỗi trước khi nạp)."
     }
   },
+  "notif": {
+    "bellUnread": "Thông báo, {{n}} chưa đọc",
+    "unreadCount": "{{n}} chưa đọc",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "markRead": "Đánh dấu đã đọc",
+    "empty": "Không có thông báo",
+    "emptyFilter": {
+      "UNREAD": "Không có thông báo chưa đọc",
+      "READ": "Chưa có thông báo đã đọc"
+    },
+    "viewAll": "Xem tất cả",
+    "unread": "Chưa đọc",
+    "read": "Đã đọc",
+    "system": "Hệ thống",
+    "reason": "Lý do: {{reason}}",
+    "openCampaign": "Mở chiến dịch",
+    "pageTitle": "Thông báo",
+    "pageDesc": "Lịch sử thông báo của bạn trong workspace đang mở",
+    "col": {
+      "type": "Loại sự kiện",
+      "content": "Nội dung",
+      "time": "Thời gian"
+    },
+    "filter": {
+      "ALL": "Tất cả",
+      "UNREAD": "Chưa đọc",
+      "READ": "Đã đọc"
+    },
+    "type": {
+      "CAMPAIGN_PENDING_APPROVAL": "Chiến dịch chờ duyệt",
+      "CAMPAIGN_APPROVED": "Chiến dịch đã được duyệt",
+      "CAMPAIGN_REJECTED": "Chiến dịch bị từ chối",
+      "CAMPAIGN_STARTED": "Chiến dịch bắt đầu chạy",
+      "CAMPAIGN_COMPLETED": "Chiến dịch đã hoàn thành"
+    },
+    "body": {
+      "CAMPAIGN_PENDING_APPROVAL": "{{actor}} gửi duyệt chiến dịch {{name}} ({{code}})",
+      "CAMPAIGN_APPROVED": "{{actor}} đã duyệt chiến dịch {{name}} ({{code}}) — trạng thái mới: {{status}}",
+      "CAMPAIGN_REJECTED": "{{actor}} đã từ chối chiến dịch {{name}} ({{code}})",
+      "CAMPAIGN_STARTED": "Chiến dịch {{name}} ({{code}}) đã bắt đầu chạy",
+      "CAMPAIGN_COMPLETED": "Chiến dịch {{name}} ({{code}}) đã hoàn thành"
+    }
+  },
   "notify": {
     "ok": "{{action}} thành công",
     "fail": "{{action}} thất bại",
@@ -1470,6 +1627,8 @@
     "reason": "Nguyên nhân: {{reason}}",
     "requestId": "mã yêu cầu {{id}}",
     "action": {
+      "notificationRead": "Đánh dấu thông báo đã đọc",
+      "notificationReadAll": "Đánh dấu tất cả thông báo đã đọc",
       "campaignCreate": "Tạo chiến dịch",
       "campaignUpdate": "Lưu chiến dịch",
       "campaignSubmit": "Gửi duyệt chiến dịch",
@@ -1508,6 +1667,11 @@
       "senderEnable": "Bật đầu số",
       "senderDisable": "Tắt đầu số",
       "senderDelete": "Xoá đầu số",
+      "whitelistCreate": "Thêm số bắn thử",
+      "whitelistUpdate": "Cập nhật số bắn thử",
+      "whitelistEnable": "Bật số bắn thử",
+      "whitelistDisable": "Tắt số bắn thử",
+      "whitelistDelete": "Xoá số bắn thử",
       "notificationSave": "Lưu cấu hình gửi tin",
       "chargingSave": "Lưu kết nối CGGW",
       "testConnection": "Kiểm tra kết nối",
@@ -1525,7 +1689,17 @@
       "depUpdate": "Cập nhật phụ thuộc",
       "depRemove": "Bỏ phụ thuộc",
       "tableCreate": "Tạo bảng đích",
-      "export": "Xuất Excel"
+      "export": "Xuất Excel",
+      "segmentArchive": "Lưu trữ tệp khách hàng",
+      "segmentUnarchive": "Khôi phục tệp khách hàng",
+      "segmentRebuild": "Tạo lại tệp khách hàng",
+      "goalCategoryCreate": "Thêm mục tiêu chuẩn",
+      "goalCategoryUpdate": "Cập nhật mục tiêu chuẩn",
+      "goalCategoryEnable": "Bật mục tiêu chuẩn",
+      "goalCategoryDisable": "Tắt mục tiêu chuẩn"
     }
+  },
+  "validation": {
+    "phone": "Số điện thoại gồm 8–15 chữ số, chỉ dùng chữ số, dấu + ở đầu, khoảng trắng và - ( ) ."
   }
 }

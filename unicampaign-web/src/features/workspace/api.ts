@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, request, requestPage } from '@/api/client'
-import type { Member, PageQuery, Workspace, WorkspaceRole, WorkspaceUpdateInput } from '@/api/types'
+import type { Member, MemberCandidate, PageQuery, Workspace, WorkspaceRole, WorkspaceUpdateInput } from '@/api/types'
 import { meKey } from '@/features/auth/api'
 
 export function useWorkspace(id: number | null) {
@@ -44,6 +44,11 @@ function useMemberInvalidate(wsId: number | null) {
     qc.invalidateQueries({ queryKey: ['members', wsId] })
     qc.invalidateQueries({ queryKey: ['workspace', wsId] })
   }
+}
+
+/** Tài khoản khớp identifier — gọi khi thêm thành viên bị 409 MEMBER_IDENTIFIER_AMBIGUOUS để người dùng chọn đúng @username. */
+export function fetchMemberCandidates(wsId: number, identifier: string) {
+  return request<MemberCandidate[]>({ url: `/workspaces/${wsId}/members/candidates`, params: { identifier } })
 }
 
 export function useAddMember(wsId: number) {

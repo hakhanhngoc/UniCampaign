@@ -93,9 +93,10 @@ public final class CampaignJson {
     /**
      * @param conditions điều kiện đạt mục tiêu (AUTO_OCS): thuê bao thoả điều kiện trong cửa sổ ghi nhận là chuyển đổi;
      *                   {@code stopOnGoal} bỏ qua các bước sau cho thuê bao đã đạt. Rỗng = chỉ có mô tả chữ, không tự đo được
+     * @param categoryId danh mục "Mục tiêu chuẩn" (V18 LADS_GOAL_CATEGORY, SRS UC-06 trường 15); null = chưa chọn
      */
     public record CampaignGoal(GoalMode mode, String description, int attributionWindowDays, boolean stopOnGoal,
-                               Integer maxNoResponse, List<SegmentCondition> conditions) {
+                               Integer maxNoResponse, List<SegmentCondition> conditions, Long categoryId) {
     }
 
     /** Lịch sử trạng thái hiển thị ở trang chi tiết. action: CREATE | SUBMIT | APPROVE | REJECT | START | PAUSE… */

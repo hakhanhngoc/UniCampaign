@@ -155,6 +155,50 @@ class MemberServiceTest {
     }
 
     @Nested
+    @DisplayName("Tài khoản khớp để chọn (SRS BR-14.6)")
+    class Candidates {
+
+        @Test
+        @DisplayName("Email trùng nhiều tài khoản ⇒ trả đủ các tài khoản kèm trạng thái và tư cách thành viên, không thêm ai")
+        void ambiguousEmailListsAll() {
+            AppUser twin = user(5L, "outsider2");
+            twin.setStatus(UserStatus.LOCKED);
+            when(userRepo.findByEmailLower("chung@unitel.la")).thenReturn(List.of(outsider, twin, member));
+            List<MemberService.Candidate> list = service.candidates(WS, "  Chung@Unitel.la ");
+            assertThat(list).extracting(c -> c.user().getUsername()).containsExactly("outsider", "outsider2", "member_bsd");
+            assertThat(list).extracting(MemberService.Candidate::membership)
+                    .containsExactly(null, null, MemberStatus.ACTIVE);
+            assertThat(list.get(1).user().getStatus()).isEqualTo(UserStatus.LOCKED);
+            verify(memberRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Khớp username thì chỉ trả tài khoản đó, không dò email / SĐT (cùng thứ tự với thêm)")
+        void usernameWins() {
+            knownUser(outsider);
+            when(userRepo.findByEmailLower("outsider")).thenReturn(List.of(admin));
+            assertThat(service.candidates(WS, "outsider")).extracting(c -> c.user().getUsername())
+                    .containsExactly("outsider");
+        }
+
+        @Test
+        @DisplayName("SĐT khi email không khớp; trống hoặc không khớp ⇒ rỗng; tối đa 20")
+        void phoneEmptyAndCap() {
+            List<AppUser> many = java.util.stream.LongStream.rangeClosed(10, 40).mapToObj(i -> user(i, "u" + i)).toList();
+            when(userRepo.findByPhoneOrderByIdAsc("02055555555")).thenReturn(many);
+            assertThat(service.candidates(WS, "02055555555")).hasSize(20);
+            assertThat(service.candidates(WS, "   ")).isEmpty();
+            assertThat(service.candidates(WS, "khong-ai")).isEmpty();
+        }
+
+        @Test
+        void unknownWorkspaceIsNotFound() {
+            when(workspaceRepo.existsById(WS)).thenReturn(false);
+            assertCode(() -> service.candidates(WS, "outsider"), ErrorCode.NOT_FOUND);
+        }
+    }
+
+    @Nested
     @DisplayName("Đổi vai trò")
     class ChangeRole {
 

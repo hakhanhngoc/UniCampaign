@@ -16,6 +16,8 @@ tags:
   description: Quản trị tài khoản (SUPER_ADMIN)
 - name: campaign-approval
   description: Phê duyệt chiến dịch
+- name: notifications
+  description: Thông báo trên chuông
 - name: dashboard
   description: Tổng quan
 - name: member
@@ -41,12 +43,16 @@ tags:
   description: Workspace của tôi
 - name: campaign-group
   description: Nhóm chiến dịch
+- name: test-whitelist
+  description: Whitelist số bắn tin thử
 - name: audit-log
   description: Nhật ký hệ thống
 - name: settings
   description: "Chính sách gửi tin chung: retry, khung giờ không gửi"
 - name: admin-dashboard
   description: Dashboard Super Admin (toàn hệ thống)
+- name: goal-categories
+  description: Danh mục Mục tiêu chuẩn
 - name: admin-workspace
   description: Quản trị workspace (SUPER_ADMIN)
 paths:
@@ -162,6 +168,69 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/settings/test-whitelist/{id}:
+    put:
+      tags:
+      - test-whitelist
+      summary: Sửa số / ghi chú / bật-tắt
+      operationId: update_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhitelistRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhitelistDto"
+    delete:
+      tags:
+      - test-whitelist
+      summary: Xoá số khỏi whitelist
+      operationId: delete
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhitelistDto"
   /v1/settings/sender-numbers/{id}:
     get:
       tags:
@@ -196,7 +265,7 @@ paths:
       - sender-number
       summary: Sửa đầu số và cấu hình
       description: Gửi đầy đủ; gateway.password bỏ trống = giữ mật khẩu đã lưu.
-      operationId: update_1
+      operationId: update_2
       parameters:
       - name: id
         in: path
@@ -232,7 +301,7 @@ paths:
       summary: Xoá đầu số
       description: "Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dù\
         ng đầu số → 409 SENDER_IN_USE; khi đó tắt đầu số thay vì xoá."
-      operationId: delete
+      operationId: delete_1
       parameters:
       - name: id
         in: path
@@ -308,6 +377,42 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNotificationSettingsDto"
+  /v1/settings/goal-categories/{id}:
+    put:
+      tags:
+      - goal-categories
+      summary: Sửa tên / mô tả / bật-tắt (mã không đổi)
+      description: Tắt chỉ ẩn khỏi wizard; chiến dịch đã gắn vẫn giữ.
+      operationId: update_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseGoalCategoryDto"
   /v1/settings/charging-gateway:
     get:
       tags:
@@ -397,7 +502,7 @@ paths:
       - price-quote
       summary: Sửa bảng giá — chỉ DRAFT
       description: Không phải DRAFT → 409 PRICE_QUOTE_NOT_DRAFT.
-      operationId: update_2
+      operationId: update_4
       parameters:
       - name: id
         in: path
@@ -432,7 +537,7 @@ paths:
       - price-quote
       summary: Xoá bảng giá — chỉ DRAFT
       description: Không phải DRAFT → 409 PRICE_QUOTE_NOT_DRAFT.
-      operationId: delete_1
+      operationId: delete_2
       parameters:
       - name: id
         in: path
@@ -498,7 +603,7 @@ paths:
       summary: Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)
       description: Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409
         CAMPAIGN_NAME_DUPLICATE.
-      operationId: update_3
+      operationId: update_5
       parameters:
       - name: id
         in: path
@@ -546,7 +651,7 @@ paths:
       - campaign
       summary: Xoá chiến dịch Nháp / Bị từ chối / Đã huỷ
       description: Trạng thái khác → 409 CAMPAIGN_LOCKED.
-      operationId: delete_2
+      operationId: delete_3
       parameters:
       - name: id
         in: path
@@ -583,7 +688,7 @@ paths:
       - admin-user
       summary: Cập nhật user
       description: Tự đổi systemRole của mình → 400 CANNOT_CHANGE_SELF.
-      operationId: update_4
+      operationId: update_6
       parameters:
       - name: id
         in: path
@@ -1031,13 +1136,66 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/settings/test-whitelist:
+    get:
+      tags:
+      - test-whitelist
+      summary: "Danh sách whitelist bắn thử (cả số đang tắt), sắp theo ISDN"
+      operationId: list_1
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListWhitelistDto"
+    post:
+      tags:
+      - test-whitelist
+      summary: Thêm số vào whitelist
+      description: ISDN chuẩn hoá về 856…; sai định dạng → 400 VALIDATION_ERROR; đã
+        có → 409 TEST_WHITELIST_DUPLICATE.
+      operationId: create
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhitelistRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhitelistDto"
   /v1/settings/sender-numbers:
     get:
       tags:
       - sender-number
       summary: Danh sách đầu số kèm cấu hình
       description: sentToday = 0 cho tới khi có engine gửi tin.
-      operationId: list_1
+      operationId: list_2
       parameters:
       - name: Accept-Language
         in: header
@@ -1060,7 +1218,7 @@ paths:
       - sender-number
       summary: Thêm đầu số
       description: Trùng mã → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.
-      operationId: create
+      operationId: create_1
       parameters:
       - name: Accept-Language
         in: header
@@ -1153,6 +1311,59 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseTestResultDto"
+  /v1/settings/goal-categories:
+    get:
+      tags:
+      - goal-categories
+      summary: "Danh mục Mục tiêu chuẩn (cả mục đang tắt), theo thứ tự tạo"
+      operationId: list_3
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListGoalCategoryDto"
+    post:
+      tags:
+      - goal-categories
+      summary: Thêm mục tiêu chuẩn
+      description: "Mã chữ in hoa / số / _ (tự viết hoa), tối đa 32; tên ≤ 100. Mã\
+        \ hoặc tên trùng → 409 GOAL_CATEGORY_DUPLICATE."
+      operationId: create_2
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseGoalCategoryDto"
   /v1/settings/charging-gateway/test-connection:
     post:
       tags:
@@ -1213,7 +1424,7 @@ paths:
       tags:
       - segment
       summary: Danh sách tệp (mới nhất trước)
-      operationId: list_2
+      operationId: list_4
       parameters:
       - name: page
         in: query
@@ -1240,6 +1451,7 @@ paths:
           enum:
           - FILE
           - QUERY
+          - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
       - name: status
@@ -1281,7 +1493,7 @@ paths:
       summary: Tạo tệp QUERY (theo điều kiện)
       description: Trả về BUILDING; danh sách thuê bao được dựng nền rồi chuyển READY/FAILED.
         Tệp FILE dùng POST /segments/import.
-      operationId: create_1
+      operationId: create_3
       parameters:
       - name: X-Workspace-Id
         in: header
@@ -1312,6 +1524,205 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/{id}/unarchive:
+    post:
+      tags:
+      - segment
+      summary: Khôi phục tệp đã lưu trữ (ARCHIVED → READY)
+      description: Tệp không ARCHIVED → 409 INVALID_TRANSITION.
+      operationId: unarchive
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/{id}/rebuild:
+    post:
+      tags:
+      - segment
+      summary: Tạo lại tệp QUERY / SUBTRACT thất bại
+      description: "SRS BR-12.2: dựng lại tại chỗ (cùng tệp, không tạo bản ghi mớ\
+        i) → BUILDING rồi READY / FAILED. QUERY: body tuỳ chọn {conditions} thay đ\
+        iều kiện trước khi dựng; vắng mặt = điều kiện đã lưu. SUBTRACT: bỏ qua body,\
+        \ tệp A / B phải còn và READY (404 / 409 như khi tạo). Tệp khác hoặc không\
+        \ FAILED → 409 INVALID_TRANSITION."
+      operationId: rebuild
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RebuildSegmentRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/{id}/archive:
+    post:
+      tags:
+      - segment
+      summary: Lưu trữ tệp (READY → ARCHIVED)
+      description: "SRS BR-10.3: còn chiến dịch chưa kết thúc (Nháp, Chờ duyệt, Bị\
+        \ từ chối, Đã lên lịch, Đang chạy, Tạm dừng) dùng tệp → 409 SEGMENT_IN_USE;\
+        \ tệp không READY → 409 INVALID_TRANSITION."
+      operationId: archive
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/subtract:
+    post:
+      tags:
+      - segment
+      summary: Tạo tệp bằng phép trừ tệp (A − B)
+      description: "SRS UC-11, BR-11.4: thuê bao của tệp gốc A không thuộc tệp loạ\
+        i trừ B nào. Trả về SUBTRACT BUILDING; danh sách dựng nền rồi READY / FAILED,\
+        \ độc lập với A và B. Thiếu A / B, B trùng A, quá 20 tệp B → 400; tệp khô\
+        ng thuộc workspace → 404; tệp chưa READY → 409 SEGMENT_NOT_READY."
+      operationId: createSubtract
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubtractSegmentRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/subtract/estimate:
+    post:
+      tags:
+      - segment
+      summary: Ước tính số thuê bao còn lại của phép trừ tệp (A − B)
+      description: Kiểm A / B như khi tạo.
+      operationId: estimateSubtract
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubtractEstimateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseEstimateResponse"
   /v1/segments/sql-preview:
     post:
       tags:
@@ -1482,7 +1893,7 @@ paths:
       tags:
       - price-quote
       summary: Danh sách bảng giá (createdAt giảm dần)
-      operationId: list_3
+      operationId: list_5
       parameters:
       - name: page
         in: query
@@ -1525,7 +1936,7 @@ paths:
       tags:
       - price-quote
       summary: Tạo bảng giá DRAFT
-      operationId: create_2
+      operationId: create_4
       parameters:
       - name: Accept-Language
         in: header
@@ -1579,13 +1990,80 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponsePriceQuoteDto"
+  /v1/notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: Không phải của mình / khác workspace → 404.
+      operationId: markRead
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseNotificationDto"
+  /v1/notifications/read-all:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu tất cả thông báo của tôi trong workspace đã đọc
+      operationId: markAllRead
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseReadAllDto"
   /v1/campaigns:
     get:
       tags:
       - campaign
       summary: Danh sách chiến dịch (mới nhất trước)
       description: query tìm theo tên hoặc mã.
-      operationId: list_4
+      operationId: list_6
       parameters:
       - name: page
         in: query
@@ -1663,7 +2141,7 @@ paths:
         \ cần testLimit 1..1000, EVENT cần eventTemplate → thiếu: 400. Gửi duyệt cầ\
         n tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ 100%, hành động SMS\
         \ có đầu số đang bật → nếu thiếu: 400 kèm errors."
-      operationId: create_3
+      operationId: create_5
       parameters:
       - name: submit
         in: query
@@ -1887,8 +2365,9 @@ paths:
       tags:
       - campaign
       summary: Bắn tin thử tới tối đa 20 ISDN
-      description: "Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED kèm lý\
-        \ do cho từng số × kênh."
+      description: "Mọi số phải nằm trong whitelist bắn thử đang bật (/settings/test-whitelist),\
+        \ không thì 400 TEST_ISDN_NOT_ALLOWED cho cả yêu cầu. Chưa kết nối gateway\
+        \ (đợt 3): kiểm tra số và trả FAILED kèm lý do cho từng số × kênh."
       operationId: testSend
       parameters:
       - name: X-Workspace-Id
@@ -1920,6 +2399,47 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListTestSendResult"
+  /v1/campaigns/cost-estimate:
+    post:
+      tags:
+      - campaign
+      summary: Xem trước chi phí dự kiến cho wizard (không lưu)
+      description: "Cùng công thức với lúc lưu (SRS BR-06.6): Σ nhóm không đối chứ\
+        ng [(KH × % / 100) × Σ(đơn giá × số tin SMS ghép × số kỳ lặp) + phí theo thờ\
+        i hạn], theo bảng giá đang áp dụng. Thân = CampaignInput (chỉ đọc segmentId,\
+        \ mode, testLimit, type, actionGroups, schedule). Tệp không thuộc workspace\
+        \ → 404."
+      operationId: costEstimate
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CostEstimateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCostEstimateDto"
   /v1/campaigns/conditions/sql-preview:
     post:
       tags:
@@ -1966,7 +2486,7 @@ paths:
       tags:
       - campaign-group
       summary: Danh sách nhóm kèm số chiến dịch / đang chạy
-      operationId: list_5
+      operationId: list_7
       parameters:
       - name: X-Workspace-Id
         in: header
@@ -1996,7 +2516,7 @@ paths:
       - campaign-group
       summary: Tạo nhóm
       description: Trùng tên trong workspace → 409 GROUP_NAME_DUPLICATE.
-      operationId: create_4
+      operationId: create_6
       parameters:
       - name: X-Workspace-Id
         in: header
@@ -2275,7 +2795,7 @@ paths:
       - admin-workspace
       summary: "Danh sách workspace (tìm theo code/tên), sắp xếp createdAt giảm dầ\
         n"
-      operationId: list_6
+      operationId: list_8
       parameters:
       - name: page
         in: query
@@ -2324,7 +2844,7 @@ paths:
       summary: Tạo workspace + gán OWNER
       description: Trùng code → 409 WORKSPACE_CODE_DUPLICATE; ownerUsername không
         tồn tại → 404 USER_NOT_FOUND.
-      operationId: create_5
+      operationId: create_7
       parameters:
       - name: Accept-Language
         in: header
@@ -2354,7 +2874,7 @@ paths:
       - admin-user
       summary: "Danh sách user — query tìm username/tên/email/SĐT, sắp xếp createdAt\
         \ giảm dần"
-      operationId: list_7
+      operationId: list_9
       parameters:
       - name: page
         in: query
@@ -2410,7 +2930,7 @@ paths:
       - admin-user
       summary: Tạo user
       description: Trùng username → 409 USERNAME_DUPLICATE.
-      operationId: create_6
+      operationId: create_8
       parameters:
       - name: Accept-Language
         in: header
@@ -2923,6 +3443,51 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseUserDto"
+  /v1/workspaces/{id}/members/candidates:
+    get:
+      tags:
+      - member
+      summary: Tài khoản khớp username / email / SĐT (để chọn khi thêm thành viên)
+      description: "Cùng thứ tự khớp với POST: Username → Email (không phân biệt hoa\
+        \ thường) → SĐT. Dùng khi POST trả 409 MEMBER_IDENTIFIER_AMBIGUOUS để ngườ\
+        i dùng chọn đúng @username (SRS BR-14.6). Tối đa 20 dòng; không khớp → danh\
+        \ sách rỗng. Không trả email / SĐT."
+      operationId: candidates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: identifier
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListMemberCandidateDto"
   /v1/workspaces/my:
     get:
       tags:
@@ -2946,6 +3511,37 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListMyWorkspace"
+  /v1/settings/test-whitelist/available:
+    get:
+      tags:
+      - test-whitelist
+      summary: Số đang bật để chọn khi bắn tin thử (wizard bước 6)
+      description: Cùng quyền với POST /campaigns/test-send.
+      operationId: available
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListAvailableDto"
   /v1/settings/sender-numbers/available:
     get:
       tags:
@@ -2953,7 +3549,7 @@ paths:
       summary: Đầu số workspace hiện tại được dùng
       description: "Chỉ đầu số đang bật, trong phạm vi workspace và hỗ trợ kênh (bỏ\
         \ trống = mọi kênh)."
-      operationId: available
+      operationId: available_1
       parameters:
       - name: channel
         in: query
@@ -2983,6 +3579,36 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListAvailableSenderDto"
+  /v1/settings/goal-categories/available:
+    get:
+      tags:
+      - goal-categories
+      summary: Mục tiêu chuẩn đang bật để chọn ở wizard bước 5
+      operationId: available_2
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListAvailableDto"
   /v1/segments/{id}:
     get:
       tags:
@@ -3162,6 +3788,115 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponsePriceQuoteDto"
+  /v1/notifications:
+    get:
+      tags:
+      - notifications
+      summary: "Thông báo của tôi trong workspace, mới nhất trước"
+      description: "status = ALL (mặc định) | UNREAD | READ. Trang từ 0, size mặc\
+        \ định 10 (trang lịch sử dùng 20)."
+      operationId: list_10
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ALL
+          - UNREAD
+          - READ
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListNotificationDto"
+  /v1/notifications/unread-count:
+    get:
+      tags:
+      - notifications
+      summary: Số thông báo chưa đọc trong workspace (nhãn trên chuông)
+      operationId: unreadCount
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseUnreadCountDto"
+  /v1/notifications/stream:
+    get:
+      tags:
+      - notifications
+      summary: Luồng SSE báo có thay đổi (mọi workspace của người gọi)
+      description: "Sự kiện `ready` khi mở; `notification` với data {workspaceId,\
+        \ kind: NEW | READ}; comment `ping` mỗi 25 s. Server đóng sau 30 phút — client\
+        \ mở lại với access token mới. Không bọc envelope."
+      operationId: stream
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/SseEmitter"
   /v1/me:
     get:
       tags:
@@ -3292,6 +4027,64 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSummary"
+  /v1/dashboard/export:
+    get:
+      tags:
+      - dashboard
+      summary: "Xuất Excel dashboard (.xlsx, không bọc envelope)"
+      description: "SRS BR-04.6: workspace hiện tại, khoảng from..to (tối đa 90 ngà\
+        y) kèm kỳ so sánh N ngày liền trước. 5 sheet: Tổng quan KPI, Xu hướng theo\
+        \ ngày, Hiệu quả theo kênh, Top 5 chiến dịch ROI, Hiệu quả theo Nhóm & Mụ\
+        c tiêu; tiêu đề theo Accept-Language. Lỗi (400 khoảng ngày…) trả envelope\
+        \ JSON."
+      operationId: export
+      parameters:
+      - name: from
+        in: query
+        description: Từ ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Đến ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: periodDays
+        in: query
+        description: Dùng khi không có from/to
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 7
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
   /v1/dashboard/channels:
     get:
       tags:
@@ -3397,12 +4190,56 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCampaignReportDto"
+  /v1/campaigns/exclusion-candidates:
+    get:
+      tags:
+      - campaign
+      summary: Chiến dịch Đang chạy để chọn làm Chiến dịch loại trừ
+      description: "SRS UC-06 trường 8, BR-06.11: chiến dịch Đang chạy của mọi workspace,\
+        \ tìm theo tên / mã (query), bỏ chiến dịch excludeId (đang sửa), mới bắt đ\
+        ầu trước, tối đa 20. Chỉ trả thông tin nhận diện."
+      operationId: exclusionCandidates
+      parameters:
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: excludeId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListCampaignRefDto"
   /v1/campaign-approvals:
     get:
       tags:
       - campaign-approval
       summary: Chiến dịch đang chờ duyệt
-      operationId: list_8
+      operationId: list_11
       parameters:
       - name: page
         in: query
@@ -3484,7 +4321,7 @@ paths:
       description: "from/to: yyyy-MM-dd (giờ Lào, to tính hết ngày) hoặc ISO-8601.\
         \ actor tìm 'chứa'. status SUCCESS | FAILED. workspaceId chỉ có tác dụng vớ\
         i SUPER_ADMIN."
-      operationId: list_9
+      operationId: list_12
       parameters:
       - name: page
         in: query
@@ -3568,7 +4405,7 @@ paths:
       summary: "Xuất Excel (.xlsx, không bọc envelope) — cùng bộ lọc, tối đa 10.000\
         \ dòng"
       description: Vượt 10.000 dòng → 400 EXPORT_TOO_LARGE (JSON envelope).
-      operationId: export
+      operationId: export_1
       parameters:
       - name: actor
         in: query
@@ -4223,6 +5060,62 @@ components:
         joinedAt:
           type: string
           format: date-time
+    WhitelistRequest:
+      type: object
+      properties:
+        isdn:
+          type: string
+          maxLength: 32
+          minLength: 0
+        note:
+          type: string
+          maxLength: 255
+          minLength: 0
+        enabled:
+          type: boolean
+      required:
+      - isdn
+    ApiResponseWhitelistDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WhitelistDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    WhitelistDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        isdn:
+          type: string
+        note:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     GatewayRequest:
       type: object
       properties:
@@ -4475,6 +5368,62 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    UpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 0
+        description:
+          type: string
+          maxLength: 500
+          minLength: 0
+        enabled:
+          type: boolean
+    ApiResponseGoalCategoryDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/GoalCategoryDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    GoalCategoryDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     ChargingGatewayRequest:
       type: object
       properties:
@@ -4753,6 +5702,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SegmentCondition"
+        categoryId:
+          type: integer
+          format: int64
     CampaignRequest:
       type: object
       properties:
@@ -4832,6 +5784,13 @@ components:
           - TOPUP_FIRST_TIME
           - PACKAGE_EXPIRING_D3
           - BIRTHDAY
+        excludeCampaignIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 0
       required:
       - name
     CampaignSchedule:
@@ -5081,6 +6040,60 @@ components:
           format: int32
         eventTemplate:
           type: string
+        excludeCampaignIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        excludeCampaigns:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignRefDto"
+        goalCategory:
+          $ref: "#/components/schemas/GoalCategoryRefDto"
+    CampaignRefDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PENDING_APPROVAL
+          - SCHEDULED
+          - RUNNING
+          - PAUSED
+          - COMPLETED
+          - REJECTED
+          - CANCELLED
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        workspaceCode:
+          type: string
+        workspaceName:
+          type: string
+    GoalCategoryRefDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
     HistoryEntry:
       type: object
       properties:
@@ -5589,6 +6602,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    CreateRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          minLength: 0
+        name:
+          type: string
+          maxLength: 200
+          minLength: 0
+        description:
+          type: string
+          maxLength: 500
+          minLength: 0
+        enabled:
+          type: boolean
     ChargingTestChargeRequest:
       type: object
       properties:
@@ -5669,7 +6699,7 @@ components:
       properties:
         name:
           type: string
-          maxLength: 255
+          maxLength: 120
           minLength: 0
         description:
           type: string
@@ -5680,6 +6710,7 @@ components:
           enum:
           - FILE
           - QUERY
+          - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
         conditions:
@@ -5725,6 +6756,14 @@ components:
         invalid:
           type: integer
           format: int32
+    Ref:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
     SegmentDto:
       type: object
       properties:
@@ -5740,6 +6779,7 @@ components:
           enum:
           - FILE
           - QUERY
+          - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
         source:
@@ -5748,6 +6788,7 @@ components:
           - OCS
           - DWH
           - FILE
+          - SEGMENT
           - CAMPAIGN
           - EVENT
         status:
@@ -5769,6 +6810,8 @@ components:
         referencedBy:
           type: integer
           format: int64
+        archivable:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -5781,6 +6824,90 @@ components:
           type: string
         importStats:
           $ref: "#/components/schemas/ImportStatsDto"
+        subtract:
+          $ref: "#/components/schemas/SubtractSource"
+    SubtractSource:
+      type: object
+      properties:
+        baseId:
+          type: integer
+          format: int64
+        baseName:
+          type: string
+        excludes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ref"
+    RebuildSegmentRequest:
+      type: object
+      properties:
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SegmentCondition"
+          maxItems: 20
+          minItems: 1
+    SubtractSegmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        description:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        baseSegmentId:
+          type: integer
+          format: int64
+        excludeSegmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 0
+      required:
+      - name
+    SubtractEstimateRequest:
+      type: object
+      properties:
+        baseSegmentId:
+          type: integer
+          format: int64
+        excludeSegmentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 0
+    ApiResponseEstimateResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/EstimateResponse"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    EstimateResponse:
+      type: object
+      properties:
+        estimatedCount:
+          type: integer
+          format: int64
     EstimateRequest:
       type: object
       properties:
@@ -5816,31 +6943,6 @@ components:
       properties:
         sql:
           type: string
-    ApiResponseEstimateResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-        data:
-          $ref: "#/components/schemas/EstimateResponse"
-        message:
-          type: string
-        statusCode:
-          type: string
-        metaData:
-          $ref: "#/components/schemas/PageMeta"
-        requestId:
-          type: string
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/ApiFieldError"
-    EstimateResponse:
-      type: object
-      properties:
-        estimatedCount:
-          type: integer
-          format: int64
     BulkDeleteRequest:
       type: object
       properties:
@@ -5890,6 +6992,77 @@ components:
           format: int64
         reason:
           type: string
+    ApiResponseNotificationDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/NotificationDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    NotificationDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - CAMPAIGN_PENDING_APPROVAL
+          - CAMPAIGN_APPROVED
+          - CAMPAIGN_REJECTED
+          - CAMPAIGN_STARTED
+          - CAMPAIGN_COMPLETED
+        campaignId:
+          type: integer
+          format: int64
+        params:
+          type: object
+          additionalProperties:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+    ApiResponseReadAllDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ReadAllDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ReadAllDto:
+      type: object
+      properties:
+        updated:
+          type: integer
+          format: int32
     TestSendRequest:
       type: object
       properties:
@@ -5937,6 +7110,133 @@ components:
           type: string
         detail:
           type: string
+    CostEstimateRequest:
+      type: object
+      properties:
+        segmentId:
+          type: integer
+          format: int64
+        mode:
+          type: string
+          enum:
+          - OFFICIAL
+          - TEST
+        testLimit:
+          type: integer
+          format: int32
+        type:
+          type: string
+          enum:
+          - STATIC
+          - EVENT
+        actionGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionGroup"
+          maxItems: 10
+          minItems: 0
+        schedule:
+          $ref: "#/components/schemas/CampaignSchedule"
+        startAt:
+          type: string
+        endAt:
+          type: string
+    ApiResponseCostEstimateDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CostEstimateDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    CostActionDto:
+      type: object
+      properties:
+        actionId:
+          type: string
+        type:
+          type: string
+          enum:
+          - TOP_UP
+          - ADD_MONEY
+          - ADD_PROMOTION
+          - ADD_DATA
+          - ADD_SMS
+          - ADD_CALL_MINUTES
+          - ADD_PACKAGE
+          - REGISTER_CRBT
+          - REGISTER_LAOTV
+          - NOTIFICATION_SMS
+          - NOTIFICATION_EMAIL
+          - NOTIFICATION_WHATSAPP
+          - NOTIFICATION_USSD
+        unitPrice:
+          type: number
+        smsParts:
+          type: integer
+          format: int32
+        runs:
+          type: integer
+          format: int32
+        lineCost:
+          type: number
+        timeFee:
+          type: number
+    CostEstimateDto:
+      type: object
+      properties:
+        targetCount:
+          type: integer
+          format: int64
+        runs:
+          type: integer
+          format: int32
+        perCycle:
+          type: boolean
+        priceQuoteId:
+          type: integer
+          format: int64
+        priceQuoteName:
+          type: string
+        total:
+          type: number
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostGroupDto"
+    CostGroupDto:
+      type: object
+      properties:
+        groupId:
+          type: string
+        name:
+          type: string
+        allocationPercent:
+          type: integer
+          format: int32
+        recipients:
+          type: number
+        perRecipient:
+          type: number
+        timeFee:
+          type: number
+        cost:
+          type: number
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostActionDto"
     ConditionPreviewRequest:
       type: object
       properties:
@@ -6370,6 +7670,44 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListMemberCandidateDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MemberCandidateDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    MemberCandidateDto:
+      type: object
+      properties:
+        username:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - LOCKED
+        membership:
+          type: string
+          enum:
+          - ACTIVE
+          - REVOKED
     ApiResponseListMyWorkspace:
       type: object
       properties:
@@ -6416,6 +7754,55 @@ components:
           type: array
           items:
             type: string
+    ApiResponseListWhitelistDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WhitelistDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListAvailableDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    AvailableDto:
+      type: object
+      properties:
+        isdn:
+          type: string
+        note:
+          type: string
     ApiResponseListSenderDto:
       type: object
       properties:
@@ -6477,6 +7864,27 @@ components:
           type: array
           items:
             type: string
+    ApiResponseListGoalCategoryDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoalCategoryDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
     ApiResponseListSegmentDto:
       type: object
       properties:
@@ -6597,6 +8005,58 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListNotificationDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseUnreadCountDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/UnreadCountDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    UnreadCountDto:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+    SseEmitter:
+      type: object
+      properties:
+        timeout:
+          type: integer
+          format: int64
     ApiResponseMeResponse:
       type: object
       properties:
@@ -6943,6 +8403,27 @@ components:
           format: int64
         spent:
           type: number
+    ApiResponseListCampaignRefDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignRefDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
     ApiResponseListCampaignGroupDto:
       type: object
       properties:

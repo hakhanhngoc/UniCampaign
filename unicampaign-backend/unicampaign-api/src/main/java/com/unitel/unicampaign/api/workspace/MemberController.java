@@ -7,6 +7,7 @@ import com.unitel.unicampaign.api.common.PageParams;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.api.workspace.dto.AddMemberRequest;
 import com.unitel.unicampaign.api.workspace.dto.ChangeRoleRequest;
+import com.unitel.unicampaign.api.workspace.dto.MemberCandidateDto;
 import com.unitel.unicampaign.api.workspace.dto.MemberDto;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.workspace.MemberRole;
@@ -55,6 +56,16 @@ public class MemberController {
                                              @RequestParam(required = false) MemberStatus status) {
         return ApiResponse.page(memberService.list(id, query, role, status, PageParams.of(page, size)),
                 MemberDto::from);
+    }
+
+    @GetMapping("/candidates")
+    @PreAuthorize("@perm.hasForPath(#id, 'MEMBER_ADD')")
+    @Operation(summary = "Tài khoản khớp username / email / SĐT (để chọn khi thêm thành viên)",
+            description = "Cùng thứ tự khớp với POST: Username → Email (không phân biệt hoa thường) → SĐT. Dùng khi POST "
+                    + "trả 409 MEMBER_IDENTIFIER_AMBIGUOUS để người dùng chọn đúng @username (SRS BR-14.6). "
+                    + "Tối đa 20 dòng; không khớp → danh sách rỗng. Không trả email / SĐT.")
+    public ApiResponse<List<MemberCandidateDto>> candidates(@PathVariable Long id, @RequestParam String identifier) {
+        return ApiResponse.ok(memberService.candidates(id, identifier).stream().map(MemberCandidateDto::from).toList());
     }
 
     @PostMapping

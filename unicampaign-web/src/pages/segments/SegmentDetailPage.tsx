@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
-import { AlertTriangle, Loader2, UsersRound } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, FilePenLine, Loader2, RotateCcw, UsersRound } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentMember } from '@/api/types'
 import { useSegment, useSegmentMembers } from '@/features/campaign/api'
@@ -10,10 +10,12 @@ import { DataTable, type Column } from '@/components/common/DataTable'
 import { SegmentStatusBadge } from '@/components/common/status'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { SEGMENT_ICON } from './SegmentsPage'
+import { useSegmentOps } from './useSegmentOps'
 
 export default function SegmentDetailPage() {
   const { t } = useTranslation()
@@ -23,6 +25,9 @@ export default function SegmentDetailPage() {
   const [page, setPage] = React.useState(0)
   const members = useSegmentMembers(seg.data?.status === 'READY' ? sid : null, page)
   const s = seg.data
+  const { ops, run, editConditions, dialogs, pending } = useSegmentOps(
+    s ?? { id: sid, name: '', type: 'QUERY', status: 'BUILDING', archivable: false, conditions: [] },
+  )
 
   if (seg.isLoading) return <Skeleton className="h-96 rounded-xl" />
   if (!s) return <EmptyState icon={<UsersRound />} title={t('status.notFoundTitle')} />
@@ -35,9 +40,50 @@ export default function SegmentDetailPage() {
     ...attrKeys.map((k) => ({ key: k, header: t(`attr.${k}`, { defaultValue: k }), cell: (m: SegmentMember) => <span className="text-[13px]">{String(m.attributes[k])}</span> })),
   ]
 
+  // Nút theo quyền SEGMENT_MANAGE + trạng thái (SRS UC-12 màn hình dòng 1)
+  const rebuildButtons = ops.rebuild && (
+    <>
+      {ops.rebuildEdit && (
+        <Button variant="outline" onClick={editConditions} disabled={pending}>
+          <FilePenLine />
+          {t('segment.rebuildEdit')}
+        </Button>
+      )}
+      <Button onClick={() => run('rebuild')} loading={pending}>
+        <RotateCcw />
+        {t('segment.rebuild')}
+      </Button>
+    </>
+  )
+  const unarchiveButton = ops.unarchive && (
+    <Button onClick={() => run('unarchive')} loading={pending}>
+      <ArchiveRestore />
+      {t('segment.unarchive')}
+    </Button>
+  )
+
   return (
     <>
-      <PageHeader crumbs={[{ label: t('nav.segments'), to: '/segments' }, { label: s.name }]} icon={<Icon />} title={s.name} description={<span className="flex items-center gap-2"><SegmentStatusBadge status={s.status} /><Badge variant="outline">{t(`segmentType.${s.type}`)}</Badge>{s.description}</span>} />
+      <PageHeader
+        crumbs={[{ label: t('nav.segments'), to: '/segments' }, { label: s.name }]}
+        icon={<Icon />}
+        title={s.name}
+        description={<span className="flex items-center gap-2"><SegmentStatusBadge status={s.status} /><Badge variant="outline">{t(`segmentType.${s.type}`)}</Badge>{s.description}</span>}
+        actions={
+          (ops.rebuild || ops.archive || ops.unarchive) && (
+            <>
+              {rebuildButtons}
+              {ops.archive && (
+                <Button variant="outline" onClick={() => run('archive')} loading={pending}>
+                  <Archive />
+                  {t('segment.archive')}
+                </Button>
+              )}
+              {unarchiveButton}
+            </>
+          )
+        }
+      />
       <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
         <Card className="h-fit">
           <CardHeader>
@@ -85,6 +131,24 @@ export default function SegmentDetailPage() {
                 </dl>
               </div>
             )}
+            {s.subtract && (
+              <div data-testid="segment-subtract">
+                <div className="mb-2 text-xs text-muted-foreground">{t('segment.subtract.formula')}</div>
+                <div className="grid gap-1.5 rounded-lg border bg-muted/40 px-3 py-2 text-[13px]">
+                  <div>
+                    <span className="mr-1.5 font-semibold text-brand-600">A</span>
+                    {s.subtract.baseName}
+                  </div>
+                  {s.subtract.excludes.map((b) => (
+                    <div key={b.id}>
+                      <span className="mr-1.5 font-semibold text-danger">−</span>
+                      {b.name}
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">{t('segment.subtract.snapshotNote')}</p>
+              </div>
+            )}
             {s.conditions.length > 0 && (
               <div>
                 <div className="mb-2 text-xs text-muted-foreground">{t('segment.conditions')}</div>
@@ -104,7 +168,16 @@ export default function SegmentDetailPage() {
           <h3 className="mb-3 text-[15px] font-semibold">{t('segment.members')}</h3>
           {s.status === 'FAILED' ? (
             <Card>
-              <EmptyState icon={<AlertTriangle className="text-danger" />} title={t('segment.failedTitle')} description={t('segment.failedDesc')} />
+              <EmptyState
+                icon={<AlertTriangle className="text-danger" />}
+                title={t('segment.failedTitle')}
+                description={t('segment.failedDesc')}
+                action={rebuildButtons ? <div className="flex flex-wrap justify-center gap-2">{rebuildButtons}</div> : undefined}
+              />
+            </Card>
+          ) : s.status === 'ARCHIVED' ? (
+            <Card>
+              <EmptyState icon={<Archive />} title={t('segment.archivedTitle')} description={t('segment.archivedDesc')} action={unarchiveButton || undefined} />
             </Card>
           ) : s.status !== 'READY' ? (
             <Card>
@@ -115,6 +188,7 @@ export default function SegmentDetailPage() {
           )}
         </div>
       </div>
+      {dialogs}
     </>
   )
 }

@@ -15,7 +15,8 @@ import java.util.List;
 /**
  * Dữ liệu tạo/sửa chiến dịch (= FE CampaignInput). targetCount, expectedCost, START_AT/END_AT do BE tính
  * (startAt/endAt ở cấp ngoài chỉ dùng khi schedule không có). {@code testLimit} chỉ có nghĩa khi mode = TEST,
- * {@code eventTemplate} chỉ khi type = EVENT (QA DEV-005, DEV-006).
+ * {@code eventTemplate} chỉ khi type = EVENT (QA DEV-005, DEV-006). {@code excludeCampaignIds}: Chiến dịch loại trừ
+ * (SRS BR-06.11); null = giữ danh sách đã lưu.
  */
 public record CampaignCommand(
         String name,
@@ -35,6 +36,17 @@ public record CampaignCommand(
         String startAt,
         String endAt,
         Integer testLimit,
-        EventTemplate eventTemplate
+        EventTemplate eventTemplate,
+        List<Long> excludeCampaignIds
 ) {
+
+    /** Không đụng tới Chiến dịch loại trừ (giữ danh sách đã lưu). */
+    public CampaignCommand(String name, String description, CampaignMode mode, CampaignType type, Long groupId,
+                           Long segmentId, List<Channel> channels, Language language, List<String> testIsdns,
+                           List<ActionGroup> actionGroups, CampaignSchedule schedule, CampaignGoal goal,
+                           BigDecimal budgetExpected, BigDecimal budgetMax, String startAt, String endAt,
+                           Integer testLimit, EventTemplate eventTemplate) {
+        this(name, description, mode, type, groupId, segmentId, channels, language, testIsdns, actionGroups, schedule, goal,
+                budgetExpected, budgetMax, startAt, endAt, testLimit, eventTemplate, null);
+    }
 }

@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { initials } from '@/lib/utils'
 import { fmtDateTime, fmtRelative } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { isValidPhone } from '@/lib/validation'
 
 const EMPTY: UserInput = { username: '', fullName: '', email: '', phone: '', password: '', systemRole: 'USER' }
 
@@ -32,7 +33,7 @@ export default function AdminUsersPage() {
   const save = useSaveUser()
   const setSt = useSetUserStatus()
   const reset = useResetPassword()
-  const [editing, setEditing] = React.useState<null | { id?: number; form: UserInput }>(null)
+  const [editing, setEditing] = React.useState<null | { id?: number; form: UserInput; phoneChecked?: boolean }>(null)
   const [pwFor, setPwFor] = React.useState<UserDto | null>(null)
   const [pw, setPw] = React.useState('')
   const toggleStatus = (u: UserDto) => {
@@ -101,6 +102,8 @@ export default function AdminUsersPage() {
 
   const f = editing?.form
   const setF = (p: Partial<UserInput>) => setEditing((e) => e && { ...e, form: { ...e.form, ...p } })
+  // SRS UC-19: SĐT đúng định dạng nếu nhập (quy chuẩn chung BR-13.3); báo lỗi sau khi rời ô hoặc bấm Lưu.
+  const phoneErr = editing?.phoneChecked && !isValidPhone(f?.phone) ? t('validation.phone') : undefined
 
   return (
     <>
@@ -139,8 +142,12 @@ export default function AdminUsersPage() {
         onOpenChange={(o) => !o && setEditing(null)}
         title={editing?.id ? t('adminUsers.edit') : t('adminUsers.create')}
         loading={save.isPending}
-        onSubmit={() =>
-          editing &&
+        onSubmit={() => {
+          if (!editing) return
+          if (!isValidPhone(editing.form.phone)) {
+            setEditing({ ...editing, phoneChecked: true })
+            return
+          }
           save.mutate(
             { id: editing.id, ...editing.form },
             {
@@ -151,7 +158,7 @@ export default function AdminUsersPage() {
               onError: (e) => notifyFail(editing.id ? t('notify.action.userUpdate') : t('notify.action.userCreate'), e),
             },
           )
-        }
+        }}
       >
         {f && (
           <>
@@ -161,14 +168,21 @@ export default function AdminUsersPage() {
               </Field>
             )}
             <Field label={t('adminUsers.fullName')} required>
-              <Input value={f.fullName} onChange={(e) => setF({ fullName: e.target.value })} required />
+              <Input value={f.fullName} onChange={(e) => setF({ fullName: e.target.value })} maxLength={255} required />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <Field label="Email">
-                <Input type="email" value={f.email ?? ''} onChange={(e) => setF({ email: e.target.value })} />
+                <Input type="email" value={f.email ?? ''} onChange={(e) => setF({ email: e.target.value })} maxLength={255} />
               </Field>
-              <Field label={t('workspace.contactPhone')}>
-                <Input value={f.phone ?? ''} onChange={(e) => setF({ phone: e.target.value })} />
+              <Field label={t('workspace.contactPhone')} error={phoneErr}>
+                <Input
+                  type="tel"
+                  value={f.phone ?? ''}
+                  onChange={(e) => setF({ phone: e.target.value })}
+                  onBlur={() => editing && setEditing({ ...editing, phoneChecked: true })}
+                  maxLength={32}
+                  aria-invalid={!!phoneErr}
+                />
               </Field>
             </div>
             <Field label={t('adminUsers.systemRole')} required>

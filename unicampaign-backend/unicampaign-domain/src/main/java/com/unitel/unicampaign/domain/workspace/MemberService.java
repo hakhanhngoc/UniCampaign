@@ -138,26 +138,49 @@ public class MemberService {
      * unique: khớp nhiều tài khoản thì không tự chọn mà báo 409 MEMBER_IDENTIFIER_AMBIGUOUS để người dùng nhập username.
      */
     Optional<AppUser> findUserByIdentifier(String identifier) {
+        List<AppUser> matches = matchUsers(identifier);
+        return matches.isEmpty() ? Optional.empty() : Optional.of(single(matches, identifier.trim()));
+    }
+
+    /** Tài khoản khớp identifier, cùng thứ tự với {@link #add}: Username → Email (không phân biệt hoa thường) → SĐT. */
+    private List<AppUser> matchUsers(String identifier) {
         String id = Texts.trimToNull(identifier);
         if (id == null) {
-            return Optional.empty();
+            return List.of();
         }
         Optional<AppUser> byUsername = userRepo.findByUsername(Texts.normalizeUsername(id));
         if (byUsername.isPresent()) {
-            return byUsername;
+            return List.of(byUsername.get());
         }
         List<AppUser> byEmail = userRepo.findByEmailLower(id.toLowerCase(java.util.Locale.ROOT));
-        if (!byEmail.isEmpty()) {
-            return Optional.of(single(byEmail, id));
-        }
-        List<AppUser> byPhone = userRepo.findByPhoneOrderByIdAsc(id);
-        return byPhone.isEmpty() ? Optional.empty() : Optional.of(single(byPhone, id));
+        return byEmail.isEmpty() ? userRepo.findByPhoneOrderByIdAsc(id) : byEmail;
+    }
+
+    /** Một tài khoản khớp identifier và tư cách thành viên hiện tại của nó ở workspace (null = chưa từng là thành viên). */
+    public record Candidate(AppUser user, MemberStatus membership) {
+    }
+
+    /** Số ứng viên tối đa trả về cho một identifier. */
+    static final int CANDIDATES_MAX = 20;
+
+    /**
+     * Danh sách tài khoản khớp identifier để người thêm thành viên chọn đúng người khi email / SĐT trùng nhiều tài khoản
+     * (SRS BR-14.6, UC-14 trường 8): chỉ dùng để hiển thị họ tên và @username, không thêm ai. Tối đa {@value #CANDIDATES_MAX}.
+     */
+    @Transactional(readOnly = true)
+    public List<Candidate> candidates(long workspaceId, String identifier) {
+        requireWorkspace(workspaceId);
+        return matchUsers(identifier).stream()
+                .limit(CANDIDATES_MAX)
+                .map(u -> new Candidate(u, memberRepo.findByWorkspaceIdAndUser_Id(workspaceId, u.getId())
+                        .map(WorkspaceMember::getStatus).orElse(null)))
+                .toList();
     }
 
     private static AppUser single(List<AppUser> matches, String identifier) {
         if (matches.size() > 1) {
             throw new UniCampaignException(ErrorCode.MEMBER_IDENTIFIER_AMBIGUOUS,
-                    "Có nhiều tài khoản khớp " + identifier + ", vui lòng nhập tên đăng nhập", identifier);
+                    "Có nhiều tài khoản khớp " + identifier + ", vui lòng nhập tên đăng nhập hoặc chọn đúng tài khoản trong danh sách khớp", identifier);
         }
         return matches.get(0);
     }

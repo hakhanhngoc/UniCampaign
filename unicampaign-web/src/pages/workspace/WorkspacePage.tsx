@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Building2, Mail, Pencil, Phone, ShieldCheck, UserRound, Users } from 'lucide-react'
+import { ApiError } from '@/api/client'
 import type { WorkspaceUpdateInput } from '@/api/types'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
 import { useUpdateWorkspace, useWorkspace } from '@/features/workspace/api'
@@ -17,6 +18,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtCompact, fmtDateTime } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { isValidPhone } from '@/lib/validation'
 
 export default function WorkspacePage() {
   const { t } = useTranslation()
@@ -27,10 +29,16 @@ export default function WorkspacePage() {
   const update = useUpdateWorkspace(cur?.id ?? 0)
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState<WorkspaceUpdateInput>({ name: '' })
+  // SĐT chỉ báo lỗi sau khi rời ô hoặc bấm Lưu; tên trùng lấy từ 409 của BE (SRS BR-13.2, BR-13.3).
+  const [phoneChecked, setPhoneChecked] = React.useState(false)
+  const [nameErr, setNameErr] = React.useState<string>()
+  const phoneErr = phoneChecked && !isValidPhone(form.contactPhone) ? t('validation.phone') : undefined
 
   const startEdit = () => {
     if (!ws) return
     setForm({ name: ws.name, description: ws.description, contactName: ws.contactName, contactEmail: ws.contactEmail, contactPhone: ws.contactPhone })
+    setPhoneChecked(false)
+    setNameErr(undefined)
     setOpen(true)
   }
 
@@ -126,32 +134,52 @@ export default function WorkspacePage() {
         onOpenChange={setOpen}
         title={t('workspace.editTitle')}
         loading={update.isPending}
-        onSubmit={() =>
+        onSubmit={() => {
+          setPhoneChecked(true)
+          if (!isValidPhone(form.contactPhone)) return
           update.mutate(form, {
             onSuccess: (w) => {
               notifyOk(t('notify.action.workspaceUpdate'), w.name)
               setOpen(false)
             },
-            onError: (e) => notifyFail(t('notify.action.workspaceUpdate'), e),
+            onError: (e) => {
+              if (e instanceof ApiError && e.statusCode === 'WORKSPACE_NAME_DUPLICATE') setNameErr(e.message)
+              notifyFail(t('notify.action.workspaceUpdate'), e)
+            },
           })
-        }
+        }}
       >
-        <Field label={t('workspace.name')} required>
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        <Field label={t('workspace.name')} required error={nameErr}>
+          <Input
+            value={form.name}
+            onChange={(e) => {
+              setForm({ ...form, name: e.target.value })
+              setNameErr(undefined)
+            }}
+            maxLength={255}
+            required
+          />
         </Field>
         <Field label={t('segment.description')}>
-          <Textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <Textarea rows={3} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
           <Field label={t('workspace.contactName')}>
-            <Input value={form.contactName ?? ''} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
+            <Input value={form.contactName ?? ''} onChange={(e) => setForm({ ...form, contactName: e.target.value })} maxLength={255} />
           </Field>
-          <Field label={t('workspace.contactPhone')}>
-            <Input value={form.contactPhone ?? ''} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} />
+          <Field label={t('workspace.contactPhone')} error={phoneErr}>
+            <Input
+              type="tel"
+              value={form.contactPhone ?? ''}
+              onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
+              onBlur={() => setPhoneChecked(true)}
+              maxLength={32}
+              aria-invalid={!!phoneErr}
+            />
           </Field>
         </div>
         <Field label={t('workspace.contactEmail')}>
-          <Input type="email" value={form.contactEmail ?? ''} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+          <Input type="email" value={form.contactEmail ?? ''} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} maxLength={255} />
         </Field>
       </FormDialog>
     </>

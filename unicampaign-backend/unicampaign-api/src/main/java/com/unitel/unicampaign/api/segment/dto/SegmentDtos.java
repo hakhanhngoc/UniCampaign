@@ -13,6 +13,8 @@ import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentSource;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentType;
 import com.unitel.unicampaign.domain.segment.SegmentMemberStore.MemberRow;
+import com.unitel.unicampaign.domain.segment.SegmentService;
+import com.unitel.unicampaign.domain.segment.SubtractSource;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -33,18 +35,26 @@ public final class SegmentDtos {
     private SegmentDtos() {
     }
 
-    /** {@code errorMessage} (ngoài contract FE) chỉ có khi FAILED. */
+    /**
+     * {@code errorMessage} chỉ có khi FAILED. {@code referencedBy} = số chiến dịch dùng tệp ở mọi trạng thái (xoá được khi
+     * = 0, SRS BR-10.1). {@code archivable} = READY và không còn chiến dịch chưa kết thúc dùng tệp (SRS BR-10.3) — FE
+     * dùng để hiện nút Lưu trữ, không tự tính lại quy tắc. {@code subtract}: tệp gốc A và các tệp loại trừ B (id + tên lúc
+     * tạo) của tệp SUBTRACT; vắng mặt với loại khác.
+     */
     public record SegmentDto(Long id, String name, String description, SegmentType type, SegmentSource source,
                              SegmentStatus status, long totalUsers, String fileName, List<SegmentCondition> conditions,
-                             long referencedBy, OffsetDateTime createdAt, String createdBy, OffsetDateTime updatedAt,
+                             long referencedBy, boolean archivable, OffsetDateTime createdAt, String createdBy,
+                             OffsetDateTime updatedAt,
                              @JsonInclude(JsonInclude.Include.NON_NULL) String errorMessage,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) ImportStatsDto importStats) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) ImportStatsDto importStats,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) SubtractSource subtract) {
 
-        public static SegmentDto from(Segment s, long referencedBy) {
+        public static SegmentDto from(Segment s, long referencedBy, long activeReferencedBy) {
             return new SegmentDto(s.getId(), s.getName(), s.getDescription(), s.getType(), s.getSource(), s.getStatus(),
                     s.getTotalUsers(), s.getFileName(), s.getConditions() == null ? List.of() : s.getConditions(),
-                    referencedBy, Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()),
-                    s.getErrorMessage(), ImportStatsDto.of(s));
+                    referencedBy, s.getStatus() == SegmentStatus.READY && activeReferencedBy == 0,
+                    Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()),
+                    s.getErrorMessage(), ImportStatsDto.of(s), s.getSubtractSource());
         }
     }
 
@@ -104,10 +114,22 @@ public final class SegmentDtos {
 
     /** Tạo tệp QUERY bằng JSON. Tệp FILE tải lên qua POST /segments/import (multipart). */
     public record CreateSegmentRequest(
-            @NotBlank @Size(max = 255) String name,
+            @NotBlank @Size(max = SegmentService.NAME_MAX) String name,
             @Size(max = 1000) String description,
             @NotNull SegmentType type,
             @Size(max = 20) List<SegmentCondition> conditions) {
+    }
+
+    /** Phép trừ tệp A − B (SRS UC-11, BR-11.4): tạo tệp SUBTRACT. */
+    public record SubtractSegmentRequest(
+            @NotBlank @Size(max = SegmentService.NAME_MAX) String name,
+            @Size(max = 1000) String description,
+            Long baseSegmentId,
+            @Size(max = 100) List<Long> excludeSegmentIds) {
+    }
+
+    /** Nút Ước tính của phép trừ tệp: số thuê bao còn lại của A − B. */
+    public record SubtractEstimateRequest(Long baseSegmentId, @Size(max = 100) List<Long> excludeSegmentIds) {
     }
 
     public record EstimateRequest(@NotNull @Size(min = 1, max = 20) List<SegmentCondition> conditions) {
@@ -118,6 +140,10 @@ public final class SegmentDtos {
 
     /** Câu SELECT của điều kiện lọc, giá trị đã điền sẵn — chỉ để xem (BE luôn chạy bản bind tham số). */
     public record SqlPreviewResponse(String sql) {
+    }
+
+    /** Tạo lại tệp QUERY FAILED. {@code conditions} vắng mặt / null = dựng lại với điều kiện đã lưu. */
+    public record RebuildSegmentRequest(@Size(min = 1, max = 20) List<SegmentCondition> conditions) {
     }
 
     public record BulkDeleteRequest(@NotEmpty @Size(max = 200) List<@NotNull Long> ids) {

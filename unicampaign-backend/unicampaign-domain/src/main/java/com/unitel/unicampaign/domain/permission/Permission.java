@@ -11,6 +11,9 @@ import java.util.Optional;
  *
  * <p>QA DEV-003 (PO 28/11/2026, V6): tách {@link #MEMBER_ADD} (thêm thành viên — SRS 3.4.2) khỏi
  * {@link #MEMBER_MANAGE} (nay chỉ còn đổi vai trò / gỡ thành viên — SRS 3.4.3, 3.4.4). Không đổi tên mã cũ.
+ *
+ * <p>SRS UniCampaign UC-20, BR-20.3 (V14): 16 quyền. Tách {@link #SEGMENT_VIEW} khỏi CAMPAIGN_VIEW,
+ * {@link #CAMPAIGN_CANCEL} khỏi CAMPAIGN_UPDATE, {@link #AUDIT_VIEW} khỏi REPORT_VIEW.
  */
 public enum Permission {
     WORKSPACE_VIEW(PermissionGroup.WORKSPACE, "Xem thông tin workspace"),
@@ -22,10 +25,13 @@ public enum Permission {
     CAMPAIGN_UPDATE(PermissionGroup.CAMPAIGN, "Sửa chiến dịch"),
     CAMPAIGN_SUBMIT(PermissionGroup.CAMPAIGN, "Gửi duyệt chiến dịch"),
     CAMPAIGN_APPROVE(PermissionGroup.CAMPAIGN, "Phê duyệt chiến dịch"),
+    CAMPAIGN_CANCEL(PermissionGroup.CAMPAIGN, "Huỷ chiến dịch"),
     CAMPAIGN_DELETE(PermissionGroup.CAMPAIGN, "Xoá chiến dịch"),
+    SEGMENT_VIEW(PermissionGroup.SEGMENT, "Xem tệp khách hàng"),
     SEGMENT_MANAGE(PermissionGroup.SEGMENT, "Quản lý tập khách hàng (segment)"),
     SECRET_KEY_MANAGE(PermissionGroup.SECRET_KEY, "Quản lý secret key"),
-    REPORT_VIEW(PermissionGroup.REPORT, "Xem báo cáo");
+    REPORT_VIEW(PermissionGroup.REPORT, "Xem báo cáo"),
+    AUDIT_VIEW(PermissionGroup.REPORT, "Xem nhật ký");
 
     private final PermissionGroup group;
     private final String defaultDescription;

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Database, FileSpreadsheet, Plus, Sparkles, Trash2, UsersRound, Zap } from 'lucide-react'
+import { Database, FileSpreadsheet, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
 import type { Segment, SegmentStatus, SegmentType } from '@/api/types'
 import { useDeleteSegments, useSegments } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -13,11 +13,13 @@ import { ConfirmDialog } from '@/components/common/dialogs'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
+import { Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
 import { CreateSegmentDialog } from './CreateSegmentDialog'
+import { SegmentMenu } from './segmentActions'
 
-export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
+export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, SUBTRACT: SquareMinus, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
 
 export default function SegmentsPage() {
   const { t } = useTranslation()
@@ -67,9 +69,24 @@ export default function SegmentsPage() {
     },
     { key: 'type', header: t('segment.type'), cell: (s) => <span className="text-[13px]">{t(`segmentType.${s.type}`)}</span> },
     { key: 'count', header: t('segment.count'), align: 'right', cell: (s) => <span className="font-medium tabular">{s.status === 'BUILDING' ? '…' : fmtNumber(s.totalUsers)}</span> },
-    { key: 'status', header: t('common.status'), cell: (s) => <SegmentStatusBadge status={s.status} /> },
+    {
+      key: 'status',
+      header: t('common.status'),
+      // Thất bại: tooltip tóm tắt lý do lỗi (SRS UC-10 dòng 8)
+      cell: (s) =>
+        s.status === 'FAILED' ? (
+          <Tooltip content={s.errorMessage || t('segment.failedNoReason')}>
+            <span tabIndex={0} className="inline-flex cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <SegmentStatusBadge status={s.status} />
+            </span>
+          </Tooltip>
+        ) : (
+          <SegmentStatusBadge status={s.status} />
+        ),
+    },
     { key: 'used', header: t('segment.usedBy'), align: 'right', cell: (s) => <span className="text-[13px] tabular">{s.referencedBy}</span> },
     { key: 'created', header: t('common.createdAt'), cell: (s) => <span className="text-[13px] tabular text-foreground/80">{fmtDateTime(s.createdAt)}<span className="block text-xs text-muted-foreground">{s.createdBy}</span></span> },
+    { key: 'actions', header: '', align: 'right', cell: (s) => <SegmentMenu s={s} /> },
   ]
 
   return (
@@ -104,7 +121,7 @@ export default function SegmentsPage() {
             <>
               <SearchInput value={query} onChange={(v) => refilter(() => setQuery(v))} placeholder={t('segment.searchPh')} />
               <div className="ml-auto flex gap-2">
-                <Select className="w-44" value={type} onValueChange={(v) => refilter(() => setType(v))} allLabel={t('segment.allTypes')} options={(['QUERY', 'FILE', 'EVENT', 'CAMPAIGN_OUTCOME'] as SegmentType[]).map((x) => ({ value: x, label: t(`segmentType.${x}`) }))} />
+                <Select className="w-44" value={type} onValueChange={(v) => refilter(() => setType(v))} allLabel={t('segment.allTypes')} options={(['QUERY', 'FILE', 'SUBTRACT', 'EVENT', 'CAMPAIGN_OUTCOME'] as SegmentType[]).map((x) => ({ value: x, label: t(`segmentType.${x}`) }))} />
                 <Select className="w-40" value={status} onValueChange={(v) => refilter(() => setStatus(v))} allLabel={t('common.allStatus')} options={(['BUILDING', 'READY', 'FAILED', 'ARCHIVED'] as SegmentStatus[]).map((x) => ({ value: x, label: t(`segmentStatus.${x}`) }))} />
               </div>
             </>

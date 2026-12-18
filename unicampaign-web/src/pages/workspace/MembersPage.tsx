@@ -1,11 +1,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, MoreHorizontal, Pencil, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react'
-import { errorMessage } from '@/api/client'
-import type { Member, WorkspaceRole } from '@/api/types'
+import { ApiError, errorMessage } from '@/api/client'
+import type { Member, MemberCandidate, WorkspaceRole } from '@/api/types'
 import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace, useIsSuperAdmin } from '@/features/auth/permissions'
-import { useAddMember, useChangeMemberRole, useMembers, useRemoveMember } from '@/features/workspace/api'
+import { fetchMemberCandidates, useAddMember, useChangeMemberRole, useMembers, useRemoveMember } from '@/features/workspace/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { initials } from '@/lib/utils'
 import { fmtDate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { MemberCandidatePicker } from './MemberCandidatePicker'
 
 const ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER']
 const MEMBER_STATUSES: Member['status'][] = ['ACTIVE', 'REVOKED']
@@ -42,6 +43,8 @@ export default function MembersPage() {
   const remove = useRemoveMember(wsId)
   const [addOpen, setAddOpen] = React.useState(false)
   const [addForm, setAddForm] = React.useState({ identifier: '', role: 'MEMBER' as WorkspaceRole })
+  // SRS BR-14.6: email / SĐT khớp nhiều tài khoản → hiện danh sách để chọn đúng @username
+  const [candidates, setCandidates] = React.useState<MemberCandidate[] | null>(null)
   const [roleTarget, setRoleTarget] = React.useState<Member | null>(null)
   const [newRole, setNewRole] = React.useState<WorkspaceRole>('MEMBER')
   const [removeTarget, setRemoveTarget] = React.useState<Member | null>(null)
@@ -166,7 +169,10 @@ export default function MembersPage() {
 
       <FormDialog
         open={addOpen}
-        onOpenChange={setAddOpen}
+        onOpenChange={(o) => {
+          setAddOpen(o)
+          if (!o) setCandidates(null)
+        }}
         title={t('members.add')}
         description={t('members.addDesc')}
         submitLabel={t('members.addBtn')}
@@ -177,14 +183,31 @@ export default function MembersPage() {
               notifyOk(t('notify.action.memberAdd'), m.fullName ?? m.username)
               setAddOpen(false)
               setAddForm({ identifier: '', role: 'MEMBER' })
+              setCandidates(null)
             },
-            onError: (e) => notifyFail(t('notify.action.memberAdd'), e),
+            onError: (e) => {
+              notifyFail(t('notify.action.memberAdd'), e)
+              if (e instanceof ApiError && e.statusCode === 'MEMBER_IDENTIFIER_AMBIGUOUS') {
+                fetchMemberCandidates(wsId, addForm.identifier).then(setCandidates, () => setCandidates(null))
+              }
+            },
           })
         }
       >
         <Field label={t('members.identifier')} required hint={t('members.identifierHint')}>
-          <Input value={addForm.identifier} onChange={(e) => setAddForm({ ...addForm, identifier: e.target.value })} required autoFocus />
+          <Input
+            value={addForm.identifier}
+            onChange={(e) => {
+              setAddForm({ ...addForm, identifier: e.target.value })
+              setCandidates(null)
+            }}
+            required
+            autoFocus
+          />
         </Field>
+        {candidates && candidates.length > 0 && (
+          <MemberCandidatePicker candidates={candidates} selected={addForm.identifier} onPick={(username) => setAddForm((f) => ({ ...f, identifier: username }))} />
+        )}
         <Field label={t('members.role')} required>
           <Select value={addForm.role} onValueChange={(v) => setAddForm({ ...addForm, role: v as WorkspaceRole })} options={assignable.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
         </Field>

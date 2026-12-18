@@ -10,10 +10,13 @@ import com.unitel.unicampaign.api.segment.dto.SegmentDtos.BulkDeleteRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.CreateSegmentRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.EstimateRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.EstimateResponse;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.RebuildSegmentRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentAttributeDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SegmentMemberDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractEstimateRequest;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractSegmentRequest;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
@@ -51,7 +54,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** Tệp khách hàng của workspace (header X-Workspace-Id). Đọc: CAMPAIGN_VIEW; tạo/import/xoá/ước tính: SEGMENT_MANAGE. */
+/**
+ * Tệp khách hàng của workspace (header X-Workspace-Id). Đọc: SEGMENT_VIEW (danh sách thêm CAMPAIGN_CREATE / UPDATE cho
+ * wizard); tạo / import / xoá / ước tính / lưu trữ / khôi phục / tạo lại: SEGMENT_MANAGE.
+ */
 @RestController
 @RequestMapping(ApiPaths.V1)
 @RequiredArgsConstructor
@@ -78,7 +84,9 @@ public class SegmentController {
     }
 
     @GetMapping("/segments")
-    @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
+    // SEGMENT_VIEW (SRS BR-20.3). Wizard chiến dịch (UC-06 bước 2) cũng đọc danh sách này để chọn tệp Sẵn sàng, nên người
+    // tạo / sửa chiến dịch đọc được kể cả khi ma trận bỏ SEGMENT_VIEW (SRS không nói — Q20.2, tạm làm).
+    @PreAuthorize("@perm.has('SEGMENT_VIEW') or @perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
     @Operation(summary = "Danh sách tệp (mới nhất trước)")
     public ApiResponse<List<SegmentDto>> list(@RequestParam(required = false) Integer page,
                                               @RequestParam(required = false) Integer size,
@@ -86,19 +94,22 @@ public class SegmentController {
                                               @RequestParam(required = false) SegmentType type,
                                               @RequestParam(required = false) SegmentStatus status) {
         Page<Segment> p = service.search(workspace.requireWorkspaceId(), query, type, status, PageParams.of(page, size));
-        Map<Long, Long> refs = service.campaignRefs(p.getContent().stream().map(Segment::getId).toList());
-        return ApiResponse.page(p, s -> SegmentDto.from(s, refs.getOrDefault(s.getId(), 0L)));
+        List<Long> ids = p.getContent().stream().map(Segment::getId).toList();
+        Map<Long, Long> refs = service.campaignRefs(ids);
+        Map<Long, Long> active = service.activeCampaignRefs(ids);
+        return ApiResponse.page(p, s -> SegmentDto.from(s, refs.getOrDefault(s.getId(), 0L),
+                active.getOrDefault(s.getId(), 0L)));
     }
 
     @GetMapping("/segments/{id}")
-    @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
+    @PreAuthorize("@perm.has('SEGMENT_VIEW')")
     @Operation(summary = "Chi tiết tệp")
     public ApiResponse<SegmentDto> get(@PathVariable Long id) {
         return ApiResponse.ok(dto(service.get(workspace.requireWorkspaceId(), id)));
     }
 
     @GetMapping("/segments/{id}/members")
-    @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
+    @PreAuthorize("@perm.has('SEGMENT_VIEW')")
     @Operation(summary = "Thành viên tệp (số điện thoại đã che)", description = "Tệp chưa READY → 409 SEGMENT_NOT_READY.")
     public ApiResponse<List<SegmentMemberDto>> members(@PathVariable Long id,
                                                        @RequestParam(required = false) Integer page,
@@ -133,9 +144,10 @@ public class SegmentController {
     public ApiResponse<SegmentDto> importFile(@RequestParam String name,
                                               @RequestParam(required = false) String description,
                                               @RequestPart("file") MultipartFile file) throws IOException {
-        if (name == null || name.isBlank() || name.length() > 255) {
+        // Kiểm tên trước khi đọc file: tên sai thì khỏi parse file lớn (SegmentService kiểm lại khi lưu)
+        if (name == null || name.isBlank() || name.trim().length() > SegmentService.NAME_MAX) {
             throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.segmentName",
-                    "Tên tệp bắt buộc, tối đa 255 ký tự");
+                    "Tên tệp bắt buộc, tối đa " + SegmentService.NAME_MAX + " ký tự");
         }
         if (file.isEmpty()) {
             throw new UniCampaignException(ErrorCode.SEGMENT_FILE_INVALID, "File rỗng");
@@ -166,6 +178,28 @@ public class SegmentController {
         return ApiResponse.ok(new EstimateResponse(service.estimate(req.conditions())));
     }
 
+    @PostMapping("/segments/subtract")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Tạo tệp bằng phép trừ tệp (A − B)",
+            description = "SRS UC-11, BR-11.4: thuê bao của tệp gốc A không thuộc tệp loại trừ B nào. Trả về SUBTRACT BUILDING; "
+                    + "danh sách dựng nền rồi READY / FAILED, độc lập với A và B. Thiếu A / B, B trùng A, quá "
+                    + SegmentService.SUBTRACT_MAX_EXCLUDES + " tệp B → 400; tệp không thuộc workspace → 404; tệp chưa READY → 409 "
+                    + "SEGMENT_NOT_READY.")
+    @Auditable(actionType = "CREATE", entityType = "SEGMENT", workspaceId = "#workspaceHeader",
+            summary = "'Tạo tệp KH \"' + #result.name + '\" (phép trừ tệp)'")
+    public ApiResponse<SegmentDto> createSubtract(@Valid @RequestBody SubtractSegmentRequest req) {
+        return ApiResponse.ok(dto(service.createSubtract(workspace.requireWorkspaceId(), req.name(), req.description(),
+                req.baseSegmentId(), req.excludeSegmentIds(), CurrentUser.require().username())));
+    }
+
+    @PostMapping("/segments/subtract/estimate")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Ước tính số thuê bao còn lại của phép trừ tệp (A − B)", description = "Kiểm A / B như khi tạo.")
+    public ApiResponse<EstimateResponse> estimateSubtract(@Valid @RequestBody SubtractEstimateRequest req) {
+        return ApiResponse.ok(new EstimateResponse(service.estimateSubtract(workspace.requireWorkspaceId(),
+                req.baseSegmentId(), req.excludeSegmentIds())));
+    }
+
     @PostMapping("/segments/sql-preview")
     @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
     @Operation(summary = "Xem câu SQL của điều kiện lọc",
@@ -185,7 +219,44 @@ public class SegmentController {
         return ApiResponse.ok(service.bulkDelete(workspace.requireWorkspaceId(), req.ids(), CurrentUser.require().username()));
     }
 
+    @PostMapping("/segments/{id}/archive")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Lưu trữ tệp (READY → ARCHIVED)",
+            description = "SRS BR-10.3: còn chiến dịch chưa kết thúc (Nháp, Chờ duyệt, Bị từ chối, Đã lên lịch, Đang chạy, "
+                    + "Tạm dừng) dùng tệp → 409 SEGMENT_IN_USE; tệp không READY → 409 INVALID_TRANSITION.")
+    @Auditable(actionType = "ARCHIVE", entityType = "SEGMENT", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Lưu trữ tệp KH \"' + #result.name + '\"'")
+    public ApiResponse<SegmentDto> archive(@PathVariable Long id) {
+        return ApiResponse.ok(dto(service.archive(workspace.requireWorkspaceId(), id, CurrentUser.require().username())));
+    }
+
+    @PostMapping("/segments/{id}/unarchive")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Khôi phục tệp đã lưu trữ (ARCHIVED → READY)", description = "Tệp không ARCHIVED → 409 INVALID_TRANSITION.")
+    @Auditable(actionType = "UNARCHIVE", entityType = "SEGMENT", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Khôi phục tệp KH \"' + #result.name + '\"'")
+    public ApiResponse<SegmentDto> unarchive(@PathVariable Long id) {
+        return ApiResponse.ok(dto(service.unarchive(workspace.requireWorkspaceId(), id, CurrentUser.require().username())));
+    }
+
+    @PostMapping("/segments/{id}/rebuild")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Tạo lại tệp QUERY / SUBTRACT thất bại",
+            description = "SRS BR-12.2: dựng lại tại chỗ (cùng tệp, không tạo bản ghi mới) → BUILDING rồi READY / FAILED. "
+                    + "QUERY: body tuỳ chọn {conditions} thay điều kiện trước khi dựng; vắng mặt = điều kiện đã lưu. SUBTRACT: "
+                    + "bỏ qua body, tệp A / B phải còn và READY (404 / 409 như khi tạo). Tệp khác hoặc không FAILED → 409 "
+                    + "INVALID_TRANSITION.")
+    @Auditable(actionType = "UPDATE", entityType = "SEGMENT", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Tạo lại tệp KH \"' + #result.name + '\"'")
+    public ApiResponse<SegmentDto> rebuild(@PathVariable Long id,
+                                           @Valid @RequestBody(required = false) RebuildSegmentRequest req) {
+        return ApiResponse.ok(dto(service.rebuild(workspace.requireWorkspaceId(), id, req == null ? null : req.conditions(),
+                CurrentUser.require().username())));
+    }
+
     private SegmentDto dto(Segment s) {
-        return SegmentDto.from(s, service.campaignRefs(List.of(s.getId())).getOrDefault(s.getId(), 0L));
+        List<Long> ids = List.of(s.getId());
+        return SegmentDto.from(s, service.campaignRefs(ids).getOrDefault(s.getId(), 0L),
+                service.activeCampaignRefs(ids).getOrDefault(s.getId(), 0L));
     }
 }

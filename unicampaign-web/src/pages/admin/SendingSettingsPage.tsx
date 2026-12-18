@@ -28,6 +28,8 @@ import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
+import { TestWhitelistCard } from './TestWhitelistCard'
+import { GoalCategoryCard } from './GoalCategoryCard'
 import { hasCustomPolicy } from './senderForm'
 
 export default function SendingSettingsPage() {
@@ -54,7 +56,11 @@ export default function SendingSettingsPage() {
           <SendersTab />
         </TabsContent>
         <TabsContent value="policy">
-          <GlobalPolicyCard />
+          <div className="grid gap-6">
+            <GlobalPolicyCard />
+            <TestWhitelistCard />
+            <GoalCategoryCard />
+          </div>
         </TabsContent>
         <TabsContent value="charging">
           <ChargingGatewayCard />

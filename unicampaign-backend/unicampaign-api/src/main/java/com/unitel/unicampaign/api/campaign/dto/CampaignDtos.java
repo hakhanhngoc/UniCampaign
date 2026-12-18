@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.api.campaign.dto;
 
 import com.unitel.unicampaign.domain.campaign.Campaign;
+import com.unitel.unicampaign.domain.campaign.CampaignCostCalculator.CostEstimate;
+import com.unitel.unicampaign.domain.campaign.CampaignRef;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignCommand;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
@@ -17,7 +19,9 @@ import com.unitel.unicampaign.domain.campaign.DashboardService.ChannelStat;
 import com.unitel.unicampaign.domain.campaign.DashboardService.TrendPoint;
 import com.unitel.unicampaign.domain.common.Language;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.pricing.ActionType;
 import com.unitel.unicampaign.domain.segment.SegmentCondition;
+import com.unitel.unicampaign.domain.settings.GoalCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -64,23 +68,51 @@ public final class CampaignDtos {
                                     boolean deletable, String description, Language language, List<String> testIsdns,
                                     List<ActionGroup> actionGroups, CampaignSchedule schedule, CampaignGoal goal,
                                     BudgetDto budget, String rejectReason, List<HistoryEntry> history,
-                                    Integer testLimit, String eventTemplate) {
+                                    Integer testLimit, String eventTemplate, List<Long> excludeCampaignIds,
+                                    List<CampaignRefDto> excludeCampaigns, GoalCategoryRefDto goalCategory) {
 
-        public static CampaignDetailDto from(Campaign c) {
+        /**
+         * {@code excluded}: Chiến dịch loại trừ đã tra ({@code CampaignService.excludedCampaigns}); {@code category}: Mục
+         * tiêu chuẩn đã gắn ({@code CampaignService.goalCategoryOf}), null nếu chưa chọn.
+         */
+        public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category) {
             CampaignSummaryDto s = CampaignSummaryDto.from(c);
             return new CampaignDetailDto(s.id(), s.code(), s.name(), s.mode(), s.type(), s.status(), s.groupId(),
                     s.groupName(), s.segmentId(), s.segmentName(), s.targetCount(), s.channels(), s.startAt(), s.endAt(),
                     s.createdAt(), s.createdBy(), s.expectedCost(), s.sentRate(), s.openRate(), s.conversionRate(),
                     s.uplift(), s.deletable(), c.getDescription(), c.getLanguage(), c.getTestIsdns(), c.getActionGroups(), c.getSchedule(),
                     c.getGoal(), new BudgetDto(money(c.getBudgetExpected()), money(c.getBudgetMax())), c.getRejectReason(),
-                    c.getHistory(), c.getTestLimit(), c.getEventTemplate());
+                    c.getHistory(), c.getTestLimit(), c.getEventTemplate(),
+                    c.getExcludeCampaignIds() == null ? List.of() : c.getExcludeCampaignIds(),
+                    excluded.stream().map(CampaignRefDto::from).toList(),
+                    category == null ? null : GoalCategoryRefDto.from(category));
+        }
+    }
+
+    /** Mục tiêu chuẩn đã gắn (SRS UC-06 trường 15); {@code enabled} = false khi danh mục đã bị tắt sau đó. */
+    public record GoalCategoryRefDto(Long id, String code, String name, boolean enabled) {
+        public static GoalCategoryRefDto from(GoalCategory g) {
+            return new GoalCategoryRefDto(g.getId(), g.getCode(), g.getName(), g.isEnabled());
+        }
+    }
+
+    /**
+     * Chiến dịch loại trừ / ứng viên chọn (SRS UC-06 trường 8, BR-06.11): chỉ thông tin nhận diện, có thể thuộc workspace
+     * khác. {@code status} là trạng thái hiện tại (chiến dịch đã chọn có thể đã kết thúc).
+     */
+    public record CampaignRefDto(Long id, String code, String name, CampaignStatus status, OffsetDateTime startAt,
+                                 OffsetDateTime endAt, String workspaceCode, String workspaceName) {
+        public static CampaignRefDto from(CampaignRef r) {
+            return new CampaignRefDto(r.id(), r.code(), r.name(), r.status(), Times.toOffset(r.startAt()),
+                    Times.toOffset(r.endAt()), r.workspaceCode(), r.workspaceName());
         }
     }
 
     /**
      * = FE CampaignInput. targetCount/startAt/endAt cấp ngoài: BE tự tính (startAt/endAt chỉ dự phòng khi schedule thiếu).
      * testLimit: bắt buộc 1..1000 khi mode = TEST (OFFICIAL bỏ qua); eventTemplate: bắt buộc khi type = EVENT — mã ngoài
-     * danh mục → 400 VALIDATION_ERROR (field eventTemplate).
+     * danh mục → 400 VALIDATION_ERROR (field eventTemplate). excludeCampaignIds: Chiến dịch loại trừ (vắng mặt = giữ
+     * danh sách đã lưu).
      */
     public record CampaignRequest(
             @NotBlank @Size(max = 255) String name,
@@ -100,12 +132,55 @@ public final class CampaignDtos {
             CampaignGoal goal,
             BudgetDto budget,
             Integer testLimit,
-            EventTemplate eventTemplate) {
+            EventTemplate eventTemplate,
+            @Size(max = 100) List<Long> excludeCampaignIds) {
 
         public CampaignCommand toCommand() {
             return new CampaignCommand(name, description, mode, type, groupId, segmentId, channels, language, testIsdns,
                     actionGroups, schedule, goal, budget == null ? null : budget.expected(),
-                    budget == null ? null : budget.max(), startAt, endAt, testLimit, eventTemplate);
+                    budget == null ? null : budget.max(), startAt, endAt, testLimit, eventTemplate, excludeCampaignIds);
+        }
+    }
+
+    /**
+     * Thân {@code POST /campaigns/cost-estimate}: cùng shape với CampaignInput, chỉ đọc các trường dùng để tính chi phí
+     * (trường khác bị bỏ qua, không kiểm tên / trạng thái).
+     */
+    public record CostEstimateRequest(Long segmentId, CampaignMode mode, Integer testLimit, CampaignType type,
+                                      @Size(max = 10) List<ActionGroup> actionGroups, CampaignSchedule schedule,
+                                      String startAt, String endAt) {
+        public CampaignService.CostQuery toQuery() {
+            return new CampaignService.CostQuery(segmentId, mode, testLimit, type, actionGroups, schedule, startAt, endAt);
+        }
+    }
+
+    /** Một hành động: {@code lineCost} = đơn giá × số tin SMS ghép × số kỳ lặp, cho một khách hàng. */
+    public record CostActionDto(String actionId, ActionType type, BigDecimal unitPrice, int smsParts, int runs,
+                                BigDecimal lineCost, BigDecimal timeFee) {
+    }
+
+    /** Một nhóm không đối chứng: {@code cost} = recipients × perRecipient + timeFee. */
+    public record CostGroupDto(String groupId, String name, int allocationPercent, BigDecimal recipients,
+                               BigDecimal perRecipient, BigDecimal timeFee, BigDecimal cost, List<CostActionDto> actions) {
+    }
+
+    /**
+     * Chi phí dự kiến (SRS BR-06.6). {@code total} đã làm tròn tới Kip — đúng con số được chốt khi lưu.
+     * {@code perCycle}: chiến dịch vô hạn (Theo sự kiện / lặp chưa có ngày kết thúc) → ước tính cho 1 kỳ.
+     * {@code priceQuoteId} null: chưa có bảng giá đang áp dụng, mọi giá = 0.
+     */
+    public record CostEstimateDto(long targetCount, int runs, boolean perCycle, Long priceQuoteId, String priceQuoteName,
+                                  BigDecimal total, List<CostGroupDto> groups) {
+        public static CostEstimateDto from(CostEstimate e) {
+            return new CostEstimateDto(e.targetCount(), e.runs(), e.perCycle(), e.priceQuoteId(), e.priceQuoteName(),
+                    money(e.total()), e.groups().stream().map(g -> new CostGroupDto(g.groupId(), g.name(),
+                    g.allocationPercent(), cents(g.recipients()), cents(g.perRecipient()), cents(g.timeFee()),
+                    cents(g.cost()), g.actions().stream().map(a -> new CostActionDto(a.actionId(), a.type(),
+                    cents(a.unitPrice()), a.smsParts(), a.runs(), cents(a.lineCost()), cents(a.timeFee()))).toList())).toList());
+        }
+
+        private static BigDecimal cents(BigDecimal v) {
+            return v == null ? null : v.setScale(2, RoundingMode.HALF_UP);
         }
     }
 

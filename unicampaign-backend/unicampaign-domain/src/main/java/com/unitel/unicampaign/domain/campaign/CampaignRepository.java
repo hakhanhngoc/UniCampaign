@@ -81,6 +81,22 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
     long nextCodeNumber();
 
     /** Tên đã có trong workspace (không phân biệt hoa thường) — QA DEV-004. */
+    String REF = "SELECT new com.unitel.unicampaign.domain.campaign.CampaignRef(c.id, c.code, c.name, c.status, c.startAt, "
+            + "c.endAt, w.id, w.code, w.name) FROM Campaign c JOIN Workspace w ON w.id = c.workspaceId ";
+
+    /**
+     * Ứng viên Chiến dịch loại trừ: chiến dịch ở {@code status} của mọi workspace, trừ {@code exclude}, tìm theo tên / mã
+     * ({@code q}: pattern LIKE đã chuẩn hoá hoặc null), mới bắt đầu trước.
+     */
+    @Query(REF + "WHERE c.status = :status AND (:exclude IS NULL OR c.id <> :exclude) "
+            + "AND (:q IS NULL OR LOWER(c.name) LIKE :q ESCAPE '!' OR LOWER(c.code) LIKE :q ESCAPE '!') "
+            + "ORDER BY c.startAt DESC, c.id DESC")
+    List<CampaignRef> findRefsByStatus(@Param("status") CampaignStatus status, @Param("exclude") Long exclude,
+                                       @Param("q") String q, Pageable pageable);
+
+    @Query(REF + "WHERE c.id IN :ids")
+    List<CampaignRef> findRefs(@Param("ids") Collection<Long> ids);
+
     @Query("SELECT COUNT(c) > 0 FROM Campaign c WHERE c.workspaceId = :ws AND LOWER(c.name) = LOWER(:name)")
     boolean existsName(@Param("ws") Long workspaceId, @Param("name") String name);
 }

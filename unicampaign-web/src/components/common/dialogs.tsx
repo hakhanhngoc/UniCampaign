@@ -129,13 +129,19 @@ export function Field({
   className?: string
 }) {
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    // min-w-0 + overflow-wrap:anywhere: một chuỗi dài không dấu cách trong lỗi (vd. tên trùng 120 ký tự) không đẩy giãn cột lưới.
+    // content-start: ô bên cạnh có dòng lỗi thì ô này cao theo nhưng nhãn / ô nhập vẫn sát trên, không bị dãn xuống.
+    <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
       <Label htmlFor={htmlFor}>
         {label}
         {required && <span className="text-brand-600">*</span>}
       </Label>
       {children}
-      {error ? <p className="text-xs text-danger">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {error ? (
+        <p className="text-xs text-danger [overflow-wrap:anywhere]">{error}</p>
+      ) : hint ? (
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{hint}</p>
+      ) : null}
     </div>
   )
 }

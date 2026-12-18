@@ -51,6 +51,12 @@ export function fmtDateTime(v: string | Date | null | undefined) {
   return format(toDate(v), 'dd/MM/yyyy HH:mm')
 }
 
+/** dd/MM/yyyy HH:mm:ss — nơi SRS yêu cầu tới giây (lịch sử thông báo UC-23). */
+export function fmtDateTimeSec(v: string | Date | null | undefined) {
+  if (!v) return '—'
+  return format(toDate(v), 'dd/MM/yyyy HH:mm:ss')
+}
+
 export function fmtTime(v: string | Date | null | undefined) {
   if (!v) return '—'
   return format(toDate(v), 'HH:mm')

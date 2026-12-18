@@ -54,6 +54,15 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
+/**
+ * Làm mới access token dùng chung single-flight với interceptor — cho kết nối ngoài axios (luồng SSE thông báo).
+ * Trả null khi refresh token hết hạn / bị thu hồi.
+ */
+export function refreshSession(): Promise<string | null> {
+  refreshing ??= refreshAccessToken().finally(() => (refreshing = null))
+  return refreshing
+}
+
 function forceLogout() {
   useAuthStore.getState().clear()
   if (!location.pathname.startsWith('/login')) {
@@ -73,8 +82,7 @@ http.interceptors.response.use(
     if (status === 401 && original && !original._retried && !isAuthCall) {
       if (body?.statusCode === 'TOKEN_EXPIRED' || !body?.statusCode) {
         original._retried = true
-        refreshing ??= refreshAccessToken().finally(() => (refreshing = null))
-        const token = await refreshing
+        const token = await refreshSession()
         if (token) {
           original.headers.Authorization = `Bearer ${token}`
           return http(original)

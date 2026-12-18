@@ -40,7 +40,7 @@ export const NAV: NavGroup[] = [
       { key: 'dashboard', to: '/dashboard', icon: LayoutDashboard, perm: 'REPORT_VIEW' },
       { key: 'campaigns', to: '/campaigns', icon: Megaphone, perm: 'CAMPAIGN_VIEW' },
       { key: 'approvals', to: '/approvals', icon: BadgeCheck, perm: 'CAMPAIGN_APPROVE', badge: 'approvals' },
-      { key: 'segments', to: '/segments', icon: UsersRound, perm: 'CAMPAIGN_VIEW' },
+      { key: 'segments', to: '/segments', icon: UsersRound, perm: 'SEGMENT_VIEW' },
     ],
   },
   {
@@ -49,7 +49,7 @@ export const NAV: NavGroup[] = [
       { key: 'workspaceInfo', to: '/workspace', icon: Building2, perm: 'WORKSPACE_VIEW' },
       { key: 'members', to: '/workspace/members', icon: UserCog, perm: 'WORKSPACE_VIEW' },
       { key: 'priceQuotes', to: '/price-quotes', icon: Wallet },
-      { key: 'auditLogs', to: '/audit-logs', icon: ScrollText, perm: 'REPORT_VIEW' },
+      { key: 'auditLogs', to: '/audit-logs', icon: ScrollText, perm: 'AUDIT_VIEW' },
     ],
   },
   {

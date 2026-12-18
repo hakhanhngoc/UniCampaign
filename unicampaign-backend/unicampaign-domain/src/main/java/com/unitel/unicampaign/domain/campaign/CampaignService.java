@@ -19,6 +19,8 @@ import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
 import com.unitel.unicampaign.domain.common.Texts;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.notification.CampaignNotice;
+import com.unitel.unicampaign.domain.notification.NotificationType;
 import com.unitel.unicampaign.domain.pricing.ActionType;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteItem;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
@@ -28,14 +30,20 @@ import com.unitel.unicampaign.domain.segment.SegmentRepository;
 import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
 import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
+import com.unitel.unicampaign.domain.settings.GoalCategory;
+import com.unitel.unicampaign.domain.settings.GoalCategoryService;
+import com.unitel.unicampaign.domain.settings.TestWhitelistService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -48,6 +56,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -77,6 +86,8 @@ public class CampaignService {
     /** Trần giới hạn số KH của chiến dịch Thử nghiệm ({@code testLimit} ∈ [1, TEST_MODE_LIMIT]). */
     static final long TEST_MODE_LIMIT = 1000;
     static final int MAX_NAME = 255;
+    /** Số Chiến dịch loại trừ tối đa của một chiến dịch (SRS BR-06.11 không nêu — tạm 20 như số điều kiện). */
+    public static final int MAX_EXCLUDED_CAMPAIGNS = 20;
     static final int MAX_TEST_ISDNS = 20;
     /** Loại hành động cộng quà có hạn dùng (CGGW AddDays). */
     public static final Set<ActionType> VALIDITY_TYPES =
@@ -102,6 +113,9 @@ public class CampaignService {
     private final SegmentRepository segmentRepo;
     private final PriceQuoteService priceQuotes;
     private final SenderNumberRepository senderRepo;
+    private final TestWhitelistService whitelist;
+    private final ApplicationEventPublisher events;
+    private final GoalCategoryService goalCategories;
 
     public record GroupView(CampaignGroup group, long campaignCount, long runningCount) {
     }
@@ -128,6 +142,33 @@ public class CampaignService {
                 "error.notFound.campaign", "Không tìm thấy chiến dịch id=" + id, id));
     }
 
+    /**
+     * Ứng viên "Chiến dịch loại trừ" (SRS UC-06 trường 8, BR-06.11): chiến dịch Đang chạy của mọi workspace, tìm theo tên /
+     * mã, trừ chiến dịch đang sửa ({@code excludeId}), mới bắt đầu trước, tối đa {@code limit}.
+     */
+    @Transactional(readOnly = true)
+    public List<CampaignRef> exclusionCandidates(String query, Long excludeId, int limit) {
+        return repo.findRefsByStatus(CampaignStatus.RUNNING, excludeId, Texts.likePattern(query), PageRequest.of(0, limit));
+    }
+
+    /** Chiến dịch loại trừ của {@code c} theo thứ tự đã chọn (kèm workspace, trạng thái hiện tại). */
+    @Transactional(readOnly = true)
+    public List<CampaignRef> excludedCampaigns(Campaign c) {
+        List<Long> ids = c.getExcludeCampaignIds();
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, CampaignRef> byId = new HashMap<>();
+        repo.findRefs(ids).forEach(r -> byId.put(r.id(), r));
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+
+    /** Mục tiêu chuẩn đã gắn với {@code c} (kể cả danh mục nay đã tắt); rỗng nếu chưa chọn. */
+    @Transactional(readOnly = true)
+    public Optional<GoalCategory> goalCategoryOf(Campaign c) {
+        return c.getGoal() == null ? Optional.empty() : goalCategories.find(c.getGoal().categoryId());
+    }
+
     // ───────────── tạo / sửa ─────────────
 
     @Transactional
@@ -148,9 +189,11 @@ public class CampaignService {
         return saved;
     }
 
+    /** {@code ownOnly}: người gọi là Thành viên (MEMBER) — chỉ sửa chiến dịch do mình tạo ({@link #requireOwner}). */
     @Transactional
-    public Campaign update(long workspaceId, long id, CampaignCommand cmd, boolean submit, String actor) {
+    public Campaign update(long workspaceId, long id, CampaignCommand cmd, boolean submit, String actor, boolean ownOnly) {
         Campaign c = get(workspaceId, id);
+        requireOwner(c, actor, ownOnly);
         if (!EDITABLE.contains(c.getStatus())) {
             throw new UniCampaignException(ErrorCode.CAMPAIGN_LOCKED, "Chỉ sửa được chiến dịch Nháp hoặc Bị từ chối");
         }
@@ -197,6 +240,7 @@ public class CampaignService {
         c.setRejectReason(null);
         c.addHistory(actor, "APPROVE", null);
         touch(c, actor);
+        notice(c, NotificationType.CAMPAIGN_APPROVED, actor, null);
         log.info("[CAMPAIGN] {} duyệt {} → {}", actor, c.getCode(), c.getStatus());
         return c;
     }
@@ -216,18 +260,20 @@ public class CampaignService {
         c.setRejectReason(r.length() > 1000 ? r.substring(0, 1000) : r);
         c.addHistory(actor, "REJECT", c.getRejectReason());
         touch(c, actor);
+        notice(c, NotificationType.CAMPAIGN_REJECTED, actor, c.getRejectReason());
         log.info("[CAMPAIGN] {} từ chối {}", actor, c.getCode());
         return c;
     }
 
     @Transactional
-    public Campaign pause(long workspaceId, long id, String actor) {
-        return move(workspaceId, id, EnumSet.of(CampaignStatus.RUNNING), CampaignStatus.PAUSED, "PAUSE", actor);
+    public Campaign pause(long workspaceId, long id, String actor, boolean ownOnly) {
+        return move(workspaceId, id, EnumSet.of(CampaignStatus.RUNNING), CampaignStatus.PAUSED, "PAUSE", actor, ownOnly);
     }
 
     @Transactional(noRollbackFor = UniCampaignException.class) // như approve: commit việc chuyển Hoàn thành
-    public Campaign resume(long workspaceId, long id, String actor) {
+    public Campaign resume(long workspaceId, long id, String actor, boolean ownOnly) {
         Campaign c = get(workspaceId, id);
+        requireOwner(c, actor, ownOnly);
         requireStatus(c, EnumSet.of(CampaignStatus.PAUSED));
         if (isExpired(c, Instant.now())) {
             // SRS UniCampaign 2.4.2 / UC-08: Tạm dừng đã hết lịch thì không cho Tiếp tục và chuyển ngay sang Hoàn thành
@@ -235,12 +281,12 @@ public class CampaignService {
             throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.resumeExpired",
                     "Chiến dịch đã hết lịch chạy nên không thể tiếp tục; hệ thống đã chuyển sang Hoàn thành");
         }
-        return move(workspaceId, id, EnumSet.of(CampaignStatus.PAUSED), CampaignStatus.RUNNING, "RESUME", actor);
+        return move(workspaceId, id, EnumSet.of(CampaignStatus.PAUSED), CampaignStatus.RUNNING, "RESUME", actor, ownOnly);
     }
 
     @Transactional
-    public Campaign cancel(long workspaceId, long id, String actor) {
-        return move(workspaceId, id, CANCELLABLE, CampaignStatus.CANCELLED, "CANCEL", actor);
+    public Campaign cancel(long workspaceId, long id, String actor, boolean ownOnly) {
+        return move(workspaceId, id, CANCELLABLE, CampaignStatus.CANCELLED, "CANCEL", actor, ownOnly);
     }
 
     @Transactional
@@ -261,6 +307,7 @@ public class CampaignService {
         c.setChannels(new ArrayList<>(src.getChannels()));
         c.setLanguage(src.getLanguage());
         c.setTestIsdns(new ArrayList<>(src.getTestIsdns()));
+        c.setExcludeCampaignIds(new ArrayList<>(src.getExcludeCampaignIds()));
         c.setActionGroups(new ArrayList<>(src.getActionGroups()));
         c.setSchedule(src.getSchedule());
         c.setGoal(src.getGoal());
@@ -322,6 +369,7 @@ public class CampaignService {
             c.setStatus(CampaignStatus.RUNNING);
             c.addHistory(SYSTEM_ACTOR, "START", null);
             touch(c, SYSTEM_ACTOR);
+            notice(c, NotificationType.CAMPAIGN_STARTED, SYSTEM_ACTOR, null);
             changed++;
         }
         for (Campaign c : repo.findDueToEnd(EnumSet.of(CampaignStatus.RUNNING, CampaignStatus.PAUSED), now)) {
@@ -347,6 +395,7 @@ public class CampaignService {
         c.setStatus(CampaignStatus.COMPLETED);
         c.addHistory(SYSTEM_ACTOR, "COMPLETE", null);
         touch(c, SYSTEM_ACTOR);
+        notice(c, NotificationType.CAMPAIGN_COMPLETED, SYSTEM_ACTOR, null);
     }
 
     // ───────────── nhóm ─────────────
@@ -382,12 +431,22 @@ public class CampaignService {
 
     // ───────────── bắn tin thử ─────────────
 
-    /** Chưa có gateway (đợt 3): kiểm tra số, trả kết quả FAILED kèm lý do để người dùng biết tin chưa được gửi. */
+    /**
+     * Bắn tin thử. SRS BR-06.17: chỉ tới số trong whitelist nội bộ đang bật — có số sai định dạng hoặc ngoài whitelist thì
+     * chặn cả lượt (400 TEST_ISDN_NOT_ALLOWED kèm các số đó), không gửi số nào. Chưa có gateway (đợt 3): mỗi số × kênh
+     * trả FAILED kèm lý do để người dùng biết tin chưa được gửi.
+     */
     @Transactional(readOnly = true)
     public List<TestSendResult> testSend(long workspaceId, Long campaignId, List<String> isdns) {
         if (isdns == null || isdns.isEmpty() || isdns.size() > MAX_TEST_ISDNS) {
             throw UniCampaignException.validation(List.of(new FieldViolation("isdns", "error.validation.testIsdnCount",
                     "Cần 1–" + MAX_TEST_ISDNS + " số thuê bao", MAX_TEST_ISDNS)));
+        }
+        List<String> blocked = whitelist.notAllowed(isdns);
+        if (!blocked.isEmpty()) {
+            String list = String.join(", ", blocked);
+            throw UniCampaignException.withKey(ErrorCode.TEST_ISDN_NOT_ALLOWED, ErrorCode.TEST_ISDN_NOT_ALLOWED.messageKey(),
+                    "Chỉ bắn thử được tới số nội bộ trong whitelist đang bật. Số không hợp lệ: " + list, list);
         }
         List<Channel> channels = campaignId == null ? List.of() : get(workspaceId, campaignId).getChannels();
         if (channels.isEmpty()) {
@@ -408,8 +467,10 @@ public class CampaignService {
 
     // ───────────── nội bộ ─────────────
 
-    private Campaign move(long workspaceId, long id, Set<CampaignStatus> from, CampaignStatus to, String action, String actor) {
+    private Campaign move(long workspaceId, long id, Set<CampaignStatus> from, CampaignStatus to, String action, String actor,
+                          boolean ownOnly) {
         Campaign c = get(workspaceId, id);
+        requireOwner(c, actor, ownOnly);
         requireStatus(c, from);
         c.setStatus(to);
         c.addHistory(actor, action, null);
@@ -422,6 +483,19 @@ public class CampaignService {
         if (!allowed.contains(c.getStatus())) {
             throw new UniCampaignException(ErrorCode.INVALID_TRANSITION,
                     "Không thể thực hiện thao tác ở trạng thái " + c.getStatus(), c.getStatus().name());
+        }
+    }
+
+    /**
+     * SRS UniCampaign BR-08.9, BR-20.4: Thành viên (MEMBER) chỉ được sửa, tạm dừng, tiếp tục, huỷ chiến dịch do chính
+     * mình tạo ({@code createdBy}; bản nhân bản = người nhân bản), dù ma trận cấp CAMPAIGN_UPDATE / CAMPAIGN_CANCEL.
+     * OWNER, ADMIN, SUPER_ADMIN gọi với {@code ownOnly = false}. Thứ tự kiểm: tồn tại (404) → chủ sở hữu (403) →
+     * trạng thái (409), như tự duyệt.
+     */
+    static void requireOwner(Campaign c, String actor, boolean ownOnly) {
+        if (ownOnly && (actor == null || !actor.equalsIgnoreCase(c.getCreatedBy()))) {
+            throw UniCampaignException.withKey(ErrorCode.FORBIDDEN, "error.FORBIDDEN.campaignOwner",
+                    "Thành viên chỉ được sửa, tạm dừng, tiếp tục hoặc huỷ chiến dịch do chính mình tạo");
         }
     }
 
@@ -459,6 +533,15 @@ public class CampaignService {
         c.setStatus(CampaignStatus.PENDING_APPROVAL);
         c.setRejectReason(null);
         c.addHistory(actor, "SUBMIT", null);
+        notice(c, NotificationType.CAMPAIGN_PENDING_APPROVAL, actor, null);
+    }
+
+    /**
+     * Thông báo chuông (SRS UC-23): xử lý sau commit nên chiến dịch vừa tạo đã có id; giao dịch rollback thì không báo.
+     * Huỷ do hết hạn duyệt không báo (SRS chỉ liệt kê Chờ duyệt, Đã duyệt / Đang chạy, Bị từ chối, Hoàn thành, Tự dừng).
+     */
+    private void notice(Campaign c, NotificationType type, String actor, String reason) {
+        events.publishEvent(new CampaignNotice(c, type, actor, reason));
     }
 
     /** Đầu số {@code code} có dùng được cho kênh {@code channel} (null = hành động không thuộc kênh nhắn tin) không. */
@@ -551,8 +634,24 @@ public class CampaignService {
         validateSenders(groups, senders, errors);
         validateParams(groups, errors);
         validateJourney(groups, c.getGoal(), errors);
+        validateBudget(c, errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
+        }
+    }
+
+    /**
+     * SRS BR-06.16: ngân sách tối đa không bắt buộc; đã đặt (> 0) thì phải ≥ chi phí dự kiến đã chốt lúc lưu. Không có
+     * bảng giá đang áp dụng → chi phí 0, không chặn (BR-15.2).
+     */
+    static void validateBudget(Campaign c, List<FieldViolation> errors) {
+        BigDecimal max = c.getBudgetMax();
+        BigDecimal expected = c.getExpectedCost() == null ? BigDecimal.ZERO : c.getExpectedCost();
+        if (max != null && max.signum() > 0 && max.compareTo(expected) < 0) {
+            String m = max.setScale(0, RoundingMode.HALF_UP).toPlainString();
+            String e = expected.setScale(0, RoundingMode.HALF_UP).toPlainString();
+            errors.add(new FieldViolation("budget.max", "error.validation.budgetMax",
+                    "Ngân sách tối đa (" + m + " ₭) phải lớn hơn hoặc bằng chi phí dự kiến (" + e + " ₭)", m, e));
         }
     }
 
@@ -720,10 +819,23 @@ public class CampaignService {
 
     static CampaignGoal normalizeGoal(CampaignGoal goal) {
         if (goal == null) {
-            return new CampaignGoal(GoalMode.NONE, null, 7, false, null, List.of());
+            return new CampaignGoal(GoalMode.NONE, null, 7, false, null, List.of(), null);
         }
         return goal.conditions() != null ? goal : new CampaignGoal(goal.mode(), goal.description(),
-                goal.attributionWindowDays(), goal.stopOnGoal(), goal.maxNoResponse(), List.of());
+                goal.attributionWindowDays(), goal.stopOnGoal(), goal.maxNoResponse(), List.of(), goal.categoryId());
+    }
+
+    /**
+     * Mục tiêu chuẩn (SRS UC-06 trường 15): id mới chọn (khác bản đã lưu) phải là danh mục đang bật; id đã lưu giữ nguyên
+     * dù danh mục đó đã bị tắt sau này. Không chọn (null) luôn hợp lệ.
+     */
+    private void checkGoalCategory(Campaign c, CampaignGoal goal, List<FieldViolation> errors) {
+        Long id = goal.categoryId();
+        Long stored = c.getGoal() == null ? null : c.getGoal().categoryId();
+        if (id != null && !id.equals(stored) && goalCategories.findEnabled(id).isEmpty()) {
+            errors.add(new FieldViolation("goal.categoryId", "error.validation.goalCategory",
+                    "Mục tiêu chuẩn #" + id + " không tồn tại hoặc đã tắt", String.valueOf(id)));
+        }
     }
 
     /**
@@ -838,6 +950,12 @@ public class CampaignService {
         }
         checkConditionCounts(cmd, errors);
         checkScheduleSize(cmd.schedule(), errors);
+        if (cmd.budgetMax() != null && cmd.budgetMax().signum() < 0) {
+            errors.add(new FieldViolation("budget.max", "error.validation.budgetMaxNegative", "Ngân sách tối đa không được âm"));
+        }
+        List<Long> excludes = excludesOf(c, cmd.excludeCampaignIds(), errors);
+        CampaignGoal goal = normalizeGoal(cmd.goal());
+        checkGoalCategory(c, goal, errors);
         CampaignSchedule schedule = cmd.schedule() == null
                 ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null) : cmd.schedule();
         Instant startAt = parseTime(firstNonBlank(schedule.startAt(), cmd.startAt()), "schedule.startAt", errors);
@@ -870,8 +988,9 @@ public class CampaignService {
         c.setChannels(channelsOf(cmd.channels(), groups));
         c.setLanguage(cmd.language() == null ? Language.LO : cmd.language());
         c.setTestIsdns(isdns);
+        c.setExcludeCampaignIds(excludes);
         c.setSchedule(schedule);
-        c.setGoal(normalizeGoal(cmd.goal()));
+        c.setGoal(goal);
         c.setStartAt(startAt);
         c.setEndAt(endAt);
         c.setBudgetExpected(cmd.budgetExpected());
@@ -880,24 +999,101 @@ public class CampaignService {
     }
 
     /**
-     * targetCount theo tệp (TEST: tối đa {@code testLimit} — QA DEV-005; thiếu thì trần {@value #TEST_MODE_LIMIT});
-     * chi phí theo bảng giá LOCKED hiện hành tính trên targetCount đó.
+     * Chiến dịch loại trừ (SRS BR-06.11): bỏ trùng, tối đa {@value #MAX_EXCLUDED_CAMPAIGNS}, không tự loại trừ chính mình.
+     * Id mới thêm (chưa có trong bản đã lưu) phải là chiến dịch Đang chạy — cùng một thông báo cho id không tồn tại, để
+     * không dò được chiến dịch của workspace khác. Id đã lưu giữ nguyên dù chiến dịch đó đã kết thúc (engine đợt 3 quyết
+     * định còn loại hay không). {@code null} (client không gửi trường) = giữ danh sách đã lưu.
      */
-    private void recompute(Campaign c) {
-        long total = c.getSegment() == null ? 0 : c.getSegment().getTotalUsers();
-        long limit = c.getTestLimit() == null ? TEST_MODE_LIMIT : c.getTestLimit();
-        c.setTargetCount(c.getMode() == CampaignMode.TEST ? Math.min(total, limit) : total);
-        c.setExpectedCost(CampaignCostCalculator.expectedCost(c.getTargetCount(), c.getActionGroups(), unitPrices()));
+    private List<Long> excludesOf(Campaign c, List<Long> raw, List<FieldViolation> errors) {
+        List<Long> stored = c.getExcludeCampaignIds() == null ? List.of() : c.getExcludeCampaignIds();
+        if (raw == null) {
+            return new ArrayList<>(stored);
+        }
+        List<Long> ids = raw.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.size() > MAX_EXCLUDED_CAMPAIGNS) {
+            errors.add(new FieldViolation("excludeCampaignIds", "error.validation.excludeCampaignsMax",
+                    "Chọn tối đa " + MAX_EXCLUDED_CAMPAIGNS + " chiến dịch loại trừ", MAX_EXCLUDED_CAMPAIGNS));
+            return new ArrayList<>(ids);
+        }
+        if (c.getId() != null && ids.contains(c.getId())) {
+            errors.add(new FieldViolation("excludeCampaignIds", "error.validation.excludeCampaignSelf",
+                    "Chiến dịch không thể tự loại trừ chính nó"));
+        }
+        List<Long> fresh = ids.stream().filter(id -> !stored.contains(id) && !id.equals(c.getId())).toList();
+        if (!fresh.isEmpty()) {
+            Set<Long> running = repo.findRefs(fresh).stream().filter(r -> r.status() == CampaignStatus.RUNNING)
+                    .map(CampaignRef::id).collect(Collectors.toSet());
+            for (Long id : fresh) {
+                if (!running.contains(id)) {
+                    errors.add(new FieldViolation("excludeCampaignIds", "error.validation.excludeCampaignNotRunning",
+                            "Chiến dịch loại trừ #" + id + " không ở trạng thái Đang chạy", String.valueOf(id)));
+                }
+            }
+        }
+        return new ArrayList<>(ids);
     }
 
-    private Map<ActionType, BigDecimal> unitPrices() {
-        Map<ActionType, BigDecimal> m = new EnumMap<>(ActionType.class);
-        priceQuotes.active().ifPresent(q -> {
+    /**
+     * targetCount theo tệp (TEST: tối đa {@code testLimit} — QA DEV-005; thiếu thì trần {@value #TEST_MODE_LIMIT});
+     * chi phí dự kiến theo bảng giá LOCKED hiện hành (SRS BR-06.6, {@link CampaignCostCalculator}) — chốt lúc tạo / lưu /
+     * nhân bản, gửi duyệt và duyệt giữ nguyên. {@code budgetExpected} lấy theo cùng con số (FE không tự tính nữa).
+     */
+    private void recompute(Campaign c) {
+        c.setTargetCount(targetOf(c.getSegment(), c.getMode(), c.getTestLimit()));
+        CampaignCostCalculator.CostEstimate est = CampaignCostCalculator.estimate(c.getTargetCount(), c.getActionGroups(),
+                ScheduleRuns.count(c.getType(), c.getSchedule(), c.getStartAt(), c.getEndAt()), priceTable());
+        c.setExpectedCost(est.total());
+        c.setBudgetExpected(est.total());
+    }
+
+    private static long targetOf(Segment segment, CampaignMode mode, Integer testLimit) {
+        long total = segment == null ? 0 : segment.getTotalUsers();
+        long limit = testLimit == null ? TEST_MODE_LIMIT : testLimit;
+        return mode == CampaignMode.TEST ? Math.min(total, limit) : total;
+    }
+
+    /**
+     * Xem trước chi phí dự kiến cho wizard (không lưu gì) — cùng công thức với lúc lưu. Thời gian sai định dạng coi như
+     * trống; tệp không thuộc workspace → 404.
+     */
+    @Transactional(readOnly = true)
+    public CampaignCostCalculator.CostEstimate estimate(long workspaceId, CostQuery q) {
+        Segment segment = q.segmentId() == null ? null : segmentRepo.findByIdAndWorkspaceId(q.segmentId(), workspaceId)
+                .orElseThrow(() -> UniCampaignException.notFound("error.notFound.segment",
+                        "Không tìm thấy tệp khách hàng id=" + q.segmentId(), q.segmentId()));
+        CampaignMode mode = q.mode() == null ? CampaignMode.OFFICIAL : q.mode();
+        Integer testLimit = mode == CampaignMode.TEST ? q.testLimit() : null;
+        CampaignSchedule schedule = q.schedule();
+        Instant startAt = lenientTime(firstNonBlank(schedule == null ? null : schedule.startAt(), q.startAt()));
+        Instant endAt = lenientTime(firstNonBlank(schedule == null ? null : schedule.endAt(), q.endAt()));
+        List<ActionGroup> groups = q.actionGroups() == null ? List.of()
+                : q.actionGroups().stream().filter(g -> g != null).map(CampaignService::normalizeGroup).toList();
+        return CampaignCostCalculator.estimate(targetOf(segment, mode, testLimit), groups,
+                ScheduleRuns.count(q.type() == null ? CampaignType.STATIC : q.type(), schedule, startAt, endAt), priceTable());
+    }
+
+    /** Phần của CampaignInput dùng để tính chi phí. */
+    public record CostQuery(Long segmentId, CampaignMode mode, Integer testLimit, CampaignType type,
+                            List<ActionGroup> actionGroups, CampaignSchedule schedule, String startAt, String endAt) {
+    }
+
+    private CampaignCostCalculator.PriceTable priceTable() {
+        return priceQuotes.active().map(q -> {
+            Map<ActionType, CampaignCostCalculator.Price> m = new EnumMap<>(ActionType.class);
             for (PriceQuoteItem it : q.getItems()) {
-                m.put(it.getActionType(), it.getUnitPrice());
+                m.put(it.getActionType(), new CampaignCostCalculator.Price(it.getUnitPrice(), it.getTimePrice(),
+                        Boolean.TRUE.equals(it.getTimePricePercentage())));
             }
-        });
-        return m;
+            return new CampaignCostCalculator.PriceTable(q.getId(), q.getName(), m);
+        }).orElse(CampaignCostCalculator.PriceTable.NONE);
+    }
+
+    private static Instant lenientTime(String v) {
+        if (v == null) {
+            return null;
+        }
+        List<FieldViolation> ignored = new ArrayList<>();
+        return parseTime(v, "t", ignored);
     }
 
     /** Kênh FE gửi; thiếu thì suy từ các bước NOTIFICATION_* (giữ thứ tự xuất hiện, không trùng). */

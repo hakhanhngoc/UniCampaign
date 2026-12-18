@@ -115,6 +115,14 @@ public class Campaign {
     @Column(name = "TEST_ISDNS", nullable = false, columnDefinition = "jsonb")
     private List<String> testIsdns = new ArrayList<>();
 
+    /**
+     * Chiến dịch loại trừ (SRS UC-06 trường 8, BR-06.11, V17): id chiến dịch, có thể thuộc workspace khác. Engine gửi tin
+     * (đợt 3) loại thuê bao thuộc tập đối tượng của các chiến dịch này trước khi gửi.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "EXCLUDE_CAMPAIGN_IDS", nullable = false, columnDefinition = "jsonb")
+    private List<Long> excludeCampaignIds = new ArrayList<>();
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "ACTION_GROUPS", nullable = false, columnDefinition = "jsonb")
     private List<ActionGroup> actionGroups = new ArrayList<>();

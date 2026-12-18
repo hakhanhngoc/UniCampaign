@@ -4,6 +4,7 @@ import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.permission.PermissionEvaluator;
+import com.unitel.unicampaign.domain.workspace.MemberRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -48,6 +49,27 @@ public class PermissionGuard {
 
     public boolean isMemberOf(Long workspaceId) {
         return workspaceId != null && evaluator.isActiveMember(CurrentUser.orNull(), workspaceId);
+    }
+
+    /**
+     * Người gọi là thành viên ACTIVE của workspace trong X-Workspace-Id (SUPER_ADMIN luôn đúng), không cần quyền cụ thể
+     * — cho dữ liệu của chính người gọi trong workspace, vd. thông báo (SRS BR-23.1). Thiếu header → 400.
+     */
+    public boolean inWorkspace() {
+        return evaluator.isActiveMember(CurrentUser.orNull(), workspaceContext.requireWorkspaceId());
+    }
+
+    /**
+     * SRS UniCampaign BR-08.9 / BR-20.4: người gọi là Thành viên (MEMBER) của workspace trong X-Workspace-Id, nên chỉ
+     * được sửa / tạm dừng / tiếp tục / huỷ chiến dịch do mình tạo. SUPER_ADMIN, OWNER, ADMIN → false.
+     */
+    public boolean ownCampaignsOnly() {
+        AuthUser u = CurrentUser.orNull();
+        if (u == null || u.isSuperAdmin()) {
+            return false;
+        }
+        long workspaceId = workspaceContext.requireWorkspaceId();
+        return evaluator.activeRole(u.id(), workspaceId).map(r -> r == MemberRole.MEMBER).orElse(false);
     }
 
     public boolean superAdmin() {

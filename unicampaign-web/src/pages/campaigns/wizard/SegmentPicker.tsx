@@ -47,6 +47,7 @@ export function SegmentPicker({ value, onChange }: { value: number | null; onCha
             { value: 'ALL', label: t('segment.allTypes') },
             { value: 'QUERY', label: t('segmentType.QUERY') },
             { value: 'FILE', label: t('segmentType.FILE') },
+            { value: 'SUBTRACT', label: t('segmentType.SUBTRACT') },
           ]}
         />
         {list.data && <span className="ml-auto text-xs text-muted-foreground">{t('campaign.wizard.segReady', { count: total })}</span>}

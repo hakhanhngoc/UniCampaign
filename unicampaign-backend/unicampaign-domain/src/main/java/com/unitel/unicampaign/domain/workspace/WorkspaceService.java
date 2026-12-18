@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -83,6 +84,10 @@ public class WorkspaceService {
     public Workspace update(long id, String name, String description, String contactName,
                             String contactEmail, String contactPhone, AuthUser actor) {
         Workspace w = get(id);
+        // Chỉ kiểm khi tên thực sự đổi: workspace cũ đang trùng tên vẫn sửa được mô tả / liên hệ.
+        if (!Objects.equals(Texts.nameKey(name), Texts.nameKey(w.getName()))) {
+            requireUniqueName(name, id);
+        }
         w.setName(name.trim());
         w.setDescription(Texts.trimToNull(description));
         w.setContactName(Texts.trimToNull(contactName));
@@ -98,7 +103,10 @@ public class WorkspaceService {
         return workspaceRepo.search(Texts.likePattern(query), status, pageable);
     }
 
-    /** SUPER_ADMIN tạo workspace + gán OWNER. Trùng code → 409 WORKSPACE_CODE_DUPLICATE. */
+    /**
+     * SUPER_ADMIN tạo workspace + gán OWNER. Trùng code → 409 WORKSPACE_CODE_DUPLICATE,
+     * trùng tên → 409 WORKSPACE_NAME_DUPLICATE (SRS BR-18.2).
+     */
     @Transactional
     public Workspace create(String code, String name, String description, String ownerUsername, AuthUser actor) {
         String normalizedCode = Texts.normalizeCode(code);
@@ -106,6 +114,7 @@ public class WorkspaceService {
             throw new UniCampaignException(ErrorCode.WORKSPACE_CODE_DUPLICATE,
                     "Mã workspace " + normalizedCode + " đã tồn tại", normalizedCode);
         }
+        requireUniqueName(name, null);
         AppUser owner = userRepo.findByUsername(Texts.normalizeUsername(ownerUsername))
                 .orElseThrow(() -> new UniCampaignException(ErrorCode.USER_NOT_FOUND,
                         "Không tìm thấy người dùng: " + ownerUsername, ownerUsername));
@@ -140,6 +149,22 @@ public class WorkspaceService {
         w.setUpdatedBy(actor.username());
         log.info("[WORKSPACE] {} đổi trạng thái workspace {} → {}", actor.username(), w.getCode(), status);
         return w;
+    }
+
+    /**
+     * SRS BR-13.2 / BR-18.2: tên duy nhất toàn hệ thống, không phân biệt hoa thường, sau khi chuẩn hoá
+     * khoảng trắng ({@link Texts#nameKey}). Mỗi phòng ban một workspace nên bảng nhỏ — so trong Java
+     * thay vì một hàm SQL riêng cho PostgreSQL. Chưa có unique index: dữ liệu ở các môi trường có thể
+     * đã trùng tên từ trước.
+     */
+    void requireUniqueName(String name, Long excludeId) {
+        String key = Texts.nameKey(name);
+        for (Workspace other : workspaceRepo.findAll()) {
+            if (!other.getId().equals(excludeId) && key != null && key.equals(Texts.nameKey(other.getName()))) {
+                throw new UniCampaignException(ErrorCode.WORKSPACE_NAME_DUPLICATE,
+                        "Tên workspace " + name.trim() + " đã tồn tại", name.trim());
+            }
+        }
     }
 
     private static UniCampaignException notFound(long id) {
