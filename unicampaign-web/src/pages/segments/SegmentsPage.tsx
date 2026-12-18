@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Database, FileSpreadsheet, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
+import { Database, FileSpreadsheet, Lock, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
 import type { Segment, SegmentStatus, SegmentType } from '@/api/types'
 import { useDeleteSegments, useSegments } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -34,6 +34,9 @@ export default function SegmentsPage() {
   const [confirm, setConfirm] = React.useState(false)
   const list = useSegments({ page, size: 10, query, type, status })
   const del = useDeleteSegments()
+  // Tệp đã được chiến dịch dùng (mọi trạng thái) không xoá được (SRS BR-10.1): ô chọn hiện ổ khoá + lý do, "Chọn tất cả" bỏ qua chúng
+  const deletable = (s: Segment) => s.referencedBy === 0
+  const lockedOnPage = (list.data?.items ?? []).filter((s) => !deletable(s)).length
   const createOpen = sp.get('create') === '1'
   const setCreate = (o: boolean) => {
     const n = new URLSearchParams(sp)
@@ -41,7 +44,7 @@ export default function SegmentsPage() {
     else n.delete('create')
     setSp(n, { replace: true })
   }
-  // Đổi filter/trang → về trang đầu + bỏ lựa chọn (quy ước bulk-delete)
+  // Đổi filter → về trang đầu + bỏ lựa chọn (quy ước bulk-delete); đổi trang chỉ bỏ lựa chọn
   const refilter = (fn: () => void) => {
     fn()
     setPage(0)
@@ -112,6 +115,12 @@ export default function SegmentsPage() {
               <Button variant="ghost" size="sm" onClick={() => setSelected([])}>
                 {t('common.clear')}
               </Button>
+              {lockedOnPage > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Lock className="size-3.5 shrink-0" />
+                  {t('segment.lockedSkipped', { count: lockedOnPage })}
+                </span>
+              )}
               <Button variant="destructive" size="sm" className="ml-auto" onClick={() => setConfirm(true)}>
                 <Trash2 />
                 {t('common.delete')}
@@ -132,12 +141,16 @@ export default function SegmentsPage() {
         rowKey={(s) => s.id}
         loading={list.isLoading}
         meta={list.data?.meta}
-        onPageChange={(p) => refilter(() => setPage(p))}
+        onPageChange={(p) => {
+          setPage(p)
+          setSelected([])
+        }}
         onRowClick={(s) => navigate(`/segments/${s.id}`)}
         selectable={can('SEGMENT_MANAGE')}
         selectedIds={selected}
         onSelectionChange={setSelected}
-        isRowSelectable={(s) => s.referencedBy === 0}
+        isRowSelectable={deletable}
+        lockedHint={(s) => t('segment.lockedHint', { count: s.referencedBy })}
         empty={<EmptyState icon={<UsersRound />} title={t('segment.emptyTitle')} description={t('segment.emptyDesc')} />}
       />
       {createOpen && <CreateSegmentDialog open onOpenChange={setCreate} />}

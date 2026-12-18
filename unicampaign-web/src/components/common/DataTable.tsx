@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Inbox, Lock } from 'lucide-react'
 import type { PageMeta } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { Checkbox, Skeleton } from '@/components/ui/misc'
+import { Checkbox, Skeleton, Tooltip } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { fmtNumber } from '@/lib/format'
@@ -34,6 +34,8 @@ interface Props<T> {
   selectedIds?: (string | number)[]
   onSelectionChange?: (ids: (string | number)[]) => void
   isRowSelectable?: (row: T) => boolean
+  /** Lý do một dòng không chọn được: có thì ô chọn hiện ổ khoá + tooltip lý do thay cho checkbox mờ không lời giải thích. */
+  lockedHint?: (row: T) => React.ReactNode
   toolbar?: React.ReactNode
   className?: string
   dense?: boolean
@@ -60,6 +62,7 @@ export function DataTable<T>({
   selectedIds = [],
   onSelectionChange,
   isRowSelectable = () => true,
+  lockedHint,
   toolbar,
   className,
   dense,
@@ -170,6 +173,7 @@ export function DataTable<T>({
               data.map((row, i) => {
                 const id = rowKey(row)
                 const selected = selectedIds.includes(id)
+                const hint = selectable && lockedHint && !isRowSelectable(row) ? lockedHint(row) : null
                 return (
                   <tr
                     key={id}
@@ -183,12 +187,24 @@ export function DataTable<T>({
                   >
                     {selectable && (
                       <td className={cn('px-4', py)} onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          aria-label={t('table.selectRow')}
-                          checked={selected}
-                          disabled={!isRowSelectable(row)}
-                          onCheckedChange={() => toggleOne(id)}
-                        />
+                        {hint ? (
+                          <Tooltip content={hint} side="right">
+                            <span
+                              tabIndex={0}
+                              aria-label={typeof hint === 'string' ? hint : undefined}
+                              className="grid size-4 cursor-help place-items-center rounded-[5px] text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                            >
+                              <Lock className="size-3.5" />
+                            </span>
+                          </Tooltip>
+                        ) : (
+                          <Checkbox
+                            aria-label={t('table.selectRow')}
+                            checked={selected}
+                            disabled={!isRowSelectable(row)}
+                            onCheckedChange={() => toggleOne(id)}
+                          />
+                        )}
                       </td>
                     )}
                     {numbered && (

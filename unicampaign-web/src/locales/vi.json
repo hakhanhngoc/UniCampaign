@@ -758,6 +758,8 @@
     "count": "Số khách hàng",
     "usedBy": "Đang dùng",
     "usedByN": "{{n}} chiến dịch",
+    "lockedHint": "Không xoá được — tệp đang dùng trong {{count}} chiến dịch",
+    "lockedSkipped": "{{count}} tệp đang dùng trong chiến dịch, không chọn để xoá được",
     "searchPh": "Tìm tệp khách hàng…",
     "allTypes": "Tất cả loại",
     "fromAttributes": "Từ thuộc tính thuê bao",
