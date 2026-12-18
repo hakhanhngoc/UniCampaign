@@ -126,6 +126,28 @@ class MemberServiceTest {
         }
 
         @Test
+        @DisplayName("Tài khoản đang bị khoá ⇒ 409 MEMBER_USER_LOCKED")
+        void lockedUserRejected() {
+            outsider.setStatus(UserStatus.LOCKED);
+            knownUser(outsider);
+            assertCode(() -> service.add(actor(owner), WS, "outsider", MemberRole.MEMBER), ErrorCode.MEMBER_USER_LOCKED);
+            verify(memberRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Email / SĐT khớp nhiều tài khoản ⇒ 409 MEMBER_IDENTIFIER_AMBIGUOUS, không tự chọn người đầu")
+        void ambiguousIdentifierRejected() {
+            AppUser twin = user(5L, "outsider2");
+            when(userRepo.findByEmailLower("chung@unitel.la")).thenReturn(List.of(outsider, twin));
+            when(userRepo.findByPhoneOrderByIdAsc("02055555555")).thenReturn(List.of(outsider, twin));
+            assertCode(() -> service.add(actor(owner), WS, "chung@unitel.la", MemberRole.MEMBER),
+                    ErrorCode.MEMBER_IDENTIFIER_AMBIGUOUS);
+            assertCode(() -> service.add(actor(owner), WS, "02055555555", MemberRole.MEMBER),
+                    ErrorCode.MEMBER_IDENTIFIER_AMBIGUOUS);
+            verify(memberRepo, never()).save(any());
+        }
+
+        @Test
         void unknownWorkspaceIsNotFound() {
             when(workspaceRepo.existsById(WS)).thenReturn(false);
             assertCode(() -> service.add(actor(owner), WS, "outsider", MemberRole.MEMBER), ErrorCode.NOT_FOUND);
@@ -169,6 +191,22 @@ class MemberServiceTest {
         void revokedMemberIsNotFound() {
             membership(500L, outsider, MemberRole.MEMBER, MemberStatus.REVOKED);
             assertCode(() -> service.changeRole(actor(owner), WS, 500L, MemberRole.ADMIN), ErrorCode.NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("Không hạ OWNER cuối cùng — kể cả SUPER_ADMIN ⇒ 409 LAST_OWNER")
+        void cannotDemoteLastOwner() {
+            when(memberRepo.countByWorkspaceIdAndRoleAndStatus(WS, MemberRole.OWNER, MemberStatus.ACTIVE)).thenReturn(1L);
+            AuthUser sa = new AuthUser(99L, "superadmin", SystemRole.SUPER_ADMIN, null);
+            assertCode(() -> service.changeRole(sa, WS, 100L, MemberRole.ADMIN), ErrorCode.LAST_OWNER);
+        }
+
+        @Test
+        @DisplayName("Còn OWNER khác ⇒ hạ được một OWNER")
+        void canDemoteOwnerWhenAnotherOwnerExists() {
+            membership(600L, outsider, MemberRole.OWNER, MemberStatus.ACTIVE);
+            when(memberRepo.countByWorkspaceIdAndRoleAndStatus(WS, MemberRole.OWNER, MemberStatus.ACTIVE)).thenReturn(2L);
+            assertThat(service.changeRole(actor(owner), WS, 600L, MemberRole.ADMIN).getRole()).isEqualTo(MemberRole.ADMIN);
         }
     }
 

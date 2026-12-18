@@ -29,7 +29,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DashboardService {
 
-    static final int MAX_DAYS = 365;
+    /** Dashboard workspace: chọn tối đa 90 ngày (yêu cầu bổ sung 18/12/2026, mục 1). */
+    static final int MAX_DAYS = 90;
+    /** Tab Báo cáo của chiến dịch: giữ 365 ngày tới khi PO chốt có áp giới hạn 90 ngày hay không (Q1.3). */
+    public static final int REPORT_MAX_DAYS = 365;
 
     /** Chiến dịch hiện ở các trạng thái này mới có thể từng chờ duyệt (DRAFT chưa từng SUBMIT). */
     static final Set<CampaignStatus> MAY_HAVE_BEEN_PENDING = EnumSet.complementOf(EnumSet.of(CampaignStatus.DRAFT));
@@ -61,7 +64,7 @@ public class DashboardService {
     public record ChannelStat(Channel channel, long sent, long delivered, long opened, long clicked, long converted) {
     }
 
-    /** Khoảng ngày đã kiểm tra: {@code from ≤ to}, tối đa {@link #MAX_DAYS} ngày. */
+    /** Khoảng ngày đã kiểm tra: {@code from ≤ to}, tối đa {@link #MAX_DAYS} ngày (tab Báo cáo: {@link #REPORT_MAX_DAYS}). */
     public record Range(LocalDate from, LocalDate to) {
 
         public int days() {
@@ -79,15 +82,24 @@ public class DashboardService {
         }
 
         public static Range of(LocalDate from, LocalDate to, int defaultDays) {
-            return of(from, to, defaultDays, LocalDate.now(Times.ZONE));
+            return of(from, to, defaultDays, MAX_DAYS, LocalDate.now(Times.ZONE));
+        }
+
+        /** Như {@link #of(LocalDate, LocalDate, int)} nhưng trần số ngày riêng (tab Báo cáo chiến dịch). */
+        public static Range of(LocalDate from, LocalDate to, int defaultDays, int maxDays) {
+            return of(from, to, defaultDays, maxDays, LocalDate.now(Times.ZONE));
+        }
+
+        static Range of(LocalDate from, LocalDate to, int defaultDays, LocalDate today) {
+            return of(from, to, defaultDays, MAX_DAYS, today);
         }
 
         /**
          * Thiếu cả hai ⇒ {@code defaultDays} ngày gần nhất tới hôm nay (tương thích tham số cũ {@code periodDays}/{@code days});
          * thiếu {@code to} ⇒ hôm nay; thiếu {@code from} ⇒ 7 ngày tới {@code to}. {@code from > to} hoặc dài quá
-         * {@link #MAX_DAYS} ngày ⇒ 400 {@code INVALID_PARAM}.
+         * {@code maxDays} ngày ⇒ 400 {@code INVALID_PARAM}.
          */
-        static Range of(LocalDate from, LocalDate to, int defaultDays, LocalDate today) {
+        static Range of(LocalDate from, LocalDate to, int defaultDays, int maxDays, LocalDate today) {
             if (from == null && to == null) {
                 return new Range(today.minusDays(clamp(defaultDays) - 1L), today);
             }
@@ -97,9 +109,9 @@ public class DashboardService {
                 throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.dateRange",
                         "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc");
             }
-            if (ChronoUnit.DAYS.between(f, t) + 1 > MAX_DAYS) {
+            if (ChronoUnit.DAYS.between(f, t) + 1 > maxDays) {
                 throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.dateRangeTooLong",
-                        "Khoảng thời gian tối đa " + MAX_DAYS + " ngày", MAX_DAYS);
+                        "Khoảng thời gian tối đa " + maxDays + " ngày", maxDays);
             }
             return new Range(f, t);
         }
@@ -111,9 +123,12 @@ public class DashboardService {
      * <ul>
      *   <li>runningCampaigns: số đang chạy tại cuối kỳ (hôm nay: đếm RUNNING) vs tại đầu kỳ, dựng từ HISTORY bằng
      *       {@link CampaignRunState} (QA DEV-016);</li>
-     *   <li>pendingApprovals: số chờ duyệt tại cuối kỳ (hôm nay: đếm PENDING_APPROVAL), không so sánh;</li>
-     *   <li>totalCampaigns: số đã tạo tới cuối kỳ vs đã tạo trước đầu kỳ.</li>
+     *   <li>pendingApprovals: số chờ duyệt tại cuối kỳ (hôm nay: đếm PENDING_APPROVAL) vs tại đầu kỳ, dựng từ HISTORY;</li>
+     *   <li>totalCampaigns: số đã tạo tới cuối kỳ vs đã tạo trước đầu kỳ;</li>
+     *   <li>reachedCustomers: chưa có engine gửi ⇒ 0, không có dữ liệu so sánh.</li>
      * </ul>
+     * Đầu kỳ (00:00 ngày {@code from}) cũng là cuối của N ngày liền trước, nên đây chính là "so với N ngày trước Ngày
+     * bắt đầu" của SRS UC-04 (cả 4 KPI đều hiện % thay đổi).
      */
     @Transactional(readOnly = true)
     public Summary summary(long workspaceId, Range range) {
@@ -132,11 +147,13 @@ public class DashboardService {
         long pending = live
                 ? repo.countByWorkspaceIdAndStatus(workspaceId, CampaignStatus.PENDING_APPROVAL)
                 : CampaignRunState.countPendingAt(repo.findRunStateCandidates(workspaceId, end, MAY_HAVE_BEEN_PENDING), end);
+        long pendingBefore = CampaignRunState.countPendingAt(
+                repo.findRunStateCandidates(workspaceId, start, MAY_HAVE_BEEN_PENDING), start);
         return new Summary(
                 Metric.compare(running, runningBefore),
-                new Metric(pending, null, null),
+                Metric.compare(pending, pendingBefore),
                 Metric.compare(total, before),
-                new Metric(0, null, null),
+                Metric.compare(0, 0),
                 range.days(), range.from().toString(), range.to().toString());
     }
 

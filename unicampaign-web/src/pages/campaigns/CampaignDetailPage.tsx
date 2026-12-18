@@ -3,20 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import {
   AlertOctagon,
-  Ban,
   CalendarClock,
   CheckCircle2,
-  Copy,
   FileText,
   FlaskConical,
   Goal,
   History,
   Megaphone,
-  Pause,
-  Pencil,
-  Play,
   Rocket,
-  Send,
   Settings2,
   Users2,
   Wallet,
@@ -33,13 +27,12 @@ import { FunnelBars, RateBar, TrendArea } from '@/components/charts/charts'
 import { EmptyState } from '@/components/common/EmptyState'
 import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { lastDays } from '@/lib/dateRange'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { useCampaignOps } from './campaignActions'
+import { CampaignMenu } from './campaignActions'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 
@@ -366,7 +359,6 @@ export default function CampaignDetailPage() {
   const { id } = useParams()
   const cid = Number(id)
   const { data: c, isLoading, isError } = useCampaign(Number.isFinite(cid) ? cid : null)
-  const { ops, run, setConfirm, dialogs, pending } = useCampaignOps(c ?? { id: cid, name: '', status: 'DRAFT' })
   // QA DEV-104: báo cáo cần REPORT_VIEW (BE trả 403) — không có quyền thì ẩn tab, mở thẳng tab Cấu hình
   const canReport = useCan()('REPORT_VIEW')
 
@@ -388,48 +380,8 @@ export default function CampaignDetailPage() {
             </span>
           </span>
         }
-        actions={
-          <>
-            {ops.duplicate && (
-              <Button variant="outline" onClick={() => run('duplicate')} disabled={pending}>
-                <Copy />
-                {t('campaign.ops.duplicate')}
-              </Button>
-            )}
-            {ops.cancel && (
-              <Button variant="outline" onClick={() => setConfirm('cancel')}>
-                <Ban />
-                {t('campaign.ops.cancel')}
-              </Button>
-            )}
-            {ops.pause && (
-              <Button variant="outline" onClick={() => run('pause')} loading={pending}>
-                <Pause />
-                {t('campaign.ops.pause')}
-              </Button>
-            )}
-            {ops.resume && (
-              <Button onClick={() => run('resume')} loading={pending}>
-                <Play />
-                {t('campaign.ops.resume')}
-              </Button>
-            )}
-            {ops.edit && (
-              <Button variant="outline" asChild>
-                <Link to={`/campaigns/${c.id}/edit`}>
-                  <Pencil />
-                  {t('common.edit')}
-                </Link>
-              </Button>
-            )}
-            {ops.submit && (
-              <Button onClick={() => run('submit')} loading={pending}>
-                <Send />
-                {t('campaign.ops.submit')}
-              </Button>
-            )}
-          </>
-        }
+        // Mọi thao tác vòng đời nằm trong menu ⋯ (SRS UniCampaign dòng 523, 572; yêu cầu bổ sung 18/12/2026, mục 12)
+        actions={<CampaignMenu c={c} placement="header" />}
       />
       {c.status === 'REJECTED' && c.rejectReason && (
         <div className="mb-6 flex gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3 text-sm">
@@ -475,7 +427,6 @@ export default function CampaignDetailPage() {
           <HistoryTab c={c} />
         </TabsContent>
       </Tabs>
-      {dialogs}
     </>
   )
 }

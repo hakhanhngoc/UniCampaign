@@ -88,7 +88,7 @@ public class CampaignController {
             @PathVariable Long id,
             @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
             @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
-        Range range = Range.of(from, to, 7);
+        Range range = Range.of(from, to, 7, DashboardService.REPORT_MAX_DAYS);
         return ApiResponse.ok(CampaignReportDto.of(service.get(ws(), id), dashboard.trend(range)));
     }
 
@@ -168,7 +168,7 @@ public class CampaignController {
     @Operation(summary = "Nhân bản thành chiến dịch Nháp mới",
             description = "Tên mới \"X (bản sao)\", đã có thì \"X (bản sao 2)\", \"X (bản sao 3)\"…")
     @Auditable(actionType = "CREATE", entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
-            summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result.code")
+            summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result?.code")
     public ApiResponse<CampaignDetailDto> duplicate(@PathVariable Long id) {
         return ApiResponse.ok(CampaignDetailDto.from(service.duplicate(ws(), id, actor())));
     }
@@ -177,6 +177,8 @@ public class CampaignController {
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
     @Operation(summary = "Bắn tin thử tới tối đa 20 ISDN",
             description = "Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED kèm lý do cho từng số × kênh.")
+    @Auditable(actionType = "TEST_SEND", entityType = "CAMPAIGN", entityId = "#req.campaignId()",
+            workspaceId = "#workspaceHeader", summary = "'Bắn tin thử chiến dịch tới ' + #req.isdns().size() + ' số'")
     public ApiResponse<List<TestSendResult>> testSend(@Valid @RequestBody TestSendRequest req) {
         return ApiResponse.ok(service.testSend(ws(), req.campaignId(), req.isdns()));
     }

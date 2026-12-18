@@ -7,7 +7,7 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8095/api
+- url: http://localhost:8096/api
   description: Generated server url
 security:
 - bearerAuth: []
@@ -5046,6 +5046,8 @@ components:
         uplift:
           type: number
           format: double
+        deletable:
+          type: boolean
         description:
           type: string
         language:
@@ -5708,6 +5710,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ImportStatsDto:
+      type: object
+      properties:
+        totalRows:
+          type: integer
+          format: int32
+        valid:
+          type: integer
+          format: int64
+        duplicate:
+          type: integer
+          format: int32
+        invalid:
+          type: integer
+          format: int32
     SegmentDto:
       type: object
       properties:
@@ -5762,6 +5779,8 @@ components:
           format: date-time
         errorMessage:
           type: string
+        importStats:
+          $ref: "#/components/schemas/ImportStatsDto"
     EstimateRequest:
       type: object
       properties:
@@ -6838,6 +6857,8 @@ components:
         uplift:
           type: number
           format: double
+        deletable:
+          type: boolean
     ApiResponseCampaignReportDto:
       type: object
       properties:

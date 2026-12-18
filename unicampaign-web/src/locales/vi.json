@@ -44,7 +44,8 @@
   "errors": {
     "network": "Không kết nối được máy chủ. Kiểm tra mạng hoặc BE.",
     "timeout": "Máy chủ phản hồi quá lâu, vui lòng thử lại.",
-    "http": "Máy chủ trả lỗi không xác định (HTTP {{status}})."
+    "http": "Máy chủ trả lỗi không xác định (HTTP {{status}}).",
+    "workspaceRevoked": "Bạn không còn quyền truy cập workspace “{{name}}”."
   },
   "table": {
     "no": "STT",
@@ -321,7 +322,8 @@
     "confirmPw": "Nhập lại mật khẩu mới",
     "pwHint": "Tối thiểu 8 ký tự.",
     "pwTooShort": "Mật khẩu mới phải có ít nhất 8 ký tự.",
-    "pwMismatch": "Mật khẩu nhập lại không khớp."
+    "pwMismatch": "Mật khẩu nhập lại không khớp.",
+    "pwChanged": "Đã đổi mật khẩu"
   },
   "dashboard": {
     "morning": "Chào buổi sáng",
@@ -716,7 +718,17 @@
     "members": "Danh sách khách hàng",
     "phone": "Số thuê bao",
     "notReady": "Tệp chưa sẵn sàng",
-    "notReadyDesc": "Hệ thống đang xử lý hoặc tạo tệp thất bại.",
+    "notReadyDesc": "Hệ thống đang xử lý tệp, vui lòng quay lại sau.",
+    "failedTitle": "Dựng tệp thất bại",
+    "failedReason": "Lý do lỗi",
+    "failedDesc": "Tệp chưa có danh sách khách hàng. Xem lý do lỗi ở phần Thông tin tệp.",
+    "failedNoReason": "Hệ thống không ghi nhận lý do lỗi.",
+    "importStats": "Kết quả import",
+    "importRows": "Tổng số dòng",
+    "importValid": "Hợp lệ",
+    "importDuplicate": "Trùng",
+    "importInvalid": "Lỗi",
+    "importSummary": "“{{name}}”: {{total}} dòng — {{valid}} hợp lệ, {{duplicate}} trùng, {{invalid}} lỗi",
     "downloadTemplate": "Tải file mẫu",
     "viewSql": "Xem SQL",
     "sqlTitle": "Câu lệnh SQL",

@@ -189,23 +189,116 @@ class CampaignServiceTest {
         assertCode(() -> service.delete(5L, 1L, "owner"), ErrorCode.CAMPAIGN_LOCKED);
         assertThat(service.pause(5L, 1L, "owner").getStatus()).isEqualTo(CampaignStatus.PAUSED);
         assertThat(service.cancel(5L, 1L, "owner").getStatus()).isEqualTo(CampaignStatus.CANCELLED);
-        service.delete(5L, 1L, "owner");
-        verify(repo).delete(org.mockito.ArgumentMatchers.any(Campaign.class));
+        // Đã chạy rồi mới huỷ ⇒ không xoá được (chỉ xoá chiến dịch chưa từng chạy)
+        assertThatThrownBy(() -> service.delete(5L, 1L, "owner")).isInstanceOfSatisfying(UniCampaignException.class, e -> {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.CAMPAIGN_LOCKED);
+            assertThat(e.getMessageKey()).isEqualTo("error.CAMPAIGN_LOCKED.delete");
+        });
+        verify(repo, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any(Campaign.class));
     }
 
     @Test
-    @DisplayName("Vòng đời theo giờ: SCHEDULED tới giờ → RUNNING, quá hạn → COMPLETED (actor system)")
+    @DisplayName("Xoá: chỉ chiến dịch chưa từng chạy — Nháp, Bị từ chối, huỷ lúc chờ duyệt / mới lên lịch")
+    void deleteOnlyNeverRun() {
+        Campaign c = stored(CampaignStatus.DRAFT);
+        assertThat(CampaignService.deletable(c)).isTrue();
+
+        c.setStatus(CampaignStatus.PENDING_APPROVAL);
+        assertThat(service.cancel(5L, 1L, "owner").getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+        assertThat(CampaignService.deletable(c)).as("huỷ khi chờ duyệt").isTrue();
+
+        // Duyệt khi lịch tương lai ⇒ SCHEDULED, huỷ trước giờ chạy ⇒ vẫn chưa từng chạy
+        Campaign later = new Campaign();
+        later.setStatus(CampaignStatus.CANCELLED);
+        later.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null, null, null));
+        later.setStartAt(Instant.now().plusSeconds(3600));
+        later.addHistory("owner", "APPROVE", null);
+        later.addHistory("owner", "CANCEL", null);
+        assertThat(CampaignService.deletable(later)).isTrue();
+
+        // Duyệt khi lịch NOW ⇒ chạy ngay ⇒ huỷ sau đó không xoá được; job START cũng vậy
+        Campaign ranNow = new Campaign();
+        ranNow.setStatus(CampaignStatus.CANCELLED);
+        ranNow.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
+        ranNow.addHistory("owner", "APPROVE", null);
+        ranNow.addHistory("owner", "CANCEL", null);
+        assertThat(CampaignService.deletable(ranNow)).isFalse();
+        Campaign started = new Campaign();
+        started.setStatus(CampaignStatus.CANCELLED);
+        started.addHistory(CampaignService.SYSTEM_ACTOR, "START", null);
+        assertThat(CampaignService.deletable(started)).isFalse();
+
+        Campaign done = new Campaign();
+        done.setStatus(CampaignStatus.COMPLETED);
+        assertThat(CampaignService.deletable(done)).isFalse();
+
+        service.delete(5L, 1L, "owner");
+        verify(repo).delete(c);
+    }
+
+    @Test
+    @DisplayName("Duyệt chiến dịch đã quá endAt ⇒ 409 CAMPAIGN_LOCKED (expired) và chuyển ngay sang Đã huỷ do system (SRS 2.4.2)")
+    void approveExpired() {
+        Campaign c = stored(CampaignStatus.PENDING_APPROVAL);
+        c.setEndAt(Instant.now().minusSeconds(60));
+        assertThatThrownBy(() -> service.approve(5L, 1L, "owner", false)).isInstanceOfSatisfying(UniCampaignException.class, e -> {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.CAMPAIGN_LOCKED);
+            assertThat(e.getMessageKey()).isEqualTo("error.CAMPAIGN_LOCKED.expired");
+        });
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+        CampaignJson.HistoryEntry last = c.getHistory().get(c.getHistory().size() - 1);
+        assertThat(last.action()).isEqualTo("CANCEL");
+        assertThat(last.actor()).isEqualTo("system");
+    }
+
+    @Test
+    @DisplayName("Tiếp tục chiến dịch Tạm dừng đã hết lịch ⇒ 409 CAMPAIGN_LOCKED (resumeExpired) và chuyển ngay sang Hoàn thành; "
+            + "còn lịch thì chạy lại (SRS 2.4.2)")
+    void resumeExpired() {
+        Campaign live = stored(CampaignStatus.PAUSED);
+        live.setEndAt(Instant.now().plusSeconds(3600));
+        service.resume(5L, 1L, "owner");
+        assertThat(live.getStatus()).isEqualTo(CampaignStatus.RUNNING);
+
+        Campaign c = stored(CampaignStatus.PAUSED);
+        c.setEndAt(Instant.now().minusSeconds(60));
+        assertThatThrownBy(() -> service.resume(5L, 1L, "owner")).isInstanceOfSatisfying(UniCampaignException.class, e -> {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.CAMPAIGN_LOCKED);
+            assertThat(e.getMessageKey()).isEqualTo("error.CAMPAIGN_LOCKED.resumeExpired");
+        });
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        CampaignJson.HistoryEntry last = c.getHistory().get(c.getHistory().size() - 1);
+        assertThat(last.action()).isEqualTo("COMPLETE");
+        assertThat(last.actor()).isEqualTo("system");
+    }
+
+    @Test
+    @DisplayName("Vòng đời theo giờ: SCHEDULED tới giờ → RUNNING; RUNNING / PAUSED quá hạn → COMPLETED; "
+            + "chờ duyệt quá hạn → CANCELLED (actor system)")
     void advanceByTime() {
         Campaign s = new Campaign();
         s.setStatus(CampaignStatus.SCHEDULED);
         Campaign r = new Campaign();
         r.setStatus(CampaignStatus.RUNNING);
+        Campaign p = new Campaign();
+        p.setStatus(CampaignStatus.PAUSED);
+        Campaign pending = new Campaign();
+        pending.setStatus(CampaignStatus.PENDING_APPROVAL);
         when(repo.findDueToStart(org.mockito.ArgumentMatchers.eq(CampaignStatus.SCHEDULED), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(s));
-        when(repo.findDueToEnd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(r));
-        assertThat(service.advanceByTime(Instant.now())).isEqualTo(2);
+        when(repo.findDueToEnd(org.mockito.ArgumentMatchers.eq(java.util.EnumSet.of(CampaignStatus.RUNNING, CampaignStatus.PAUSED)),
+                org.mockito.ArgumentMatchers.any())).thenReturn(List.of(r, p));
+        when(repo.findDueToEnd(org.mockito.ArgumentMatchers.eq(java.util.EnumSet.of(CampaignStatus.PENDING_APPROVAL)),
+                org.mockito.ArgumentMatchers.any())).thenReturn(List.of(pending));
+        assertThat(service.advanceByTime(Instant.now())).isEqualTo(4);
         assertThat(s.getStatus()).isEqualTo(CampaignStatus.RUNNING);
         assertThat(r.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
         assertThat(r.getHistory().get(0).actor()).isEqualTo(CampaignService.SYSTEM_ACTOR);
+        assertThat(p.getStatus()).as("tạm dừng mà hết lịch chạy").isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(p.getHistory().get(0).action()).isEqualTo("COMPLETE");
+        assertThat(pending.getStatus()).as("chờ duyệt mà hết hạn").isEqualTo(CampaignStatus.CANCELLED);
+        assertThat(pending.getHistory().get(0).actor()).isEqualTo(CampaignService.SYSTEM_ACTOR);
+        assertThat(pending.getHistory().get(0).action()).isEqualTo("CANCEL");
+        assertThat(CampaignService.deletable(pending)).as("chưa từng chạy").isTrue();
     }
 
     @Test

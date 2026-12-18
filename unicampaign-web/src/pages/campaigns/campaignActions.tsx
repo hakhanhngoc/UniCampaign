@@ -13,7 +13,7 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 export const EDITABLE: CampaignStatus[] = ['DRAFT', 'REJECTED']
 
 /** Các thao tác hợp lệ theo trạng thái (máy trạng thái chiến dịch). */
-export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'>) {
+export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable'>) {
   const { t } = useTranslation()
   const can = useCan()
   const cmd = useCampaignCommand()
@@ -48,7 +48,8 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
     resume: s === 'PAUSED' && can('CAMPAIGN_UPDATE'),
     cancel: ['SCHEDULED', 'RUNNING', 'PAUSED', 'PENDING_APPROVAL'].includes(s) && can('CAMPAIGN_UPDATE'),
     duplicate: can('CAMPAIGN_CREATE'),
-    remove: ['DRAFT', 'REJECTED', 'CANCELLED'].includes(s) && can('CAMPAIGN_DELETE'),
+    // Chỉ xoá chiến dịch chưa từng chạy — BE tính cờ deletable (Nháp / Bị từ chối / Đã huỷ khi chưa chạy lần nào)
+    remove: c.deletable && can('CAMPAIGN_DELETE'),
   }
 
   const dialogs = (
@@ -60,6 +61,7 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
         title={t('campaign.ops.cancelTitle')}
         description={t('campaign.ops.cancelDesc', { name: c.name })}
         confirmLabel={t('campaign.ops.cancel')}
+        cancelLabel={t('common.close')}
         loading={cmd.isPending}
         onConfirm={() => {
           run('cancel')
@@ -91,23 +93,39 @@ export function useCampaignOps(c: Pick<CampaignSummary, 'id' | 'name' | 'status'
   return { ops, run, setConfirm, dialogs, pending: cmd.isPending }
 }
 
-export function CampaignRowMenu({ c }: { c: CampaignSummary }) {
+/**
+ * Menu ⋯ thao tác vòng đời (SRS UniCampaign UC-07/UC-08, dòng 523, 572): cùng một menu ở cuối mỗi dòng danh sách và ở góc
+ * phải header trang chi tiết. Thứ tự theo SRS: Chỉnh sửa, Gửi duyệt, Tạm dừng, Tiếp tục, Nhân bản, Huỷ chiến dịch, Xoá
+ * (dòng danh sách có thêm "Xem chi tiết" ở đầu). Mục nào hiện vẫn theo quyền + trạng thái (`useCampaignOps`).
+ */
+export function CampaignMenu({ c, placement = 'row' }: { c: Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable'>; placement?: 'row' | 'header' }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { ops, run, setConfirm, dialogs } = useCampaignOps(c)
+  const { ops, run, setConfirm, dialogs, pending } = useCampaignOps(c)
+  const row = placement === 'row'
+  // Header không có mục "Xem chi tiết" — không còn thao tác nào thì ẩn luôn nút
+  if (!row && !Object.values(ops).some(Boolean)) return null
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={t('common.actions')} onClick={(e) => e.stopPropagation()}>
-            <MoreHorizontal />
-          </Button>
+          {row ? (
+            <Button variant="ghost" size="icon-sm" aria-label={t('common.actions')} onClick={(e) => e.stopPropagation()}>
+              <MoreHorizontal />
+            </Button>
+          ) : (
+            <Button variant="outline" size="icon" aria-label={t('common.actions')} disabled={pending}>
+              <MoreHorizontal />
+            </Button>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          <DropdownMenuItem onSelect={() => navigate(`/campaigns/${c.id}`)}>
-            <Eye />
-            {t('common.view')}
-          </DropdownMenuItem>
+          {row && (
+            <DropdownMenuItem onSelect={() => navigate(`/campaigns/${c.id}`)}>
+              <Eye />
+              {t('common.view')}
+            </DropdownMenuItem>
+          )}
           {ops.edit && (
             <DropdownMenuItem onSelect={() => navigate(`/campaigns/${c.id}/edit`)}>
               <Pencil />

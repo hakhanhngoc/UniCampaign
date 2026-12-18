@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Calculator, Code, FileDown, FileSpreadsheet, Filter, UploadCloud } from 'lucide-react'
 import { errorMessage } from '@/api/client'
-import type { SegmentCondition } from '@/api/types'
+import type { Segment, SegmentCondition } from '@/api/types'
 import {
   downloadSegmentTemplate,
   useCreateSegment,
@@ -53,8 +53,15 @@ export function CreateSegmentDialog({ open, onOpenChange }: { open: boolean; onO
     if (tab === 'FILE' && !file) return setErr(t('segment.fileRequired'))
     const action = tab === 'QUERY' ? t('notify.action.segmentCreate') : t('notify.action.segmentImport')
     const handlers = {
-      onSuccess: () => {
-        notifyOk(action, t('segment.created', { name: name.trim() }))
+      onSuccess: (seg: Segment) => {
+        // Import tệp FILE: kèm thống kê hợp lệ / trùng / lỗi (yêu cầu bổ sung 18/12/2026, mục 16)
+        const st = seg.importStats
+        notifyOk(
+          action,
+          st
+            ? t('segment.importSummary', { name: seg.name, total: fmtNumber(st.totalRows), valid: fmtNumber(st.valid), duplicate: fmtNumber(st.duplicate), invalid: fmtNumber(st.invalid) })
+            : t('segment.created', { name: name.trim() }),
+        )
         onOpenChange(false)
       },
       onError: (e: unknown) => {

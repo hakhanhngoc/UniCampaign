@@ -37,6 +37,12 @@ public enum ErrorCode {
     CANNOT_CHANGE_SELF(400),
     CANNOT_REMOVE_OWNER(400),
     CANNOT_REMOVE_SELF(400),
+    /** Tài khoản đang bị khoá — không thêm vào workspace / không gán làm OWNER. */
+    MEMBER_USER_LOCKED(409),
+    /** Email / SĐT khớp nhiều tài khoản — phải nhập username để chọn đúng người. */
+    MEMBER_IDENTIFIER_AMBIGUOUS(409),
+    /** Không hạ vai trò OWNER cuối cùng (đang ACTIVE) của workspace. */
+    LAST_OWNER(409),
 
     // ===== Auth / user (contract §3, §6) =====
     USERNAME_DUPLICATE(409),

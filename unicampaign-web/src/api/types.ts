@@ -258,6 +258,8 @@ export interface CampaignSummary {
   openRate: number
   conversionRate: number
   uplift: number | null
+  /** Xoá được: Nháp / Bị từ chối / Đã huỷ khi chưa từng chạy (BE quyết định). */
+  deletable: boolean
 }
 
 export interface CampaignAction {
@@ -362,6 +364,7 @@ export type CampaignInput = Omit<
   | 'openRate'
   | 'conversionRate'
   | 'uplift'
+  | 'deletable'
   | 'rejectReason'
   | 'history'
   | 'groupName'
@@ -457,6 +460,16 @@ export interface Segment {
   createdAt: string
   createdBy: string
   updatedAt: string | null
+  /** Lý do khi status = FAILED (dựng tệp QUERY thất bại). */
+  errorMessage?: string
+  /** Kết quả import tệp FILE (vắng với tệp QUERY / tệp import trước V13): totalRows = valid + duplicate + invalid. */
+  importStats?: SegmentImportStats
+}
+export interface SegmentImportStats {
+  totalRows: number
+  valid: number
+  duplicate: number
+  invalid: number
 }
 export interface SegmentAttribute {
   field: string

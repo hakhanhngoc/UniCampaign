@@ -45,7 +45,8 @@
   "errors": {
     "network": "Cannot reach the server. Check your network or the backend.",
     "timeout": "The server took too long to respond, please retry.",
-    "http": "The server returned an unexpected error (HTTP {{status}})."
+    "http": "The server returned an unexpected error (HTTP {{status}}).",
+    "workspaceRevoked": "You no longer have access to workspace “{{name}}”."
   },
   "table": {
     "no": "No.",
@@ -322,7 +323,8 @@
     "confirmPw": "Confirm new password",
     "pwHint": "At least 8 characters.",
     "pwTooShort": "The new password must be at least 8 characters.",
-    "pwMismatch": "Passwords do not match."
+    "pwMismatch": "Passwords do not match.",
+    "pwChanged": "Password changed"
   },
   "dashboard": {
     "morning": "Good morning",
@@ -718,7 +720,17 @@
     "members": "Customer list",
     "phone": "Subscriber number",
     "notReady": "Audience not ready",
-    "notReadyDesc": "Still processing, or building failed.",
+    "notReadyDesc": "The file is still being processed. Please check back later.",
+    "failedTitle": "Build failed",
+    "failedReason": "Failure reason",
+    "failedDesc": "This audience has no customer list. See the failure reason under Audience info.",
+    "failedNoReason": "No failure reason was recorded.",
+    "importStats": "Import result",
+    "importRows": "Total rows",
+    "importValid": "Valid",
+    "importDuplicate": "Duplicate",
+    "importInvalid": "Invalid",
+    "importSummary": "“{{name}}”: {{total}} rows — {{valid}} valid, {{duplicate}} duplicate, {{invalid}} invalid",
     "downloadTemplate": "Download template",
     "viewSql": "View SQL",
     "sqlTitle": "SQL statement",

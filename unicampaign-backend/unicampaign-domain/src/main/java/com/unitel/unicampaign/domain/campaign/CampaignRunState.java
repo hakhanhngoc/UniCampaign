@@ -50,6 +50,37 @@ public final class CampaignRunState {
         };
     }
 
+    /**
+     * Chiến dịch đã từng chạy (RUNNING ít nhất một lần): đang chạy / tạm dừng / hoàn thành, hoặc lịch sử có
+     * {@code START} / {@code RESUME} / {@code PAUSE} / {@code COMPLETE}, hoặc {@code APPROVE} chạy ngay. Dùng cho quy tắc
+     * "chỉ xoá chiến dịch chưa từng chạy" — chiến dịch huỷ khi còn chờ duyệt / mới lên lịch vẫn là chưa chạy.
+     */
+    public static boolean hasEverRun(Campaign c) {
+        CampaignStatus s = c.getStatus();
+        if (s == CampaignStatus.RUNNING || s == CampaignStatus.PAUSED || s == CampaignStatus.COMPLETED) {
+            return true;
+        }
+        for (HistoryEntry h : c.getHistory()) {
+            if (h == null || h.action() == null) {
+                continue;
+            }
+            switch (h.action()) {
+                case "START", "RESUME", "PAUSE", "COMPLETE" -> {
+                    return true;
+                }
+                case "APPROVE" -> {
+                    Instant at = parse(h.at());
+                    if (at != null && startsImmediately(c, at)) {
+                        return true;
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        return false;
+    }
+
     /** Chờ duyệt tại T: mục trạng thái mới nhất có {@code at ≤ T} là {@code SUBMIT} (dashboard chọn ngày trong quá khứ). */
     public static boolean wasPendingAt(Campaign c, Instant t) {
         HistoryEntry last = lastStateEntry(c, t);

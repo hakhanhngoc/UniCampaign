@@ -12,6 +12,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel,
   destructive,
   loading,
   onConfirm,
@@ -22,6 +23,8 @@ export function ConfirmDialog({
   title: React.ReactNode
   description?: React.ReactNode
   confirmLabel?: string
+  /** Nhãn nút đóng — mặc định "Huỷ"; dùng "Đóng" khi chính thao tác xác nhận là huỷ (vd Huỷ chiến dịch). */
+  cancelLabel?: string
   destructive?: boolean
   loading?: boolean
   onConfirm: () => void
@@ -45,7 +48,7 @@ export function ConfirmDialog({
         {children}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-            {t('common.cancel')}
+            {cancelLabel ?? t('common.cancel')}
           </Button>
           <Button variant={destructive ? 'destructive' : 'default'} loading={loading} onClick={onConfirm}>
             {confirmLabel ?? t('common.confirm')}

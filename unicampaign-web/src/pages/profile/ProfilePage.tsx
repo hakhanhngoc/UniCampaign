@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { initials } from '@/lib/utils'
 import { fmtDateTime } from '@/lib/format'
-import { notifyFail, notifyOk } from '@/lib/notify'
+import { toast } from 'sonner'
+import { notifyFail } from '@/lib/notify'
 
 export default function ProfilePage() {
   const { t } = useTranslation()
@@ -30,7 +31,8 @@ export default function ProfilePage() {
       { oldPassword: form.oldPassword, newPassword: form.newPassword },
       {
         onSuccess: () => {
-          notifyOk(t('notify.action.passwordChange'))
+          // SRS UniCampaign UC-03 (dòng 278, 291): câu thông báo đúng là "Đã đổi mật khẩu" — ngoại lệ của quy ước notifyOk
+          toast.success(t('profile.pwChanged'))
           setForm({ oldPassword: '', newPassword: '', confirm: '' })
         },
         onError: (e2) => {
@@ -83,16 +85,16 @@ export default function ProfilePage() {
           <CardContent>
             <form onSubmit={submit} className="grid max-w-md gap-4">
               <Field label={t('profile.oldPw')} required htmlFor="old">
-                <Input id="old" type="password" autoComplete="current-password" value={form.oldPassword} onChange={(e) => setForm({ ...form, oldPassword: e.target.value })} />
+                <Input id="old" type="password" autoComplete="current-password" maxLength={100} value={form.oldPassword} onChange={(e) => setForm({ ...form, oldPassword: e.target.value })} />
               </Field>
               <Field label={t('profile.newPw')} required htmlFor="new" hint={t('profile.pwHint')}>
-                <Input id="new" type="password" autoComplete="new-password" value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} />
+                <Input id="new" type="password" autoComplete="new-password" maxLength={100} value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} />
               </Field>
               <Field label={t('profile.confirmPw')} required htmlFor="confirm" error={err}>
-                <Input id="confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} />
+                <Input id="confirm" type="password" autoComplete="new-password" maxLength={100} value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} />
               </Field>
               <div>
-                <Button type="submit" loading={change.isPending} disabled={!form.oldPassword || !form.newPassword}>
+                <Button type="submit" loading={change.isPending} disabled={!form.oldPassword || !form.newPassword || !form.confirm}>
                   {t('profile.changePw')}
                 </Button>
               </div>

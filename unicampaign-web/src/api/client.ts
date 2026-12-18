@@ -32,6 +32,13 @@ http.interceptors.request.use((config) => {
   return config
 })
 
+/**
+ * 403 trên request mang X-Workspace-Id: workspace đang mở có thể vừa bị gỡ / bị khoá với người dùng này. Phát sự kiện để
+ * RequireAuth tải lại /me ngay (không chờ staleTime 5 phút) rồi chuyển trang nếu workspace không còn hợp lệ.
+ */
+export const WORKSPACE_FORBIDDEN_EVENT = 'unicampaign:workspace-forbidden'
+let lastForbiddenAt = 0
+
 // ── Refresh token: 1 request refresh dùng chung cho mọi request 401 TOKEN_EXPIRED đồng thời ──
 let refreshing: Promise<string | null> | null = null
 
@@ -74,6 +81,11 @@ http.interceptors.response.use(
         }
       }
       forceLogout()
+    }
+
+    if (status === 403 && original?.headers?.['X-Workspace-Id'] && Date.now() - lastForbiddenAt > 5_000) {
+      lastForbiddenAt = Date.now()
+      window.dispatchEvent(new Event(WORKSPACE_FORBIDDEN_EVENT))
     }
 
     if (body && typeof body === 'object' && 'success' in body) {

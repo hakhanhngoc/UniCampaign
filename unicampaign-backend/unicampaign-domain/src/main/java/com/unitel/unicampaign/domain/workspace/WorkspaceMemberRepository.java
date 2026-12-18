@@ -20,6 +20,8 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     long countByWorkspaceIdAndStatus(Long workspaceId, MemberStatus status);
 
+    long countByWorkspaceIdAndRoleAndStatus(Long workspaceId, MemberRole role, MemberStatus status);
+
     /**
      * Vai trò của user trong workspace, chỉ khi thành viên ACTIVE và workspace ACTIVE
      * (workspace LOCKED → coi như không có quyền, trừ SUPER_ADMIN).

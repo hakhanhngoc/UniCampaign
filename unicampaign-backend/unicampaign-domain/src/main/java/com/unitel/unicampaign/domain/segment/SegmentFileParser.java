@@ -50,6 +50,11 @@ public final class SegmentFileParser {
     }
 
     public record ParseResult(List<String> isdns, int totalRows, int invalidRows) {
+
+        /** Dòng có số hợp lệ nhưng trùng một dòng trước đó (chỉ tính một lần). */
+        public int duplicateRows() {
+            return totalRows - invalidRows - isdns.size();
+        }
     }
 
     public static ParseResult parse(InputStream in, String fileName) throws IOException {

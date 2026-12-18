@@ -98,10 +98,13 @@ public class SegmentService {
         Segment s = newSegment(workspaceId, n, description, SegmentType.FILE, SegmentSource.FILE, SegmentStatus.READY, actor);
         s.setFileName(Texts.trimToNull(fileName));
         s.setTotalUsers(r.isdns().size());
+        s.setImportTotalRows(r.totalRows());
+        s.setImportInvalidRows(r.invalidRows());
+        s.setImportDuplicateRows(r.duplicateRows());
         Segment saved = repo.saveAndFlush(s);                 // có ID và dòng cha trước khi nạp thành viên (FK)
         members.insertAll(saved.getId(), r.isdns());
-        log.info("[SEGMENT] {} import tệp #{} '{}' từ {}: {} thuê bao, {} dòng không hợp lệ", actor, saved.getId(), n,
-                fileName, r.isdns().size(), r.invalidRows());
+        log.info("[SEGMENT] {} import tệp #{} '{}' từ {}: {} dòng, {} thuê bao hợp lệ, {} trùng, {} không hợp lệ", actor,
+                saved.getId(), n, fileName, r.totalRows(), r.isdns().size(), r.duplicateRows(), r.invalidRows());
         return saved;
     }
 

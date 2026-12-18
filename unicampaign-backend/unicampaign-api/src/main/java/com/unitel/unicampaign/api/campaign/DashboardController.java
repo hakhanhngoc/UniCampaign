@@ -26,7 +26,7 @@ import java.util.List;
 
 /**
  * Tổng quan workspace (REPORT_VIEW) theo khoảng ngày {@code from..to} ({@code yyyy-MM-dd}, giờ Lào, tính cả hai đầu,
- * tối đa 365 ngày). Không gửi {@code from}/{@code to} ⇒ dùng {@code periodDays}/{@code days} ngày gần nhất (tham số cũ).
+ * tối đa 90 ngày). Không gửi {@code from}/{@code to} ⇒ dùng {@code periodDays}/{@code days} ngày gần nhất (tham số cũ).
  * Số liệu gửi tin = 0 cho tới khi có engine gửi tin (đợt 3).
  */
 @RestController

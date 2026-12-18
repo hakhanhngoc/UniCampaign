@@ -37,13 +37,29 @@ public final class SegmentDtos {
     public record SegmentDto(Long id, String name, String description, SegmentType type, SegmentSource source,
                              SegmentStatus status, long totalUsers, String fileName, List<SegmentCondition> conditions,
                              long referencedBy, OffsetDateTime createdAt, String createdBy, OffsetDateTime updatedAt,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) String errorMessage) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) String errorMessage,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) ImportStatsDto importStats) {
 
         public static SegmentDto from(Segment s, long referencedBy) {
             return new SegmentDto(s.getId(), s.getName(), s.getDescription(), s.getType(), s.getSource(), s.getStatus(),
                     s.getTotalUsers(), s.getFileName(), s.getConditions() == null ? List.of() : s.getConditions(),
                     referencedBy, Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()),
-                    s.getErrorMessage());
+                    s.getErrorMessage(), ImportStatsDto.of(s));
+        }
+    }
+
+    /**
+     * Kết quả import tệp FILE: totalRows = valid + duplicate + invalid. Vắng mặt với tệp QUERY và tệp import trước V13.
+     */
+    public record ImportStatsDto(int totalRows, long valid, int duplicate, int invalid) {
+
+        static ImportStatsDto of(Segment s) {
+            if (s.getImportTotalRows() == null) {
+                return null;
+            }
+            return new ImportStatsDto(s.getImportTotalRows(), s.getTotalUsers(),
+                    s.getImportDuplicateRows() == null ? 0 : s.getImportDuplicateRows(),
+                    s.getImportInvalidRows() == null ? 0 : s.getImportInvalidRows());
         }
     }
 

@@ -109,6 +109,7 @@ public class WorkspaceService {
         AppUser owner = userRepo.findByUsername(Texts.normalizeUsername(ownerUsername))
                 .orElseThrow(() -> new UniCampaignException(ErrorCode.USER_NOT_FOUND,
                         "Không tìm thấy người dùng: " + ownerUsername, ownerUsername));
+        MemberService.requireNotLocked(owner);
         Instant now = Instant.now();
         Workspace w = new Workspace();
         w.setCode(normalizedCode);

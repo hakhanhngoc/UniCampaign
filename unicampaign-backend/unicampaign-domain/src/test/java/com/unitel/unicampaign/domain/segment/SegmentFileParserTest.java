@@ -55,6 +55,7 @@ class SegmentFileParserTest {
         assertThat(r.isdns()).containsExactly("8562055551234");
         assertThat(r.totalRows()).isEqualTo(3);
         assertThat(r.invalidRows()).isEqualTo(1);
+        assertThat(r.duplicateRows()).as("B trùng A sau chuẩn hoá").isEqualTo(1);
     }
 
     @Test

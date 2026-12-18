@@ -16,7 +16,7 @@ import { Select } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtTime } from '@/lib/format'
-import { CampaignRowMenu } from './campaignActions'
+import { CampaignMenu } from './campaignActions'
 
 const STATUSES: CampaignStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED']
 
@@ -209,7 +209,7 @@ export default function CampaignsPage() {
           <span className="text-xs whitespace-nowrap text-muted-foreground">{t('campaign.estCost', { v: fmtCompact(c.expectedCost) })}</span>
         ),
     },
-    { key: 'menu', header: '', width: '64px', cell: (c) => <CampaignRowMenu c={c} /> },
+    { key: 'menu', header: '', width: '64px', cell: (c) => <CampaignMenu c={c} /> },
   ]
 
   return (

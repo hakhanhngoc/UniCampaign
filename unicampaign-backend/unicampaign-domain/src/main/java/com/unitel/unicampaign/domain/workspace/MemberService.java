@@ -40,7 +40,8 @@ public class MemberService {
 
     /**
      * Thêm thành viên theo username / email / SĐT. User đã ACTIVE → 409 MEMBER_DUPLICATE;
-     * user từng bị gỡ (REVOKED) → kích hoạt lại với vai trò mới.
+     * user từng bị gỡ (REVOKED) → kích hoạt lại với vai trò mới. Tài khoản đang bị khoá → 409 MEMBER_USER_LOCKED;
+     * email / SĐT khớp nhiều tài khoản → 409 MEMBER_IDENTIFIER_AMBIGUOUS (yêu cầu bổ sung 18/12/2026, mục 18).
      */
     @Transactional
     public WorkspaceMember add(AuthUser actor, long workspaceId, String identifier, MemberRole role) {
@@ -49,6 +50,7 @@ public class MemberService {
 
         AppUser user = findUserByIdentifier(identifier).orElseThrow(() -> new UniCampaignException(
                 ErrorCode.USER_NOT_FOUND, "Không tìm thấy người dùng: " + identifier, identifier));
+        requireNotLocked(user);
 
         Instant now = Instant.now();
         Optional<WorkspaceMember> existing = memberRepo.findByWorkspaceIdAndUser_Id(workspaceId, user.getId());
@@ -83,6 +85,11 @@ public class MemberService {
         WorkspaceMember m = requireActiveMember(workspaceId, memberId);
         MemberRules.checkChangeRole(actor.id(), actorRole(actor, workspaceId),
                 m.getUser().getId(), m.getRole(), newRole);
+        if (m.getRole() == MemberRole.OWNER && newRole != MemberRole.OWNER
+                && memberRepo.countByWorkspaceIdAndRoleAndStatus(workspaceId, MemberRole.OWNER, MemberStatus.ACTIVE) <= 1) {
+            throw new UniCampaignException(ErrorCode.LAST_OWNER,
+                    "Không thể hạ vai trò của chủ sở hữu (OWNER) cuối cùng của workspace");
+        }
         if (m.getRole() != newRole) {
             log.info("[MEMBER] {} đổi vai trò {} trong workspace {}: {} → {}", actor.username(),
                     m.getUser().getUsername(), workspaceId, m.getRole(), newRole);
@@ -118,7 +125,18 @@ public class MemberService {
                 .orElse(null);
     }
 
-    /** identifier = username, hoặc email (không phân biệt hoa thường), hoặc SĐT — theo thứ tự đó. */
+    /** Tài khoản đang bị khoá thì không thêm vào workspace / không gán làm OWNER → 409 MEMBER_USER_LOCKED. */
+    static void requireNotLocked(AppUser user) {
+        if (!user.isActive()) {
+            throw new UniCampaignException(ErrorCode.MEMBER_USER_LOCKED,
+                    "Tài khoản " + user.getUsername() + " đang bị khoá, không thể thêm vào workspace", user.getUsername());
+        }
+    }
+
+    /**
+     * identifier = username, hoặc email (không phân biệt hoa thường), hoặc SĐT — theo thứ tự đó. Email / SĐT không
+     * unique: khớp nhiều tài khoản thì không tự chọn mà báo 409 MEMBER_IDENTIFIER_AMBIGUOUS để người dùng nhập username.
+     */
     Optional<AppUser> findUserByIdentifier(String identifier) {
         String id = Texts.trimToNull(identifier);
         if (id == null) {
@@ -130,10 +148,18 @@ public class MemberService {
         }
         List<AppUser> byEmail = userRepo.findByEmailLower(id.toLowerCase(java.util.Locale.ROOT));
         if (!byEmail.isEmpty()) {
-            return Optional.of(byEmail.get(0));
+            return Optional.of(single(byEmail, id));
         }
         List<AppUser> byPhone = userRepo.findByPhoneOrderByIdAsc(id);
-        return byPhone.isEmpty() ? Optional.empty() : Optional.of(byPhone.get(0));
+        return byPhone.isEmpty() ? Optional.empty() : Optional.of(single(byPhone, id));
+    }
+
+    private static AppUser single(List<AppUser> matches, String identifier) {
+        if (matches.size() > 1) {
+            throw new UniCampaignException(ErrorCode.MEMBER_IDENTIFIER_AMBIGUOUS,
+                    "Có nhiều tài khoản khớp " + identifier + ", vui lòng nhập tên đăng nhập", identifier);
+        }
+        return matches.get(0);
     }
 
     private WorkspaceMember requireActiveMember(long workspaceId, long memberId) {

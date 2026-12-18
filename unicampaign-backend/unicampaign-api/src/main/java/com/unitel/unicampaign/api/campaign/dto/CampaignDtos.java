@@ -1,6 +1,7 @@
 package com.unitel.unicampaign.api.campaign.dto;
 
 import com.unitel.unicampaign.domain.campaign.Campaign;
+import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignCommand;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
@@ -39,7 +40,8 @@ public final class CampaignDtos {
                                      CampaignStatus status, Long groupId, String groupName, Long segmentId,
                                      String segmentName, long targetCount, List<Channel> channels, OffsetDateTime startAt,
                                      OffsetDateTime endAt, OffsetDateTime createdAt, String createdBy, BigDecimal expectedCost,
-                                     double sentRate, double openRate, double conversionRate, Double uplift) {
+                                     double sentRate, double openRate, double conversionRate, Double uplift,
+                                     boolean deletable) {
 
         public static CampaignSummaryDto from(Campaign c) {
             return new CampaignSummaryDto(c.getId(), c.getCode(), c.getName(), c.getMode(), c.getType(), c.getStatus(),
@@ -47,7 +49,7 @@ public final class CampaignDtos {
                     c.getSegment() == null ? null : c.getSegment().getId(),
                     c.getSegment() == null ? null : c.getSegment().getName(), c.getTargetCount(), c.getChannels(),
                     Times.toOffset(c.getStartAt()), Times.toOffset(c.getEndAt()), Times.toOffset(c.getCreatedAt()),
-                    c.getCreatedBy(), money(c.getExpectedCost()), 0, 0, 0, null);
+                    c.getCreatedBy(), money(c.getExpectedCost()), 0, 0, 0, null, CampaignService.deletable(c));
         }
     }
 
@@ -59,7 +61,7 @@ public final class CampaignDtos {
                                     String segmentName, long targetCount, List<Channel> channels, OffsetDateTime startAt,
                                     OffsetDateTime endAt, OffsetDateTime createdAt, String createdBy, BigDecimal expectedCost,
                                     double sentRate, double openRate, double conversionRate, Double uplift,
-                                    String description, Language language, List<String> testIsdns,
+                                    boolean deletable, String description, Language language, List<String> testIsdns,
                                     List<ActionGroup> actionGroups, CampaignSchedule schedule, CampaignGoal goal,
                                     BudgetDto budget, String rejectReason, List<HistoryEntry> history,
                                     Integer testLimit, String eventTemplate) {
@@ -69,7 +71,7 @@ public final class CampaignDtos {
             return new CampaignDetailDto(s.id(), s.code(), s.name(), s.mode(), s.type(), s.status(), s.groupId(),
                     s.groupName(), s.segmentId(), s.segmentName(), s.targetCount(), s.channels(), s.startAt(), s.endAt(),
                     s.createdAt(), s.createdBy(), s.expectedCost(), s.sentRate(), s.openRate(), s.conversionRate(),
-                    s.uplift(), c.getDescription(), c.getLanguage(), c.getTestIsdns(), c.getActionGroups(), c.getSchedule(),
+                    s.uplift(), s.deletable(), c.getDescription(), c.getLanguage(), c.getTestIsdns(), c.getActionGroups(), c.getSchedule(),
                     c.getGoal(), new BudgetDto(money(c.getBudgetExpected()), money(c.getBudgetMax())), c.getRejectReason(),
                     c.getHistory(), c.getTestLimit(), c.getEventTemplate());
         }

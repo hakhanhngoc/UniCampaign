@@ -29,8 +29,8 @@ function greetingKey() {
 
 const shortDate = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7)
 
-/** Mặc định 7 ngày gần nhất (tính cả hôm nay); BE nhận tối đa 365 ngày. */
-const MAX_DAYS = 365
+/** Mặc định 7 ngày gần nhất (tính cả hôm nay); chọn tối đa 90 ngày, BE kiểm cùng mức. */
+const MAX_DAYS = 90
 
 export default function DashboardPage() {
   const { t } = useTranslation()

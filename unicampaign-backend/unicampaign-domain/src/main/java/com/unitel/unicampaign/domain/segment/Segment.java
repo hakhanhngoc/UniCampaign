@@ -74,6 +74,16 @@ public class Segment {
     @Column(name = "ERROR_MESSAGE", length = 1000)
     private String errorMessage;
 
+    /** Thống kê import (chỉ tệp FILE import từ V13): tổng số dòng có dữ liệu / dòng không hợp lệ / dòng trùng. */
+    @Column(name = "IMPORT_TOTAL_ROWS")
+    private Integer importTotalRows;
+
+    @Column(name = "IMPORT_INVALID_ROWS")
+    private Integer importInvalidRows;
+
+    @Column(name = "IMPORT_DUPLICATE_ROWS")
+    private Integer importDuplicateRows;
+
     @Column(name = "CREATED_AT", nullable = false)
     private Instant createdAt;
 

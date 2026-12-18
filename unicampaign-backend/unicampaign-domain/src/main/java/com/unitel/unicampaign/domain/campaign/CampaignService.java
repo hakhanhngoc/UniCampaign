@@ -72,6 +72,8 @@ import java.util.stream.Collectors;
 public class CampaignService {
 
     public static final String SYSTEM_ACTOR = "system";
+    /** Ghi chú lịch sử khi job tự huỷ chiến dịch chờ duyệt đã hết hạn chạy. */
+    static final String EXPIRED_NOTE = "Hết thời gian chạy khi chưa được duyệt";
     /** Trần giới hạn số KH của chiến dịch Thử nghiệm ({@code testLimit} ∈ [1, TEST_MODE_LIMIT]). */
     static final long TEST_MODE_LIMIT = 1000;
     static final int MAX_NAME = 255;
@@ -175,12 +177,20 @@ public class CampaignService {
      * Thứ tự kiểm (QA DEV-010): tồn tại (404) → tự duyệt (403 SELF_APPROVAL_FORBIDDEN, trừ SUPER_ADMIN) → trạng thái
      * (409). Quyền CAMPAIGN_APPROVE đã kiểm ở controller.
      */
-    @Transactional
+    // noRollbackFor: chiến dịch quá hạn được chuyển trạng thái ngay rồi mới báo 409 — phải commit thay đổi đó.
+    // Mọi lỗi khác ném ra trước khi sửa bản ghi nên không commit gì thêm.
+    @Transactional(noRollbackFor = UniCampaignException.class)
     public Campaign approve(long workspaceId, long id, String actor, boolean superAdmin) {
         Campaign c = get(workspaceId, id);
         requireNotSelfReview(c, actor, superAdmin);
         requireStatus(c, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
         Instant now = Instant.now();
+        if (isExpired(c, now)) {
+            // SRS UniCampaign 2.4.2 / UC-09: quá endAt thì không cho duyệt và chuyển ngay sang Đã huỷ (không chờ job)
+            cancelExpiredPending(c);
+            throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.expired",
+                    "Chiến dịch đã quá thời gian kết thúc nên không thể duyệt; hệ thống đã chuyển sang Đã huỷ");
+        }
         boolean startsNow = c.getSchedule() == null || c.getSchedule().type() == ScheduleType.NOW
                 || c.getStartAt() == null || !c.getStartAt().isAfter(now);
         c.setStatus(startsNow ? CampaignStatus.RUNNING : CampaignStatus.SCHEDULED);
@@ -215,8 +225,16 @@ public class CampaignService {
         return move(workspaceId, id, EnumSet.of(CampaignStatus.RUNNING), CampaignStatus.PAUSED, "PAUSE", actor);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = UniCampaignException.class) // như approve: commit việc chuyển Hoàn thành
     public Campaign resume(long workspaceId, long id, String actor) {
+        Campaign c = get(workspaceId, id);
+        requireStatus(c, EnumSet.of(CampaignStatus.PAUSED));
+        if (isExpired(c, Instant.now())) {
+            // SRS UniCampaign 2.4.2 / UC-08: Tạm dừng đã hết lịch thì không cho Tiếp tục và chuyển ngay sang Hoàn thành
+            completeEnded(c);
+            throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.resumeExpired",
+                    "Chiến dịch đã hết lịch chạy nên không thể tiếp tục; hệ thống đã chuyển sang Hoàn thành");
+        }
         return move(workspaceId, id, EnumSet.of(CampaignStatus.PAUSED), CampaignStatus.RUNNING, "RESUME", actor);
     }
 
@@ -259,21 +277,47 @@ public class CampaignService {
         return saved;
     }
 
+    /**
+     * Chỉ xoá chiến dịch chưa từng chạy: Nháp / Bị từ chối / Đã huỷ khi chưa chạy lần nào (huỷ lúc chờ duyệt hoặc mới
+     * lên lịch). Chiến dịch đã chạy rồi bị huỷ thì giữ lại (yêu cầu bổ sung 18/12/2026, mục 2).
+     */
+    public static boolean deletable(Campaign c) {
+        return DELETABLE.contains(c.getStatus()) && !CampaignRunState.hasEverRun(c);
+    }
+
     @Transactional
     public Campaign delete(long workspaceId, long id, String actor) {
         Campaign c = get(workspaceId, id);
-        if (!DELETABLE.contains(c.getStatus())) {
-            throw new UniCampaignException(ErrorCode.CAMPAIGN_LOCKED, "Chỉ xoá được chiến dịch Nháp, Bị từ chối hoặc Đã huỷ");
+        if (!deletable(c)) {
+            throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.delete",
+                    "Chỉ xoá được chiến dịch chưa từng chạy");
         }
         repo.delete(c);
         log.info("[CAMPAIGN] {} xoá {}", actor, c.getCode());
         return c;
     }
 
-    /** SCHEDULED tới giờ → RUNNING; RUNNING/PAUSED hết hạn → COMPLETED. Gọi định kỳ bởi CampaignLifecycleJob. */
+    /** Đã qua thời gian kết thúc chạy ({@code endAt ≤ now}); chiến dịch không có endAt thì không bao giờ hết hạn. */
+    static boolean isExpired(Campaign c, Instant now) {
+        return c.getEndAt() != null && !c.getEndAt().isAfter(now);
+    }
+
+    /**
+     * Gọi định kỳ bởi CampaignLifecycleJob:
+     * <ul>
+     *   <li>SCHEDULED tới giờ → RUNNING;</li>
+     *   <li>RUNNING / PAUSED hết hạn → COMPLETED;</li>
+     *   <li>PENDING_APPROVAL hết hạn chạy mà chưa được duyệt → CANCELLED (yêu cầu bổ sung 18/12/2026, mục 2), lịch sử
+     *       ghi CANCEL do hệ thống kèm lý do.</li>
+     * </ul>
+     */
     @Transactional
     public int advanceByTime(Instant now) {
         int changed = 0;
+        for (Campaign c : repo.findDueToEnd(EnumSet.of(CampaignStatus.PENDING_APPROVAL), now)) {
+            cancelExpiredPending(c);
+            changed++;
+        }
         for (Campaign c : repo.findDueToStart(CampaignStatus.SCHEDULED, now)) {
             c.setStatus(CampaignStatus.RUNNING);
             c.addHistory(SYSTEM_ACTOR, "START", null);
@@ -281,15 +325,28 @@ public class CampaignService {
             changed++;
         }
         for (Campaign c : repo.findDueToEnd(EnumSet.of(CampaignStatus.RUNNING, CampaignStatus.PAUSED), now)) {
-            c.setStatus(CampaignStatus.COMPLETED);
-            c.addHistory(SYSTEM_ACTOR, "COMPLETE", null);
-            touch(c, SYSTEM_ACTOR);
+            completeEnded(c);
             changed++;
         }
         if (changed > 0) {
             log.info("[CAMPAIGN] vòng đời theo giờ: {} chiến dịch đổi trạng thái", changed);
         }
         return changed;
+    }
+
+    /** Chờ duyệt mà đã quá endAt → Đã huỷ do hệ thống (job, hoặc khi có người bấm Duyệt). */
+    private void cancelExpiredPending(Campaign c) {
+        c.setStatus(CampaignStatus.CANCELLED);
+        c.addHistory(SYSTEM_ACTOR, "CANCEL", EXPIRED_NOTE);
+        touch(c, SYSTEM_ACTOR);
+        log.info("[CAMPAIGN] {} hết hạn khi chưa được duyệt → CANCELLED", c.getCode());
+    }
+
+    /** Đang chạy / Tạm dừng đã quá endAt → Hoàn thành do hệ thống (job, hoặc khi có người bấm Tiếp tục). */
+    private void completeEnded(Campaign c) {
+        c.setStatus(CampaignStatus.COMPLETED);
+        c.addHistory(SYSTEM_ACTOR, "COMPLETE", null);
+        touch(c, SYSTEM_ACTOR);
     }
 
     // ───────────── nhóm ─────────────

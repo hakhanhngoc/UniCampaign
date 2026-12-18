@@ -90,7 +90,7 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("Khoảng trong quá khứ: đang chạy / chờ duyệt / tổng tính tại hết ngày to, không đếm trạng thái hiện tại")
+    @DisplayName("Khoảng trong quá khứ: đang chạy / chờ duyệt / tổng tính tại hết ngày to và so với đầu kỳ, không đếm trạng thái hiện tại")
     void pastRangeUsesEndOfPeriod() {
         Range r = Range.of(TODAY.minusDays(9), TODAY.minusDays(3), 7, TODAY);
         Instant start = r.start(), end = r.endExclusive();
@@ -103,11 +103,15 @@ class DashboardServiceTest {
         // chờ duyệt tại cuối kỳ: gửi duyệt 4 ngày trước ⇒ có; gửi 6 ngày trước rồi duyệt 5 ngày trước ⇒ không
         when(repo.findRunStateCandidates(5L, end, DashboardService.MAY_HAVE_BEEN_PENDING))
                 .thenReturn(List.of(withHistory("SUBMIT", daysAgo(4)), withHistory("SUBMIT", daysAgo(6), "APPROVE", daysAgo(5))));
+        // chờ duyệt tại đầu kỳ (đầu ngày hôm nay − 9 = cuối 7 ngày liền trước): 2 chiến dịch gửi duyệt 11–12 ngày trước, chưa duyệt
+        when(repo.findRunStateCandidates(5L, start, DashboardService.MAY_HAVE_BEEN_PENDING))
+                .thenReturn(List.of(withHistory("SUBMIT", daysAgo(12)), withHistory("SUBMIT", daysAgo(11))));
 
         DashboardService.Summary s = new DashboardService(repo).summary(5L, r);
 
         assertThat(s.runningCampaigns()).isEqualTo(new Metric(1, 1L, 0.0));
-        assertThat(s.pendingApprovals()).isEqualTo(new Metric(1, null, null));
+        assertThat(s.pendingApprovals()).isEqualTo(new Metric(1, 2L, -50.0));
+        assertThat(s.reachedCustomers()).isEqualTo(new Metric(0, 0L, null));
         assertThat(s.totalCampaigns()).isEqualTo(new Metric(9, 6L, 50.0));
         assertThat(s.periodDays()).isEqualTo(7);
         verify(repo, never()).countByWorkspaceIdAndStatus(anyLong(), any());
@@ -121,18 +125,22 @@ class DashboardServiceTest {
         assertThat(Range.of(TODAY.minusDays(2), null, 7, TODAY)).isEqualTo(new Range(TODAY.minusDays(2), TODAY));
         assertThat(Range.of(null, TODAY.minusDays(10), 7, TODAY)).isEqualTo(new Range(TODAY.minusDays(16), TODAY.minusDays(10)));
         assertThat(Range.of(TODAY, TODAY, 7, TODAY).days()).isEqualTo(1);
-        assertThat(Range.of(TODAY.minusDays(364), TODAY, 7, TODAY).days()).isEqualTo(365);
+        assertThat(Range.of(TODAY.minusDays(89), TODAY, 7, TODAY).days()).isEqualTo(90);
+        assertThat(Range.of(TODAY.minusDays(364), TODAY, 7, 365, TODAY).days()).isEqualTo(365);
     }
 
     @Test
-    @DisplayName("Range.of: from sau to hoặc dài quá 365 ngày ⇒ 400 INVALID_PARAM")
+    @DisplayName("Range.of: from sau to hoặc dài quá 90 ngày (tab Báo cáo: 365 ngày) ⇒ 400 INVALID_PARAM")
     void rangeValidation() {
         assertThatThrownBy(() -> Range.of(TODAY, TODAY.minusDays(1), 7, TODAY))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> {
                     assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_PARAM);
                     assertThat(e.getMessageKey()).isEqualTo("error.INVALID_PARAM.dateRange");
                 });
-        assertThatThrownBy(() -> Range.of(TODAY.minusDays(365), TODAY, 7, TODAY))
+        assertThatThrownBy(() -> Range.of(TODAY.minusDays(90), TODAY, 7, TODAY))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.INVALID_PARAM.dateRangeTooLong"));
+        assertThatThrownBy(() -> Range.of(TODAY.minusDays(365), TODAY, 7, 365, TODAY))
                 .isInstanceOfSatisfying(UniCampaignException.class,
                         e -> assertThat(e.getMessageKey()).isEqualTo("error.INVALID_PARAM.dateRangeTooLong"));
     }

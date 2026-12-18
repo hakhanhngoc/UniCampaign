@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
-import { Loader2, UsersRound } from 'lucide-react'
+import { AlertTriangle, Loader2, UsersRound } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { SegmentMember } from '@/api/types'
 import { useSegment, useSegmentMembers } from '@/features/campaign/api'
@@ -59,6 +59,32 @@ export default function SegmentDetailPage() {
                 <div className="mt-0.5">{v}</div>
               </div>
             ))}
+            {s.status === 'FAILED' && (
+              <div className="rounded-lg border border-danger/25 bg-danger-soft px-3 py-2">
+                <div className="text-xs font-medium text-danger">{t('segment.failedReason')}</div>
+                <div className="mt-0.5 break-words text-foreground/90">{s.errorMessage || t('segment.failedNoReason')}</div>
+              </div>
+            )}
+            {s.importStats && (
+              <div>
+                <div className="mb-1.5 text-xs text-muted-foreground">{t('segment.importStats')}</div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2">
+                  {(
+                    [
+                      [t('segment.importRows'), s.importStats.totalRows, ''],
+                      [t('segment.importValid'), s.importStats.valid, 'text-success'],
+                      [t('segment.importDuplicate'), s.importStats.duplicate, ''],
+                      [t('segment.importInvalid'), s.importStats.invalid, s.importStats.invalid > 0 ? 'text-danger' : ''],
+                    ] as const
+                  ).map(([k, n, tone]) => (
+                    <React.Fragment key={k}>
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className={`text-right font-medium tabular ${tone}`}>{fmtNumber(n)}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+              </div>
+            )}
             {s.conditions.length > 0 && (
               <div>
                 <div className="mb-2 text-xs text-muted-foreground">{t('segment.conditions')}</div>
@@ -76,9 +102,13 @@ export default function SegmentDetailPage() {
         </Card>
         <div>
           <h3 className="mb-3 text-[15px] font-semibold">{t('segment.members')}</h3>
-          {s.status !== 'READY' ? (
+          {s.status === 'FAILED' ? (
             <Card>
-              <EmptyState icon={<Loader2 className="animate-spin" />} title={t('segment.notReady')} description={t('segment.notReadyDesc')} />
+              <EmptyState icon={<AlertTriangle className="text-danger" />} title={t('segment.failedTitle')} description={t('segment.failedDesc')} />
+            </Card>
+          ) : s.status !== 'READY' ? (
+            <Card>
+              <EmptyState icon={s.status === 'BUILDING' ? <Loader2 className="animate-spin" /> : <UsersRound />} title={t('segment.notReady')} description={t('segment.notReadyDesc')} />
             </Card>
           ) : (
             <DataTable dense columns={columns} rows={members.data?.items} rowKey={(m) => m.recipientKey} loading={members.isLoading} error={members.isError ? errorMessage(members.error) : undefined} meta={members.data?.meta} onPageChange={setPage} />

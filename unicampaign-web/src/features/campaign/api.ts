@@ -129,14 +129,15 @@ export function useCampaignCommand() {
   return useMutation({
     mutationFn: ({ id, cmd }: { id: number; cmd: CampaignCommand }) =>
       request<CampaignDetail>({ url: `/campaigns/${id}/${cmd}`, method: 'POST' }),
-    onSuccess: inv,
+    // Cả khi lỗi: Tiếp tục chiến dịch đã hết lịch trả 409 nhưng BE đã chuyển nó sang Hoàn thành (SRS 2.4.2)
+    onSettled: inv,
   })
 }
 export function useDeleteCampaign() {
   const inv = useInvalidateCampaigns()
   return useMutation({
     mutationFn: (id: number) => request<null>({ url: `/campaigns/${id}`, method: 'DELETE' }),
-    onSuccess: inv,
+    onSettled: inv,
   })
 }
 export function useTestSend() {
@@ -164,7 +165,8 @@ export function useReviewCampaign() {
   return useMutation({
     mutationFn: ({ id, decision, reason }: { id: number; decision: 'approve' | 'reject'; reason?: string }) =>
       request<CampaignDetail>({ url: `/campaign-approvals/${id}/${decision}`, method: 'POST', data: { reason } }),
-    onSuccess: inv,
+    // Cả khi lỗi: duyệt chiến dịch quá hạn trả 409 nhưng BE đã chuyển nó sang Đã huỷ
+    onSettled: inv,
   })
 }
 

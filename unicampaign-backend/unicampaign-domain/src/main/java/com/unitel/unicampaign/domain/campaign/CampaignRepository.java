@@ -73,7 +73,7 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
     @Query("SELECT c FROM Campaign c WHERE c.status = :status AND c.startAt IS NOT NULL AND c.startAt <= :now")
     List<Campaign> findDueToStart(@Param("status") CampaignStatus status, @Param("now") Instant now);
 
-    /** Hết hạn: RUNNING/PAUSED có END_AT ≤ now. */
+    /** Hết hạn: trạng thái cho trước (RUNNING/PAUSED → hoàn thành, PENDING_APPROVAL → huỷ) có END_AT ≤ now. */
     @Query("SELECT c FROM Campaign c WHERE c.status IN :statuses AND c.endAt IS NOT NULL AND c.endAt <= :now")
     List<Campaign> findDueToEnd(@Param("statuses") Collection<CampaignStatus> statuses, @Param("now") Instant now);
 

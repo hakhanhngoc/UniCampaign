@@ -14,7 +14,9 @@ import com.unitel.unicampaign.domain.audit.AuditService;
 import com.unitel.unicampaign.domain.audit.AuditStatus;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.auth.AuthUser;
+import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.common.UniCampaignException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -97,7 +101,27 @@ public class AuditLogController {
                                AuditStatus status, Long workspaceIdParam) {
         AuthUser user = CurrentUser.require();
         Long ws = user.isSuperAdmin() ? workspaceIdParam : Long.valueOf(workspaceContext.requireWorkspaceId());
-        return new AuditFilter(actor, actionType, entityType, ws,
-                DateParams.from("from", from), DateParams.to("to", to), status);
+        Instant f = DateParams.from("from", from);
+        Instant t = DateParams.to("to", to);
+        checkRange(f, t);
+        return new AuditFilter(actor, actionType, entityType, ws, f, t, status);
+    }
+
+    /** SRS UniCampaign BR-17.6: khoảng tra cứu / xuất tối đa 90 ngày (Đến ngày − Từ ngày ≤ 90), Từ ngày ≤ Đến ngày. */
+    static final int MAX_RANGE_DAYS = 90;
+
+    static void checkRange(Instant from, Instant to) {
+        if (from == null || to == null) {
+            return; // để trống một hoặc cả hai mốc: không giới hạn (danh sách mặc định không lọc thời gian)
+        }
+        if (!from.isBefore(to)) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.dateRange",
+                    "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc");
+        }
+        // `to` dạng ngày là 00:00 ngày kế tiếp (loại trừ) ⇒ Đến − Từ ≤ 90 ngày ⇔ khoảng thực ≤ 91 ngày
+        if (Duration.between(from, to).compareTo(Duration.ofDays(MAX_RANGE_DAYS + 1L)) > 0) {
+            throw UniCampaignException.withKey(ErrorCode.INVALID_PARAM, "error.INVALID_PARAM.dateRangeTooLong",
+                    "Khoảng thời gian tối đa " + MAX_RANGE_DAYS + " ngày", MAX_RANGE_DAYS);
+        }
     }
 }

@@ -2094,6 +2094,7 @@ export interface components {
             conversionRate?: number;
             /** Format: double */
             uplift?: number;
+            deletable?: boolean;
             description?: string;
             /** @enum {string} */
             language?: "LO" | "EN" | "VI";
@@ -2383,6 +2384,16 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        ImportStatsDto: {
+            /** Format: int32 */
+            totalRows?: number;
+            /** Format: int64 */
+            valid?: number;
+            /** Format: int32 */
+            duplicate?: number;
+            /** Format: int32 */
+            invalid?: number;
+        };
         SegmentDto: {
             /** Format: int64 */
             id?: number;
@@ -2406,6 +2417,7 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
             errorMessage?: string;
+            importStats?: components["schemas"]["ImportStatsDto"];
         };
         EstimateRequest: {
             conditions: components["schemas"]["SegmentCondition"][];
@@ -2892,6 +2904,7 @@ export interface components {
             conversionRate?: number;
             /** Format: double */
             uplift?: number;
+            deletable?: boolean;
         };
         ApiResponseCampaignReportDto: {
             success?: boolean;

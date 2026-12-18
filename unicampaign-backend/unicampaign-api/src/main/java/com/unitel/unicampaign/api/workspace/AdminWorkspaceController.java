@@ -54,7 +54,8 @@ public class AdminWorkspaceController {
     @PostMapping
     @Operation(summary = "Tạo workspace + gán OWNER", description = "Trùng code → 409 WORKSPACE_CODE_DUPLICATE; "
             + "ownerUsername không tồn tại → 404 USER_NOT_FOUND.")
-    @Auditable(actionType = "CREATE", entityType = "WORKSPACE", workspaceId = "#result.id",
+    // Không gắn workspaceId: thao tác quản trị hệ thống không hiện trong nhật ký của workspace (SRS UniCampaign BR-17.1)
+    @Auditable(actionType = "CREATE", entityType = "WORKSPACE", entityId = "#result?.id",
             summary = "'Tạo workspace ' + #result.code + ' (OWNER: ' + #req.ownerUsername + ')'")
     public ApiResponse<WorkspaceDto> create(@Valid @RequestBody WorkspaceCreateRequest req) {
         Workspace w = workspaceService.create(req.code(), req.name(), req.description(), req.ownerUsername(),
@@ -66,7 +67,7 @@ public class AdminWorkspaceController {
     @Operation(summary = "Khoá / mở khoá workspace")
     @Auditable(actionType = "UPDATE", entityType = "WORKSPACE",
             actionTypeExpr = "#req.status.name() == 'LOCKED' ? 'LOCK' : 'UNLOCK'",
-            entityId = "#id", workspaceId = "#id",
+            entityId = "#id", // không gắn workspaceId (BR-17.1, như create)
             summary = "(#req.status.name() == 'LOCKED' ? 'Khoá' : 'Mở khoá') + ' workspace ' + #result.code")
     public ApiResponse<WorkspaceDto> changeStatus(@PathVariable Long id,
                                                   @Valid @RequestBody WorkspaceStatusRequest req) {
