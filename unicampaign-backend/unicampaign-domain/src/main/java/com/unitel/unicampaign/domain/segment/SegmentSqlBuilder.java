@@ -295,7 +295,11 @@ public final class SegmentSqlBuilder {
                     throw new IllegalArgumentException(v, e);
                 }
             }
+            // Số thuê bao: cột lưu dạng 856…, nên 020 9386 8688 / 2093868688 / +856… đều về cùng một số; không phải số → 400
             case STRING, EVENT -> {
+                if (a == SegmentAttribute.ISDN) {
+                    yield IsdnNormalizer.normalize(v).orElseThrow(() -> new IllegalArgumentException("isdn"));
+                }
                 if (v.length() > MAX_STRING) {
                     throw new IllegalArgumentException("too long");
                 }

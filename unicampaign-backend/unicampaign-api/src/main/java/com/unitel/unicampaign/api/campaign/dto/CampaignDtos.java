@@ -191,7 +191,12 @@ public final class CampaignDtos {
     public record ConditionPreviewRequest(@NotNull @Size(min = 1, max = 20) List<SegmentCondition> conditions) {
     }
 
-    public record TestSendRequest(Long campaignId, @NotNull @Size(min = 1, max = 20) List<@NotBlank String> isdns) {
+    /**
+     * actionGroups: các nhóm hành động đang soạn ở wizard (gửi thử được cả chiến dịch chưa lưu); null = lấy từ chiến
+     * dịch đã lưu campaignId.
+     */
+    public record TestSendRequest(Long campaignId, @NotNull @Size(min = 1, max = 20) List<@NotBlank String> isdns,
+                                  @Size(max = 10) List<ActionGroup> actionGroups) {
     }
 
     public record CampaignGroupDto(Long id, String name, long campaignCount, long runningCount, OffsetDateTime createdAt) {

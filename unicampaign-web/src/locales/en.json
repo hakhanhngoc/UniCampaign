@@ -259,6 +259,7 @@
     "IN": "has registered any of"
   },
   "attr": {
+    "isdn": "Phone number",
     "province_code_active": "Activation province",
     "customer_age": "Customer age",
     "gender": "Gender",
@@ -334,6 +335,8 @@
   },
   "condition": {
     "packagePh": "Package code, e.g. 10K6S",
+    "isdnPh": "e.g. 020 5555 1234 or 8562055551234",
+    "isdnListPh": "Several numbers, separated by commas",
     "sqlNote": "Event attributes read lads_stg_f013 (synced from f013_vas_month_stream); :journey_start = when the subscriber entered the journey.",
     "from": "From",
     "to": "To"
@@ -715,7 +718,7 @@
       "maxBudget": "Maximum budget (Kip)",
       "maxBudgetHint": "The campaign stops on its own once the actual cost goes over this amount.",
       "testSend": "Test send",
-      "testSendDesc": "Pick or type up to {{max}} internal whitelist numbers to preview each channel before submitting for approval.",
+      "testSendDesc": "Pick or type up to {{max}} internal whitelist numbers to receive the content you are editing before submitting for approval. SMS is really sent through the selected sender; Email, WhatsApp and USSD cannot be test-sent yet.",
       "sendTest": "Send test",
       "testPick": "Whitelist numbers (click to pick)",
       "testNoWhitelist": "No internal number is enabled in the test-send whitelist. Ask a system administrator to add one.",

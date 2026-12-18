@@ -430,13 +430,19 @@ public class CampaignService {
 
     // ───────────── bắn tin thử ─────────────
 
+    /** Số nhận (đã chuẩn hoá 856…, không trùng) và các hành động gửi tin (nhóm không đối chứng) cần bắn thử. */
+    public record TestSendPlan(List<String> isdns, List<CampaignAction> actions) {
+    }
+
     /**
-     * Bắn tin thử. SRS BR-06.17: chỉ tới số trong whitelist nội bộ đang bật — có số sai định dạng hoặc ngoài whitelist thì
-     * chặn cả lượt (400 TEST_ISDN_NOT_ALLOWED kèm các số đó), không gửi số nào. Chưa có gateway (đợt 3): mỗi số × kênh
-     * trả FAILED kèm lý do để người dùng biết tin chưa được gửi.
+     * Chuẩn bị bắn tin thử — việc gửi ở {@link CampaignTestSendService} (gọi gateway ngoài transaction). SRS BR-06.17:
+     * chỉ tới số trong whitelist nội bộ đang bật — có số sai định dạng hoặc ngoài whitelist thì chặn cả lượt (400
+     * TEST_ISDN_NOT_ALLOWED kèm các số đó), không gửi số nào. Nội dung lấy từ {@code draft} (các nhóm hành động đang
+     * soạn ở wizard, kể cả chiến dịch chưa lưu); không có thì từ chiến dịch đã lưu {@code campaignId}. Chỉ lấy hành động
+     * nhắn tin (SMS / Email / WhatsApp / USSD): quà viễn thông không bao giờ được cộng khi bắn thử.
      */
     @Transactional(readOnly = true)
-    public List<TestSendResult> testSend(long workspaceId, Long campaignId, List<String> isdns) {
+    public TestSendPlan testSendPlan(long workspaceId, Long campaignId, List<String> isdns, List<ActionGroup> draft) {
         if (isdns == null || isdns.isEmpty() || isdns.size() > MAX_TEST_ISDNS) {
             throw UniCampaignException.validation(List.of(new FieldViolation("isdns", "error.validation.testIsdnCount",
                     "Cần 1–" + MAX_TEST_ISDNS + " số thuê bao", MAX_TEST_ISDNS)));
@@ -447,21 +453,15 @@ public class CampaignService {
             throw UniCampaignException.withKey(ErrorCode.TEST_ISDN_NOT_ALLOWED, ErrorCode.TEST_ISDN_NOT_ALLOWED.messageKey(),
                     "Chỉ bắn thử được tới số nội bộ trong whitelist đang bật. Số không hợp lệ: " + list, list);
         }
-        List<Channel> channels = campaignId == null ? List.of() : get(workspaceId, campaignId).getChannels();
-        if (channels.isEmpty()) {
-            channels = List.of(Channel.SMS);
-        }
-        List<TestSendResult> out = new ArrayList<>();
-        for (String raw : isdns) {
-            Optional<String> isdn = IsdnNormalizer.normalize(raw);
-            for (Channel ch : channels) {
-                out.add(isdn.isEmpty()
-                        ? new TestSendResult(raw, ch.name(), "FAILED", "Số thuê bao không hợp lệ")
-                        : new TestSendResult(isdn.get(), ch.name(), "FAILED",
-                        "Chưa kết nối gateway " + ch.name() + " — tin thử chưa được gửi"));
-            }
-        }
-        return out;
+        List<String> receivers = isdns.stream().map(IsdnNormalizer::normalize).flatMap(Optional::stream).distinct().toList();
+        List<ActionGroup> groups = draft != null ? draft
+                : campaignId == null ? List.of() : get(workspaceId, campaignId).getActionGroups();
+        List<CampaignAction> actions = groups == null ? List.of() : groups.stream()
+                .filter(g -> g != null && !g.isControl() && g.actions() != null)
+                .flatMap(g -> g.actions().stream())
+                .filter(a -> a != null && channelOf(a.type()) != null)
+                .toList();
+        return new TestSendPlan(receivers, actions);
     }
 
     // ───────────── nội bộ ─────────────

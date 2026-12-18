@@ -114,11 +114,12 @@ export function ConditionRows({
                   </div>
                 ) : (
                   <Input
-                    className={cn('h-8', a?.dataType === 'EVENT' && 'font-mono')}
+                    className={cn('h-8', (a?.dataType === 'EVENT' || a?.field === 'isdn') && 'font-mono')}
                     type={inputType(a)}
                     step="any"
                     value={c.value}
-                    placeholder={a?.dataType === 'EVENT' ? t('condition.packagePh') : undefined}
+                    // Số thuê bao: BE chuẩn hoá 020… / 20… / +856… về 856… (IsdnNormalizer)
+                    placeholder={a?.dataType === 'EVENT' ? t('condition.packagePh') : a?.field !== 'isdn' ? undefined : c.operator === 'IN' ? t('condition.isdnListPh') : t('condition.isdnPh')}
                     onChange={(e) => upd(i, { value: e.target.value })}
                   />
                 )}

@@ -7,15 +7,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { normalizeIsdn, TEST_ISDN_MAX } from '@/lib/validation'
+import type { CampaignInput } from '@/api/types'
 import { cn } from '@/lib/utils'
 
 const splitIsdns = (text: string) => text.split(/[\s,;]+/).filter(Boolean)
 
 /**
  * Bắn tin thử ở bước Xem lại (SRS UC-06 trường 17, BR-06.17): chỉ tới số nội bộ đang bật trong whitelist do SUPER_ADMIN
- * quản lý, tối đa 10 số. Chọn nhanh từ danh sách hoặc gõ; FE báo trước số ngoài whitelist, BE vẫn chặn (400 TEST_ISDN_NOT_ALLOWED).
+ * quản lý, tối đa 10 số. Gửi nội dung đang soạn (kể cả chưa lưu): SMS gửi thật qua đầu số đã chọn, kênh khác BE báo chưa hỗ trợ. Chọn nhanh từ danh sách hoặc gõ; FE báo trước số ngoài whitelist, BE vẫn chặn (400 TEST_ISDN_NOT_ALLOWED).
  */
-export function TestSendPanel({ campaignId }: { campaignId?: number }) {
+export function TestSendPanel({ campaignId, actionGroups }: { campaignId?: number; actionGroups: CampaignInput['actionGroups'] }) {
   const { t } = useTranslation()
   const testSend = useTestSend()
   const available = useAvailableTestIsdns()
@@ -90,7 +91,7 @@ export function TestSendPanel({ campaignId }: { campaignId?: number }) {
           disabled={!tokens.length || tooMany || outside.length > 0 || noWhitelist}
           onClick={() =>
             testSend.mutate(
-              { id: campaignId, isdns: unique },
+              { id: campaignId, isdns: unique, actionGroups },
               // SA vừa tắt / xoá số trong lúc đang mở wizard: tải lại whitelist để chip và cảnh báo khớp với BE
               { onError: (e) => e instanceof ApiError && e.statusCode === 'TEST_ISDN_NOT_ALLOWED' && void available.refetch() },
             )

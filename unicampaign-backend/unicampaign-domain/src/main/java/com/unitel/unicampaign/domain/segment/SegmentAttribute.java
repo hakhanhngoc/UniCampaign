@@ -23,6 +23,7 @@ import java.util.Optional;
  */
 public enum SegmentAttribute {
     // Hồ sơ
+    ISDN(AttributeGroup.PROFILE, AttributeDataType.STRING, false),            // số thuê bao 856…; giá trị nhập được chuẩn hoá (IsdnNormalizer)
     GENDER(AttributeGroup.PROFILE, AttributeDataType.STRING, true),
     CUSTOMER_AGE(AttributeGroup.PROFILE, AttributeDataType.NUMBER, false),
     TENURE(AttributeGroup.PROFILE, AttributeDataType.NUMBER, false),

@@ -169,13 +169,18 @@ export function useDeleteCampaign() {
     onSettled: inv,
   })
 }
+/**
+ * Bắn tin thử với nội dung đang soạn (actionGroups) — gửi được cả chiến dịch chưa lưu. SMS gửi thật qua gateway SOAP của
+ * đầu số, mỗi tin một lần gọi gateway (tối đa 15 s) nên chờ lâu hơn mặc định.
+ */
 export function useTestSend() {
   return useMutation({
-    mutationFn: ({ id, isdns }: { id?: number; isdns: string[] }) =>
+    mutationFn: ({ id, isdns, actionGroups }: { id?: number; isdns: string[]; actionGroups?: CampaignInput['actionGroups'] }) =>
       request<{ isdn: string; channel: string; status: 'SENT' | 'FAILED'; detail: string }[]>({
         url: '/campaigns/test-send',
         method: 'POST',
-        data: { campaignId: id, isdns },
+        data: { campaignId: id, isdns, actionGroups },
+        timeout: 180_000,
       }),
   })
 }

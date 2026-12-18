@@ -496,7 +496,7 @@ export default function CampaignWizardPage() {
                   </dl>
 
                   {/* Bắn tin thử (YC bổ sung 6, whitelist BR-06.17) */}
-                  <TestSendPanel campaignId={editId ?? undefined} />
+                  <TestSendPanel campaignId={editId ?? undefined} actionGroups={actionGroups} />
                 </div>
               )}
 

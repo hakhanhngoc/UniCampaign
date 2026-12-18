@@ -358,20 +358,35 @@ class CampaignServiceTest {
     }
 
     @Test
-    @DisplayName("Bắn thử tới số trong whitelist: chưa có gateway → FAILED kèm lý do, số đã chuẩn hoá")
-    void testSend() {
-        when(whitelist.notAllowed(List.of("2055551234", "02055551235"))).thenReturn(List.of());
-        List<CampaignService.TestSendResult> r = service.testSend(5L, null, List.of("2055551234", "02055551235"));
-        assertThat(r).extracting(CampaignService.TestSendResult::status).containsOnly("FAILED");
-        assertThat(r).extracting(CampaignService.TestSendResult::isdn).containsExactly("8562055551234", "8562055551235");
-        assertThat(r.get(0).detail()).startsWith("Chưa kết nối gateway SMS");
+    @DisplayName("Chuẩn bị bắn thử: số chuẩn hoá, bỏ trùng; nội dung đang soạn chỉ lấy hành động nhắn tin của nhóm không đối chứng")
+    void testSendPlanFromDraft() {
+        when(whitelist.notAllowed(any())).thenReturn(List.of());
+        CampaignService.TestSendPlan plan = service.testSendPlan(5L, null, List.of("2055551234", "02055551235", "8562055551234"),
+                List.of(group(90, false, ActionType.NOTIFICATION_SMS, ActionType.ADD_DATA, ActionType.NOTIFICATION_EMAIL),
+                        group(10, true, ActionType.NOTIFICATION_WHATSAPP)));
+        assertThat(plan.isdns()).containsExactly("8562055551234", "8562055551235");
+        assertThat(plan.actions()).extracting(CampaignJson.CampaignAction::type)
+                .containsExactly(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_EMAIL);
+        verify(repo, never()).findInWorkspace(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    @DisplayName("Chuẩn bị bắn thử: không gửi nội dung đang soạn → lấy hành động của chiến dịch đã lưu; không có gì → rỗng")
+    void testSendPlanFromStored() {
+        when(whitelist.notAllowed(any())).thenReturn(List.of());
+        Campaign c = stored(CampaignStatus.DRAFT);
+        c.setActionGroups(List.of(smsGroup("Unitel")));
+        when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
+        assertThat(service.testSendPlan(5L, 1L, List.of("2055551234"), null).actions())
+                .extracting(CampaignJson.CampaignAction::senderId).containsExactly("Unitel");
+        assertThat(service.testSendPlan(5L, null, List.of("2055551234"), null).actions()).isEmpty();
     }
 
     @Test
     @DisplayName("Bắn thử có số ngoài whitelist hoặc sai định dạng (SRS BR-06.17) → 400 TEST_ISDN_NOT_ALLOWED, không gửi số nào")
     void testSendBlockedOutsideWhitelist() {
         when(whitelist.notAllowed(List.of("2055551234", "2055559999", "xyz"))).thenReturn(List.of("2055559999", "xyz"));
-        assertThatThrownBy(() -> service.testSend(5L, null, List.of("2055551234", "2055559999", "xyz")))
+        assertThatThrownBy(() -> service.testSendPlan(5L, null, List.of("2055551234", "2055559999", "xyz"), null))
                 .isInstanceOf(UniCampaignException.class)
                 .satisfies(e -> {
                     UniCampaignException u = (UniCampaignException) e;

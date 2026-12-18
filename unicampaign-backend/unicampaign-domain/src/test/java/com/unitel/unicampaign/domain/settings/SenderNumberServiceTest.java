@@ -634,5 +634,44 @@ class SenderNumberServiceTest {
             assertThat(out.latencyMs()).isEqualTo(42L);
             verify(repo, never()).save(any());
         }
+
+        @Test
+        @DisplayName("smsRoute (bắn thử chiến dịch): tra theo mã không phân biệt hoa thường, đúng kênh SMS, đang bật, trong workspace; dựng sẵn kết nối SOAP")
+        void smsRoute() {
+            SenderNumber soap = soapSender();
+            SenderNumber off = existing(8, "Tat");
+            off.setEnabled(false);
+            SenderNumber ussd = existing(9, "Unitel");
+            ussd.setChannel(Channel.USSD);
+            SenderNumber scoped = existing(10, "Rieng");
+            scoped.setAllWorkspaces(false);
+            scoped.setWorkspaceIds(new java.util.HashSet<>(Set.of(2L)));
+            SenderNumber smpp = existing(11, "118");
+            smpp.setGwProtocol(GatewayProtocol.SMPP);
+            when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(ussd, soap, off, scoped, smpp));
+
+            var ok = service.smsRoute(1, " UNITEL ");
+            assertThat(ok.ok()).isTrue();
+            assertThat(ok.code()).as("nguồn gửi = mã đã lưu").isEqualTo("Unitel");
+            assertThat(ok.target().password()).isEqualTo("secret");
+            assertThat(ok.target().serviceId()).isEqualTo("camp");
+            assertThat(ok.target().sessionId()).isEqualTo("0");
+
+            assertThat(service.smsRoute(1, "tat").problem()).contains("đang tắt");
+            assertThat(service.smsRoute(1, "Rieng").problem()).contains("không dùng được cho workspace này");
+            assertThat(service.smsRoute(2, "Rieng").problem()).contains("chưa kết nối gateway SOAP");
+            assertThat(service.smsRoute(1, "118").problem()).contains("chưa kết nối gateway SOAP");
+            assertThat(service.smsRoute(1, "khong-co").ok()).isFalse();
+            verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("smsRoute: mật khẩu gateway không giải mã được → báo nhập lại, không lộ dữ liệu mã hoá")
+        void smsRouteBadPassword() {
+            SenderNumber s = soapSender();
+            s.setGwPasswordEnc("v1:hong");
+            when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(s));
+            assertThat(service.smsRoute(1, "Unitel").problem()).contains("nhập lại mật khẩu").doesNotContain("v1:");
+        }
     }
 }

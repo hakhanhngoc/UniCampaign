@@ -880,7 +880,7 @@ export interface paths {
         put?: never;
         /**
          * Bắn tin thử tới tối đa 20 ISDN
-         * @description Mọi số phải nằm trong whitelist bắn thử đang bật (/settings/test-whitelist), không thì 400 TEST_ISDN_NOT_ALLOWED cho cả yêu cầu. Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED kèm lý do cho từng số × kênh.
+         * @description Mọi số phải nằm trong whitelist bắn thử đang bật (/settings/test-whitelist), không thì 400 TEST_ISDN_NOT_ALLOWED cho cả yêu cầu. Nội dung: actionGroups đang soạn, vắng thì chiến dịch đã lưu (campaignId). SMS gửi thật qua gateway SOAP sendMT của đầu số đã chọn (SENT / FAILED kèm lý do cho từng số × tin); Email / WhatsApp / USSD trả FAILED (chưa có gateway); quà viễn thông không được cộng.
          */
         post: operations["testSend"];
         delete?: never;
@@ -3097,6 +3097,7 @@ export interface components {
             /** Format: int64 */
             campaignId?: number;
             isdns: string[];
+            actionGroups?: components["schemas"]["ActionGroup"][];
         };
         ApiResponseListTestSendResult: {
             success?: boolean;

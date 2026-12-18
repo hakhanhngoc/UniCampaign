@@ -23,6 +23,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
+import com.unitel.unicampaign.domain.campaign.CampaignTestSendService;
 import com.unitel.unicampaign.domain.campaign.DashboardService;
 import com.unitel.unicampaign.domain.campaign.DashboardService.Range;
 import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
@@ -61,6 +62,7 @@ import java.util.List;
 public class CampaignController {
 
     private final CampaignService service;
+    private final CampaignTestSendService testSender;
     private final DashboardService dashboard;
     private final WorkspaceContext workspace;
     private final PermissionGuard perm;
@@ -184,12 +186,13 @@ public class CampaignController {
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
     @Operation(summary = "Bắn tin thử tới tối đa 20 ISDN",
             description = "Mọi số phải nằm trong whitelist bắn thử đang bật (/settings/test-whitelist), không thì 400 "
-                    + "TEST_ISDN_NOT_ALLOWED cho cả yêu cầu. Chưa kết nối gateway (đợt 3): kiểm tra số và trả FAILED "
-                    + "kèm lý do cho từng số × kênh.")
+                    + "TEST_ISDN_NOT_ALLOWED cho cả yêu cầu. Nội dung: actionGroups đang soạn, vắng thì chiến dịch đã lưu "
+                    + "(campaignId). SMS gửi thật qua gateway SOAP sendMT của đầu số đã chọn (SENT / FAILED kèm lý do cho "
+                    + "từng số × tin); Email / WhatsApp / USSD trả FAILED (chưa có gateway); quà viễn thông không được cộng.")
     @Auditable(actionType = "TEST_SEND", entityType = "CAMPAIGN", entityId = "#req.campaignId()",
             workspaceId = "#workspaceHeader", summary = "'Bắn tin thử chiến dịch tới ' + #req.isdns().size() + ' số'")
     public ApiResponse<List<TestSendResult>> testSend(@Valid @RequestBody TestSendRequest req) {
-        return ApiResponse.ok(service.testSend(ws(), req.campaignId(), req.isdns()));
+        return ApiResponse.ok(testSender.send(ws(), req.campaignId(), req.isdns(), req.actionGroups(), actor()));
     }
 
     @GetMapping("/exclusion-candidates")

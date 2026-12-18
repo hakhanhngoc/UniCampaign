@@ -258,6 +258,7 @@
     "IN": "đã đăng ký một trong"
   },
   "attr": {
+    "isdn": "Số thuê bao",
     "province_code_active": "Tỉnh kích hoạt",
     "customer_age": "Tuổi khách hàng",
     "gender": "Giới tính",
@@ -333,6 +334,8 @@
   },
   "condition": {
     "packagePh": "Mã gói, vd 10K6S",
+    "isdnPh": "vd 020 5555 1234 hoặc 8562055551234",
+    "isdnListPh": "Nhiều số, cách nhau dấu phẩy",
     "sqlNote": "Thuộc tính sự kiện đọc bảng lads_stg_f013 (đồng bộ từ f013_vas_month_stream); :journey_start = lúc thuê bao vào hành trình.",
     "from": "Từ",
     "to": "Đến"
@@ -714,7 +717,7 @@
       "maxBudget": "Ngân sách tối đa (Kip)",
       "maxBudgetHint": "Chiến dịch sẽ tự dừng khi chi phí thực tế vượt mức này.",
       "testSend": "Bắn tin thử",
-      "testSendDesc": "Chọn hoặc nhập tối đa {{max}} số nội bộ trong whitelist để nhận thử nội dung các kênh trước khi gửi duyệt.",
+      "testSendDesc": "Chọn hoặc nhập tối đa {{max}} số nội bộ trong whitelist để nhận thử nội dung đang soạn trước khi gửi duyệt. Tin SMS được gửi thật qua đầu số đã chọn; Email, WhatsApp, USSD chưa gửi thử được.",
       "sendTest": "Gửi thử",
       "testPick": "Số trong whitelist (bấm để chọn)",
       "testNoWhitelist": "Chưa có số nội bộ nào được bật trong whitelist bắn thử. Liên hệ quản trị hệ thống để thêm số.",

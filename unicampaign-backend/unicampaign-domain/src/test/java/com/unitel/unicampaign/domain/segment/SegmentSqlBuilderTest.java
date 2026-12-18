@@ -57,6 +57,24 @@ class SegmentSqlBuilderTest {
     }
 
     @Test
+    @DisplayName("Số thuê bao: giá trị chuẩn hoá về 856… (020…, thiếu mã nước, +856…), IN từng số; không phải số → 400")
+    void isdnIsNormalized() {
+        SqlFilter f = SegmentSqlBuilder.build(List.of(
+                c("isdn", ConditionOperator.EQ, "020 5555 1234", null, ConditionJoin.AND),
+                c("isdn", ConditionOperator.IN, "8562055551235, 2055551236, +856 30 555 1237", null, ConditionJoin.OR)));
+        assertThat(f.where()).isEqualTo("(isdn = ?) OR (isdn IN (?, ?, ?))");
+        assertThat(f.params()).containsExactly("8562055551234", "8562055551235", "8562055551236", "856305551237");
+        assertThat(SegmentSqlBuilder.preview(List.of(c("isdn", ConditionOperator.NEQ, "02055551234", null, ConditionJoin.AND))))
+                .contains("(isdn IS DISTINCT FROM '8562055551234')");
+        assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of(
+                c("isdn", ConditionOperator.EQ, "abc", null, ConditionJoin.AND),
+                c("isdn", ConditionOperator.IN, "8562055551234, 12", null, ConditionJoin.AND))))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(v -> v.field())
+                        .containsExactly("conditions[0].value", "conditions[1].value"));
+    }
+
+    @Test
     @DisplayName("Thuộc tính lạ (thử chèn SQL), phép so sánh sai kiểu, giá trị sai → 400 kèm từng trường")
     void rejectsInvalidInput() {
         assertThatThrownBy(() -> SegmentSqlBuilder.build(List.of(

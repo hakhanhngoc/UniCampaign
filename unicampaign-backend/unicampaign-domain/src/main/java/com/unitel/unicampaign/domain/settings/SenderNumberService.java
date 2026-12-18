@@ -114,7 +114,7 @@ public class SenderNumberService {
     }
 
     /** Độ dài tối đa nội dung tin thử — như giới hạn tin SMS của wizard chiến dịch. */
-    static final int TEST_SEND_MAX = 459;
+    public static final int TEST_SEND_MAX = 459;
 
     private final SenderNumberRepository repo;
     private final WorkspaceRepository workspaceRepo;
@@ -259,14 +259,56 @@ public class SenderNumberService {
             return new TestSendOutcome(ConnectionTestCode.ERROR, "Không giải mã được mật khẩu đã lưu — nhập lại mật khẩu",
                     null, Instant.now(), receiver.get());
         }
-        MtGateway.SendResult r = mtGateway.sendMt(
-                new MtGateway.SoapTarget(s.getGwUrl(), s.getGwUsername(), password, s.getGwServiceId(),
-                        Objects.requireNonNullElse(s.getGwSessionId(), SOAP_SESSION_ID_DEFAULT),
-                        Objects.requireNonNullElse(s.getGwMtStatus(), SOAP_STATUS_DEFAULT)),
-                s.getCode(), receiver.get(), text);
+        MtGateway.SendResult r = mtGateway.sendMt(soapTarget(s, password), s.getCode(), receiver.get(), text);
         log.info("[SENDER] {} gửi tin thử qua đầu số {} tới {}: {} {}", actor, s.getCode(),
                 IsdnNormalizer.mask(receiver.get()), r.code(), r.detail());
         return new TestSendOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), Instant.now(), receiver.get());
+    }
+
+    /**
+     * Đường gửi SMS của một chiến dịch: {@code target} có sẵn thì gọi {@link MtGateway#sendMt} được (ngoài transaction),
+     * không thì {@code problem} nói vì sao. {@code code} là mã đầu số đã lưu (hoa thường đúng — nguồn gửi lấy từ đây,
+     * không từ JSON hành động).
+     */
+    public record SmsRoute(String code, MtGateway.SoapTarget target, String problem) {
+
+        public boolean ok() {
+            return problem == null;
+        }
+    }
+
+    /**
+     * Tra đầu số SMS mã {@code code} (không phân biệt hoa thường, như kiểm khi gửi duyệt) đang bật và workspace được
+     * dùng, rồi chuẩn bị kết nối SOAP sendMT — hiện là đường gửi duy nhất (SMPP / HTTP mới kiểm kết nối được).
+     * Dùng cho bắn tin thử chiến dịch; chỉ đọc DB, không gọi ra mạng.
+     */
+    @Transactional(readOnly = true)
+    public SmsRoute smsRoute(long workspaceId, String code) {
+        String c = code == null ? "" : code.trim();
+        Optional<SenderNumber> found = repo.findAllByOrderByIdAsc().stream()
+                .filter(s -> s.supports(Channel.SMS) && s.getCode().equalsIgnoreCase(c))
+                .filter(s -> s.isEnabled() && s.allowedFor(workspaceId))
+                .findFirst();
+        if (found.isEmpty()) {
+            return new SmsRoute(c, null, "Đầu số " + c + " không có, đang tắt hoặc không dùng được cho workspace này");
+        }
+        SenderNumber s = found.get();
+        if (s.getGwProtocol() != GatewayProtocol.SOAP || s.getGwUrl() == null || s.getGwUrl().isBlank()) {
+            return new SmsRoute(s.getCode(), null, "Đầu số " + s.getCode()
+                    + " chưa kết nối gateway SOAP sendMT — gửi thử hiện chỉ hỗ trợ kết nối SOAP");
+        }
+        try {
+            return new SmsRoute(s.getCode(), soapTarget(s, cipher.decrypt(s.getGwPasswordEnc())), null);
+        } catch (IllegalStateException e) {
+            return new SmsRoute(s.getCode(), null, "Không giải mã được mật khẩu gateway của đầu số " + s.getCode()
+                    + " — SUPER_ADMIN cần nhập lại mật khẩu");
+        }
+    }
+
+    private static MtGateway.SoapTarget soapTarget(SenderNumber s, String password) {
+        return new MtGateway.SoapTarget(s.getGwUrl(), s.getGwUsername(), password, s.getGwServiceId(),
+                Objects.requireNonNullElse(s.getGwSessionId(), SOAP_SESSION_ID_DEFAULT),
+                Objects.requireNonNullElse(s.getGwMtStatus(), SOAP_STATUS_DEFAULT));
     }
 
     private ConnectionProbe.Result probeSms(SenderNumber s) {

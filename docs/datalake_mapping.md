@@ -15,7 +15,7 @@ Ký hiệu dùng trong tài liệu:
 
 | Trường | Định nghĩa Datalake | Thuộc tính lọc (nhóm · kiểu) | Nhãn (vi) | Ghi chú |
 |---|---|---|---|---|
-| `isdn` | số thuê bao | — (khoá) | — | Lưu dạng `856…` (`IsdnNormalizer`); nguồn trả 10 số `20…` |
+| `isdn` | số thuê bao | Hồ sơ · chữ, nhập tay **(mới 19/12)** | Số thuê bao | Khoá. Lưu dạng `856…` (`IsdnNormalizer`); nguồn trả 10 số `20…`. Giá trị lọc cũng được chuẩn hoá: `020…`, `20…`, `+856…` đều khớp; `thuộc` = nhiều số cách dấu phẩy (≤ 200) |
 | `day` | partition `yyyymmdd` | — (khoá partition) | — | Cột `DAY DATE` |
 | `gender` | giới tính | Hồ sơ · chữ, chọn | Giới tính | |
 | `act_status` | trạng thái active | Hồ sơ · chữ, chọn | Trạng thái active **(sửa)** | Nhãn cũ là "Trạng thái 2 chiều". Mẫu có các mã `00` / `01` / `02` / `03`, chưa có nghĩa từng mã (Q1) |
