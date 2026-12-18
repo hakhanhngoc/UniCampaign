@@ -172,40 +172,84 @@ function FrameCard({
   const f = withDefaults(frame, startAt)
   const set = (p: Partial<ScheduleFrame>) => onChange({ ...frame, ...p })
   const unitLabel = t(`campaign.wizard.unit.${frame.unit}`)
-  const everyInput = (onPick?: Partial<ScheduleFrame>) => (
+  const everyInput = (onPick?: Partial<ScheduleFrame>, id?: string) => (
     <Input
+      id={id}
       type="number"
       inputMode="numeric"
       min={1}
       max={MAX_EVERY}
       step={1}
-      aria-label={`${t('campaign.wizard.every')} (${unitLabel})`}
+      aria-label={id ? undefined : `${t('campaign.wizard.every')} (${unitLabel})`}
       value={frame.every ?? ''}
       onChange={(e) => set({ ...onPick, every: e.target.value === '' ? null : Number(e.target.value) })}
-      className="w-24"
+      className={id ? 'pr-14' : 'w-24'}
     />
   )
+  const suffix = (s: string) => <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">{s}</span>
 
+  // Các ô ngắn (chu kỳ, lặp mỗi n, giờ, số lần lặp) và nút xoá nằm chung một hàng, tự xuống dòng khi hẹp;
+  // thứ trong tuần / ngày trong tháng ở hàng dưới
   return (
-    <fieldset className="min-w-0 rounded-xl border px-5 pt-1 pb-4">
+    <fieldset className="min-w-0 rounded-xl border px-4 pt-1 pb-4">
       <legend className="mr-2 ml-auto rounded-full border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{t('campaign.wizard.frame', { n })}</legend>
       <div className="grid gap-4">
-        <Field label={advanced ? t('campaign.wizard.repeatTerm') : t('campaign.wizard.every')} required>
-          <Select
-            aria-label={`${t('campaign.wizard.frame', { n })} · ${advanced ? t('campaign.wizard.repeatTerm') : t('campaign.wizard.every')}`}
-            value={frame.unit}
-            onValueChange={(v) => set({ unit: v as ScheduleFrame['unit'] })}
-            options={UNITS.map((u) => ({ value: u, label: t(`campaign.wizard.unitTitle.${u}`) }))}
-          />
-        </Field>
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+          <Field label={advanced ? t('campaign.wizard.repeatTerm') : t('campaign.wizard.every')} required className="w-32">
+            <Select
+              aria-label={`${t('campaign.wizard.frame', { n })} · ${advanced ? t('campaign.wizard.repeatTerm') : t('campaign.wizard.every')}`}
+              value={frame.unit}
+              onValueChange={(v) => set({ unit: v as ScheduleFrame['unit'] })}
+              options={UNITS.map((u) => ({ value: u, label: t(`campaign.wizard.unitTitle.${u}`) }))}
+            />
+          </Field>
 
-        {advanced && frame.unit !== 'MONTH' && (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-muted-foreground">{t('campaign.wizard.every')}</span>
-            {everyInput()}
-            <span className="text-muted-foreground">{unitLabel}</span>
-          </div>
-        )}
+          {advanced && frame.unit !== 'MONTH' && (
+            <Field label={t('campaign.wizard.repeatEvery')} htmlFor={`${id}-every`} className="w-28">
+              <div className="relative">
+                {everyInput(undefined, `${id}-every`)}
+                {suffix(unitLabel)}
+              </div>
+            </Field>
+          )}
+
+          <Field label={t('campaign.wizard.sendTime')} required htmlFor={`${id}-time`} className="w-32">
+            <Input id={`${id}-time`} type="time" value={frame.sendTime ?? ''} onChange={(e) => set({ sendTime: e.target.value })} />
+          </Field>
+
+          {advanced && (
+            <Field label={t('campaign.wizard.maxRuns')} htmlFor={`${id}-runs`} className="w-52">
+              <div className="relative">
+                <Input
+                  id={`${id}-runs`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_RUNS}
+                  step={1}
+                  placeholder={t('campaign.wizard.maxRunsPh')}
+                  title={t('campaign.wizard.maxRunsHint')}
+                  value={frame.maxRuns ?? ''}
+                  onChange={(e) => set({ maxRuns: e.target.value === '' ? null : Number(e.target.value) })}
+                  className="pr-[4.5rem]"
+                />
+                {suffix(t('campaign.wizard.maxRunsUnit'))}
+              </div>
+            </Field>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto text-danger hover:bg-danger-soft hover:text-danger"
+            disabled={!canRemove}
+            onClick={onRemove}
+            aria-label={t('campaign.wizard.removeFrame', { n })}
+            title={t('campaign.wizard.removeFrame', { n })}
+          >
+            <Trash2 />
+          </Button>
+        </div>
 
         {advanced && frame.unit === 'WEEK' && (
           <div role="group" aria-label={t('campaign.wizard.weekdays')} className="flex flex-wrap gap-x-6 gap-y-3">
@@ -262,44 +306,6 @@ function FrameCard({
             </div>
           </RadioGroup>
         )}
-
-        <Field label={t('campaign.wizard.sendTime')} required htmlFor={`${id}-time`}>
-          <Input id={`${id}-time`} type="time" value={frame.sendTime ?? ''} onChange={(e) => set({ sendTime: e.target.value })} />
-        </Field>
-
-        {advanced && (
-          <Field label={t('campaign.wizard.maxRuns')} hint={t('campaign.wizard.maxRunsHint')} htmlFor={`${id}-runs`}>
-            <div className="relative">
-              <Input
-                id={`${id}-runs`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={MAX_RUNS}
-                step={1}
-                placeholder={t('campaign.wizard.maxRunsPh')}
-                value={frame.maxRuns ?? ''}
-                onChange={(e) => set({ maxRuns: e.target.value === '' ? null : Number(e.target.value) })}
-                className="pr-28"
-              />
-              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">{t('campaign.wizard.maxRunsUnit')}</span>
-            </div>
-          </Field>
-        )}
-
-        <div className="-mt-1 flex justify-end">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-danger hover:bg-danger-soft hover:text-danger"
-            disabled={!canRemove}
-            onClick={onRemove}
-            aria-label={t('campaign.wizard.removeFrame', { n })}
-            title={t('campaign.wizard.removeFrame', { n })}
-          >
-            <Trash2 />
-          </Button>
-        </div>
       </div>
     </fieldset>
   )

@@ -7,9 +7,8 @@ import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
 import { useApprovals, useCampaigns, useDashboardChannels, useDashboardSummary, useDashboardTrend, useReviewCampaign, type DateRange } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
+import { ReviewButtons, ReviewDialog, type ReviewDecision } from '@/features/campaign/review'
 import { StatCard } from '@/components/common/StatCard'
-import { ConfirmDialog, Field, FormDialog } from '@/components/common/dialogs'
-import { Textarea } from '@/components/ui/input'
 import { ChartCard } from '@/components/common/ChartCard'
 import { ChannelChips, CHANNEL_META } from '@/components/common/status'
 import { ChannelShareBar, RateBar, TrendArea } from '@/components/charts/charts'
@@ -49,24 +48,18 @@ export default function DashboardPage() {
   const approvals = useApprovals({ page: 0, size: 3 }, can('CAMPAIGN_APPROVE'))
   const review = useReviewCampaign()
   const isOwn = useIsOwnCampaign()
-  const [decision, setDecision] = React.useState<null | { c: CampaignSummary; d: 'approve' | 'reject' }>(null)
-  const [reason, setReason] = React.useState('')
+  const [decision, setDecision] = React.useState<null | { c: CampaignSummary; d: ReviewDecision }>(null)
   const s = summary.data
 
-  const closeDecision = () => {
-    setDecision(null)
-    setReason('')
-  }
-  const decide = () => {
+  const decide = (reason?: string) => {
     if (!decision) return
-    if (decision.d === 'reject' && !reason.trim()) return
     const action = decision.d === 'approve' ? t('notify.action.campaignApprove') : t('notify.action.campaignReject')
     review.mutate(
-      { id: decision.c.id, decision: decision.d, reason: decision.d === 'reject' ? reason.trim() : undefined },
+      { id: decision.c.id, decision: decision.d, reason },
       {
         onSuccess: () => {
           notifyOk(action, decision.c.name)
-          closeDecision()
+          setDecision(null)
         },
         onError: (e) => notifyFail(action, e),
       },
@@ -246,27 +239,23 @@ export default function DashboardPage() {
                 {approvals.data.items.map((c) => {
                   const own = isOwn(c.createdBy)
                   return (
-                    <li key={c.id} className="flex flex-wrap items-center gap-3 border-t px-5 py-3">
+                    // Tên chiến dịch được cả dòng trên (khối hẹp, nút có chữ + icon như màn Phê duyệt); người tạo và nút ở dòng dưới
+                    <li key={c.id} className="flex items-start gap-3 border-t px-5 py-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
                         <BadgeCheck className="size-4" />
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <Link to={`/approvals?focus=${c.id}`} className="block truncate text-sm font-medium hover:underline">
+                      <div className="min-w-0 flex-1">
+                        <Link to={`/approvals?focus=${c.id}`} className="block truncate text-sm font-medium hover:underline" title={c.name}>
                           {c.name}
                         </Link>
-                        <span className="block text-xs text-muted-foreground">
-                          {c.createdBy} · {fmtRelative(c.createdAt)}
-                        </span>
-                        {own && <span className="block text-[11px] text-muted-foreground">{t('approval.selfNote')}</span>}
-                      </span>
-                      <span className="flex gap-1" title={own ? t('approval.selfNote') : undefined}>
-                        <Button size="sm" variant="ghost" className="text-danger hover:text-danger" disabled={own} onClick={() => setDecision({ c, d: 'reject' })}>
-                          {t('approval.reject')}
-                        </Button>
-                        <Button size="sm" variant="soft" disabled={own} onClick={() => setDecision({ c, d: 'approve' })}>
-                          {t('approval.approve')}
-                        </Button>
-                      </span>
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                          <span className="min-w-0 text-xs text-muted-foreground">
+                            {c.createdBy} · {fmtRelative(c.createdAt)}
+                            {own && <span className="block text-[11px]">{t('approval.selfNote')}</span>}
+                          </span>
+                          <ReviewButtons size="sm" own={own} className="ml-auto" onDecide={(d) => setDecision({ c, d })} />
+                        </div>
+                      </div>
                     </li>
                   )
                 })}
@@ -276,28 +265,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <ConfirmDialog
-        open={decision?.d === 'approve'}
-        onOpenChange={(o) => !o && closeDecision()}
-        title={t('approval.approveTitle')}
-        description={decision ? `${decision.c.name} — ${t('approval.approveDesc')}` : undefined}
-        confirmLabel={t('approval.approve')}
-        loading={review.isPending}
-        onConfirm={decide}
-      />
-      <FormDialog
-        open={decision?.d === 'reject'}
-        onOpenChange={(o) => !o && closeDecision()}
-        title={t('approval.rejectTitle')}
-        description={decision ? `${decision.c.name} — ${t('approval.rejectDesc')}` : undefined}
-        submitLabel={t('approval.reject')}
-        loading={review.isPending}
-        onSubmit={decide}
-      >
-        <Field label={t('approval.reason')} required>
-          <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus />
-        </Field>
-      </FormDialog>
+      <ReviewDialog decision={decision?.d ?? null} name={decision?.c.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={decide} />
     </div>
   )
 }

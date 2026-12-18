@@ -1,21 +1,20 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BadgeCheck, Check, ExternalLink, FolderKanban, X } from 'lucide-react'
+import { BadgeCheck, ExternalLink, FolderKanban } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useApprovals, useCampaign, useReviewCampaign } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
+import { ReviewButtons, ReviewDialog, type ReviewDecision } from '@/features/campaign/review'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { CampaignStatusBadge, CampaignTile, ChannelChips } from '@/components/common/status'
 import { EmptyState } from '@/components/common/EmptyState'
-import { Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, SheetContent } from '@/components/ui/dialog'
+import { Dialog, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/misc'
 import { fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtRelative, fmtTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -33,7 +32,7 @@ function DateTime({ v }: { v: string | null }) {
   )
 }
 
-function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reject') => void }) {
+function Preview({ id, onDecide }: { id: number; onDecide: (d: ReviewDecision, name: string) => void }) {
   const { t } = useTranslation()
   const { data: c, isLoading } = useCampaign(id)
   const isOwn = useIsOwnCampaign()
@@ -105,16 +104,7 @@ function Preview({ id, onDecide }: { id: number; onDecide: (d: 'approve' | 'reje
           </Link>
         </Button>
         <div className="ml-auto flex flex-col items-end gap-1">
-          <div className="flex gap-2" title={own ? t('approval.selfNote') : undefined}>
-            <Button variant="danger-soft" disabled={own} onClick={() => onDecide('reject')}>
-              <X />
-              {t('approval.reject')}
-            </Button>
-            <Button variant="success" disabled={own} onClick={() => onDecide('approve')}>
-              <Check />
-              {t('approval.approve')}
-            </Button>
-          </div>
+          <ReviewButtons own={own} onDecide={(d) => onDecide(d, c.name)} />
           {own && <p className="text-xs text-muted-foreground">{t('approval.selfNote')}</p>}
         </div>
       </div>
@@ -131,8 +121,7 @@ export default function ApprovalsPage() {
   const list = useApprovals({ page, size: 10, query, mode })
   const review = useReviewCampaign()
   const focus = Number(sp.get('focus')) || null
-  const [decision, setDecision] = React.useState<null | { id: number; d: 'approve' | 'reject' }>(null)
-  const [reason, setReason] = React.useState('')
+  const [decision, setDecision] = React.useState<null | { id: number; name: string; d: ReviewDecision }>(null)
   // QA DEV-010 (PO 28/11/2026): người tạo không tự duyệt / từ chối, trừ SUPER_ADMIN — BE vẫn kiểm (403)
   const isOwn = useIsOwnCampaign()
 
@@ -143,7 +132,7 @@ export default function ApprovalsPage() {
     setSp(n, { replace: true })
   }
 
-  const confirm = () => {
+  const confirm = (reason?: string) => {
     if (!decision) return
     const action = decision.d === 'approve' ? t('notify.action.campaignApprove') : t('notify.action.campaignReject')
     review.mutate(
@@ -152,7 +141,6 @@ export default function ApprovalsPage() {
         onSuccess: (c) => {
           notifyOk(action, c.name)
           setDecision(null)
-          setReason('')
           setFocus(null)
         },
         onError: (e) => notifyFail(action, e),
@@ -264,16 +252,7 @@ export default function ApprovalsPage() {
         const own = isOwn(c.createdBy)
         return (
           <div className="flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-end gap-1.5" title={own ? t('approval.selfNote') : undefined}>
-              <Button size="sm" variant="danger-soft" aria-label={t('approval.reject')} disabled={own} onClick={() => setDecision({ id: c.id, d: 'reject' })}>
-                <X />
-                <span className="hidden @min-[494px]:inline">{t('approval.reject')}</span>
-              </Button>
-              <Button size="sm" variant="success-soft" aria-label={t('approval.approve')} disabled={own} onClick={() => setDecision({ id: c.id, d: 'approve' })}>
-                <Check />
-                <span className="hidden @min-[494px]:inline">{t('approval.approve')}</span>
-              </Button>
-            </div>
+            <ReviewButtons size="sm" own={own} labelClassName="hidden @min-[494px]:inline" onDecide={(d) => setDecision({ id: c.id, name: c.name, d })} />
             {own && <span className="hidden text-right text-[11px] leading-tight text-balance text-muted-foreground @min-[494px]:block">{t('approval.selfNote')}</span>}
           </div>
         )
@@ -306,32 +285,11 @@ export default function ApprovalsPage() {
       <Dialog open={!!focus} onOpenChange={(o) => !o && setFocus(null)}>
         <SheetContent aria-describedby={undefined}>
           <DialogTitle className="sr-only">{t('approval.preview')}</DialogTitle>
-          {focus && <Preview id={focus} onDecide={(d) => setDecision({ id: focus, d })} />}
+          {focus && <Preview id={focus} onDecide={(d, name) => setDecision({ id: focus, name, d })} />}
         </SheetContent>
       </Dialog>
 
-      <Dialog open={!!decision} onOpenChange={(o) => !o && setDecision(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{decision?.d === 'approve' ? t('approval.approveTitle') : t('approval.rejectTitle')}</DialogTitle>
-            <DialogDescription>{decision?.d === 'approve' ? t('approval.approveDesc') : t('approval.rejectDesc')}</DialogDescription>
-          </DialogHeader>
-          {decision?.d === 'reject' && (
-            <Field label={t('approval.reason')} required>
-              <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
-            </Field>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDecision(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant={decision?.d === 'reject' ? 'destructive' : 'success'} loading={review.isPending} disabled={decision?.d === 'reject' && !reason.trim()} onClick={confirm}>
-              {!review.isPending && (decision?.d === 'approve' ? <Check /> : <X />)}
-              {decision?.d === 'approve' ? t('approval.approve') : t('approval.reject')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReviewDialog decision={decision?.d ?? null} name={decision?.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={confirm} />
     </>
   )
 }
