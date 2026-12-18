@@ -10,6 +10,7 @@ import { useCan, useIsSuperAdmin } from '@/features/auth/permissions'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { firstAllowedPath } from './nav'
+import { SessionErrorScreen } from './SessionErrorScreen'
 
 export function FullScreenLoader() {
   return (
@@ -24,7 +25,7 @@ export function RequireAuth({ needWorkspace = true }: { needWorkspace?: boolean 
   const { t } = useTranslation()
   const token = useAuthStore((s) => s.accessToken)
   const loc = useLocation()
-  const { data, isLoading, isError, refetch } = useMe()
+  const { data, error, isLoading, isError, isPaused, isFetching, refetch } = useMe()
   const wsId = useUiStore((s) => s.workspaceId)
   const setWs = useUiStore((s) => s.setWorkspaceId)
 
@@ -60,7 +61,13 @@ export function RequireAuth({ needWorkspace = true }: { needWorkspace?: boolean 
 
   if (!token) return <Navigate to={`/login?redirect=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
   if (isLoading) return <FullScreenLoader />
-  if (isError || !data) return <Navigate to="/login" replace />
+  // /me lỗi (không phải 401 — 401 thì client.ts đã đăng xuất) hoặc đang mất mạng: đứng yên chờ máy chủ.
+  // Không chuyển sang /login khi vẫn còn token: trang đăng nhập sẽ chuyển ngược về đây → nhảy trang vô hạn.
+  // Đã có dữ liệu /me từ trước mà lần tải lại lỗi thì vẫn hiện trang như cũ.
+  if (!data) {
+    if (isError || isPaused) return <SessionErrorScreen error={error} fetching={isFetching} onRetry={refetch} />
+    return <FullScreenLoader />
+  }
   if (needWorkspace && !valid) {
     const active = data.workspaces.filter((w) => w.status === 'ACTIVE')
     if (active.length === 1) return <FullScreenLoader />

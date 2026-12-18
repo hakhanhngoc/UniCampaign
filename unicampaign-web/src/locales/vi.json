@@ -365,7 +365,14 @@
     "forbiddenDesc": "Vai trò hiện tại trong workspace này không có quyền xem trang này.",
     "notFoundTitle": "Không tìm thấy trang",
     "notFoundDesc": "Trang bạn tìm không tồn tại hoặc đã bị di chuyển.",
-    "backHome": "Về trang tổng quan"
+    "backHome": "Về trang tổng quan",
+    "unavailableTitle": "Không kết nối được máy chủ",
+    "unavailableDesc": "Hệ thống đang tạm gián đoạn hoặc đang khởi động lại. Trang sẽ tự vào lại khi máy chủ sẵn sàng.",
+    "sessionFailedTitle": "Không tải được thông tin tài khoản",
+    "sessionFailedDesc": "Máy chủ từ chối yêu cầu. Hãy thử lại, hoặc đăng xuất rồi đăng nhập lại.",
+    "retry": "Thử lại",
+    "retrying": "Đang thử lại…",
+    "autoRetry": "Tự thử lại sau mỗi {{s}} giây."
   },
   "profile": {
     "title": "Tài khoản",

@@ -366,7 +366,14 @@
     "forbiddenDesc": "Your current role in this workspace can't view this page.",
     "notFoundTitle": "Page not found",
     "notFoundDesc": "The page you're looking for doesn't exist or has moved.",
-    "backHome": "Back to overview"
+    "backHome": "Back to overview",
+    "unavailableTitle": "Can't reach the server",
+    "unavailableDesc": "The system is temporarily unavailable or restarting. This page will continue on its own once the server is back.",
+    "sessionFailedTitle": "Couldn't load your account",
+    "sessionFailedDesc": "The server rejected the request. Try again, or sign out and sign in again.",
+    "retry": "Try again",
+    "retrying": "Retrying…",
+    "autoRetry": "Retrying automatically every {{s}} seconds."
   },
   "profile": {
     "title": "Account",
