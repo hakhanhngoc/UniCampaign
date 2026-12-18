@@ -97,6 +97,10 @@ class SoapSendMtClientTest {
         assertThat(SoapSendMtClient.interpret(200, "<html>ok</html>", 1).code()).isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
         assertThat(SoapSendMtClient.interpret(200, "<sendMTResponse><sendMTResult /></sendMTResponse>", 1).detail())
                 .contains("(rỗng)");
+        assertThat(SoapSendMtClient.interpret(200, "<sendMTResponse><sendMTResult /></sendMTResponse>", 1).mtResult()).isNull();
+        // mã kết quả riêng cho bộ máy gửi: "0" = thành công
+        assertThat(SoapSendMtClient.interpret(200, "<sendMTResponse><sendMTResult>0</sendMTResult></sendMTResponse>", 1).mtResult())
+                .isEqualTo("0");
     }
 
     @Test

@@ -1,0 +1,381 @@
+package com.unitel.unicampaign.domain.campaign;
+
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.SilentHours;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore.SendRow;
+import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.settings.MtGateway;
+import com.unitel.unicampaign.domain.settings.NotificationSetting;
+import com.unitel.unicampaign.domain.settings.NotificationSettingService;
+import com.unitel.unicampaign.domain.settings.SenderNumberService;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Bộ máy gửi tin chiến dịch — bản đầu (19/12/2026): chỉ SMS, qua gateway SOAP sendMT của đầu số ({@link MtGateway},
+ * cùng đường bắn tin thử). Hai bước, đều do job nền ở unicampaign-infra gọi:
+ * <ol>
+ *   <li>{@link #planDue}: chiến dịch STATIC vừa RUNNING được lập danh sách gửi một lần — thuê bao của tệp (Thử nghiệm:
+ *       {@code testLimit} số đầu) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS của nhóm một
+ *       tin, hạn gửi = lúc lập + "chờ X phút" (nhóm tuần tự cộng dồn các bước trước).</li>
+ *   <li>{@link #dispatchDue}: lấy tin tới hạn của chiến dịch đang RUNNING (tạm dừng thì chờ), kiểm rồi gửi, ghi kết quả.</li>
+ * </ol>
+ * Quy tắc khi gửi: chế độ WHITELIST (mặc định) chỉ gửi số đang bật trong whitelist bắn thử; số thuộc tệp của chiến dịch
+ * loại trừ còn chạy → bỏ qua; khung giờ không gửi của chiến dịch và của đầu số (hoặc cấu hình chung) → dời tới hết
+ * khung; hạn mức ngày của đầu số → dời sang 00:00 hôm sau (giờ Lào); TPS mỗi đầu số; lỗi chưa tới được gateway
+ * (từ chối kết nối / sai địa chỉ) → gửi lại theo số lần và khoảng cách cấu hình; {@code sendMTResult} khác 0 → lỗi,
+ * không gửi lại (chưa rõ nghĩa mã).
+ *
+ * <p>Tạm làm (P10 trong docs/tinh_nang_bo_sung.md): lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động;
+ * Email / WhatsApp / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu, ngân sách chưa được xử lý.
+ */
+@Slf4j
+@Service
+public class CampaignDispatcher {
+
+    /** Chế độ gửi ({@code unicampaign.dispatch.mode}). */
+    public enum Mode { OFF, WHITELIST, ALL }
+
+    /** Lỗi chắc chắn chưa tới được gateway — gửi lại không làm khách nhận hai lần. */
+    static final List<ConnectionTestCode> RETRYABLE = List.of(ConnectionTestCode.REFUSED, ConnectionTestCode.UNKNOWN_HOST);
+
+    interface Sleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
+
+    private final CampaignRepository campaigns;
+    private final CampaignSendStore store;
+    private final SenderNumberService senders;
+    private final NotificationSettingService settings;
+    private final MtGateway mtGateway;
+    private final TransactionTemplate tx;
+    private final Mode mode;
+    private final int batchSize;
+    private final int defaultTps;
+    private final Sleeper sleeper;
+    /** Lần gửi gần nhất của mỗi đầu số (nanoTime) — giữ TPS; job chạy một luồng nên không cần đồng bộ. */
+    private final Map<String, Long> lastSend = new HashMap<>();
+
+    @Autowired
+    public CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
+                              NotificationSettingService settings, MtGateway mtGateway, PlatformTransactionManager txManager,
+                              @Value("${unicampaign.dispatch.mode:WHITELIST}") String mode,
+                              @Value("${unicampaign.dispatch.batch-size:50}") int batchSize,
+                              @Value("${unicampaign.dispatch.default-tps:10}") int defaultTps) {
+        this(campaigns, store, senders, settings, mtGateway, new TransactionTemplate(txManager), parseMode(mode), batchSize,
+                defaultTps, Thread::sleep);
+    }
+
+    CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
+                       NotificationSettingService settings, MtGateway mtGateway, TransactionTemplate tx, Mode mode,
+                       int batchSize, int defaultTps, Sleeper sleeper) {
+        this.campaigns = campaigns;
+        this.store = store;
+        this.senders = senders;
+        this.settings = settings;
+        this.mtGateway = mtGateway;
+        this.tx = tx;
+        this.mode = mode;
+        this.batchSize = Math.max(1, batchSize);
+        this.defaultTps = Math.max(1, defaultTps);
+        this.sleeper = sleeper;
+    }
+
+    static Mode parseMode(String s) {
+        try {
+            return Mode.valueOf(s == null ? "" : s.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            log.warn("[DISPATCH] unicampaign.dispatch.mode='{}' không hợp lệ — dùng WHITELIST", s);
+            return Mode.WHITELIST;
+        }
+    }
+
+    public Mode mode() {
+        return mode;
+    }
+
+    /** BE vừa khởi động: tin còn SENDING của lần chạy trước → FAILED (không gửi lại). */
+    public int recoverInterrupted(Instant now) {
+        return store.failInterrupted(now);
+    }
+
+    // ── Bước 1: lập danh sách gửi ──────────────────────────────────────────────────────────────────────────────
+
+    /** @return số tin mới được thêm vào danh sách gửi */
+    public int planDue(Instant now) {
+        if (mode == Mode.OFF) {
+            return 0;
+        }
+        int total = 0;
+        for (Long id : store.campaignsToPlan()) {
+            try {
+                Integer n = tx.execute(s -> planOne(id, now));
+                total += n == null ? 0 : n;
+            } catch (RuntimeException e) {
+                log.warn("[DISPATCH] lập danh sách gửi chiến dịch id={} lỗi: {}", id, e.getMessage());
+            }
+        }
+        return total;
+    }
+
+    int planOne(long id, Instant now) {
+        Campaign c = campaigns.findById(id).orElse(null);
+        if (c == null || c.getStatus() != CampaignStatus.RUNNING) {
+            return 0;
+        }
+        int rows = 0;
+        if (c.getSegment() != null) {
+            Long limit = c.getMode() == CampaignMode.TEST && c.getTestLimit() != null ? Long.valueOf(c.getTestLimit()) : null;
+            List<ActionGroup> groups = c.getActionGroups() == null ? List.of() : c.getActionGroups();
+            int lo = 0;
+            for (int gi = 0; gi < groups.size(); gi++) {
+                ActionGroup g = groups.get(gi);
+                int hi = Math.min(100, lo + Math.max(0, g.allocationPercent()));
+                if (!g.isControl() && g.actions() != null && hi > lo) {
+                    boolean sequential = g.mode() != GroupMode.PARALLEL;
+                    long offset = 0;
+                    for (int ai = 0; ai < g.actions().size(); ai++) {
+                        CampaignAction a = g.actions().get(ai);
+                        if (a == null) {
+                            continue;
+                        }
+                        long at = sequential ? offset + Math.max(0, a.delayMinutes()) : Math.max(0, a.delayMinutes());
+                        if (sequential) {
+                            offset = at;
+                        }
+                        if (CampaignService.channelOf(a.type()) == Channel.SMS) {
+                            rows += store.plan(c.getId(), c.getWorkspaceId(), c.getSegment().getId(), limit, lo, hi,
+                                    g.id(), actionKey(gi, ai, a), ai + 1, Channel.SMS.name(), now.plus(Duration.ofMinutes(at)),
+                                    now);
+                        }
+                    }
+                }
+                lo = hi;
+            }
+        }
+        store.markPlanned(c.getId(), now);
+        log.info("[DISPATCH] {} lập danh sách gửi: {} tin SMS (chế độ {})", c.getCode(), rows, mode);
+        return rows;
+    }
+
+    /** Khoá hành động trong danh sách gửi: id FE sinh, thiếu thì theo vị trí nhóm / bước. */
+    static String actionKey(int groupIndex, int actionIndex, CampaignAction a) {
+        return a.id() != null && !a.id().isBlank() ? a.id() : "g" + groupIndex + "a" + actionIndex;
+    }
+
+    // ── Bước 2: gửi ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** @return số tin đã xử lý trong lượt này (gửi / lỗi / bỏ qua / dời lịch) */
+    public int dispatchDue(Instant now) {
+        if (mode == Mode.OFF) {
+            return 0;
+        }
+        store.skipFinished(now);
+        List<SendRow> rows = store.claimDue(now, batchSize);
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        NotificationSetting global = settings.get();
+        Map<Long, Campaign> byId = new HashMap<>();
+        Map<String, SmsRoute> routes = new HashMap<>();
+        Map<String, Long> sentToday = new HashMap<>();
+        for (SendRow r : rows) {
+            try {
+                Campaign c = byId.computeIfAbsent(r.campaignId(), id -> campaigns.findById(id).orElse(null));
+                process(r, c, global, routes, sentToday);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                store.reschedule(r.id(), Instant.now(), r.attempts(), null, null, "BE đang dừng — gửi ở lượt sau", Instant.now());
+                return rows.size();
+            } catch (RuntimeException e) {
+                log.warn("[DISPATCH] tin id={} lỗi: {}", r.id(), e.toString());
+                store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, "Lỗi xử lý: " + e.getMessage(),
+                        null, Instant.now());
+            }
+        }
+        return rows.size();
+    }
+
+    private void process(SendRow r, Campaign c, NotificationSetting global, Map<String, SmsRoute> routes,
+                         Map<String, Long> sentToday) throws InterruptedException {
+        Instant now = Instant.now();
+        CampaignAction a = c == null ? null : findAction(c, r.actionId());
+        if (a == null) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
+                    "Hành động không còn trong chiến dịch", null, now);
+            return;
+        }
+        SmsComposer.Composed m = SmsComposer.compose(a);
+        if (!m.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, m.problem(), null, now);
+            return;
+        }
+        if (mode == Mode.WHITELIST && !store.whitelisted(r.isdn())) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
+                    "Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử", null, now);
+            return;
+        }
+        String excluded = store.excludedBy(r.isdn(), c.getExcludeCampaignIds());
+        if (excluded != null) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
+                    "Thuộc tệp của chiến dịch loại trừ " + excluded + " đang chạy", null, now);
+            return;
+        }
+        SmsRoute route = routes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
+                k -> senders.smsRoute(c.getWorkspaceId(), m.sender()));
+        if (!route.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), route.code(), null, route.problem(), null, now);
+            return;
+        }
+        SenderPolicy p = route.policy() == null ? SenderPolicy.NONE : route.policy();
+        boolean senderQuiet = p.silentEnabled() != null ? p.silentEnabled() : global.isSilentHoursEnabled();
+        Instant quietUntil = later(silentUntil(now, c.getSchedule() == null ? null : c.getSchedule().silentHours()),
+                senderQuiet ? silentUntil(now, or(p.silentFrom(), global.getSilentFrom()), or(p.silentTo(), global.getSilentTo()))
+                        : null);
+        if (quietUntil != null) {
+            store.reschedule(r.id(), quietUntil, r.attempts(), route.code(), null,
+                    "Khung giờ không gửi — dời tới " + hhmm(quietUntil), now);
+            return;
+        }
+        String senderKey = route.code().toLowerCase(Locale.ROOT);
+        if (p.dailyLimit() != null && p.dailyLimit() > 0) {
+            long used = sentToday.computeIfAbsent(senderKey, k -> store.sentBySenderSince(route.code(), startOfDay(now)));
+            if (used >= p.dailyLimit()) {
+                store.reschedule(r.id(), startOfDay(now).plus(Duration.ofDays(1)), r.attempts(), route.code(), null,
+                        "Đầu số " + route.code() + " đã đạt hạn mức " + p.dailyLimit() + " tin/ngày — dời sang ngày sau", now);
+                return;
+            }
+        }
+        pace(senderKey, p.tps() != null && p.tps() > 0 ? p.tps() : defaultTps);
+        MtGateway.SendResult res = mtGateway.sendMt(route.target(), route.code(), r.isdn(), m.text());
+        int attempts = r.attempts() + 1;
+        Instant done = Instant.now();
+        log.info("[DISPATCH] {} tin {} qua {} tới {}: {} {}", c.getCode(), r.id(), route.code(), mask(r.isdn()),
+                res.code(), res.detail());
+        if (res.ok() && "0".equals(res.mtResult())) {
+            store.finish(r.id(), CampaignSendStore.SENT, attempts, route.code(), res.mtResult(), res.detail(), done, done);
+            sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+        } else if (res.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, attempts, route.code(), res.mtResult(),
+                    "Gateway trả sendMTResult=" + Objects.requireNonNullElse(res.mtResult(), "(rỗng)")
+                            + " (khác 0, chưa rõ nghĩa) — không gửi lại", null, done);
+        } else {
+            int retryMax = Math.max(0, p.retryMax() != null ? p.retryMax() : global.getRetryMaxAttempts());
+            int interval = Math.max(1, p.retryIntervalMin() != null ? p.retryIntervalMin() : global.getRetryIntervalMinutes());
+            if (RETRYABLE.contains(res.code()) && attempts <= retryMax) {
+                Instant next = done.plus(Duration.ofMinutes(interval));
+                store.reschedule(r.id(), next, attempts, route.code(), res.code().name(),
+                        res.detail() + " — gửi lại lúc " + hhmm(next) + " (lần " + (attempts + 1) + "/" + (retryMax + 1) + ")", done);
+            } else {
+                store.finish(r.id(), CampaignSendStore.FAILED, attempts, route.code(), res.code().name(), res.detail(), null, done);
+            }
+        }
+    }
+
+    static CampaignAction findAction(Campaign c, String key) {
+        List<ActionGroup> groups = c.getActionGroups() == null ? List.of() : c.getActionGroups();
+        for (int gi = 0; gi < groups.size(); gi++) {
+            List<CampaignAction> actions = groups.get(gi).actions() == null ? List.of() : groups.get(gi).actions();
+            for (int ai = 0; ai < actions.size(); ai++) {
+                CampaignAction a = actions.get(ai);
+                if (a != null && actionKey(gi, ai, a).equals(key)) {
+                    return a;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void pace(String senderKey, int tps) throws InterruptedException {
+        long gapNanos = 1_000_000_000L / tps;
+        Long last = lastSend.get(senderKey);
+        if (last != null) {
+            long wait = last + gapNanos - System.nanoTime();
+            if (wait > 0) {
+                sleeper.sleep(Math.max(1, wait / 1_000_000));
+            }
+        }
+        lastSend.put(senderKey, System.nanoTime());
+    }
+
+    /** Khung giờ không gửi {@code from}–{@code to} (HH:mm, giờ Lào, có thể qua nửa đêm): đang trong khung → lúc hết khung. */
+    static Instant silentUntil(Instant now, String from, String to) {
+        LocalTime f = time(from);
+        LocalTime t = time(to);
+        if (f == null || t == null || f.equals(t)) {
+            return null;
+        }
+        ZonedDateTime z = now.atZone(Times.ZONE);
+        LocalTime cur = z.toLocalTime();
+        boolean inside = f.isBefore(t) ? !cur.isBefore(f) && cur.isBefore(t) : !cur.isBefore(f) || cur.isBefore(t);
+        if (!inside) {
+            return null;
+        }
+        ZonedDateTime end = z.with(t).withSecond(0).withNano(0);
+        if (!end.isAfter(z)) {
+            end = end.plusDays(1);
+        }
+        return end.toInstant();
+    }
+
+    static Instant silentUntil(Instant now, SilentHours h) {
+        return h == null || !h.enabled() ? null : silentUntil(now, h.from(), h.to());
+    }
+
+    /** 00:00 giờ Lào của ngày chứa {@code now}. */
+    public static Instant startOfDay(Instant now) {
+        return now.atZone(Times.ZONE).toLocalDate().atStartOfDay(Times.ZONE).toInstant();
+    }
+
+    private static String or(String a, String b) {
+        return a != null && !a.isBlank() ? a : b;
+    }
+
+    private static Instant later(Instant a, Instant b) {
+        return a == null ? b : b == null ? a : a.isAfter(b) ? a : b;
+    }
+
+    private static LocalTime time(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(s.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static String hhmm(Instant i) {
+        ZonedDateTime z = i.atZone(Times.ZONE);
+        return String.format("%02d:%02d %02d/%02d", z.getHour(), z.getMinute(), z.getDayOfMonth(), z.getMonthValue());
+    }
+
+    static String mask(String isdn) {
+        return isdn == null || isdn.length() <= 8 ? isdn
+                : isdn.substring(0, 5) + "x".repeat(isdn.length() - 8) + isdn.substring(isdn.length() - 3);
+    }
+}

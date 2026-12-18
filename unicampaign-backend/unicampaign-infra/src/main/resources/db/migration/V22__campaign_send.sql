@@ -1,0 +1,33 @@
+-- Bộ máy gửi tin chiến dịch, bản đầu (19/12/2026): mỗi dòng là một tin SMS cần gửi cho một thuê bao theo một hành động.
+-- Khi chiến dịch chuyển RUNNING, danh sách gửi được lập một lần từ tệp khách hàng (SEND_PLANNED_AT đánh dấu đã lập),
+-- rồi job gửi lấy các dòng PENDING tới hạn, gửi qua gateway SOAP sendMT của đầu số và ghi kết quả vào chính dòng đó.
+-- STATUS: PENDING (chờ tới hạn) → SENDING (đang gửi) → SENT / FAILED; SKIPPED = không gửi (ngoài whitelist, chiến dịch
+-- loại trừ, chiến dịch đã kết thúc…). Khoá duy nhất (chiến dịch, hành động, số) làm việc lập danh sách chạy lại an toàn.
+CREATE SEQUENCE LADS_CAMPAIGN_SEND_SEQ START WITH 1 INCREMENT BY 1;
+
+CREATE TABLE LADS_CAMPAIGN_SEND (
+    ID           BIGINT       NOT NULL PRIMARY KEY,
+    CAMPAIGN_ID  BIGINT       NOT NULL REFERENCES LADS_CAMPAIGN (ID) ON DELETE CASCADE,
+    WORKSPACE_ID BIGINT       NOT NULL,
+    GROUP_ID     VARCHAR(64),
+    ACTION_ID    VARCHAR(64)  NOT NULL,
+    ACTION_NO    INTEGER      NOT NULL,
+    CHANNEL      VARCHAR(16)  NOT NULL,
+    ISDN         VARCHAR(20)  NOT NULL,
+    STATUS       VARCHAR(16)  NOT NULL,
+    DUE_AT       TIMESTAMPTZ  NOT NULL,
+    ATTEMPTS     INTEGER      NOT NULL DEFAULT 0,
+    SENDER_CODE  VARCHAR(64),
+    RESULT_CODE  VARCHAR(32),
+    DETAIL       VARCHAR(500),
+    SENT_AT      TIMESTAMPTZ,
+    CREATED_AT   TIMESTAMPTZ  NOT NULL,
+    UPDATED_AT   TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX LADS_CAMPAIGN_SEND_UX ON LADS_CAMPAIGN_SEND (CAMPAIGN_ID, ACTION_ID, ISDN);
+CREATE INDEX LADS_CAMPAIGN_SEND_DUE_IX ON LADS_CAMPAIGN_SEND (DUE_AT) WHERE STATUS = 'PENDING';
+CREATE INDEX LADS_CAMPAIGN_SEND_SENT_IX ON LADS_CAMPAIGN_SEND (WORKSPACE_ID, SENT_AT) WHERE STATUS = 'SENT';
+CREATE INDEX LADS_CAMPAIGN_SEND_SENDER_IX ON LADS_CAMPAIGN_SEND (LOWER(SENDER_CODE), SENT_AT) WHERE STATUS = 'SENT';
+
+ALTER TABLE LADS_CAMPAIGN ADD COLUMN SEND_PLANNED_AT TIMESTAMPTZ;

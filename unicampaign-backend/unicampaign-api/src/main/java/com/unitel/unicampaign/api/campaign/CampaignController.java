@@ -21,6 +21,7 @@ import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
 import com.unitel.unicampaign.domain.campaign.CampaignTestSendService;
@@ -64,6 +65,7 @@ public class CampaignController {
     private final CampaignService service;
     private final CampaignTestSendService testSender;
     private final DashboardService dashboard;
+    private final CampaignSendStore sends;
     private final WorkspaceContext workspace;
     private final PermissionGuard perm;
 
@@ -91,14 +93,16 @@ public class CampaignController {
     @PreAuthorize("@perm.has('REPORT_VIEW')")
     @Operation(summary = "Báo cáo chiến dịch",
             description = "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); "
-                    + "timeseries mỗi ngày một điểm. Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, "
-                    + "các chỉ số khác = 0.")
+                    + "timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ "
+                    + "máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0.")
     public ApiResponse<CampaignReportDto> report(
             @PathVariable Long id,
             @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
             @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
         Range range = Range.of(from, to, 7, DashboardService.REPORT_MAX_DAYS);
-        return ApiResponse.ok(CampaignReportDto.of(service.get(ws(), id), dashboard.trend(range)));
+        Campaign c = service.get(ws(), id);
+        return ApiResponse.ok(CampaignReportDto.of(c, dashboard.campaignTrend(c.getId(), range), sends.counts(c.getId()),
+                sends.reachedByGroup(c.getId())));
     }
 
     @PostMapping

@@ -72,7 +72,8 @@ import java.util.stream.Collectors;
  *   <li>người tạo không tự duyệt / từ chối chiến dịch của mình, trừ SUPER_ADMIN → 403 SELF_APPROVAL_FORBIDDEN
  *       (QA DEV-010, quyết định PO 28/11/2026).</li>
  * </ul>
- * Chưa có engine gửi tin (đợt 3): RUNNING chỉ là trạng thái logic, số liệu gửi = 0.
+ * Gửi tin: {@link CampaignDispatcher} (bản đầu chỉ SMS) lập danh sách khi chiến dịch STATIC vào RUNNING và chỉ gửi khi
+ * chiến dịch đang RUNNING (tạm dừng thì tin chờ, kết thúc / huỷ thì tin chờ bị bỏ qua).
  */
 @Service
 @RequiredArgsConstructor

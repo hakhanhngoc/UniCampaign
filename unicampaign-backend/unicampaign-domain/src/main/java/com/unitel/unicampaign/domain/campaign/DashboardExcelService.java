@@ -46,8 +46,8 @@ import java.util.function.Function;
  * khoảng {@code from..to} đang lọc, kèm kỳ so sánh N ngày liền trước. 5 sheet: Tổng quan KPI, Xu hướng theo ngày, Hiệu quả
  * theo kênh, Top 5 chiến dịch ROI, Hiệu quả theo Nhóm & Mục tiêu. Tiêu đề theo Accept-Language.
  * <p>
- * Chưa có engine gửi tin / nguồn BI (đợt 3): số gửi, chuyển đổi, chi phí, doanh thu = 0 và ROI để trống; Top 5 ROI chỉ có
- * dòng tiêu đề (chưa chiến dịch nào có "Đã chi"). Sheet Nhóm & Mục tiêu đếm thật số chiến dịch và KH mục tiêu của các
+ * Số tin SMS đã gửi và KH đã tiếp cận lấy từ bộ máy gửi tin ({@link CampaignSendStore}); chuyển đổi, chi phí, doanh thu
+ * chưa có nguồn = 0 và ROI để trống; Top 5 ROI chỉ có dòng tiêu đề (chưa chiến dịch nào có "Đã chi"). Sheet Nhóm & Mục tiêu đếm thật số chiến dịch và KH mục tiêu của các
  * chiến dịch có lúc Đang chạy trong kỳ ({@link CampaignRunState#ranDuring}).
  */
 @Service
@@ -70,8 +70,8 @@ public class DashboardExcelService {
     public byte[] export(long workspaceId, Range range) {
         Locale locale = LocaleContextHolder.getLocale();
         Summary summary = dashboard.summary(workspaceId, range);
-        List<TrendPoint> trend = dashboard.trend(range);
-        List<ChannelStat> channels = dashboard.channels(range);
+        List<TrendPoint> trend = dashboard.trend(workspaceId, range);
+        List<ChannelStat> channels = dashboard.channels(workspaceId, range);
         List<Campaign> ran = campaigns.findRunStateCandidates(workspaceId, range.endExclusive(), CampaignRunState.MAY_HAVE_RUN)
                 .stream().filter(c -> CampaignRunState.ranDuring(c, range.start(), range.endExclusive())).toList();
         Workspace ws = workspaces.findById(workspaceId).orElse(null);
@@ -103,7 +103,8 @@ public class DashboardExcelService {
         w.info(sh, 3, "dashboard.xlsx.exportedAt", "Thời điểm xuất",
                 LocalDateTime.ofInstant(Instant.now(), Times.ZONE).format(TS_FORMAT));
         w.info(sh, 4, "dashboard.xlsx.noteLabel", "Ghi chú", w.msg("dashboard.xlsx.note",
-                "Số liệu gửi tin, chuyển đổi, chi phí và doanh thu bằng 0 cho tới khi có engine gửi tin và nguồn BI."));
+                "Số tin SMS đã gửi và khách hàng đã tiếp cận lấy từ bộ máy gửi tin chiến dịch; báo nhận, chuyển đổi, chi phí và "
+                        + "doanh thu bằng 0 cho tới khi có nguồn dữ liệu."));
         int r = 6;
         w.header(sh, r++, List.of(
                 new String[]{"dashboard.xlsx.metric", "Chỉ số"},
@@ -114,7 +115,7 @@ public class DashboardExcelService {
         r = metricRow(w, sh, r, "dashboard.xlsx.kpi.pendingApprovals", "Chờ duyệt", s.pendingApprovals());
         r = metricRow(w, sh, r, "dashboard.xlsx.kpi.totalCampaigns", "Tổng chiến dịch", s.totalCampaigns());
         r = metricRow(w, sh, r, "dashboard.xlsx.kpi.reachedCustomers", "Khách hàng đã tiếp cận", s.reachedCustomers());
-        // Chỉ tiêu kinh doanh (BR-04.5) — cần engine gửi tin + nguồn BI (đợt 3)
+        // Chỉ tiêu kinh doanh (BR-04.5) — cần nguồn chi phí / BI, chưa có
         Metric none = Metric.compare(0, 0);
         r = metricRow(w, sh, r, "dashboard.xlsx.kpi.revenue", "Doanh thu / ARPU tăng thêm", none);
         r = metricRow(w, sh, r, "dashboard.xlsx.kpi.reactivated", "Thuê bao kích hoạt lại", none);
@@ -184,7 +185,7 @@ public class DashboardExcelService {
 
     /**
      * Top 5 hiệu quả nhất / kém nhất theo ROI (UC-04 trường 14). ROI = Lợi nhuận gộp / Đã chi cần chi phí thực tế và doanh
-     * thu tăng thêm — chưa có trước engine gửi tin, nên hai bảng chỉ có dòng tiêu đề.
+     * thu tăng thêm — bộ máy gửi tin chưa ghi chi phí, nên hai bảng chỉ có dòng tiêu đề.
      */
     private void writeTop(Writer w) {
         Sheet sh = w.sheet("dashboard.xlsx.sheet.top", "Top 5 chiến dịch ROI");

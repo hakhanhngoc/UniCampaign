@@ -91,7 +91,7 @@ public class SenderNumberController {
 
     /**
      * channel: SMS | USSD | WHATSAPP. gateway: chỉ SMS (null ở kênh khác); whatsapp: chỉ WHATSAPP (null ở kênh khác).
-     * {@code sentToday} = 0 cho tới khi có engine gửi tin (đợt 3).
+     * {@code sentToday} = số tin chiến dịch gửi thành công hôm nay (giờ Lào) qua đầu số này; bắn tin thử không tính.
      */
     public record SenderDto(Long id, String code, String channel, SenderKind kind, String description, boolean enabled,
                             boolean allWorkspaces, List<Long> workspaceIds, GatewayDto gateway, WhatsAppDto whatsapp,
@@ -152,7 +152,7 @@ public class SenderNumberController {
 
     @GetMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "Danh sách đầu số kèm cấu hình", description = "sentToday = 0 cho tới khi có engine gửi tin.")
+    @Operation(summary = "Danh sách đầu số kèm cấu hình", description = "sentToday = số tin chiến dịch gửi thành công hôm nay (giờ Lào), không tính bắn tin thử.")
     public ApiResponse<List<SenderDto>> list() {
         Map<String, Long> today = service.sentToday();
         return ApiResponse.ok(service.list().stream().map(s -> dto(s, today)).toList());
@@ -272,7 +272,7 @@ public class SenderNumberController {
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()
                 : s.getWorkspaceIds().stream().sorted().toList();
         return new SenderDto(s.getId(), s.getCode(), s.getChannel().name(), s.getKind(), s.getDescription(),
-                s.isEnabled(), s.isAllWorkspaces(), ws, gw, wa, policy, sentToday.getOrDefault(s.getCode(), 0L),
+                s.isEnabled(), s.isAllWorkspaces(), ws, gw, wa, policy, sentToday.getOrDefault(SenderNumberService.sentKey(s.getChannel(), s.getCode()), 0L),
                 Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()), s.getUpdatedBy());
     }
 

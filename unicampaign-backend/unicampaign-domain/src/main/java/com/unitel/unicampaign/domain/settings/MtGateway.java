@@ -1,8 +1,8 @@
 package com.unitel.unicampaign.domain.settings;
 
 /**
- * Port gửi một tin MT qua gateway SOAP {@code sendMT} (cài đặt thật ở unicampaign-infra). Hiện chỉ dùng cho
- * "Gửi tin thử" của đầu số; engine gửi tin (đợt 3) sẽ dùng lại. Gọi ra mạng — không gọi trong transaction.
+ * Port gửi một tin MT qua gateway SOAP {@code sendMT} (cài đặt thật ở unicampaign-infra). Dùng cho "Gửi tin thử" của
+ * đầu số, bắn tin thử chiến dịch và bộ máy gửi tin chiến dịch. Gọi ra mạng — không gọi trong transaction.
  */
 public interface MtGateway {
 
@@ -23,9 +23,14 @@ public interface MtGateway {
 
     /**
      * Kết quả gửi. {@code OK} = gateway nhận yêu cầu (HTTP 200, không có SOAP Fault); {@code detail} kèm giá trị
-     * {@code sendMTResult} gateway trả về — ý nghĩa mã do gateway quy định.
+     * {@code sendMTResult} gateway trả về — ý nghĩa mã do gateway quy định. {@code mtResult} = giá trị đó (null khi
+     * không phải OK hoặc gateway trả rỗng); {@code "0"} là gửi thành công (đã xác nhận trên gateway thật 09/12).
      */
-    record SendResult(ConnectionTestCode code, String detail, Long latencyMs) {
+    record SendResult(ConnectionTestCode code, String detail, Long latencyMs, String mtResult) {
+
+        public SendResult(ConnectionTestCode code, String detail, Long latencyMs) {
+            this(code, detail, latencyMs, null);
+        }
 
         public boolean ok() {
             return code == ConnectionTestCode.OK;

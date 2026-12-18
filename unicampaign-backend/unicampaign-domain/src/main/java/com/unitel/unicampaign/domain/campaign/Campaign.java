@@ -116,8 +116,8 @@ public class Campaign {
     private List<String> testIsdns = new ArrayList<>();
 
     /**
-     * Chiến dịch loại trừ (SRS UC-06 trường 8, BR-06.11, V17): id chiến dịch, có thể thuộc workspace khác. Engine gửi tin
-     * (đợt 3) loại thuê bao thuộc tập đối tượng của các chiến dịch này trước khi gửi.
+     * Chiến dịch loại trừ (SRS UC-06 trường 8, BR-06.11, V17): id chiến dịch, có thể thuộc workspace khác. Bộ máy gửi tin
+     * ({@link CampaignDispatcher}) bỏ qua thuê bao thuộc tệp của chiến dịch loại trừ còn RUNNING ngay trước khi gửi.
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "EXCLUDE_CAMPAIGN_IDS", nullable = false, columnDefinition = "jsonb")

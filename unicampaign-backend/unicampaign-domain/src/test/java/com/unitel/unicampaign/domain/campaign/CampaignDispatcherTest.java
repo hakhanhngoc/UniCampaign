@@ -1,0 +1,333 @@
+package com.unitel.unicampaign.domain.campaign;
+
+import com.unitel.unicampaign.domain.campaign.CampaignDispatcher.Mode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.SilentHours;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore.SendRow;
+import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.pricing.ActionType;
+import com.unitel.unicampaign.domain.segment.Segment;
+import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.settings.MtGateway;
+import com.unitel.unicampaign.domain.settings.NotificationSetting;
+import com.unitel.unicampaign.domain.settings.NotificationSettingService;
+import com.unitel.unicampaign.domain.settings.SenderNumberService;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CampaignDispatcherTest {
+
+    static final String ISDN = "8562055510001";
+    static final Instant NOW = Instant.parse("2026-12-19T03:00:00Z");
+
+    @Mock CampaignRepository campaigns;
+    @Mock CampaignSendStore store;
+    @Mock SenderNumberService senders;
+    @Mock NotificationSettingService settings;
+    @Mock MtGateway mtGateway;
+
+    /** Chạy callback ngay, không cần transaction manager. */
+    static final TransactionTemplate TX = new TransactionTemplate() {
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            return action.doInTransaction(null);
+        }
+    };
+
+    CampaignDispatcher dispatcher(Mode mode) {
+        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, TX, mode, 50, 1000, ms -> { });
+    }
+
+    static CampaignAction sms(String id, int delay, String sender, String content, List<TrackingLink> links) {
+        return new CampaignAction(id, ActionType.NOTIFICATION_SMS, delay, sender, null, content, null, null, null, null, null, links);
+    }
+
+    static CampaignAction other(String id, ActionType type, int delay) {
+        return new CampaignAction(id, type, delay, null, null, "x", null, null, null, null, null, null);
+    }
+
+    static Campaign campaign(List<ActionGroup> groups, SilentHours silent) {
+        Campaign c = new Campaign();
+        c.setId(7L);
+        c.setCode("CP00007");
+        c.setWorkspaceId(1L);
+        c.setStatus(CampaignStatus.RUNNING);
+        c.setMode(CampaignMode.OFFICIAL);
+        Segment s = new Segment();
+        s.setId(17L);
+        c.setSegment(s);
+        c.setActionGroups(groups);
+        c.setSchedule(new CampaignSchedule(CampaignEnums.ScheduleType.NOW, null, null, null, null, null, null, silent, null, null));
+        return c;
+    }
+
+    static Campaign smsCampaign() {
+        return campaign(List.of(new ActionGroup("gA", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
+                List.of(sms("a1", 0, "unitel", "Ưu đãi data {{tại đây}}", List.of(new TrackingLink("tại đây", "https://u.la/x")))))), null);
+    }
+
+    static NotificationSetting global() {
+        NotificationSetting g = new NotificationSetting();
+        g.setRetryMaxAttempts(2);
+        g.setRetryIntervalMinutes(5);
+        g.setSilentHoursEnabled(false);
+        return g;
+    }
+
+    static final MtGateway.SoapTarget TARGET = new MtGateway.SoapTarget("http://gw/Service.asmx", "u", "p", "svc", "0", "1");
+
+    void route(SenderPolicy policy) {
+        when(senders.smsRoute(1L, "unitel")).thenReturn(new SmsRoute("Unitel", TARGET, null, policy));
+    }
+
+    void oneDueRow(int attempts) {
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, attempts)));
+        when(settings.get()).thenReturn(global());
+    }
+
+    // ── Lập danh sách gửi ──────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động không phải SMS; tuần tự cộng dồn thời gian chờ, song song tính riêng")
+    void planSplitsGroupsAndDelays() {
+        Campaign c = campaign(List.of(
+                new ActionGroup("gA", "Nhóm A", 60, false, GroupMode.SEQUENTIAL, List.of(
+                        sms("a1", 0, "Unitel", "tin 1", null), other("a2", ActionType.ADD_DATA, 30), sms("a3", 60, "Unitel", "tin 3", null))),
+                new ActionGroup("gB", "Nhóm B", 30, false, GroupMode.PARALLEL, List.of(
+                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_EMAIL, 0))),
+                new ActionGroup("gC", "Đối chứng", 10, true, GroupMode.SEQUENTIAL, List.of(sms("c1", 0, "Unitel", "không gửi", null)))), null);
+        c.setMode(CampaignMode.TEST);
+        c.setTestLimit(5);
+        when(store.campaignsToPlan()).thenReturn(List.of(7L));
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+
+        dispatcher(Mode.WHITELIST).planDue(NOW);
+
+        verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a1", 1, "SMS", NOW, NOW);
+        verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a3", 3, "SMS", NOW.plus(Duration.ofMinutes(90)), NOW);
+        verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b1", 1, "SMS", NOW.plus(Duration.ofMinutes(10)), NOW);
+        verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("a2"), anyInt(), anyString(), any(), any());
+        verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("b2"), anyInt(), anyString(), any(), any());
+        verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), eq("gC"), anyString(), anyInt(), anyString(), any(), any());
+        verify(store).markPlanned(7L, NOW);
+    }
+
+    @Test
+    @DisplayName("Chế độ OFF: không lập danh sách, không gửi")
+    void offDoesNothing() {
+        CampaignDispatcher d = dispatcher(Mode.OFF);
+        assertThat(d.planDue(NOW)).isZero();
+        assertThat(d.dispatchDue(NOW)).isZero();
+        verify(store, never()).campaignsToPlan();
+        verify(store, never()).claimDue(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("parseMode: không phân biệt hoa thường; giá trị lạ → WHITELIST (an toàn)")
+    void parseMode() {
+        assertThat(CampaignDispatcher.parseMode("all")).isEqualTo(Mode.ALL);
+        assertThat(CampaignDispatcher.parseMode(" off ")).isEqualTo(Mode.OFF);
+        assertThat(CampaignDispatcher.parseMode("everyone")).isEqualTo(Mode.WHITELIST);
+        assertThat(CampaignDispatcher.parseMode(null)).isEqualTo(Mode.WHITELIST);
+    }
+
+    // ── Gửi ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Gửi: nguồn = mã đầu số đã lưu, link thành \"chữ URL\"; sendMTResult=0 → SENT")
+    void sendsAndRecordsSent() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(mtGateway.sendMt(TARGET, "Unitel", ISDN, "Ưu đãi data tại đây https://u.la/x"))
+                .thenReturn(new MtGateway.SendResult(ConnectionTestCode.OK, "Gateway đã nhận yêu cầu, sendMTResult=0", 20L, "0"));
+
+        assertThat(dispatcher(Mode.WHITELIST).dispatchDue(NOW)).isEqualTo(1);
+
+        verify(store).skipFinished(NOW);
+        verify(store).finish(eq(100L), eq("SENT"), eq(1), eq("Unitel"), eq("0"), contains("sendMTResult=0"), any(), any());
+    }
+
+    @Test
+    @DisplayName("WHITELIST: số không có trong whitelist bắn thử → SKIPPED, không gọi gateway")
+    void whitelistGate() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(false);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("whitelist"), isNull(), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("ALL: không kiểm whitelist; thuộc tệp chiến dịch loại trừ đang chạy → SKIPPED")
+    void allModeAndExclusion() {
+        oneDueRow(0);
+        Campaign c = smsCampaign();
+        c.setExcludeCampaignIds(List.of(3L));
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.excludedBy(ISDN, List.of(3L))).thenReturn("CP00003");
+
+        dispatcher(Mode.ALL).dispatchDue(NOW);
+
+        verify(store, never()).whitelisted(any());
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("CP00003"), isNull(), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Đầu số không dùng được / nội dung lỗi → FAILED kèm lý do")
+    void routeAndContentProblems() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(senders.smsRoute(1L, "unitel")).thenReturn(new SmsRoute("unitel", null, "Đầu số unitel không có, đang tắt"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), eq("unitel"), isNull(), contains("đang tắt"), isNull(), any());
+
+        when(campaigns.findById(7L)).thenReturn(Optional.of(campaign(List.of(new ActionGroup("gA", "A", 100, false,
+                GroupMode.SEQUENTIAL, List.of(sms("a1", 0, "", "nội dung", null)))), null)));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), isNull(), isNull(), contains("chưa chọn đầu số"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("Khung giờ không gửi của chiến dịch đang hiệu lực → dời lịch, không gửi")
+    void silentHoursPostpone() {
+        oneDueRow(0);
+        LocalTime cur = Instant.now().atZone(Times.ZONE).toLocalTime();
+        DateTimeFormatter f = DateTimeFormatter.ofPattern("HH:mm");
+        Campaign c = campaign(smsCampaign().getActionGroups(),
+                new SilentHours(true, cur.minusHours(1).format(f), cur.plusHours(1).format(f)));
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).reschedule(eq(100L), any(), eq(0), eq("Unitel"), isNull(), contains("Khung giờ không gửi"), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Đầu số đã đạt hạn mức ngày → dời sang 00:00 hôm sau (giờ Lào)")
+    void dailyLimitPostpone() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(new SenderPolicy(null, null, null, null, null, 3L, null));
+        when(store.sentBySenderSince(eq("Unitel"), any())).thenReturn(3L);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        Instant tomorrow = LocalDate.now(Times.ZONE).plusDays(1).atStartOfDay(Times.ZONE).toInstant();
+        verify(store).reschedule(eq(100L), eq(tomorrow), eq(0), eq("Unitel"), isNull(), contains("hạn mức 3 tin/ngày"), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Không kết nối được gateway → gửi lại theo cấu hình (2 lần, cách 5 phút); hết lượt → FAILED")
+    void retryThenFail() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(mtGateway.sendMt(any(), any(), any(), any()))
+                .thenReturn(new MtGateway.SendResult(ConnectionTestCode.REFUSED, "Gateway từ chối kết nối", 3L));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).reschedule(eq(100L), any(), eq(1), eq("Unitel"), eq("REFUSED"), contains("gửi lại lúc"), any());
+
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 2)));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(3), eq("Unitel"), eq("REFUSED"), contains("từ chối"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("Hết giờ chờ (có thể đã tới gateway) và sendMTResult khác 0 → FAILED, không gửi lại")
+    void timeoutAndNonZeroResultNotRetried() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(mtGateway.sendMt(any(), any(), any(), any()))
+                .thenReturn(new MtGateway.SendResult(ConnectionTestCode.TIMEOUT, "Hết thời gian chờ 15 giây", 15000L));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(1), eq("Unitel"), eq("TIMEOUT"), contains("Hết thời gian"), isNull(), any());
+
+        when(mtGateway.sendMt(any(), any(), any(), any()))
+                .thenReturn(new MtGateway.SendResult(ConnectionTestCode.OK, "Gateway đã nhận yêu cầu, sendMTResult=5", 20L, "5"));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(1), eq("Unitel"), eq("5"), contains("sendMTResult=5"), isNull(), any());
+        verify(store, never()).reschedule(anyLong(), any(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Hành động không còn trong chiến dịch → SKIPPED")
+    void missingAction() {
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "khong-co", ISDN, 0)));
+        when(settings.get()).thenReturn(global());
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("không còn"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("silentUntil: khung qua nửa đêm và khung trong ngày (giờ Lào)")
+    void silentUntil() {
+        ZonedDateTime night = ZonedDateTime.of(2026, 12, 19, 22, 30, 0, 0, Times.ZONE);
+        assertThat(CampaignDispatcher.silentUntil(night.toInstant(), "21:00", "07:00"))
+                .isEqualTo(ZonedDateTime.of(2026, 12, 20, 7, 0, 0, 0, Times.ZONE).toInstant());
+        ZonedDateTime early = ZonedDateTime.of(2026, 12, 19, 6, 0, 0, 0, Times.ZONE);
+        assertThat(CampaignDispatcher.silentUntil(early.toInstant(), "21:00", "07:00"))
+                .isEqualTo(ZonedDateTime.of(2026, 12, 19, 7, 0, 0, 0, Times.ZONE).toInstant());
+        ZonedDateTime noon = ZonedDateTime.of(2026, 12, 19, 12, 0, 0, 0, Times.ZONE);
+        assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), "21:00", "07:00")).isNull();
+        assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), "08:00", "17:30"))
+                .isEqualTo(ZonedDateTime.of(2026, 12, 19, 17, 30, 0, 0, Times.ZONE).toInstant());
+        assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), "", "07:00")).isNull();
+        assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), new SilentHours(false, "08:00", "17:30"))).isNull();
+    }
+}

@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 class DashboardServiceTest {
 
     @Mock CampaignRepository repo;
+    @Mock CampaignSendStore sends;
 
     static final LocalDate TODAY = LocalDate.now(Times.ZONE);
 
@@ -68,7 +69,7 @@ class DashboardServiceTest {
         when(repo.findRunStateCandidates(eq(5L), any(), eq(CampaignRunState.MAY_HAVE_RUN)))
                 .thenReturn(List.of(approvedDaysAgo(10), approvedDaysAgo(9), approvedDaysAgo(2)));
 
-        DashboardService.Summary s = new DashboardService(repo).summary(5L, Range.of(null, null, 7, TODAY));
+        DashboardService.Summary s = new DashboardService(repo, sends).summary(5L, Range.of(null, null, 7, TODAY));
 
         assertThat(s.runningCampaigns()).isEqualTo(new Metric(3, 2L, 50.0));
         assertThat(s.totalCampaigns()).isEqualTo(new Metric(10, 8L, 25.0));
@@ -84,7 +85,7 @@ class DashboardServiceTest {
         when(repo.findRunStateCandidates(eq(5L), any(), any())).thenReturn(List.of());
         when(repo.countByWorkspaceIdAndStatus(5L, CampaignStatus.RUNNING)).thenReturn(4L);
 
-        DashboardService.Summary s = new DashboardService(repo).summary(5L, Range.of(null, null, 7, TODAY));
+        DashboardService.Summary s = new DashboardService(repo, sends).summary(5L, Range.of(null, null, 7, TODAY));
 
         assertThat(s.runningCampaigns()).isEqualTo(new Metric(4, 0L, null));
     }
@@ -107,7 +108,7 @@ class DashboardServiceTest {
         when(repo.findRunStateCandidates(5L, start, DashboardService.MAY_HAVE_BEEN_PENDING))
                 .thenReturn(List.of(withHistory("SUBMIT", daysAgo(12)), withHistory("SUBMIT", daysAgo(11))));
 
-        DashboardService.Summary s = new DashboardService(repo).summary(5L, r);
+        DashboardService.Summary s = new DashboardService(repo, sends).summary(5L, r);
 
         assertThat(s.runningCampaigns()).isEqualTo(new Metric(1, 1L, 0.0));
         assertThat(s.pendingApprovals()).isEqualTo(new Metric(1, 2L, -50.0));
@@ -146,13 +147,18 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("trend: mỗi ngày của from..to một điểm (giá trị 0 khi chưa có engine gửi tin)")
+    @DisplayName("trend: mỗi ngày của from..to một điểm; số tin gửi lấy từ bộ máy gửi, ngày không có tin = 0")
     void trendCoversEveryDay() {
-        List<TrendPoint> t = new DashboardService(repo).trend(new Range(LocalDate.of(2026, 11, 28), LocalDate.of(2026, 12, 4)));
+        Range r = new Range(LocalDate.of(2026, 11, 28), LocalDate.of(2026, 12, 4));
+        when(sends.sentPerDay(5L, null, r.start(), r.endExclusive())).thenReturn(java.util.Map.of(LocalDate.of(2026, 11, 30), 12L));
+
+        List<TrendPoint> t = new DashboardService(repo, sends).trend(5L, r);
 
         assertThat(t).hasSize(7);
         assertThat(t.get(0).date()).isEqualTo("2026-11-28");
         assertThat(t.get(6).date()).isEqualTo("2026-12-04");
+        assertThat(t.get(2).sent()).isEqualTo(12);
+        assertThat(t.get(0).sent()).isZero();
         assertThat(t).allMatch(p -> p.conversions() == 0);
     }
 }

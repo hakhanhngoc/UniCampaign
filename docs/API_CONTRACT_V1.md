@@ -222,15 +222,15 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | | Đầu số + cấu hình từng đầu số: xem §11 (`/settings/sender-numbers…`; danh sách đầy đủ chỉ SUPER_ADMIN, wizard dùng `/available`) | |
 
 **Khoảng thời gian của dashboard và báo cáo chiến dịch** (2026-12-17): `from`, `to` dạng `yyyy-MM-dd`, ngày theo giờ Lào, **tính cả hai đầu**; FE mặc định 7 ngày gần nhất (`from` = hôm nay − 6, `to` = hôm nay). Mọi bộ lọc thời gian của FE (dashboard, báo cáo chiến dịch, nhật ký, lịch sử đồng bộ) dùng chung một mẫu: nút chọn nhanh 1 / 7 / 30 ngày gần nhất (1 = hôm nay) + ô "Ngày bắt đầu – Ngày kết thúc" mở lịch; lịch không cho chọn ngày tương lai; dashboard không cho khoảng dài quá **90 ngày** (từ 2026-12-18, yêu cầu bổ sung mục 1), báo cáo chiến dịch vẫn 365 ngày.
-- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (0 cho tới khi có engine gửi tin). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ.
+- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (`sent` = số tin SMS chiến dịch gửi thành công trong ngày, §23). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ.
 - Thiếu cả hai → `summary` lấy `periodDays` (mặc định 7), `trend` lấy `days` (mặc định 30) ngày kết thúc hôm nay (tham số cũ, giữ cho tương thích). Thiếu `to` → hôm nay; thiếu `from` → `to` − 6.
 - `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`); dài hơn 90 ngày (`/dashboard/*`) hoặc 365 ngày (`/campaigns/{id}/report`) → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`); ngày sai định dạng → 400 `INVALID_PARAM`.
 - `summary` (`DashboardSummary` thêm `from`, `to` đã áp dụng; `periodDays` = số ngày của khoảng): mỗi chỉ số so **cuối kỳ** với **đầu kỳ** (00:00 ngày `from`), công thức `growth` như §10 (QA DEV-016). Cuối kỳ = 00:00 ngày sau `to`, hoặc hiện tại nếu `to` là hôm nay.
   - `totalCampaigns`: số chiến dịch tạo trước cuối kỳ vs trước đầu kỳ (khoảng tới hôm nay: tổng hiện tại).
   - `runningCampaigns`: số đang chạy tại cuối kỳ vs đầu kỳ, dựng từ lịch sử như §10 (khoảng tới hôm nay: số `RUNNING` hiện tại).
   - `pendingApprovals`: số chờ duyệt tại cuối kỳ vs đầu kỳ, dựng từ lịch sử (mục trạng thái mới nhất là `SUBMIT`); khoảng tới hôm nay: số `PENDING_APPROVAL` hiện tại. Có so sánh từ 2026-12-18 (SRS UniCampaign UC-04: cả 4 KPI hiện % so với N ngày liền trước Ngày bắt đầu; đầu kỳ chính là cuối của N ngày đó).
-  - `reachedCustomers`: 0 tới khi có engine gửi tin; `previousTotal = 0`, `growth = null`.
-- `trend`: một điểm cho mỗi ngày trong khoảng; `channels`: theo khoảng. Cả hai vẫn bằng 0 tới khi có engine gửi tin (đợt 3).
+  - `reachedCustomers` (từ 2026-12-19, §23): số thuê bao khác nhau nhận ít nhất một tin SMS chiến dịch thành công trong kỳ; `previousTotal` = cùng số đo trên N ngày liền trước `from`, `growth` như §10.
+- `trend`: một điểm cho mỗi ngày trong khoảng, `sent` = số tin SMS chiến dịch gửi thành công trong ngày; `channels`: theo khoảng, SMS `sent` = số tin gửi thành công (§23). `opens` / `clicks` / `conversions`, `delivered` và các kênh khác SMS vẫn bằng 0 (chưa có nguồn).
 
 Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%, mỗi hành động `NOTIFICATION_SMS` ở nhóm không đối chứng có đầu số; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
 Bổ sung 2026-12-18 (yêu cầu bổ sung mục 2, 15, 16 — `docs/tinh_nang_bo_sung.md`):
@@ -247,7 +247,7 @@ Bổ sung đợt QA 28/11/2026 (migration V5):
 - **`eventTemplate`** (QA DEV-006): `'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'`; `type = EVENT` bắt buộc (thiếu → 400 `errors[{field: "eventTemplate"}]`, mã ngoài danh mục → 400 `VALIDATION_ERROR`), `STATIC` → `null`. `description` độc lập với template. Dữ liệu cũ `description = 'EVT:<mã>'` đã được V5 chuyển sang `eventTemplate`. Danh mục / engine sự kiện thuộc đợt 3.
 - **Đầu số** (QA DEV-014, mở rộng ở V7 §11): kiểm **khi gửi duyệt** (`?submit=true` hoặc `/submit`), không kiểm khi lưu nháp. Hành động SMS có `senderId` rỗng → 400 `errors[{field: "actionGroups[i].actions[j].senderId", message: "Chưa chọn đầu số gửi"}]`. Mọi hành động (nhóm không đối chứng) có `senderId` khác rỗng: đầu số phải tồn tại (không phân biệt hoa thường), **đang bật**, **workspace được phép dùng** và **hỗ trợ kênh** của hành động (SMS / USSD / WhatsApp) — sai → cùng field, `error.validation.senderUnavailable` "Đầu số X không dùng được cho hành động này (…)". Đầu số bị tắt **sau khi** đã gửi duyệt / đã duyệt không bị chặn ở đây — engine gửi tin đợt 3 xử lý tại thời điểm gửi.
 - **Không tự duyệt** (QA DEV-010, PO 28/11/2026): `POST /campaign-approvals/{id}/approve` · `/reject` khi `createdBy` (bản nhân bản = người nhân bản) = người gọi và người gọi không phải SUPER_ADMIN → 403 `SELF_APPROVAL_FORBIDDEN`; trạng thái / lịch sử không đổi. Thứ tự kiểm: quyền `CAMPAIGN_APPROVE` (403 `FORBIDDEN`) → lý do từ chối (400) → tồn tại (404) → tự duyệt (403) → trạng thái (409). `GET /campaign-approvals` vẫn trả cả chiến dịch do chính mình tạo.
-Giới hạn hiện tại: chưa có engine gửi tin / gateway (đợt 3) → tỉ lệ gửi/mở/chuyển đổi, báo cáo, số liệu gửi ở dashboard = 0, bắn thử chỉ gửi được SMS qua đầu số SOAP (§17); tệp QUERY đếm trên ngày mới nhất của `LADS_SUBSCRIBER_SNAPSHOT` (từ V20, §22; trước đó là `LADS_SUBSCRIBER_PROFILE`, nay giữ nhưng không dùng) — chưa nạp ngày nào thì ước tính và dựng tệp ra 0. `Segment.snapshotDay` = ngày dữ liệu tệp QUERY được dựng từ.
+Giới hạn hiện tại: bộ máy gửi tin (§23) mới gửi SMS qua đầu số SOAP, nên chỉ số tin đã gửi / lỗi, tỉ lệ gửi của nhóm và KH đã tiếp cận là thật; báo nhận, mở, click, chuyển đổi, chi phí thực tế = 0; bắn thử chỉ gửi được SMS qua đầu số SOAP (§17); tệp QUERY đếm trên ngày mới nhất của `LADS_SUBSCRIBER_SNAPSHOT` (từ V20, §22; trước đó là `LADS_SUBSCRIBER_PROFILE`, nay giữ nhưng không dùng) — chưa nạp ngày nào thì ước tính và dựng tệp ra 0. `Segment.snapshotDay` = ngày dữ liệu tệp QUERY được dựng từ.
 
 ## 10. Dashboard Super Admin (BE có từ 2026-11-29 — QA DEV-022 + DEV-016, quyết định PO 28/11/2026)
 
@@ -308,7 +308,7 @@ WhatsAppDto   = { phoneNumberId: string | null; businessAccountId: string | null
 PolicyDto     = { retryMaxAttempts; retryIntervalMinutes; silentHoursEnabled: boolean | null; silentFrom; silentTo; dailyLimit }  // null = theo chung
 SenderDto     = { id; code; channel: 'SMS'|'USSD'|'WHATSAPP'; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; allWorkspaces: boolean;
                   workspaceIds: number[]; gateway: GatewayDto | null /* chỉ SMS */; whatsapp: WhatsAppDto | null /* chỉ WHATSAPP */;
-                  policy: PolicyDto; sentToday: number /* 0 tới khi có engine gửi tin (đợt 3) */;
+                  policy: PolicyDto; sentToday: number /* tin chiến dịch gửi thành công hôm nay (giờ Lào) qua đầu số này, §23; bắn thử không tính */;
                   createdAt; createdBy; updatedAt; updatedBy }
 AvailableSenderDto = { id; code; channel; kind; description }
 SenderRequest = { code; channel /* bắt buộc khi thêm, bỏ qua khi sửa */; kind /* chỉ SMS cần; USSD → SHORTCODE, WHATSAPP → BRANDNAME */;
@@ -513,7 +513,7 @@ Nội dung tin chỉ có **một** loại mã động: link tracking (SRS 3.2.3.
 
   FE báo lỗi ngay dưới ô nhập và chặn chuyển bước / lưu.
 
-Giới hạn hiện tại: chưa có engine nên chưa có link tracking thật, chưa có endpoint chuyển hướng và chưa đếm click. Engine dùng `MessageParams.usedLinks(links, subject, content)` để tạo bản ghi tracking, rồi `MessageParams.render(text, links, link -> …)` để dựng phần hiển thị theo kênh: Email là thẻ `<a>` có chữ là `text`. SMS thường không có siêu liên kết, nên engine phải chọn cách gửi kèm link tracking. Khi đó tin thực tế dài hơn số ký tự đếm ở wizard.
+Giới hạn hiện tại: bắn thử (§17) và bộ máy gửi tin (§23) tạm gửi `{{chữ}}` thành "chữ URL" (URL gốc). Chưa có link tracking riêng từng thuê bao, chưa có endpoint chuyển hướng và chưa đếm click. Engine dùng `MessageParams.usedLinks(links, subject, content)` để tạo bản ghi tracking, rồi `MessageParams.render(text, links, link -> …)` để dựng phần hiển thị theo kênh: Email là thẻ `<a>` có chữ là `text`. SMS thường không có siêu liên kết, nên engine phải chọn cách gửi kèm link tracking. Khi đó tin thực tế dài hơn số ký tự đếm ở wizard.
 
 ## 17. Whitelist số bắn thử (BE có từ 2026-12-18 — migration V15)
 
@@ -611,7 +611,7 @@ CostEstimate = { targetCount; runs; perCycle: boolean; priceQuoteId: number | nu
 - Lưu chiến dịch (POST / PUT, kể cả nháp): BE tính lại bằng cùng hàm và ghi cả `expectedCost` lẫn `budget.expected`. Giá trị `budget.expected` FE gửi lên bị bỏ qua.
 - `budget.max` < 0 → 400 `VALIDATION_ERROR` `errors[{field: "budget.max"}]` (`error.validation.budgetMaxNegative`), kể cả khi lưu nháp.
 - Gửi duyệt (`?submit=true` hoặc `/submit`): `budget.max` > 0 mà nhỏ hơn chi phí dự kiến → 400 `errors[{field: "budget.max"}]`, `error.validation.budgetMax` "Ngân sách tối đa (m ₭) phải lớn hơn hoặc bằng chi phí dự kiến (e ₭)" (BR-06.16). `max` trống hoặc 0 = không giới hạn. Lưu nháp không chặn.
-- Chưa có: tự dừng chiến dịch khi chi phí thực tế chạm `budget.max` — cần engine gửi tin đợt 3.
+- Chưa có: tự dừng chiến dịch khi chi phí thực tế chạm `budget.max` — bộ máy gửi tin (§23) chưa ghi chi phí.
 
 ## 20. Phép trừ tệp (A − B) và chiến dịch loại trừ (BE có từ 2026-12-18 — migration V17)
 
@@ -658,7 +658,7 @@ FE: wizard bước 2 có khối "Chiến dịch loại trừ" (tìm, thêm, bỏ
 
 **Tạm làm, chờ PO** (Q6.2, Q6.4 trong `docs/tinh_nang_bo_sung.md`): tối đa 20 chiến dịch loại trừ và 20 tệp B; giữ id đã lưu khi chiến dịch loại trừ kết thúc; chưa xét nhóm đối chứng của chiến dịch loại trừ.
 
-**Chưa có, cần engine gửi tin đợt 3**: loại thuê bao thật sự khi gửi. Engine đối chiếu ngay trước mỗi lần gửi với tập đối tượng của những chiến dịch loại trừ còn `RUNNING` lúc đó, rồi ghi số bị loại vào báo cáo.
+**Khi gửi** (từ 2026-12-19, §23): ngay trước mỗi tin, bộ máy gửi đối chiếu thuê bao với tệp của những chiến dịch loại trừ còn `RUNNING` lúc đó; thuộc một tệp → tin `SKIPPED`, ghi mã chiến dịch loại trừ. Chưa có: hiện số bị loại trong báo cáo.
 
 ## 21. Danh mục Mục tiêu chuẩn và xuất Excel dashboard (BE có từ 2026-12-18 — migration V18)
 
@@ -706,7 +706,7 @@ FE: nút "Xuất Excel" cạnh bộ chọn khoảng thời gian ở `/dashboard`
 
 **Tạm làm, chờ PO** (Q10.6–Q10.8 trong `docs/tinh_nang_bo_sung.md`): tên mục tiêu một chuỗi, không dịch; mục tiêu chuẩn không bắt buộc; chiến dịch tính vào sheet Nhóm & Mục tiêu = có lúc Đang chạy trong kỳ.
 
-**Chưa có, cần engine gửi tin đợt 3 và nguồn BI**: chỉ tiêu kinh doanh (BR-04.5), chi phí thực tế, ROI và xếp hạng Top 5; các khối trường 12–15 trên màn Dashboard.
+**Chưa có, cần nguồn chi phí / BI**: số tin SMS đã gửi và KH đã tiếp cận đã lấy từ bộ máy gửi tin (§23), còn chỉ tiêu kinh doanh (BR-04.5), chi phí thực tế, ROI và xếp hạng Top 5; các khối trường 12–15 trên màn Dashboard.
 
 ## 22. Dữ liệu thuê bao — ảnh chụp theo ngày (BE có từ 2026-12-18 — migration V20)
 
@@ -738,3 +738,46 @@ Chưa đưa vào lọc: `special_package` (danh sách gói cách nhau bằng d�
 - nhãn của các trường chưa có trong bảng định nghĩa Datalake (`is_15c3d`, `num_register_day`, `v_duration`…);
 - đơn vị lưu lượng và số dư (`g_volume`, `laostv_*`, `bal_*`);
 - nghĩa của `infras_data_4g/5g`: Datalake ghi string "hạ tầng", còn dữ liệu là số.
+
+## 23. Bộ máy gửi tin chiến dịch — bản đầu, chỉ SMS (BE có từ 2026-12-19 — migration V22)
+
+Không có endpoint mới. Mỗi tin là một dòng `LADS_CAMPAIGN_SEND` (chiến dịch × hành động × thuê bao, duy nhất), trạng thái `PENDING → SENDING → SENT | FAILED | SKIPPED`; báo cáo chiến dịch (§10), dashboard và `sentToday` của đầu số (§11) đọc từ bảng này. Gửi qua `sendMT` của đầu số SOAP, cùng đường với bắn thử (§17).
+
+**Chế độ** — biến môi trường `UNICAMPAIGN_DISPATCH_MODE`:
+
+| Giá trị | Ý nghĩa |
+|---|---|
+| `WHITELIST` (mặc định) | Chỉ gửi tới số đang bật trong whitelist bắn thử (§17). Số khác → `SKIPPED` ("Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử"). `SKIPPED` là trạng thái cuối: đổi sang `ALL` sau đó không gửi lại các tin này |
+| `ALL` | Gửi mọi thuê bao của tệp |
+| `OFF` | Không lập danh sách, không gửi |
+
+Giá trị sai → `WHITELIST` kèm cảnh báo trong log.
+
+**Lập danh sách gửi** — job nền một luồng, mỗi 5 giây. Chiến dịch `STATIC` đang `RUNNING` chưa lập (`LADS_CAMPAIGN.SEND_PLANNED_AT` null) được lập **một lần**:
+- Thuê bao = thành viên tệp (`LADS_SEGMENT_MEMBER`) lúc lập. Chiến dịch Thử nghiệm lấy `testLimit` số đầu theo thứ tự ISDN. Thuê bao vào tệp sau lúc lập không nhận tin.
+- Chia nhóm theo `allocationPercent` cộng dồn; thuê bao rơi vào nhóm nào cố định theo `md5(isdn:campaignId)`. Nhóm đối chứng không nhận tin.
+- Mỗi hành động SMS của nhóm một tin. Hạn gửi = lúc lập + `delayMinutes`; nhóm tuần tự cộng dồn các bước trước, nhóm song song tính riêng từng bước. Hành động khác SMS chưa tạo tin.
+
+**Gửi** — chỉ tin tới hạn của chiến dịch đang `RUNNING`: tạm dừng thì tin chờ; chiến dịch COMPLETED / CANCELLED thì tin chờ thành `SKIPPED`. Mỗi tin kiểm theo thứ tự:
+1. Hành động không còn trong chiến dịch → `SKIPPED`.
+2. Thiếu đầu số / nội dung, nội dung quá 459 ký tự → `FAILED`.
+3. Chế độ `WHITELIST` và số không trong whitelist → `SKIPPED`.
+4. Thuộc tệp của chiến dịch loại trừ còn `RUNNING` (§20) → `SKIPPED`, ghi mã chiến dịch đó.
+5. Đầu số không dùng được (tắt, không cho workspace, không có gateway SOAP) → `FAILED`.
+6. Đang trong khung giờ không gửi của chiến dịch (`schedule.silentHours`) hoặc của đầu số (đầu số không đặt thì theo cấu hình chung) → dời tới hết khung, giờ Lào, qua nửa đêm được.
+7. Đầu số đã đủ `dailyLimit` tin SENT từ 00:00 giờ Lào → dời sang 00:00 hôm sau.
+8. Giữ TPS từng đầu số: `GW_TPS` của đầu số, không đặt thì `unicampaign.dispatch.default-tps` (10).
+9. Gửi: `sendMTResult = 0` → `SENT`. Khác 0 → `FAILED`, không gửi lại (chưa rõ nghĩa mã). Từ chối kết nối / sai địa chỉ (chắc chắn chưa tới gateway) → gửi lại sau `retryIntervalMinutes`, tối đa `retryMaxAttempts` lần (của đầu số, không đặt thì chung). Lỗi khác (hết thời gian chờ, xác thực…) → `FAILED`, không gửi lại để khách không nhận hai lần.
+
+Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động lại thì tin còn `SENDING` → `FAILED` (không biết gateway đã nhận chưa). Log `[DISPATCH]` che giữa số thuê bao.
+
+**Số liệu**:
+- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng SMS khi đã có tin `SENT` / `FAILED`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
+- Dashboard (§10): `summary.reachedCustomers`, `trend[].sent`, `channels` SMS `sent`; Excel dashboard (§21) dùng cùng số.
+- `/settings/sender-numbers` `sentToday` (§11).
+
+**Tạm làm, chờ PO** (P10 trong `docs/tinh_nang_bo_sung.md`):
+- lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động (chưa chạy từng khung, chưa đếm `maxRuns`);
+- chưa xử lý: Email / WhatsApp / USSD, quà viễn thông qua CGGW, chiến dịch theo sự kiện, điều kiện gửi theo hành trình (§14), mục tiêu và dừng khi đạt mục tiêu, chi phí thực tế và ngân sách, báo nhận (DLR);
+- TPS mặc định, cách xử lý mã `sendMTResult` khác 0 và lỗi hết thời gian chờ.
+

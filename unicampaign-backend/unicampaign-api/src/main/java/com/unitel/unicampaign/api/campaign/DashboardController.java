@@ -33,7 +33,7 @@ import java.util.List;
 /**
  * Tổng quan workspace (REPORT_VIEW) theo khoảng ngày {@code from..to} ({@code yyyy-MM-dd}, giờ Lào, tính cả hai đầu,
  * tối đa 90 ngày). Không gửi {@code from}/{@code to} ⇒ dùng {@code periodDays}/{@code days} ngày gần nhất (tham số cũ).
- * Số liệu gửi tin = 0 cho tới khi có engine gửi tin (đợt 3).
+ * Số tin SMS đã gửi / KH đã tiếp cận lấy từ bộ máy gửi tin chiến dịch; báo nhận, mở, click, chuyển đổi chưa có nguồn = 0.
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/dashboard")
@@ -68,8 +68,7 @@ public class DashboardController {
             @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
             @Parameter(description = "Dùng khi không có from/to") @RequestParam(defaultValue = "30") int days) {
         Range range = Range.of(from, to, days);
-        workspace.requireWorkspaceId();
-        return ApiResponse.ok(service.trend(range));
+        return ApiResponse.ok(service.trend(workspace.requireWorkspaceId(), range));
     }
 
     @GetMapping("/channels")
@@ -80,8 +79,7 @@ public class DashboardController {
             @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
             @Parameter(description = "Dùng khi không có from/to") @RequestParam(defaultValue = "30") int days) {
         Range range = Range.of(from, to, days);
-        workspace.requireWorkspaceId();
-        return ApiResponse.ok(service.channels(range));
+        return ApiResponse.ok(service.channels(workspace.requireWorkspaceId(), range));
     }
 
     @GetMapping("/export")

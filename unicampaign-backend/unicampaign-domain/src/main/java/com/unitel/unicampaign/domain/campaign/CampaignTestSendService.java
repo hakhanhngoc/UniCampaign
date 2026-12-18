@@ -26,8 +26,7 @@ import java.util.Map;
  * trợ; quà viễn thông không bao giờ được cộng. Không chạy trong transaction: mỗi tin là một lần gọi ra mạng (tối đa
  * {@code unicampaign.gateway.send-timeout}), DB chỉ được đọc trước đó.
  *
- * <p>Link tracking: chưa có trang chuyển hướng đo click (engine đợt 3), nên tạm thay {@code {{văn bản}}} bằng
- * "văn bản URL" để người nhận thấy và bấm được link; tin thật có thể dài hơn số ký tự wizard đếm.
+ * <p>Nội dung dựng bằng {@link SmsComposer} (link tracking tạm thành "văn bản URL"), như bộ máy gửi.
  */
 @Slf4j
 @Service
@@ -97,23 +96,9 @@ public class CampaignTestSendService {
             if (ch == null) {
                 continue;
             }
-            String sender = a.senderId() == null ? "" : a.senderId().trim();
-            String content = a.content() == null ? "" : a.content().strip();
-            String text = MessageParams.render(content, a.trackingLinks(), l -> l.url() == null || l.url().isBlank()
-                    ? l.text().strip() : l.text().strip() + " " + l.url().strip());
-            String problem = null;
-            if (ch == Channel.SMS) {
-                if (sender.isEmpty()) {
-                    problem = "Hành động SMS chưa chọn đầu số";
-                } else if (content.isEmpty()) {
-                    problem = "Hành động SMS chưa có nội dung";
-                } else if (text.length() > SenderNumberService.TEST_SEND_MAX) {
-                    problem = "Nội dung sau khi chèn link dài " + text.length() + " ký tự, quá "
-                            + SenderNumberService.TEST_SEND_MAX + " ký tự";
-                }
-            }
-            String key = ch + "\u0000" + sender.toLowerCase(Locale.ROOT) + "\u0000" + text;
-            out.putIfAbsent(key, new Message(ch, sender, text, problem));
+            SmsComposer.Composed m = SmsComposer.compose(a);
+            String key = ch + "\u0000" + m.sender().toLowerCase(Locale.ROOT) + "\u0000" + m.text();
+            out.putIfAbsent(key, new Message(ch, m.sender(), m.text(), m.problem()));
         }
         return new ArrayList<>(out.values());
     }

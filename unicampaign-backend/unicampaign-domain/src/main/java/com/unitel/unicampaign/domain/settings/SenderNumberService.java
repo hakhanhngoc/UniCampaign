@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.domain.settings;
 
+import com.unitel.unicampaign.domain.campaign.CampaignDispatcher;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
@@ -123,6 +125,7 @@ public class SenderNumberService {
     private final ConnectionProbe probe;
     private final MtGateway mtGateway;
     private final WhatsAppProbe whatsAppProbe;
+    private final CampaignSendStore sends;
 
     // ───────────── Đọc ─────────────
 
@@ -147,11 +150,17 @@ public class SenderNumberService {
     }
 
     /**
-     * Số tin đã gửi trong ngày (giờ Lào) theo mã đầu số. Chưa có engine gửi tin / bảng tin đã gửi (đợt 3) → rỗng,
-     * API trả 0 thật, không giả lập.
+     * Số tin chiến dịch gửi thành công trong ngày (giờ Lào, từ 00:00) theo đầu số, khoá {@link #sentKey}. Chỉ đếm tin
+     * của bộ máy gửi chiến dịch ({@code LADS_CAMPAIGN_SEND}); bắn tin thử không tính.
      */
+    @Transactional(readOnly = true)
     public Map<String, Long> sentToday() {
-        return Map.of();
+        return sends.sentBySenderSince(CampaignDispatcher.startOfDay(Instant.now()));
+    }
+
+    /** Khoá của {@link #sentToday}: cùng mã có thể có ở mỗi kênh một dòng, mã so không phân biệt hoa thường. */
+    public static String sentKey(Channel channel, String code) {
+        return channel.name() + ":" + (code == null ? "" : code.toLowerCase(Locale.ROOT));
     }
 
     // ───────────── Ghi ─────────────
@@ -270,7 +279,11 @@ public class SenderNumberService {
      * không thì {@code problem} nói vì sao. {@code code} là mã đầu số đã lưu (hoa thường đúng — nguồn gửi lấy từ đây,
      * không từ JSON hành động).
      */
-    public record SmsRoute(String code, MtGateway.SoapTarget target, String problem) {
+    public record SmsRoute(String code, MtGateway.SoapTarget target, String problem, SenderPolicy policy) {
+
+        public SmsRoute(String code, MtGateway.SoapTarget target, String problem) {
+            this(code, target, problem, SenderPolicy.NONE);
+        }
 
         public boolean ok() {
             return problem == null;
@@ -278,9 +291,23 @@ public class SenderNumberService {
     }
 
     /**
+     * Chính sách riêng của đầu số (V7): null = theo cấu hình chung {@code LADS_NOTIFICATION_SETTING}; {@code dailyLimit}
+     * null = không giới hạn; {@code tps} null = mặc định của bộ máy gửi.
+     */
+    public record SenderPolicy(Integer retryMax, Integer retryIntervalMin, Boolean silentEnabled, String silentFrom,
+                               String silentTo, Long dailyLimit, Integer tps) {
+        public static final SenderPolicy NONE = new SenderPolicy(null, null, null, null, null, null, null);
+
+        static SenderPolicy of(SenderNumber s) {
+            return new SenderPolicy(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(), s.getSilentFrom(),
+                    s.getSilentTo(), s.getDailyLimit(), s.getGwTps());
+        }
+    }
+
+    /**
      * Tra đầu số SMS mã {@code code} (không phân biệt hoa thường, như kiểm khi gửi duyệt) đang bật và workspace được
      * dùng, rồi chuẩn bị kết nối SOAP sendMT — hiện là đường gửi duy nhất (SMPP / HTTP mới kiểm kết nối được).
-     * Dùng cho bắn tin thử chiến dịch; chỉ đọc DB, không gọi ra mạng.
+     * Dùng cho bắn tin thử và bộ máy gửi tin chiến dịch; chỉ đọc DB, không gọi ra mạng.
      */
     @Transactional(readOnly = true)
     public SmsRoute smsRoute(long workspaceId, String code) {
@@ -298,7 +325,7 @@ public class SenderNumberService {
                     + " chưa kết nối gateway SOAP sendMT — gửi thử hiện chỉ hỗ trợ kết nối SOAP");
         }
         try {
-            return new SmsRoute(s.getCode(), soapTarget(s, cipher.decrypt(s.getGwPasswordEnc())), null);
+            return new SmsRoute(s.getCode(), soapTarget(s, cipher.decrypt(s.getGwPasswordEnc())), null, SenderPolicy.of(s));
         } catch (IllegalStateException e) {
             return new SmsRoute(s.getCode(), null, "Không giải mã được mật khẩu gateway của đầu số " + s.getCode()
                     + " — SUPER_ADMIN cần nhập lại mật khẩu");

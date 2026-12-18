@@ -18,12 +18,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Tổng quan workspace theo khoảng ngày {@code from..to} (giờ Lào, tính cả hai đầu; FE mặc định 7 ngày gần nhất).
- * Số chiến dịch lấy thật từ DB; số liệu gửi / mở / chuyển đổi = 0 vì chưa có engine gửi tin và dữ liệu delivery
- * (đợt 3) — trả chuỗi 0 đủ ngày để biểu đồ FE hiển thị đúng khung thời gian.
+ * Số chiến dịch lấy thật từ DB; số tin đã gửi / khách đã tiếp cận đọc từ LADS_CAMPAIGN_SEND (bộ máy gửi SMS bản đầu,
+ * {@link CampaignDispatcher}); mở / click / chuyển đổi / báo nhận (DLR) chưa có nguồn nên = 0. Chuỗi theo ngày luôn đủ
+ * ngày để biểu đồ FE hiển thị đúng khung thời gian.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,6 +40,7 @@ public class DashboardService {
     static final Set<CampaignStatus> MAY_HAVE_BEEN_PENDING = EnumSet.complementOf(EnumSet.of(CampaignStatus.DRAFT));
 
     private final CampaignRepository repo;
+    private final CampaignSendStore sends;
 
     public record Metric(long total, Long previousTotal, Double growth) {
 
@@ -125,7 +128,7 @@ public class DashboardService {
      *       {@link CampaignRunState} (QA DEV-016);</li>
      *   <li>pendingApprovals: số chờ duyệt tại cuối kỳ (hôm nay: đếm PENDING_APPROVAL) vs tại đầu kỳ, dựng từ HISTORY;</li>
      *   <li>totalCampaigns: số đã tạo tới cuối kỳ vs đã tạo trước đầu kỳ;</li>
-     *   <li>reachedCustomers: chưa có engine gửi ⇒ 0, không có dữ liệu so sánh.</li>
+     *   <li>reachedCustomers: số thuê bao khác nhau đã nhận tin trong kỳ vs N ngày liền trước.</li>
      * </ul>
      * Đầu kỳ (00:00 ngày {@code from}) cũng là cuối của N ngày liền trước, nên đây chính là "so với N ngày trước Ngày
      * bắt đầu" của SRS UC-04 (cả 4 KPI đều hiện % thay đổi).
@@ -153,22 +156,37 @@ public class DashboardService {
                 Metric.compare(running, runningBefore),
                 Metric.compare(pending, pendingBefore),
                 Metric.compare(total, before),
-                Metric.compare(0, 0),
+                Metric.compare(sends.reachedCustomers(workspaceId, start, end),
+                        sends.reachedCustomers(workspaceId, start.minus(range.days(), ChronoUnit.DAYS), start)),
                 range.days(), range.from().toString(), range.to().toString());
     }
 
-    /** Mỗi ngày của khoảng một điểm (chưa có dữ liệu gửi ⇒ 0). */
-    public List<TrendPoint> trend(Range range) {
+    /** Mỗi ngày của khoảng một điểm: số tin gửi thành công của workspace (mở / click / chuyển đổi chưa có ⇒ 0). */
+    @Transactional(readOnly = true)
+    public List<TrendPoint> trend(long workspaceId, Range range) {
+        return points(range, sends.sentPerDay(workspaceId, null, range.start(), range.endExclusive()));
+    }
+
+    /** Như {@link #trend(long, Range)} nhưng của một chiến dịch (tab Báo cáo). */
+    @Transactional(readOnly = true)
+    public List<TrendPoint> campaignTrend(long campaignId, Range range) {
+        return points(range, sends.sentPerDay(null, campaignId, range.start(), range.endExclusive()));
+    }
+
+    private static List<TrendPoint> points(Range range, Map<LocalDate, Long> sent) {
         List<TrendPoint> out = new ArrayList<>(range.days());
         for (LocalDate d = range.from(); !d.isAfter(range.to()); d = d.plusDays(1)) {
-            out.add(new TrendPoint(d.toString(), 0, 0, 0, 0));
+            out.add(new TrendPoint(d.toString(), sent.getOrDefault(d, 0L), 0, 0, 0));
         }
         return out;
     }
 
-    /** Hiệu quả theo kênh trong khoảng — 0 cho tới khi có engine gửi tin. */
-    public List<ChannelStat> channels(Range range) {
-        return Arrays.stream(Channel.values()).map(ch -> new ChannelStat(ch, 0, 0, 0, 0, 0)).toList();
+    /** Hiệu quả theo kênh trong khoảng: số tin gửi thành công (báo nhận / mở / click / chuyển đổi chưa có ⇒ 0). */
+    @Transactional(readOnly = true)
+    public List<ChannelStat> channels(long workspaceId, Range range) {
+        Map<String, long[]> m = sends.perChannel(workspaceId, range.start(), range.endExclusive());
+        return Arrays.stream(Channel.values())
+                .map(ch -> new ChannelStat(ch, m.getOrDefault(ch.name(), new long[2])[0], 0, 0, 0, 0)).toList();
     }
 
     private static int clamp(int days) {

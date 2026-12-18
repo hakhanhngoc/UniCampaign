@@ -365,7 +365,7 @@ export interface paths {
         };
         /**
          * Danh sách đầu số kèm cấu hình
-         * @description sentToday = 0 cho tới khi có engine gửi tin.
+         * @description sentToday = số tin chiến dịch gửi thành công hôm nay (giờ Lào), không tính bắn tin thử.
          */
         get: operations["list_2"];
         put?: never;
@@ -1751,7 +1751,7 @@ export interface paths {
         };
         /**
          * Báo cáo chiến dịch
-         * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm. Chưa có engine gửi tin (đợt 3): chỉ target và phân bổ nhóm là thật, các chỉ số khác = 0.
+         * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0.
          */
         get: operations["report"];
         put?: never;

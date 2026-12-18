@@ -1,6 +1,7 @@
 package com.unitel.unicampaign.domain.settings;
 
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
@@ -25,6 +26,7 @@ import org.mockito.quality.Strictness;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -52,13 +54,15 @@ class SenderNumberServiceTest {
     MtGateway mtGateway;
     @Mock
     WhatsAppProbe whatsAppProbe;
+    @Mock
+    CampaignSendStore sends;
 
     final SecretCipher cipher = new SecretCipher("test-secrets-key-0123456789abcdef", "");
     SenderNumberService service;
 
     @BeforeEach
     void setUp() {
-        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway, whatsAppProbe);
+        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway, whatsAppProbe, sends);
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(workspaceRepo.findAllById(anyIterable())).thenAnswer(inv -> {
             List<Workspace> out = new java.util.ArrayList<>();
@@ -673,5 +677,20 @@ class SenderNumberServiceTest {
             when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(s));
             assertThat(service.smsRoute(1, "Unitel").problem()).contains("nhập lại mật khẩu").doesNotContain("v1:");
         }
+    }
+
+    @Test
+    @DisplayName("Số tin gửi hôm nay: đếm từ 00:00 giờ Lào, khoá theo kênh + mã chữ thường")
+    void sentTodayCountsFromLaoMidnight() {
+        when(sends.sentBySenderSince(any())).thenReturn(Map.of("SMS:unitel", 7L));
+
+        Map<String, Long> today = service.sentToday();
+
+        assertThat(today.get(SenderNumberService.sentKey(Channel.SMS, "Unitel"))).isEqualTo(7L);
+        assertThat(today.get(SenderNumberService.sentKey(Channel.USSD, "Unitel"))).isNull();
+        ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
+        verify(sends).sentBySenderSince(from.capture());
+        java.time.ZonedDateTime z = from.getValue().atZone(java.time.ZoneId.of("Asia/Vientiane"));
+        assertThat(z.toLocalTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
     }
 }

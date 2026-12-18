@@ -3,6 +3,7 @@ package com.unitel.unicampaign.api.campaign.dto;
 import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignCostCalculator.CostEstimate;
 import com.unitel.unicampaign.domain.campaign.CampaignRef;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore.Counts;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignCommand;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
@@ -30,10 +31,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * DTO chiến dịch — shape = FE CampaignSummary / CampaignDetail / CampaignInput / CampaignReport / CampaignGroup.
- * sentRate/openRate/conversionRate = 0 và uplift = null cho tới khi có engine gửi tin + dữ liệu delivery (đợt 3).
+ * sentRate/openRate/conversionRate của danh sách = 0 và uplift = null (chưa tính); tab Báo cáo có số gửi thật (CampaignReportDto).
  */
 public final class CampaignDtos {
 
@@ -221,16 +223,23 @@ public final class CampaignDtos {
                                     List<ReportGroup> groups) {
 
         /**
-         * Chưa có dữ liệu delivery: mọi chỉ số 0, chỉ target theo tệp và phân bổ nhóm là thật.
-         * {@code timeseries} = chuỗi điểm 0 của khoảng ngày đã chọn, để biểu đồ FE hiện đúng khung thời gian.
+         * Số tin đã gửi / lỗi và tỉ lệ đã gửi của nhóm (thuê bao đã nhận ≥ 1 tin / KH của nhóm) đọc từ bộ máy gửi SMS
+         * (LADS_CAMPAIGN_SEND). Báo nhận (DLR), mở, click, chuyển đổi, chi phí thực tế chưa có nguồn ⇒ 0.
+         * {@code timeseries} = số tin gửi thành công mỗi ngày của khoảng đã chọn (đủ ngày, kể cả ngày 0).
          */
-        public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries) {
+        public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries, Counts counts, Map<String, Long> reachedByGroup) {
             long target = c.getTargetCount();
             List<ReportGroup> groups = c.getActionGroups().stream()
-                    .map(g -> new ReportGroup(g.name(), g.isControl(), Math.round(target * g.allocationPercent() / 100.0),
-                            0, 0, 0, null))
+                    .map(g -> {
+                        long t = Math.round(target * g.allocationPercent() / 100.0);
+                        long reached = g.id() == null ? 0 : reachedByGroup.getOrDefault(g.id(), 0L);
+                        return new ReportGroup(g.name(), g.isControl(), t, t > 0 ? Math.min(1.0, reached / (double) t) : 0, 0, 0, null);
+                    })
                     .toList();
-            return new CampaignReportDto(new ReportTotals(target, 0, 0, 0, 0, 0, 0, BigDecimal.ZERO), timeseries, List.of(), groups);
+            List<ChannelStat> channels = counts.sent() + counts.failed() > 0
+                    ? List.of(new ChannelStat(Channel.SMS, counts.sent(), 0, 0, 0, 0)) : List.of();
+            return new CampaignReportDto(new ReportTotals(target, counts.sent(), 0, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
+                    timeseries, channels, groups);
         }
     }
 

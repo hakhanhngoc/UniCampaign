@@ -168,7 +168,7 @@ public class SoapSendMtClient implements MtGateway {
         Matcher result = RESULT.matcher(text);
         String value = result.find() && result.group(1) != null ? unxml(result.group(1).strip()) : "";
         return new SendResult(ConnectionTestCode.OK, "Gateway đã nhận yêu cầu, sendMTResult=" + (value.isEmpty() ? "(rỗng)" : value),
-                latencyMs);
+                latencyMs, value.isEmpty() ? null : value);
     }
 
     private static String unxml(String s) {

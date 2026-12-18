@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 
 /**
- * Mỗi phút: chiến dịch SCHEDULED tới giờ → RUNNING, RUNNING/PAUSED hết hạn → COMPLETED. Chưa có engine gửi tin
- * (đợt 3) nên đây chỉ là trạng thái logic. Bỏ qua khi DB chưa sẵn sàng; lỗi chỉ log (lần sau chạy lại).
+ * Mỗi phút: chiến dịch SCHEDULED tới giờ → RUNNING, RUNNING/PAUSED hết hạn → COMPLETED. Việc gửi tin do
+ * {@link CampaignDispatchJob} làm, theo trạng thái này. Bỏ qua khi DB chưa sẵn sàng; lỗi chỉ log (lần sau chạy lại).
  */
 @Component
 @RequiredArgsConstructor
