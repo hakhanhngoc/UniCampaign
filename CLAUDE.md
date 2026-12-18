@@ -11,6 +11,7 @@ unicampaign/
 ├── unicampaign-backend/     Spring Boot 3.5.4 · Java 21 · Maven multi-module · PostgreSQL (own cluster)
 ├── unicampaign-web/         React 19 · Vite 8 · TS 6 · Tailwind v4 · TanStack Query 5 · zustand · i18next (vi/en/lo) · recharts 3
 ├── docs/API_CONTRACT_V1.md        ← the FE↔BE contract (read before touching either side)
+├── docs/datalake_mapping.md       ← Unitel Datalake field definitions ↔ snapshot columns / filter labels / staging tables, open PO questions
 ├── docs/DANH_GIA_KE_THUA_BOC.md   ← what was inherited from BOC + roadmap
 ├── docs/openapi.yaml              ← springdoc export, input of FE `gen:api`
 └── docker-compose.yml             ← deployment only (not for local dev)
@@ -191,6 +192,7 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
   - AND binds tighter than OR and there are no parentheses, so "(A or B) and C" must be entered as `A AND C OR B AND C`.
   - Saving a draft only rejects more than 20 conditions. Syntax and the 1..3650 validity range are checked on submit, and goal conditions only when the goal mode is `AUTO_OCS`.
   - `LADS_STG_F013` (VAS registrations) is filled by a sync process from BI `f013_vas_month_stream` (APPEND_SNAPSHOT, aliases = column names). `SyncValueCoercer` reads compact `yyyyMMddHHmmss` / `yyyyMMdd` strings.
+  - `SyncEngine` normalises the `isdn` column to `856…` when loading any `lads_stg_*` table. f013 sends 10-digit `20…` numbers, and the `EXISTS` join is against the snapshot's `856…`. A new event table must have a column named `isdn`.
   - A new event attribute needs an `EventAttribute` constant, a staging-table migration, and `attr.<field>` in the three locales and in `DYNAMIC.attr`.
   - Nothing evaluates these conditions yet: per-step filtering, conversion detection, `stopOnGoal` / `maxNoResponse` and passing `validityDays` as CGGW `AddDays` all belong to the đợt-3 engine.
 - **Schedule frames (2026-12-17, contract §15)**: the "Thời gian chạy" step follows the LaoAds v2 design. `RECURRING` now holds `advanced` + up to 10 `ScheduleFrame`s in the campaign JSON, so there are no new columns.
@@ -226,7 +228,7 @@ Modules (`com.unitel.unicampaign`) — `infra` and `api` each depend only on `do
   - Two ways in:
     - Sync process with target `lads_subscriber_snapshot` and strategy `DAY_PARTITION`. The two go together: either one without the other → 400 on `loadStrategy`. The SELECT needs `day` (yyyyMMdd int or date) and `isdn`; other columns not in the table are skipped and listed.
     - `/admin/subscriber-data` (SUPER_ADMIN): `GET` overview + `POST /import` multipart `.csv` / `.csv.gz` (strict UTF-8; optional `day` when the file has no `day` column; 10 MB multipart limit). The FE page has the same path; audit `IMPORT` / `SUBSCRIBER_SNAPSHOT`. Errors are 400 `INVALID_PARAM` with `snapshot*` keys and name the file line.
-  - `SegmentAttribute` (48 fields in 8 `AttributeGroup`s) has no fixed option lists any more. `listed` attributes get `options` from the newest day's value table. DATE attributes compare `col::date`. `Segment.snapshotDay` records the day a QUERY segment was built from, `/segments/estimate` returns `snapshotDay`, and `GET /segments/subscriber-snapshot` (SEGMENT_VIEW/MANAGE) gives the create dialog its source line.
+  - `SegmentAttribute` (66 fields in 8 `AttributeGroup`s) has no fixed option lists any more. Meanings and labels follow Unitel's Datalake definitions (`docs/datalake_mapping.md`). Keep that doc, `attr.*` in the three locales and `DYNAMIC.attr` in step. `SnapshotAttributeColumnsTest` (infra) checks every attribute against the V20 columns plus later `ALTER COLUMN … TYPE` migrations, which are listed in its `LATER` array. V21 made `status` text. `listed` attributes get `options` from the newest day's value table. DATE attributes compare `col::date`. `Segment.snapshotDay` records the day a QUERY segment was built from, `/segments/estimate` returns `snapshotDay`, and `GET /segments/subscriber-snapshot` (SEGMENT_VIEW/MANAGE) gives the create dialog its source line.
   - Never commit a real `all_report_stl_new` export: it holds subscriber PII. `/*.csv` is excluded locally via `.git/info/exclude`. Load samples only into a throwaway cluster.
 
 ## Deployment

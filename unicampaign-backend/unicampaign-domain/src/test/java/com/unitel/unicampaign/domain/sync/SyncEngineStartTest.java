@@ -138,4 +138,15 @@ class SyncEngineStartTest {
         assertThat(SyncEngine.describe(new SyncEngine.RowFailure("Dòng 3, cột g_volume: không đổi được 'x' sang số"), null))
                 .contains("Dòng 3");
     }
+
+    @Test
+    @DisplayName("Bảng sự kiện lads_stg_*: isdn 10 số 20… của f013 được đưa về 856… như ảnh chụp thuê bao; giá trị lạ giữ nguyên")
+    void stagingIsdnNormalized() {
+        assertThat(SyncSql.isEventStaging("lads_stg_f013")).isTrue();
+        assertThat(SyncSql.isEventStaging("stg_ocs")).isFalse();
+        assertThat(SyncEngine.normalizeIsdn("2091234567")).isEqualTo("8562091234567");
+        assertThat(SyncEngine.normalizeIsdn("8562091234567")).isEqualTo("8562091234567");
+        assertThat(SyncEngine.normalizeIsdn(new java.math.BigDecimal("2091234567"))).isEqualTo("8562091234567");
+        assertThat(SyncEngine.normalizeIsdn("abc")).isEqualTo("abc");
+    }
 }

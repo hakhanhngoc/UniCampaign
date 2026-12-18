@@ -3,6 +3,7 @@ package com.unitel.unicampaign.domain.sync;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.sync.SyncDependencyService.CheckResult;
 import com.unitel.unicampaign.domain.sync.SyncEnums.LoadStrategy;
 import com.unitel.unicampaign.domain.sync.SyncEnums.RunBy;
@@ -62,6 +63,8 @@ public class SyncEngine {
     static final int FETCH_SIZE = 2_000;
     static final int BATCH_SIZE = 1_000;
     static final long PROGRESS_EVERY = 50_000;
+    /** Cột số thuê bao của bảng sự kiện {@code lads_stg_*} — chuẩn hoá khi nạp (xem {@link #insert}). */
+    static final String ISDN = "isdn";
     /** 2 giờ cho một câu lệnh trên bảng đích (DELETE toàn bảng, lô INSERT). */
     static final int TARGET_NETWORK_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
@@ -405,12 +408,13 @@ public class SyncEngine {
                 }
                 ctx.insertSql = SyncSql.insertSql(target, cols.stream().map(SourceColumn::name).toList(), hasRunId, hasSnapshot);
                 String[] types = cols.stream().map(c -> targetCols.get(c.name())).toArray(String[]::new);
+                int isdnCol = SyncSql.isEventStaging(target) ? cols.stream().map(SourceColumn::name).toList().indexOf(ISDN) : -1;
 
                 boolean autoCommit = tgt.getAutoCommit();
                 tgt.setAutoCommit(false);
                 try {
                     cleanup(tgt, target, strategy, snapshot, hasRunId, stale);
-                    long rows = insert(tgt, ctx, rs, cols, types, h.getId(), snapshot, hasRunId, hasSnapshot);
+                    long rows = insert(tgt, ctx, rs, cols, types, isdnCol, h.getId(), snapshot, hasRunId, hasSnapshot);
                     tgt.commit();
                     return rows;
                 } catch (SQLException | RuntimeException e) {
@@ -534,7 +538,12 @@ public class SyncEngine {
         }
     }
 
-    private long insert(Connection tgt, LoadContext ctx, ResultSet rs, List<SourceColumn> cols, String[] types,
+    /**
+     * {@code isdnCol} ≥ 0: cột {@code isdn} của bảng sự kiện {@code lads_stg_*} được chuẩn hoá về {@code 856…}
+     * ({@link IsdnNormalizer}) để khớp {@code lads_subscriber_snapshot.isdn} trong điều kiện hành trình; giá trị không
+     * nhận ra là số thuê bao giữ nguyên (dòng đó không khớp thuê bao nào).
+     */
+    private long insert(Connection tgt, LoadContext ctx, ResultSet rs, List<SourceColumn> cols, String[] types, int isdnCol,
                         long runId, LocalDate snapshot, boolean hasRunId, boolean hasSnapshot) throws SQLException {
         try (PreparedStatement ps = tgt.prepareStatement(ctx.insertSql)) {
             int batch = 0;
@@ -546,6 +555,9 @@ public class SyncEngine {
                     Object v;
                     try {
                         v = SyncValueCoercer.coerce(read(rs, c), types[k]);
+                        if (k == isdnCol && v != null) {
+                            v = normalizeIsdn(v);
+                        }
                     } catch (IllegalArgumentException e) {
                         throw new RowFailure("Dòng " + ctx.rows + ", cột " + c.name() + ": " + e.getMessage());
                     }
@@ -571,6 +583,10 @@ public class SyncEngine {
             }
             return ctx.rows;
         }
+    }
+
+    static Object normalizeIsdn(Object v) {
+        return IsdnNormalizer.normalize(v.toString()).<Object>map(s -> s).orElse(v);
     }
 
     /** Đọc giá trị theo kiểu JDBC nguồn — tránh kiểu riêng của driver (oracle.sql.TIMESTAMP, Clob…) không bind được. */

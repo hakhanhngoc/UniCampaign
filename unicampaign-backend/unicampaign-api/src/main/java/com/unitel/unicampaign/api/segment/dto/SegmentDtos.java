@@ -90,18 +90,21 @@ public final class SegmentDtos {
         }
     }
 
-    /** recipientKey = 12 ký tự đầu SHA-256(ISDN) — khoá ẩn danh ổn định; phone che giữa. */
+    /**
+     * recipientKey = 12 ký tự đầu SHA-256(ISDN) — khoá ẩn danh ổn định; phone che giữa. Khoá của {@code attributes} là
+     * tên trường {@link com.unitel.unicampaign.domain.segment.SegmentAttribute} nên FE dùng chung nhãn {@code attr.*}.
+     */
     public record SegmentMemberDto(String recipientKey, String phone, Map<String, Object> attributes) {
         public static SegmentMemberDto from(MemberRow r) {
             Map<String, Object> attrs = new LinkedHashMap<>();
             if (r.province() != null) {
-                attrs.put("province", r.province());
+                attrs.put("province_code_active", r.province());
             }
             if (r.packageCode() != null) {
-                attrs.put("package", r.packageCode());
+                attrs.put("real_package_data", r.packageCode());
             }
             if (r.gVolume() != null) {
-                attrs.put("g_volume_gb", r.gVolume());
+                attrs.put("g_volume", r.gVolume());
             }
             return new SegmentMemberDto(key(r.isdn()), IsdnNormalizer.mask(r.isdn()), attrs);
         }

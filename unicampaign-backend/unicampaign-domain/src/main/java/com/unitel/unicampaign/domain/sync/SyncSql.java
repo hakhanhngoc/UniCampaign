@@ -56,6 +56,11 @@ public final class SyncSql {
         return t;
     }
 
+    /** Bảng sự kiện cho điều kiện hành trình ({@code lads_stg_*}, đọc bằng EXISTS theo isdn). Nhận tên đã chuẩn hoá. */
+    public static boolean isEventStaging(String normalizedTarget) {
+        return normalizedTarget.startsWith(STAGING_PREFIX);
+    }
+
     static boolean isProtected(String lowerName) {
         return lowerName.startsWith("lads_") && !lowerName.equals(SNAPSHOT_TABLE) && !lowerName.startsWith(STAGING_PREFIX);
     }

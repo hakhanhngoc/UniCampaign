@@ -11,7 +11,8 @@ import java.util.Optional;
  * trình của thuê bao (lúc thuê bao tới bước đầu tiên) — xem {@link SegmentSqlBuilder#buildJourney}.
  *
  * <p>Tên bảng / cột cố định ở đây (danh sách trắng), giá trị người dùng luôn bind tham số. Bảng phải có cột {@code isdn}
- * cùng định dạng với {@code lads_subscriber_profile.isdn}.
+ * cùng định dạng {@code 856…} với {@code lads_subscriber_snapshot.isdn}: đồng bộ vào bảng {@code lads_stg_*} tự chuẩn
+ * hoá cột {@code isdn} ({@code SyncEngine}), vì f013 trả số 10 chữ số {@code 20…}.
  */
 public enum EventAttribute {
 
