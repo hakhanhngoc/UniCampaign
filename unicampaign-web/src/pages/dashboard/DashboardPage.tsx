@@ -239,8 +239,9 @@ export default function DashboardPage() {
                 {approvals.data.items.map((c) => {
                   const own = isOwn(c.createdBy)
                   return (
-                    // Tên chiến dịch được cả dòng trên (khối hẹp, nút có chữ + icon như màn Phê duyệt); người tạo và nút ở dòng dưới
-                    <li key={c.id} className="flex items-start gap-3 border-t px-5 py-3">
+                    // Một hàng: icon · tên + người tạo · Từ chối / Duyệt. Nút không bao giờ xuống dòng; tên dài thì rút gọn "…"
+                    // (rê chuột xem đủ tên)
+                    <li key={c.id} className="flex items-center gap-3 border-t px-5 py-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning">
                         <BadgeCheck className="size-4" />
                       </span>
@@ -248,14 +249,16 @@ export default function DashboardPage() {
                         <Link to={`/approvals?focus=${c.id}`} className="block truncate text-sm font-medium hover:underline" title={c.name}>
                           {c.name}
                         </Link>
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                          <span className="min-w-0 text-xs text-muted-foreground">
-                            {c.createdBy} · {fmtRelative(c.createdAt)}
-                            {own && <span className="block text-[11px]">{t('approval.selfNote')}</span>}
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {c.createdBy} · {fmtRelative(c.createdAt)}
+                        </span>
+                        {own && (
+                          <span className="block truncate text-[11px] text-muted-foreground" title={t('approval.selfNote')}>
+                            {t('approval.selfNote')}
                           </span>
-                          <ReviewButtons size="sm" own={own} className="ml-auto" onDecide={(d) => setDecision({ c, d })} />
-                        </div>
+                        )}
                       </div>
+                      <ReviewButtons size="sm" own={own} className="shrink-0" onDecide={(d) => setDecision({ c, d })} />
                     </li>
                   )
                 })}
