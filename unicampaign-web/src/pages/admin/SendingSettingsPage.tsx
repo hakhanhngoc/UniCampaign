@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { ConfirmDialog, Field } from '@/components/common/dialogs'
+import { LangLabel } from '@/components/common/Flag'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -375,7 +376,7 @@ function GlobalPolicyCard() {
             </section>
             <section className="grid gap-4 border-t pt-5">
               <Field label={t('sending.defaultLang')}>
-                <Select value={form.defaultLanguage} onValueChange={(v) => setForm({ ...form, defaultLanguage: v as NotificationSettings['defaultLanguage'] })} options={(['LO', 'EN', 'VI'] as const).map((l) => ({ value: l, label: t(`langName.${l}`) }))} />
+                <Select value={form.defaultLanguage} onValueChange={(v) => setForm({ ...form, defaultLanguage: v as NotificationSettings['defaultLanguage'] })} options={(['LO', 'EN', 'VI'] as const).map((l) => ({ value: l, label: <LangLabel lang={l}>{t(`langName.${l}`)}</LangLabel> }))} />
               </Field>
             </section>
             <p className="text-xs text-muted-foreground">{t('sending.policyOverrideNote')}</p>

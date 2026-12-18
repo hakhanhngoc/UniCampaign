@@ -13,10 +13,11 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
+import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtTime } from '@/lib/format'
 import { CampaignMenu } from './campaignActions'
+import { NewGroupButton } from './wizard/NewGroupButton'
 
 const STATUSES: CampaignStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED']
 
@@ -280,41 +281,64 @@ export default function CampaignsPage() {
         </TabsContent>
 
         <TabsContent value="groups">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {(groups.data ?? []).map((g) => (
-              <button
-                key={g.id}
-                onClick={() => {
-                  const next = new URLSearchParams()
-                  next.set('group', String(g.id))
-                  setSp(next)
-                }}
-                className="group cursor-pointer rounded-xl border bg-card p-5 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-300"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="grid size-10 place-items-center rounded-xl bg-accent text-brand-600">
-                    <FolderKanban className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold">{g.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {t('common.createdAt')} {fmtDate(g.createdAt)}
+          {/* Tạo nhóm ngay tại tab (quyền CAMPAIGN_CREATE như BE): hàng công cụ phía trên lưới, màn trống cũng có nút */}
+          {!!groups.data?.length && (
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-muted-foreground">{t('campaign.groupCount', { n: fmtNumber(groups.data.length) })}</p>
+              {can('CAMPAIGN_CREATE') && <NewGroupButton label={t('campaign.createGroup')} className="ml-auto" />}
+            </div>
+          )}
+          {groups.isLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-36 rounded-xl" />
+              ))}
+            </div>
+          ) : !groups.data?.length ? (
+            <EmptyState
+              icon={<FolderKanban />}
+              title={t('campaign.groupEmptyTitle')}
+              description={t('campaign.groupEmptyDesc')}
+              action={can('CAMPAIGN_CREATE') ? <NewGroupButton label={t('campaign.createGroup')} /> : undefined}
+              className="rounded-xl border bg-card"
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {groups.data.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => {
+                    const next = new URLSearchParams()
+                    next.set('group', String(g.id))
+                    setSp(next)
+                  }}
+                  className="group cursor-pointer rounded-xl border bg-card p-5 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-300"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-xl bg-accent text-brand-600">
+                      <FolderKanban className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{g.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {t('common.createdAt')} {fmtDate(g.createdAt)}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
-                  <div>
-                    <div className="text-xl font-semibold tabular">{g.campaignCount}</div>
-                    <div className="text-xs text-muted-foreground">{t('campaign.groupTotal')}</div>
+                  <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
+                    <div>
+                      <div className="text-xl font-semibold tabular">{g.campaignCount}</div>
+                      <div className="text-xs text-muted-foreground">{t('campaign.groupTotal')}</div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-semibold tabular text-success">{g.runningCount}</div>
+                      <div className="text-xs text-muted-foreground">{t('campaignStatus.RUNNING')}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-xl font-semibold tabular text-success">{g.runningCount}</div>
-                    <div className="text-xs text-muted-foreground">{t('campaignStatus.RUNNING')}</div>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
+                </button>
+              ))}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
     </>

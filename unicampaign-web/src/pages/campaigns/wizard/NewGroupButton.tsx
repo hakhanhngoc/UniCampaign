@@ -8,8 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { notifyFail, notifyOk } from '@/lib/notify'
 
-/** Nút "+" cạnh ô chọn nhóm trong wizard: tạo nhóm chiến dịch mới rồi chọn luôn. */
-export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void }) {
+/**
+ * Tạo nhóm chiến dịch. Mặc định là nút "+" cạnh ô chọn nhóm trong wizard (tạo xong chọn luôn qua `onCreated`);
+ * truyền `label` để thành nút có chữ, như ở tab Nhóm chiến dịch của màn Chiến dịch.
+ */
+export function NewGroupButton({ onCreated, label, className }: { onCreated?: (id: number) => void; label?: string; className?: string }) {
   const { t } = useTranslation()
   const create = useCreateCampaignGroup()
   const [open, setOpen] = React.useState(false)
@@ -21,7 +24,7 @@ export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void 
     create.mutate(name.trim(), {
       onSuccess: (g) => {
         notifyOk(t('notify.action.groupCreate'), g.name)
-        onCreated(g.id)
+        onCreated?.(g.id)
         setOpen(false)
       },
       onError: (e) => {
@@ -36,9 +39,10 @@ export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void 
       <Button
         type="button"
         variant="outline"
-        size="icon"
-        aria-label={t('campaign.wizard.newGroup')}
-        title={t('campaign.wizard.newGroup')}
+        size={label ? 'default' : 'icon'}
+        className={className}
+        aria-label={label ? undefined : t('campaign.wizard.newGroup')}
+        title={label ? undefined : t('campaign.wizard.newGroup')}
         onClick={() => {
           setName('')
           setErr(null)
@@ -46,6 +50,7 @@ export function NewGroupButton({ onCreated }: { onCreated: (id: number) => void 
         }}
       >
         <Plus />
+        {label}
       </Button>
       <FormDialog open={open} onOpenChange={setOpen} title={t('campaign.wizard.newGroup')} loading={create.isPending} onSubmit={submit}>
         <Field label={t('campaign.wizard.newGroupName')} required>

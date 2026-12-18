@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, Check, KeyRound, Languages, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
+import { Bell, Check, KeyRound, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
 import { useMe, logout } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
 import { useApprovals } from '@/features/campaign/api'
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Dialog, SheetContent } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/misc'
+import { Flag } from '@/components/common/Flag'
 import { initials } from '@/lib/utils'
 import { fmtRelative } from '@/lib/format'
 import { Brand } from './Brand'
@@ -32,14 +33,14 @@ function LanguageMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-1.5 px-2.5" aria-label={t('layout.language')}>
-          <Languages className="text-muted-foreground" />
+          <Flag lang={cur} />
           <span className="hidden text-[13px] sm:inline">{cur.toUpperCase()}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {LANGS.map((l) => (
           <DropdownMenuCheckItem key={l} checked={l === cur} onSelect={() => void i18n.changeLanguage(l)}>
-            <span className="text-base leading-none">{LANG_LABEL[l].flag}</span>
+            <Flag lang={l} />
             {LANG_LABEL[l].label}
           </DropdownMenuCheckItem>
         ))}

@@ -163,6 +163,43 @@ function RadioCard({
   )
 }
 
+/* ───────── SegmentedRadio (nhóm nút liền nhau một dòng: icon + nhãn) ───────── */
+// Chọn 1 trong vài giá trị ngắn mà không cần thẻ lớn (vd. Chính thức / Thử nghiệm). Cùng kiểu với nút 1 / 7 / 30 ngày của
+// DateRangeFilter; là radiogroup của Radix nên phím mũi tên chuyển lựa chọn. Nhãn dài thì xuống dòng trong nút, không tràn.
+function SegmentedRadio({
+  value,
+  onValueChange,
+  options,
+  size = 'default',
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: string
+  onValueChange: (v: string) => void
+  options: { value: string; label: React.ReactNode; icon?: React.ReactNode }[]
+  size?: 'default' | 'sm'
+  className?: string
+  'aria-label'?: string
+}) {
+  return (
+    <RadioPrimitive.Root value={value} onValueChange={onValueChange} aria-label={ariaLabel} className={cn('flex max-w-full', className)}>
+      {options.map((o) => (
+        <RadioPrimitive.Item
+          key={o.value}
+          value={o.value}
+          className={cn(
+            'relative -ml-px inline-flex min-w-0 cursor-pointer items-center justify-center gap-2 border border-input bg-card text-center leading-tight shadow-xs outline-none transition-colors first:ml-0 first:rounded-l-lg last:rounded-r-lg hover:text-brand-600 focus-visible:z-20 focus-visible:ring-[3px] focus-visible:ring-ring data-[state=checked]:z-10 data-[state=checked]:border-brand-500 data-[state=checked]:bg-accent/60 data-[state=checked]:font-medium data-[state=checked]:text-brand-600 dark:hover:text-brand-400 dark:data-[state=checked]:text-brand-400 [&_svg]:size-4 [&_svg]:shrink-0',
+            size === 'sm' ? 'min-h-8 px-2.5 py-1 text-[13px]' : 'min-h-10 px-3.5 py-1.5 text-sm',
+          )}
+        >
+          {o.icon}
+          {o.label}
+        </RadioPrimitive.Item>
+      ))}
+    </RadioPrimitive.Root>
+  )
+}
+
 /* ───────── RadioItem (nút tròn + nhãn trên một dòng) ───────── */
 function RadioItem({
   value,
@@ -226,6 +263,7 @@ export {
   RadioGroup,
   RadioCard,
   RadioItem,
+  SegmentedRadio,
   Progress,
   Skeleton,
 }

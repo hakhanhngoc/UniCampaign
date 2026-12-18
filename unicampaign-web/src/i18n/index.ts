@@ -11,10 +11,11 @@ export type Lang = (typeof LANGS)[number]
 /** BCP-47 cho Intl.NumberFormat / DateTimeFormat — dùng thay vì hardcode locale. */
 export const LOCALE_MAP: Record<Lang, string> = { vi: 'vi-VN', en: 'en-US', lo: 'lo-LA' }
 
-export const LANG_LABEL: Record<Lang, { label: string; flag: string }> = {
-  vi: { label: 'Tiếng Việt', flag: '🇻🇳' },
-  en: { label: 'English', flag: '🇬🇧' },
-  lo: { label: 'ພາສາລາວ', flag: '🇱🇦' },
+/** Tên ngôn ngữ viết bằng chính ngôn ngữ đó; cờ vẽ bằng `<Flag>` (Windows không hiển thị emoji cờ). */
+export const LANG_LABEL: Record<Lang, { label: string }> = {
+  vi: { label: 'Tiếng Việt' },
+  en: { label: 'English' },
+  lo: { label: 'ພາສາລາວ' },
 }
 
 void i18n

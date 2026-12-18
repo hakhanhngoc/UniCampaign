@@ -1,30 +1,30 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, ListChecks, Rocket, Send, Users2, XCircle, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, FlaskConical, Rocket, Send, XCircle } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import type { CampaignDetail, CampaignInput, CampaignSchedule, EventTemplate } from '@/api/types'
+import type { CampaignDetail, CampaignInput, CampaignSchedule } from '@/api/types'
 import { describeFrame, loadSchedule, newFrame, scheduleForSave, validateSchedule, type ScheduleError } from '@/features/campaign/schedule'
-import { useAvailableSenderCodes, useCampaign, useCampaignGroups, useNotificationSettings, useSaveCampaign, useSegments, useTestSend } from '@/features/campaign/api'
+import { useAvailableSenderCodes, useCampaign, useNotificationSettings, useSaveCampaign, useSegment, useTestSend } from '@/features/campaign/api'
 import { useActivePriceQuote } from '@/features/price/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Field } from '@/components/common/dialogs'
-import { SegmentStatusBadge, ChannelChips } from '@/components/common/status'
+import { ChannelChips } from '@/components/common/status'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { RadioCard, RadioGroup, Skeleton, Switch } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
 import { fmtDateTime, fmtKip, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { ActionsStep, newGroup, validateActions } from './ActionsStep'
-import { NewGroupButton } from './NewGroupButton'
+import { BasicsStep } from './BasicsStep'
+import { SegmentPicker } from './SegmentPicker'
 import { GoalConditions } from './GoalConditions'
 import { ScheduleStep } from './ScheduleStep'
 import { isComplete } from '@/lib/conditions'
-import { ACTION_CHANNEL, EVENT_TEMPLATES, withDefaultSender } from './actionMeta'
+import { ACTION_CHANNEL, withDefaultSender } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
 type Step = (typeof STEPS)[number]
@@ -127,8 +127,8 @@ export default function CampaignWizardPage() {
     }
   }, [existing.data])
 
-  const groups = useCampaignGroups()
-  const segments = useSegments({ page: 0, size: 100, status: 'READY' })
+  // Tệp đang chọn đọc riêng theo id: danh sách ở bước 2 có tìm / lọc nên tệp đang chọn có thể không nằm trong đó
+  const selectedSegment = useSegment(draft.segmentId)
   const price = useActivePriceQuote()
   const notif = useNotificationSettings()
   const availableSenders = useAvailableSenderCodes()
@@ -141,7 +141,7 @@ export default function CampaignWizardPage() {
 
   const set = <K extends keyof CampaignInput>(k: K, v: CampaignInput[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const setSchedule = (p: Partial<CampaignSchedule>) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...p } }))
-  const segment = segments.data?.items.find((s) => s.id === draft.segmentId)
+  const segment = selectedSegment.data
 
   // QA DEV-015: khung giờ không gửi mặc định = cấu hình hệ thống (không gán cứng). Chiến dịch mới chưa chỉnh → luôn
   // theo hệ thống (derive, không setState trong effect); chiến dịch đã lưu giữ giá trị của nó; đã lưu mà chưa có
@@ -284,74 +284,20 @@ export default function CampaignWizardPage() {
               </div>
 
               {step === 'basics' && (
-                <div className="grid gap-6">
-                  <RadioGroup value={draft.mode} onValueChange={(v) => set('mode', v as CampaignInput['mode'])} className="grid gap-3 sm:grid-cols-2">
-                    <RadioCard value="OFFICIAL" icon={<Rocket className="size-5" />} title={t('campaign.mode.OFFICIAL')} description={t('campaign.mode.OFFICIAL_desc')} />
-                    <RadioCard value="TEST" icon={<FlaskConical className="size-5" />} title={t('campaign.mode.TEST')} description={t('campaign.mode.TEST_desc')} />
-                  </RadioGroup>
-                  <RadioGroup value={draft.type} onValueChange={(v) => set('type', v as CampaignInput['type'])} className="grid gap-3 sm:grid-cols-2">
-                    <RadioCard value="STATIC" icon={<ListChecks className="size-5" />} title={t('campaign.type.STATIC')} description={t('campaign.type.STATIC_desc')} />
-                    <RadioCard value="EVENT" icon={<Zap className="size-5" />} title={t('campaign.type.EVENT')} description={t('campaign.type.EVENT_desc')} />
-                  </RadioGroup>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <Field label={t('campaign.wizard.name')} required className="md:col-span-2" error={nameError}>
-                      <Input
-                        value={draft.name}
-                        onChange={(e) => {
-                          set('name', e.target.value)
-                          setNameError(null)
-                        }}
-                        placeholder={t('campaign.wizard.namePh')}
-                        maxLength={150}
-                        aria-invalid={!!nameError}
-                      />
-                    </Field>
-                    {draft.type === 'EVENT' && (
-                      <Field label={t('campaign.wizard.eventTemplate')} required>
-                        <Select value={draft.eventTemplate ?? ''} onValueChange={(v) => set('eventTemplate', v as EventTemplate)} options={EVENT_TEMPLATES.map((e) => ({ value: e, label: t(`campaign.event.${e}`) }))} placeholder={t('common.choose')} />
-                      </Field>
-                    )}
-                    <Field label={t('campaign.wizard.group')}>
-                      <div className="flex gap-2">
-                        <div className="min-w-0 flex-1">
-                          <Select value={draft.groupId ? String(draft.groupId) : ''} onValueChange={(v) => set('groupId', v ? Number(v) : null)} allLabel={t('campaign.wizard.noGroup')} options={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))} />
-                        </div>
-                        <NewGroupButton onCreated={(id) => set('groupId', id)} />
-                      </div>
-                    </Field>
-                    <Field label={t('campaign.wizard.language')}>
-                      <Select value={draft.language} onValueChange={(v) => set('language', v as CampaignInput['language'])} options={(['LO', 'EN', 'VI'] as const).map((l) => ({ value: l, label: t(`langName.${l}`) }))} />
-                    </Field>
-                    <Field label={t('campaign.wizard.description')} className="md:col-span-2">
-                      <Textarea value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} rows={3} />
-                    </Field>
-                  </div>
-                </div>
+                <BasicsStep
+                  draft={draft}
+                  set={set}
+                  nameError={nameError}
+                  onNameChange={(v) => {
+                    set('name', v)
+                    setNameError(null)
+                  }}
+                />
               )}
 
               {step === 'audience' && (
                 <div className="grid gap-5">
-                  {segments.isLoading ? (
-                    <Skeleton className="h-60" />
-                  ) : (
-                    <RadioGroup value={draft.segmentId ? String(draft.segmentId) : ''} onValueChange={(v) => set('segmentId', Number(v))} className="grid gap-3 md:grid-cols-2">
-                      {segments.data?.items.map((s) => (
-                        <RadioCard
-                          key={s.id}
-                          value={String(s.id)}
-                          icon={<Users2 className="size-5" />}
-                          title={s.name}
-                          description={
-                            <span className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-foreground tabular">{fmtNumber(s.totalUsers)}</span> {t('campaign.wizard.subs')}
-                              <Badge variant="outline">{t(`segmentType.${s.type}`)}</Badge>
-                              <SegmentStatusBadge status={s.status} />
-                            </span>
-                          }
-                        />
-                      ))}
-                    </RadioGroup>
-                  )}
+                  <SegmentPicker value={draft.segmentId} onChange={(id) => set('segmentId', id)} />
                   <p className="text-sm text-muted-foreground">
                     {t('campaign.wizard.noSegment')}{' '}
                     <Link to="/segments?create=1" className="font-medium text-link hover:underline">
