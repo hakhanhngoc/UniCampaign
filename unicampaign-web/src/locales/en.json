@@ -458,8 +458,8 @@
     },
     "detail": {
       "tabReport": "Report",
-      "tabConfig": "Setup",
-      "tabHistory": "History",
+      "tabInfo": "Campaign info",
+      "historyTitle": "History",
       "notStarted": "Campaign hasn't started",
       "notStartedDesc": "Metrics appear once the campaign starts sending.",
       "ofBudget": "of {{v}} budget",

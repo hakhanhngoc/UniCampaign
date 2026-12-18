@@ -6,13 +6,12 @@ import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   FileText,
   FlaskConical,
   Goal,
-  History,
   Megaphone,
   Rocket,
-  Settings2,
   Users2,
   Wallet,
   Zap,
@@ -265,7 +264,7 @@ function GroupBlock({ g }: { g: ActionGroup }) {
   )
 }
 
-function ConfigTab({ c }: { c: CampaignDetail }) {
+function ConfigSection({ c }: { c: CampaignDetail }) {
   // Không có quyền xem tệp khách hàng (SEGMENT_VIEW) thì chỉ hiện tên tệp, không có link
   const canSegment = useCan()('SEGMENT_VIEW')
   const { t } = useTranslation()
@@ -347,10 +346,13 @@ function ConfigTab({ c }: { c: CampaignDetail }) {
   )
 }
 
-function HistoryTab({ c }: { c: CampaignDetail }) {
+function HistorySection({ c }: { c: CampaignDetail }) {
   const { t } = useTranslation()
   return (
     <Card>
+      <CardHeader>
+        <CardTitle>{t('campaign.detail.historyTitle')}</CardTitle>
+      </CardHeader>
       <CardContent>
         <ol className="relative ml-2 border-l pl-6">
           {[...c.history].reverse().map((h, i) => (
@@ -369,12 +371,22 @@ function HistoryTab({ c }: { c: CampaignDetail }) {
   )
 }
 
+// Tab "Thông tin chiến dịch": cấu hình ở trên, lịch sử thao tác ở dưới (trước đây là hai tab Thiết lập / Lịch sử)
+function InfoTab({ c }: { c: CampaignDetail }) {
+  return (
+    <div className="grid gap-6">
+      <ConfigSection c={c} />
+      <HistorySection c={c} />
+    </div>
+  )
+}
+
 export default function CampaignDetailPage() {
   const { t } = useTranslation()
   const { id } = useParams()
   const cid = Number(id)
   const { data: c, isLoading, isError } = useCampaign(Number.isFinite(cid) ? cid : null)
-  // QA DEV-104: báo cáo cần REPORT_VIEW (BE trả 403) — không có quyền thì ẩn tab, mở thẳng tab Cấu hình
+  // QA DEV-104: báo cáo cần REPORT_VIEW (BE trả 403) — không có quyền thì ẩn tab, mở thẳng tab Thông tin chiến dịch
   const canReport = useCan()('REPORT_VIEW')
 
   if (isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
@@ -413,7 +425,7 @@ export default function CampaignDetailPage() {
           {t('campaign.detail.pendingNote')}
         </div>
       )}
-      <Tabs defaultValue={canReport ? 'report' : 'config'}>
+      <Tabs defaultValue={canReport ? 'report' : 'info'}>
         <TabsList variant="underline" className="mb-6">
           {canReport && (
             <TabsTrigger value="report">
@@ -421,13 +433,9 @@ export default function CampaignDetailPage() {
               {t('campaign.detail.tabReport')}
             </TabsTrigger>
           )}
-          <TabsTrigger value="config">
-            <Settings2 />
-            {t('campaign.detail.tabConfig')}
-          </TabsTrigger>
-          <TabsTrigger value="history">
-            <History />
-            {t('campaign.detail.tabHistory')}
+          <TabsTrigger value="info">
+            <ClipboardList />
+            {t('campaign.detail.tabInfo')}
           </TabsTrigger>
         </TabsList>
         {canReport && (
@@ -435,11 +443,8 @@ export default function CampaignDetailPage() {
             <ReportTab c={c} />
           </TabsContent>
         )}
-        <TabsContent value="config">
-          <ConfigTab c={c} />
-        </TabsContent>
-        <TabsContent value="history">
-          <HistoryTab c={c} />
+        <TabsContent value="info">
+          <InfoTab c={c} />
         </TabsContent>
       </Tabs>
     </>

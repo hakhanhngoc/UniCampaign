@@ -457,8 +457,8 @@
     },
     "detail": {
       "tabReport": "Báo cáo",
-      "tabConfig": "Thiết lập",
-      "tabHistory": "Lịch sử",
+      "tabInfo": "Thông tin chiến dịch",
+      "historyTitle": "Lịch sử",
       "notStarted": "Chiến dịch chưa chạy",
       "notStartedDesc": "Số liệu sẽ hiển thị khi chiến dịch bắt đầu gửi tin.",
       "ofBudget": "trên ngân sách {{v}}",

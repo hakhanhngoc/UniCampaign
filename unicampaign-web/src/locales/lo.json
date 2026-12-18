@@ -457,8 +457,8 @@
     },
     "detail": {
       "tabReport": "ລາຍງານ",
-      "tabConfig": "ການຕັ້ງຄ່າ",
-      "tabHistory": "ປະຫວັດ",
+      "tabInfo": "ຂໍ້ມູນແຄມເປນ",
+      "historyTitle": "ປະຫວັດ",
       "notStarted": "ແຄມເປນຍັງບໍ່ເລີ່ມ",
       "notStartedDesc": "ຂໍ້ມູນຈະສະແດງເມື່ອແຄມເປນເລີ່ມສົ່ງຂໍ້ຄວາມ.",
       "ofBudget": "ຈາກງົບປະມານ {{v}}",
