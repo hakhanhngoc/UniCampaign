@@ -730,7 +730,23 @@
     "reason": "Rejection reason",
     "emptyTitle": "No campaigns waiting",
     "emptyDesc": "All requests have been handled.",
-    "selfNote": "You can't approve your own campaign"
+    "selfNote": "You can't approve your own campaign",
+    "confirm": {
+      "nowTitle": "Approve and start the campaign now?",
+      "nowDesc": "The campaign starts sending as soon as it is approved.",
+      "onceTitle": "Approve the scheduled campaign?",
+      "onceDesc": "The campaign runs at the scheduled time below.",
+      "recurringTitle": "Approve the recurring campaign?",
+      "recurringDesc": "The campaign sends repeatedly in the time frames below, within its run period.",
+      "runType": "Run time",
+      "start": "Start",
+      "end": "End",
+      "startOnApprove": "As soon as it is approved",
+      "noEnd": "Not set (does not end automatically)",
+      "frames": "Time frames",
+      "startsNow": "The start time has passed: the campaign runs as soon as it is approved.",
+      "startsLater": "After approval the campaign becomes {{status}} and starts at {{time}}."
+    }
   },
   "segment": {
     "desc": "Audiences are reusable across campaigns in this workspace.",
@@ -978,8 +994,7 @@
   },
   "sending": {
     "desc": "Sender numbers, retry policy, default quiet hours and the CGGW connection.",
-    "sendersDesc": "Unitel sender numbers / brandnames used by SMS, USSD and WhatsApp actions. Click a row to configure it.",
-    "addSender": "Add sender",
+    "sendersDesc": "Each record belongs to one channel. To use one code on several channels, add it in each tab. Click a row to configure it.",
     "code": "Short code / brandname",
     "kindLabel": "Type",
     "kind": {
@@ -1005,7 +1020,6 @@
     },
     "searchPh": "Search code or description",
     "allKinds": "All types",
-    "allChannels": "All channels",
     "col": {
       "code": "Sender",
       "description": "Description",
@@ -1026,14 +1040,11 @@
     "policyOverrideNote": "Each sender can override this policy under Sender numbers → Policy.",
     "codeHint": "2–32 characters: letters, digits or underscore. Case is kept as typed — the brandname appears on the recipient's phone exactly as entered.",
     "description": "Description",
-    "channels": "Channels",
-    "channelsHint": "Brandnames can send SMS or act as a WhatsApp brand, but not USSD. Short codes cannot be used for WhatsApp.",
     "enabledLabel": "Enabled",
     "enabledHint": "Disabled senders are hidden when creating campaigns; messages of running campaigns that use it are held until it is enabled again.",
     "sentToday": "Sent today",
     "unlimited": "Unlimited",
     "sheet": {
-      "newTitle": "Add sender",
       "newDesc": "Declare a sender number and its own sending configuration.",
       "unsaved": "Unsaved changes",
       "tab": {
@@ -1041,7 +1052,10 @@
         "connection": "Connection",
         "scope": "Scope",
         "policy": "Policy"
-      }
+      },
+      "newTitleSms": "Add SMS sender",
+      "newTitleUssd": "Add USSD sender",
+      "newTitleWhatsapp": "Add WhatsApp brand"
     },
     "protocol": {
       "NONE": "Not configured",
@@ -1134,6 +1148,36 @@
       "silentOffWarn": "Messages through this sender may go out at night (unless the campaign sets its own quiet hours).",
       "dailyLimit": "Daily message limit",
       "dailyLimitHint": "Leave empty for no limit. Over the limit, messages move to 00:00 the next day (Laos time)."
+    },
+    "sub": {
+      "smsDesc": "Short codes and brandnames for SMS. Each sender has its own gateway connection (SMPP, HTTP API or SOAP sendMT).",
+      "ussdDesc": "Short codes for USSD messages. USSD has no gateway connection of its own yet: only the details, workspace scope and sending policy are stored.",
+      "whatsappDesc": "WhatsApp brands (verified WhatsApp Business accounts), connected through Meta’s WhatsApp Cloud API."
+    },
+    "addSms": "Add SMS sender",
+    "addUssd": "Add USSD sender",
+    "addWhatsapp": "Add WhatsApp brand",
+    "channelLabel": "Channel",
+    "channelFixedHint": "The channel cannot change after creation. To use the same code on another channel, add a record in that channel’s tab.",
+    "kindFixedUssd": "USSD always uses a short code.",
+    "kindFixedWhatsapp": "WhatsApp always uses a brand (verified WhatsApp Business account).",
+    "ussdNoConn": "USSD does not support its own connection yet. This record only stores the code, workspace scope and sending policy.",
+    "wa": {
+      "intro": "Connection to Meta’s WhatsApp Cloud API. Find the Phone Number ID and WhatsApp Business Account ID in Meta for Developers → WhatsApp → API Setup. Prefer a permanent System User access token.",
+      "phoneNumberId": "Phone Number ID",
+      "phoneNumberIdHint": "The ID Meta assigns to the business phone number, not the phone number itself.",
+      "businessAccountId": "WhatsApp Business Account ID",
+      "businessAccountIdHint": "Optional.",
+      "apiVersion": "Graph API version",
+      "apiVersionHint": "Format vNN.N. Leave empty for v23.0.",
+      "accessToken": "Access token",
+      "accessTokenHint": "Stored encrypted and never shown again. Leave empty to keep the saved token.",
+      "clearToken": "Remove saved access token",
+      "tokenWillClear": "The saved access token will be removed on save.",
+      "notConfiguredNote": "Leave every field empty for no connection. Once filled in, the Phone Number ID and access token are required.",
+      "testNote": "The connection test only reads the number’s details through the Graph API (verified name, display number) and sends nothing. The campaign sending engine is not built yet (phase 3).",
+      "testNeedConfig": "Enter the Phone Number ID and access token and save before testing the connection.",
+      "cloudApi": "Cloud API"
     }
   },
   "whitelist": {

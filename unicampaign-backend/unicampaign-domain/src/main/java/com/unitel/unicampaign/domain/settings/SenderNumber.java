@@ -19,15 +19,15 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
- * LADS_SENDER_NUMBER — đầu số / brandname gửi tin cùng cấu hình riêng của nó (V7, chuyển từ LaoAds): kênh, kết nối
- * gateway, phạm vi workspace, chính sách gửi. Các trường chính sách NULL = theo chính sách chung. CODE duy nhất, chữ hoa.
+ * LADS_SENDER_NUMBER — đầu số / brandname gửi tin cùng cấu hình riêng của nó (V7, chuyển từ LaoAds): kết nối, phạm vi
+ * workspace, chính sách gửi. Các trường chính sách NULL = theo chính sách chung.
+ * Từ V19 mỗi bản ghi thuộc đúng một kênh ({@link #channel}): SMS (kết nối gateway SMPP / HTTP / SOAP), USSD (chưa có
+ * kết nối), WhatsApp (WhatsApp Cloud API). Mã duy nhất trong một kênh, không phân biệt hoa thường; giữ đúng hoa thường.
  */
 @Entity
 @Table(name = "LADS_SENDER_NUMBER")
@@ -58,9 +58,10 @@ public class SenderNumber {
     @Column(name = "ENABLED", nullable = false)
     private boolean enabled = true;
 
-    /** Danh sách kênh, phân tách bằng dấu phẩy (vd "SMS,USSD"). Dùng {@link #channelSet()}. */
-    @Column(name = "CHANNELS", nullable = false, length = 32)
-    private String channels = "SMS";
+    /** Kênh của bản ghi (V19); cố định sau khi tạo. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "CHANNEL", nullable = false, length = 16)
+    private Channel channel = Channel.SMS;
 
     @Column(name = "ALL_WORKSPACES", nullable = false)
     private boolean allWorkspaces = true;
@@ -127,6 +128,21 @@ public class SenderNumber {
     @Column(name = "GW_TEST_LATENCY_MS")
     private Long gwTestLatencyMs;
 
+    // ───── WhatsApp Cloud API (chỉ kênh WHATSAPP; kết quả kiểm tra dùng chung GW_TEST_*) ─────
+
+    @Column(name = "WA_PHONE_NUMBER_ID", length = 32)
+    private String waPhoneNumberId;
+
+    @Column(name = "WA_BUSINESS_ACCOUNT_ID", length = 32)
+    private String waBusinessAccountId;
+
+    /** Access token đã mã hoá bằng {@link com.unitel.unicampaign.domain.common.SecretCipher}. */
+    @Column(name = "WA_ACCESS_TOKEN_ENC", length = 4000)
+    private String waAccessTokenEnc;
+
+    @Column(name = "WA_API_VERSION", length = 10)
+    private String waApiVersion;
+
     // ───── Chính sách gửi riêng (null = theo chính sách chung) ─────
 
     @Column(name = "RETRY_MAX")
@@ -160,28 +176,8 @@ public class SenderNumber {
     @Column(name = "UPDATED_BY", length = 64)
     private String updatedBy;
 
-    public Set<Channel> channelSet() {
-        if (channels == null || channels.isBlank()) {
-            return EnumSet.of(Channel.SMS);
-        }
-        Set<Channel> out = EnumSet.noneOf(Channel.class);
-        Arrays.stream(channels.split(",")).map(String::trim).filter(s -> !s.isEmpty())
-                .forEach(s -> {
-                    try {
-                        out.add(Channel.valueOf(s));
-                    } catch (IllegalArgumentException ignored) {
-                        // giá trị lạ trong DB → bỏ qua
-                    }
-                });
-        return out;
-    }
-
-    public void setChannelSet(Set<Channel> set) {
-        this.channels = set.stream().sorted().map(Channel::name).collect(Collectors.joining(","));
-    }
-
-    public boolean supports(Channel channel) {
-        return channelSet().contains(channel);
+    public boolean supports(Channel c) {
+        return channel == c;
     }
 
     /** Workspace có được dùng đầu số này không. */

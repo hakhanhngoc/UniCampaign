@@ -566,7 +566,10 @@ export interface SegmentMember {
 
 // ───── Đầu số gửi tin (cấu hình từng đầu số) — /settings/sender-numbers, hợp đồng giống LaoAds ─────
 export type SenderKind = 'SHORTCODE' | 'BRANDNAME'
-/** WHATSAPP = brand / tài khoản WhatsApp chính thức (chỉ loại BRANDNAME); USSD chỉ loại SHORTCODE */
+/**
+ * Từ V19 mỗi bản ghi đầu số đúng một kênh, cố định sau khi tạo. SMS: đầu số ngắn hoặc brandname, kết nối gateway;
+ * USSD: luôn SHORTCODE, chưa có kết nối; WHATSAPP: luôn BRANDNAME, kết nối WhatsApp Cloud API.
+ */
 export type SenderChannel = 'SMS' | 'USSD' | 'WHATSAPP'
 export const SENDER_CHANNELS: SenderChannel[] = ['SMS', 'USSD', 'WHATSAPP']
 /** SOAP = web service sendMT của SMS gateway Unitel (…/Service.asmx, AuthHeader + ServiceId) */
@@ -601,6 +604,15 @@ export interface SenderGateway {
   sessionId: string | null
   /** SOAP sendMT: Status (chuỗi chữ số, mặc định "1") */
   mtStatus: string | null
+  lastTest: ConnectionTestResult | null
+}
+/** WhatsAppDto — WhatsApp Cloud API của Meta. Access token không bao giờ trả về — chỉ hasAccessToken. */
+export interface SenderWhatsApp {
+  phoneNumberId: string | null
+  businessAccountId: string | null
+  /** vd v23.0; null = chưa cấu hình */
+  apiVersion: string | null
+  hasAccessToken: boolean
   lastTest: ConnectionTestResult | null
 }
 /** TestSendResultDto — "Gửi tin thử" (chỉ SOAP). ok = gateway đã nhận yêu cầu; detail kèm sendMTResult. */
@@ -676,11 +688,13 @@ export interface SenderNumber {
   kind: SenderKind
   description: string | null
   enabled: boolean
-  /** không rỗng */
-  channels: SenderChannel[]
+  channel: SenderChannel
   allWorkspaces: boolean
   workspaceIds: number[]
-  gateway: SenderGateway
+  /** chỉ SMS; null ở USSD / WhatsApp */
+  gateway: SenderGateway | null
+  /** chỉ WhatsApp; null ở SMS / USSD */
+  whatsapp: SenderWhatsApp | null
   policy: SenderPolicy
   /** Số tin đã gửi qua đầu số trong ngày — luôn 0 cho tới khi có engine gửi tin (đợt 3) */
   sentToday: number
@@ -706,25 +720,35 @@ export interface SenderGatewayInput {
   sessionId: string | null
   mtStatus: string | null
 }
-/** SenderRequest — POST / PUT gửi đầy đủ */
+/** WhatsAppRequest — mọi trường trống = chưa cấu hình kết nối; accessToken trống = giữ token đã lưu. */
+export interface SenderWhatsAppInput {
+  phoneNumberId: string | null
+  businessAccountId: string | null
+  /** null = v23.0 */
+  apiVersion: string | null
+  accessToken?: string | null
+  clearAccessToken?: boolean
+}
+/** SenderRequest — POST / PUT gửi đầy đủ. channel chỉ đọc khi thêm; kind chỉ SMS cần. */
 export interface SenderNumberInput {
   code: string
-  kind: SenderKind
+  channel: SenderChannel
+  kind: SenderKind | null
   description: string | null
   enabled: boolean
-  channels: SenderChannel[]
   allWorkspaces: boolean
   workspaceIds: number[]
-  gateway: SenderGatewayInput
+  gateway: SenderGatewayInput | null
+  whatsapp: SenderWhatsAppInput | null
   policy: SenderPolicy
 }
 /** AvailableSenderDto — đầu số workspace hiện tại được dùng (wizard chọn đầu số). */
 export interface AvailableSender {
   id: number
   code: string
+  channel: SenderChannel
   kind: SenderKind
   description: string | null
-  channels: SenderChannel[]
 }
 /** WhitelistDto — số nội bộ được nhận tin bắn thử (SRS BR-06.17; SUPER_ADMIN quản lý, contract §11). ISDN dạng 856…. */
 export interface TestWhitelistEntry {

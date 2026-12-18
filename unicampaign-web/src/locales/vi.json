@@ -728,7 +728,23 @@
     "reason": "Lý do từ chối",
     "emptyTitle": "Không có chiến dịch chờ duyệt",
     "emptyDesc": "Mọi yêu cầu đã được xử lý.",
-    "selfNote": "Không thể tự duyệt chiến dịch của bạn"
+    "selfNote": "Không thể tự duyệt chiến dịch của bạn",
+    "confirm": {
+      "nowTitle": "Duyệt và chạy ngay chiến dịch?",
+      "nowDesc": "Chiến dịch bắt đầu gửi ngay sau khi được duyệt.",
+      "onceTitle": "Duyệt chiến dịch chạy theo lịch?",
+      "onceDesc": "Chiến dịch chạy vào thời gian đã lên lịch dưới đây.",
+      "recurringTitle": "Duyệt chiến dịch chạy theo chu kỳ?",
+      "recurringDesc": "Chiến dịch gửi lặp lại theo các khung thời gian dưới đây, trong khoảng thời gian chạy.",
+      "runType": "Thời gian chạy",
+      "start": "Bắt đầu",
+      "end": "Kết thúc",
+      "startOnApprove": "Ngay khi được duyệt",
+      "noEnd": "Không đặt (không tự kết thúc theo thời gian)",
+      "frames": "Khung thời gian",
+      "startsNow": "Đã tới giờ bắt đầu: chiến dịch chạy ngay sau khi được duyệt.",
+      "startsLater": "Sau khi duyệt, chiến dịch chuyển sang {{status}} và bắt đầu lúc {{time}}."
+    }
   },
   "segment": {
     "desc": "Tệp khách hàng dùng lại cho nhiều chiến dịch trong workspace.",
@@ -976,8 +992,7 @@
   },
   "sending": {
     "desc": "Đầu số gửi tin, cơ chế gửi lại, khung giờ không làm phiền mặc định và kết nối CGGW.",
-    "sendersDesc": "Danh mục đầu số / brandname Unitel dùng cho hành động gửi SMS, USSD và WhatsApp. Bấm vào một dòng để cấu hình chi tiết.",
-    "addSender": "Thêm đầu số",
+    "sendersDesc": "Mỗi bản ghi thuộc một kênh. Cùng một mã dùng cho nhiều kênh thì khai báo ở từng tab. Bấm vào một dòng để cấu hình chi tiết.",
     "code": "Đầu số / brandname",
     "kindLabel": "Loại",
     "kind": {
@@ -1003,7 +1018,6 @@
     },
     "searchPh": "Tìm mã hoặc mô tả đầu số",
     "allKinds": "Tất cả loại",
-    "allChannels": "Tất cả kênh",
     "col": {
       "code": "Đầu số",
       "description": "Mô tả",
@@ -1024,14 +1038,11 @@
     "policyOverrideNote": "Từng đầu số có thể ghi đè chính sách này trong tab Đầu số → Chính sách.",
     "codeHint": "2–32 ký tự: chữ, số hoặc gạch dưới. Giữ nguyên chữ hoa/thường — brandname hiện trên máy người nhận đúng như nhập.",
     "description": "Mô tả",
-    "channels": "Kênh sử dụng",
-    "channelsHint": "Brandname dùng cho SMS hoặc brand WhatsApp, không dùng cho USSD. Đầu số ngắn không dùng cho WhatsApp.",
     "enabledLabel": "Đang bật",
     "enabledHint": "Đầu số tắt sẽ không hiện khi tạo chiến dịch; tin của chiến dịch đang chạy dùng đầu số này được hoãn lại cho tới khi bật lại.",
     "sentToday": "Đã gửi hôm nay",
     "unlimited": "Không giới hạn",
     "sheet": {
-      "newTitle": "Thêm đầu số",
       "newDesc": "Khai báo đầu số và cấu hình gửi tin riêng cho đầu số.",
       "unsaved": "Có thay đổi chưa lưu",
       "tab": {
@@ -1039,7 +1050,10 @@
         "connection": "Kết nối",
         "scope": "Phạm vi",
         "policy": "Chính sách"
-      }
+      },
+      "newTitleSms": "Thêm đầu số SMS",
+      "newTitleUssd": "Thêm đầu số USSD",
+      "newTitleWhatsapp": "Thêm brand WhatsApp"
     },
     "protocol": {
       "NONE": "Chưa cấu hình",
@@ -1132,6 +1146,36 @@
       "silentOffWarn": "Tin qua đầu số này có thể gửi cả ban đêm (trừ khi chiến dịch tự đặt khung giờ không gửi).",
       "dailyLimit": "Giới hạn tin mỗi ngày",
       "dailyLimitHint": "Để trống = không giới hạn. Vượt giới hạn, tin dời sang 00:00 ngày kế tiếp (giờ Lào)."
+    },
+    "sub": {
+      "smsDesc": "Đầu số ngắn và brandname gửi SMS. Mỗi đầu số có kết nối gateway riêng (SMPP, HTTP API hoặc SOAP sendMT).",
+      "ussdDesc": "Đầu số ngắn dùng cho tin USSD. USSD chưa có kết nối gateway riêng: chỉ lưu thông tin, phạm vi workspace và chính sách gửi.",
+      "whatsappDesc": "Brand WhatsApp (tài khoản WhatsApp Business đã xác minh), kết nối qua WhatsApp Cloud API của Meta."
+    },
+    "addSms": "Thêm đầu số SMS",
+    "addUssd": "Thêm đầu số USSD",
+    "addWhatsapp": "Thêm brand WhatsApp",
+    "channelLabel": "Kênh",
+    "channelFixedHint": "Kênh cố định sau khi tạo. Muốn dùng cùng mã cho kênh khác, thêm một bản ghi ở tab của kênh đó.",
+    "kindFixedUssd": "USSD luôn dùng đầu số ngắn.",
+    "kindFixedWhatsapp": "WhatsApp luôn dùng brand (tài khoản WhatsApp Business đã xác minh).",
+    "ussdNoConn": "USSD chưa hỗ trợ cấu hình kết nối riêng. Bản ghi này chỉ lưu đầu số, phạm vi workspace và chính sách gửi.",
+    "wa": {
+      "intro": "Kết nối WhatsApp Cloud API của Meta. Lấy Phone Number ID và WhatsApp Business Account ID trong Meta for Developers → WhatsApp → API Setup. Nên dùng access token vĩnh viễn của System User.",
+      "phoneNumberId": "Phone Number ID",
+      "phoneNumberIdHint": "Dãy số Meta cấp cho số điện thoại doanh nghiệp, không phải số điện thoại.",
+      "businessAccountId": "WhatsApp Business Account ID",
+      "businessAccountIdHint": "Không bắt buộc.",
+      "apiVersion": "Phiên bản Graph API",
+      "apiVersionHint": "Dạng vNN.N. Để trống = v23.0.",
+      "accessToken": "Access token",
+      "accessTokenHint": "Lưu mã hoá, không hiển thị lại. Để trống để giữ token đã lưu.",
+      "clearToken": "Xoá access token đã lưu",
+      "tokenWillClear": "Access token đã lưu sẽ bị xoá khi lưu.",
+      "notConfiguredNote": "Bỏ trống mọi trường = chưa cấu hình kết nối. Đã nhập thì Phone Number ID và access token là bắt buộc.",
+      "testNote": "Kiểm tra kết nối chỉ đọc thông tin số qua Graph API (tên đã xác minh, số hiển thị), không gửi tin nào. Chưa có engine gửi tin chiến dịch (đợt 3).",
+      "testNeedConfig": "Nhập Phone Number ID và access token, lưu lại rồi mới kiểm tra kết nối.",
+      "cloudApi": "Cloud API"
     }
   },
   "whitelist": {

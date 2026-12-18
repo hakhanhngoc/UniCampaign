@@ -728,7 +728,23 @@
     "reason": "ເຫດຜົນການປະຕິເສດ",
     "emptyTitle": "ບໍ່ມີແຄມເປນລໍຖ້າອະນຸມັດ",
     "emptyDesc": "ທຸກຄຳຮ້ອງຖືກຈັດການແລ້ວ.",
-    "selfNote": "ບໍ່ສາມາດອະນຸມັດແຄມເປນຂອງທ່ານເອງ"
+    "selfNote": "ບໍ່ສາມາດອະນຸມັດແຄມເປນຂອງທ່ານເອງ",
+    "confirm": {
+      "nowTitle": "ອະນຸມັດ ແລະ ເລີ່ມແຄມເປນທັນທີ?",
+      "nowDesc": "ແຄມເປນຈະເລີ່ມສົ່ງທັນທີຫຼັງຈາກໄດ້ຮັບການອະນຸມັດ.",
+      "onceTitle": "ອະນຸມັດແຄມເປນທີ່ແລ່ນຕາມກຳນົດເວລາ?",
+      "onceDesc": "ແຄມເປນຈະແລ່ນຕາມເວລາທີ່ກຳນົດໄວ້ຂ້າງລຸ່ມ.",
+      "recurringTitle": "ອະນຸມັດແຄມເປນທີ່ແລ່ນເປັນຮອບ?",
+      "recurringDesc": "ແຄມເປນຈະສົ່ງຊ້ຳຕາມຊ່ວງເວລາຂ້າງລຸ່ມ ພາຍໃນໄລຍະເວລາແລ່ນ.",
+      "runType": "ເວລາແລ່ນ",
+      "start": "ເລີ່ມ",
+      "end": "ສິ້ນສຸດ",
+      "startOnApprove": "ທັນທີທີ່ໄດ້ຮັບການອະນຸມັດ",
+      "noEnd": "ບໍ່ໄດ້ກຳນົດ (ບໍ່ສິ້ນສຸດອັດຕະໂນມັດ)",
+      "frames": "ຊ່ວງເວລາ",
+      "startsNow": "ເຖິງເວລາເລີ່ມແລ້ວ: ແຄມເປນຈະແລ່ນທັນທີຫຼັງອະນຸມັດ.",
+      "startsLater": "ຫຼັງອະນຸມັດ ແຄມເປນຈະເປັນ {{status}} ແລະ ເລີ່ມເວລາ {{time}}."
+    }
   },
   "segment": {
     "desc": "ກຸ່ມລູກຄ້າໃຊ້ຊ້ຳໄດ້ໃນຫຼາຍແຄມເປນຂອງ workspace.",
@@ -976,8 +992,7 @@
   },
   "sending": {
     "desc": "ເລກໝາຍສົ່ງ, ກົນໄກສົ່ງຊ້ຳ, ຊ່ວງເວລາບໍ່ລົບກວນເລີ່ມຕົ້ນ ແລະ ການເຊື່ອມຕໍ່ CGGW.",
-    "sendersDesc": "ລາຍການເລກໝາຍ / brandname ຂອງ Unitel ທີ່ໃຊ້ສົ່ງ SMS, USSD ແລະ WhatsApp. ກົດທີ່ແຖວເພື່ອຕັ້ງຄ່າ.",
-    "addSender": "ເພີ່ມເລກໝາຍ",
+    "sendersDesc": "ແຕ່ລະບັນທຶກເປັນຂອງຊ່ອງທາງດຽວ. ລະຫັດດຽວໃຊ້ຫຼາຍຊ່ອງທາງໃຫ້ເພີ່ມໃນແຕ່ລະແຖບ. ກົດແຖວເພື່ອຕັ້ງຄ່າລະອຽດ.",
     "code": "ເລກໝາຍ / brandname",
     "kindLabel": "ປະເພດ",
     "kind": {
@@ -1003,7 +1018,6 @@
     },
     "searchPh": "ຊອກຫາລະຫັດ ຫຼື ຄຳອະທິບາຍ",
     "allKinds": "ທຸກປະເພດ",
-    "allChannels": "ທຸກຊ່ອງທາງ",
     "col": {
       "code": "ເລກໝາຍ",
       "description": "ຄຳອະທິບາຍ",
@@ -1024,14 +1038,11 @@
     "policyOverrideNote": "ແຕ່ລະເລກໝາຍສາມາດຕັ້ງນະໂຍບາຍສະເພາະໄດ້ໃນແຖບ ເລກໝາຍ → ນະໂຍບາຍ.",
     "codeHint": "2–32 ຕົວອັກສອນ: ຕົວໜັງສື, ຕົວເລກ ຫຼື ຂີດກ້ອງ. ຮັກສາຕົວພິມໃຫຍ່/ນ້ອຍຕາມທີ່ປ້ອນ — ຊື່ຜູ້ສົ່ງຈະສະແດງເທິງໂທລະສັບຜູ້ຮັບຕາມນັ້ນ.",
     "description": "ຄຳອະທິບາຍ",
-    "channels": "ຊ່ອງທາງທີ່ໃຊ້",
-    "channelsHint": "Brandname ໃຊ້ໄດ້ກັບ SMS ຫຼື ເປັນ brand WhatsApp, ບໍ່ໃຊ້ກັບ USSD. ເບີສັ້ນບໍ່ໃຊ້ກັບ WhatsApp.",
     "enabledLabel": "ເປີດຢູ່",
     "enabledHint": "ເລກໝາຍທີ່ປິດຈະບໍ່ສະແດງເມື່ອສ້າງແຄມເປນ; ຂໍ້ຄວາມຂອງແຄມເປນທີ່ກຳລັງແລ່ນຈະຖືກເລື່ອນໄວ້ຈົນກວ່າຈະເປີດຄືນ.",
     "sentToday": "ສົ່ງແລ້ວມື້ນີ້",
     "unlimited": "ບໍ່ຈຳກັດ",
     "sheet": {
-      "newTitle": "ເພີ່ມເລກໝາຍ",
       "newDesc": "ປະກາດເລກໝາຍ ແລະ ຕັ້ງຄ່າການສົ່ງສະເພາະຂອງເລກໝາຍ.",
       "unsaved": "ມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ",
       "tab": {
@@ -1039,7 +1050,10 @@
         "connection": "ການເຊື່ອມຕໍ່",
         "scope": "ຂອບເຂດ",
         "policy": "ນະໂຍບາຍ"
-      }
+      },
+      "newTitleSms": "ເພີ່ມເລກຜູ້ສົ່ງ SMS",
+      "newTitleUssd": "ເພີ່ມເລກຜູ້ສົ່ງ USSD",
+      "newTitleWhatsapp": "ເພີ່ມແບຣນ WhatsApp"
     },
     "protocol": {
       "NONE": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າ",
@@ -1132,6 +1146,36 @@
       "silentOffWarn": "ຂໍ້ຄວາມຜ່ານເລກໝາຍນີ້ອາດສົ່ງໃນເວລາກາງຄືນໄດ້ (ເວັ້ນເສຍແຕ່ແຄມເປນຕັ້ງຊ່ວງເວລາບໍ່ສົ່ງເອງ).",
       "dailyLimit": "ຈຳກັດຂໍ້ຄວາມຕໍ່ມື້",
       "dailyLimitHint": "ປະວ່າງໄວ້ = ບໍ່ຈຳກັດ. ເກີນຂີດຈຳກັດ ຂໍ້ຄວາມຈະຖືກເລື່ອນໄປ 00:00 ມື້ຖັດໄປ (ເວລາລາວ)."
+    },
+    "sub": {
+      "smsDesc": "ເລກສັ້ນ ແລະ brandname ສຳລັບສົ່ງ SMS. ແຕ່ລະເລກຜູ້ສົ່ງມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ (SMPP, HTTP API ຫຼື SOAP sendMT).",
+      "ussdDesc": "ເລກສັ້ນສຳລັບຂໍ້ຄວາມ USSD. USSD ຍັງບໍ່ມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ: ບັນທຶກສະເພາະຂໍ້ມູນ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
+      "whatsappDesc": "ແບຣນ WhatsApp (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ), ເຊື່ອມຕໍ່ຜ່ານ WhatsApp Cloud API ຂອງ Meta."
+    },
+    "addSms": "ເພີ່ມເລກຜູ້ສົ່ງ SMS",
+    "addUssd": "ເພີ່ມເລກຜູ້ສົ່ງ USSD",
+    "addWhatsapp": "ເພີ່ມແບຣນ WhatsApp",
+    "channelLabel": "ຊ່ອງທາງ",
+    "channelFixedHint": "ຊ່ອງທາງປ່ຽນບໍ່ໄດ້ຫຼັງຈາກສ້າງ. ຖ້າຕ້ອງການໃຊ້ລະຫັດດຽວກັນໃນຊ່ອງທາງອື່ນ, ໃຫ້ເພີ່ມບັນທຶກໃນແຖບຂອງຊ່ອງທາງນັ້ນ.",
+    "kindFixedUssd": "USSD ໃຊ້ເລກສັ້ນສະເໝີ.",
+    "kindFixedWhatsapp": "WhatsApp ໃຊ້ແບຣນສະເໝີ (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ).",
+    "ussdNoConn": "USSD ຍັງບໍ່ຮອງຮັບການຕັ້ງຄ່າການເຊື່ອມຕໍ່ຂອງຕົນ. ບັນທຶກນີ້ເກັບສະເພາະເລກ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
+    "wa": {
+      "intro": "ການເຊື່ອມຕໍ່ WhatsApp Cloud API ຂອງ Meta. ເອົາ Phone Number ID ແລະ WhatsApp Business Account ID ໃນ Meta for Developers → WhatsApp → API Setup. ຄວນໃຊ້ access token ຖາວອນຂອງ System User.",
+      "phoneNumberId": "Phone Number ID",
+      "phoneNumberIdHint": "ລະຫັດທີ່ Meta ອອກໃຫ້ເບີໂທລະສັບທຸລະກິດ, ບໍ່ແມ່ນເບີໂທລະສັບ.",
+      "businessAccountId": "WhatsApp Business Account ID",
+      "businessAccountIdHint": "ບໍ່ບັງຄັບ.",
+      "apiVersion": "ເວີຊັນ Graph API",
+      "apiVersionHint": "ຮູບແບບ vNN.N. ປະຫວ່າງ = v23.0.",
+      "accessToken": "Access token",
+      "accessTokenHint": "ບັນທຶກແບບເຂົ້າລະຫັດ, ບໍ່ສະແດງອີກ. ປະຫວ່າງເພື່ອຮັກສາ token ທີ່ບັນທຶກໄວ້.",
+      "clearToken": "ລຶບ access token ທີ່ບັນທຶກໄວ້",
+      "tokenWillClear": "Access token ທີ່ບັນທຶກໄວ້ຈະຖືກລຶບເມື່ອບັນທຶກ.",
+      "notConfiguredNote": "ປະຫວ່າງທຸກຊ່ອງ = ຍັງບໍ່ຕັ້ງຄ່າການເຊື່ອມຕໍ່. ເມື່ອປ້ອນແລ້ວ Phone Number ID ແລະ access token ແມ່ນບັງຄັບ.",
+      "testNote": "ການກວດສອບການເຊື່ອມຕໍ່ພຽງແຕ່ອ່ານຂໍ້ມູນເບີຜ່ານ Graph API (ຊື່ທີ່ຢືນຢັນ, ເບີທີ່ສະແດງ), ບໍ່ສົ່ງຂໍ້ຄວາມໃດ. ຍັງບໍ່ມີ engine ສົ່ງຂໍ້ຄວາມແຄມເປນ (ໄລຍະ 3).",
+      "testNeedConfig": "ປ້ອນ Phone Number ID ແລະ access token, ບັນທຶກກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
+      "cloudApi": "Cloud API"
     }
   },
   "whitelist": {

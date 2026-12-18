@@ -18,8 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,8 +30,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Đầu số gửi tin: CRUD + cấu hình riêng (kênh, kết nối gateway, phạm vi workspace, chính sách gửi) — chuyển từ LaoAds
- * (commit fc8d3c9). Ghi: SUPER_ADMIN (kiểm tra ở controller). Mật khẩu gateway lưu mã hoá, không bao giờ trả ra ngoài.
+ * Đầu số gửi tin: CRUD + cấu hình riêng (kết nối, phạm vi workspace, chính sách gửi) — chuyển từ LaoAds (commit fc8d3c9).
+ * Từ V19 mỗi bản ghi một kênh, cố định sau khi tạo: SMS (gateway SMPP / HTTP / SOAP, loại đầu số ngắn hoặc brandname),
+ * USSD (đầu số ngắn, chưa có kết nối), WhatsApp (brand, WhatsApp Cloud API). Ghi: SUPER_ADMIN (kiểm tra ở controller).
+ * Mật khẩu gateway và access token WhatsApp lưu mã hoá, không bao giờ trả ra ngoài.
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +52,12 @@ public class SenderNumberService {
     private static final Pattern SOAP_STATUS = Pattern.compile("^\\d{1,9}$");
     static final String SOAP_SESSION_ID_DEFAULT = "0";
     static final String SOAP_STATUS_DEFAULT = "1";
+    /** WhatsApp Cloud API: Phone Number ID / WABA ID là dãy số Meta cấp. */
+    private static final Pattern WA_ID = Pattern.compile("^\\d{1,32}$");
+    /** Phiên bản Graph API, vd v23.0. */
+    private static final Pattern WA_API_VERSION = Pattern.compile("^v\\d{1,3}\\.\\d{1,2}$");
+    static final String WA_API_VERSION_DEFAULT = "v23.0";
+    static final int WA_TOKEN_MAX = 1000;
 
     // ───── Đầu vào (controller map từ request) ─────
 
@@ -73,8 +79,23 @@ public class SenderNumberService {
         public static final PolicyInput INHERIT = new PolicyInput(null, null, null, null, null, null);
     }
 
-    public record SenderInput(String code, SenderKind kind, String description, boolean enabled, List<String> channels,
-                              boolean allWorkspaces, List<Long> workspaceIds, GatewayInput gateway, PolicyInput policy) {
+    /**
+     * WhatsApp Cloud API. Mọi trường trống (và chưa lưu token) = chưa cấu hình kết nối. accessToken: null/rỗng = giữ;
+     * khác rỗng = thay; clearAccessToken = xoá. apiVersion trống = {@value #WA_API_VERSION_DEFAULT}.
+     */
+    public record WhatsAppInput(String phoneNumberId, String businessAccountId, String apiVersion, String accessToken,
+                                boolean clearAccessToken) {
+
+        public static final WhatsAppInput NONE = new WhatsAppInput(null, null, null, null, false);
+    }
+
+    /**
+     * channel: SMS | USSD | WHATSAPP, chỉ đọc khi tạo (sửa giữ kênh đã lưu). kind: chỉ SMS chọn được; USSD luôn đầu số
+     * ngắn, WhatsApp luôn brand (BR-21.2). gateway: chỉ SMS; whatsapp: chỉ WHATSAPP.
+     */
+    public record SenderInput(String code, SenderKind kind, String description, boolean enabled, String channel,
+                              boolean allWorkspaces, List<Long> workspaceIds, GatewayInput gateway,
+                              WhatsAppInput whatsapp, PolicyInput policy) {
     }
 
     public record TestOutcome(ConnectionTestCode code, String detail, Long latencyMs, Instant testedAt) {
@@ -101,6 +122,7 @@ public class SenderNumberService {
     private final SecretCipher cipher;
     private final ConnectionProbe probe;
     private final MtGateway mtGateway;
+    private final WhatsAppProbe whatsAppProbe;
 
     // ───────────── Đọc ─────────────
 
@@ -114,13 +136,13 @@ public class SenderNumberService {
         return repo.findById(id).orElseThrow(() -> notFound(id));
     }
 
-    /** Đầu số workspace được dùng cho kênh (null = mọi kênh): đang bật + trong phạm vi + hỗ trợ kênh. */
+    /** Đầu số workspace được dùng cho kênh (null = mọi kênh): đang bật + trong phạm vi + đúng kênh. */
     @Transactional(readOnly = true)
     public List<SenderNumber> available(long workspaceId, Channel channel) {
         return repo.findAllByOrderByIdAsc().stream()
                 .filter(SenderNumber::isEnabled)
                 .filter(s -> s.allowedFor(workspaceId))
-                .filter(s -> channel == null || s.supports(channel))
+                .filter(s -> channel == null || s.getChannel() == channel)
                 .toList();
     }
 
@@ -141,7 +163,7 @@ public class SenderNumberService {
         s.setCreatedAt(Instant.now());
         s.setCreatedBy(actor);
         SenderNumber saved = repo.save(s);
-        log.info("[SENDER] {} thêm đầu số {} ({})", actor, saved.getCode(), saved.getKind());
+        log.info("[SENDER] {} thêm đầu số {} {} ({})", actor, saved.getChannel(), saved.getCode(), saved.getKind());
         return saved;
     }
 
@@ -170,7 +192,7 @@ public class SenderNumberService {
     @Transactional
     public SenderNumber delete(long id, String actor) {
         SenderNumber s = get(id);
-        List<String> used = campaignService.codesUsingSender(s.getCode());
+        List<String> used = campaignService.codesUsingSender(s.getCode(), s.getChannel());
         if (!used.isEmpty()) {
             String preview = String.join(", ", used.subList(0, Math.min(IN_USE_PREVIEW, used.size())))
                     + (used.size() > IN_USE_PREVIEW ? " (+" + (used.size() - IN_USE_PREVIEW) + ")" : "");
@@ -187,19 +209,12 @@ public class SenderNumberService {
      */
     public TestOutcome testConnection(long id, String actor) {
         SenderNumber s = repo.findById(id).orElseThrow(() -> notFound(id));
-        if (s.getGwProtocol() == null) {
-            throw UniCampaignException.validation(List.of(new FieldViolation("gateway.protocol",
-                    "error.validation.gatewayNotConfigured", "Đầu số chưa cấu hình kết nối gateway")));
-        }
-        ConnectionProbe.Result r;
-        try {
-            String password = cipher.decrypt(s.getGwPasswordEnc());
-            r = probe.probe(new ConnectionProbe.Target(s.getGwProtocol(), s.getGwHost(), s.getGwPort(),
-                    s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), password));
-        } catch (IllegalStateException e) {
-            r = new ConnectionProbe.Result(ConnectionTestCode.ERROR,
-                    "Không giải mã được mật khẩu đã lưu — nhập lại mật khẩu", null);
-        }
+        ConnectionProbe.Result r = switch (s.getChannel()) {
+            case SMS -> probeSms(s);
+            case WHATSAPP -> probeWhatsApp(s);
+            default -> throw UniCampaignException.validation(List.of(new FieldViolation("channel",
+                    "error.validation.ussdNoConnection", "USSD chưa hỗ trợ cấu hình kết nối")));
+        };
         Instant now = Instant.now();
         s.setGwTestAt(now);
         s.setGwTestOk(r.ok());
@@ -254,35 +269,61 @@ public class SenderNumberService {
         return new TestSendOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), Instant.now(), receiver.get());
     }
 
+    private ConnectionProbe.Result probeSms(SenderNumber s) {
+        if (s.getGwProtocol() == null) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("gateway.protocol",
+                    "error.validation.gatewayNotConfigured", "Đầu số chưa cấu hình kết nối gateway")));
+        }
+        try {
+            String password = cipher.decrypt(s.getGwPasswordEnc());
+            return probe.probe(new ConnectionProbe.Target(s.getGwProtocol(), s.getGwHost(), s.getGwPort(),
+                    s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), password));
+        } catch (IllegalStateException e) {
+            return new ConnectionProbe.Result(ConnectionTestCode.ERROR,
+                    "Không giải mã được mật khẩu đã lưu — nhập lại mật khẩu", null);
+        }
+    }
+
+    private ConnectionProbe.Result probeWhatsApp(SenderNumber s) {
+        if (s.getWaPhoneNumberId() == null || s.getWaAccessTokenEnc() == null) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("whatsapp.phoneNumberId",
+                    "error.validation.whatsappNotConfigured", "Brand WhatsApp chưa cấu hình kết nối Cloud API")));
+        }
+        try {
+            String token = cipher.decrypt(s.getWaAccessTokenEnc());
+            return whatsAppProbe.probe(new WhatsAppProbe.Target(
+                    Objects.requireNonNullElse(s.getWaApiVersion(), WA_API_VERSION_DEFAULT), s.getWaPhoneNumberId(), token));
+        } catch (IllegalStateException e) {
+            return new ConnectionProbe.Result(ConnectionTestCode.ERROR,
+                    "Không giải mã được access token đã lưu — nhập lại access token", null);
+        }
+    }
+
     // ───────────── Kiểm tra + áp dụng đầu vào ─────────────
 
     private void apply(SenderNumber s, SenderInput in, boolean creating) {
         List<FieldViolation> errors = new ArrayList<>();
 
+        // Kênh cố định sau khi tạo (đổi kênh sẽ làm sai các chiến dịch đang tham chiếu mã theo kênh)
+        Channel channel = creating ? parseChannel(in.channel(), errors) : s.getChannel();
         // Giữ nguyên hoa thường: mã là brandname / source_addr và SMSC Unitel phân biệt hoa thường ("Unitel" ≠ "UNITEL").
-        // Trùng mã vẫn so không phân biệt hoa thường để không có hai đầu số chỉ khác nhau ở chữ hoa.
+        // Trùng mã so trong cùng kênh, không phân biệt hoa thường để không có hai đầu số chỉ khác nhau ở chữ hoa.
         String code = in.code() == null ? "" : in.code().trim();
         if (!SENDER_CODE.matcher(code).matches()) {
             errors.add(invalid("code"));
-        } else if (creating ? repo.existsByCodeIgnoreCase(code) : repo.existsByCodeIgnoreCaseAndIdNot(code, s.getId())) {
+        } else if (channel != null && (creating ? repo.existsByChannelAndCodeIgnoreCase(channel, code)
+                : repo.existsByChannelAndCodeIgnoreCaseAndIdNot(channel, code, s.getId()))) {
             throw new UniCampaignException(ErrorCode.SENDER_CODE_DUPLICATE, "Đầu số '" + code + "' đã tồn tại", code);
         }
-        if (in.kind() == null) {
+        // BR-21.2: USSD chỉ dùng đầu số ngắn, WhatsApp chỉ dùng brand; chỉ SMS chọn loại
+        SenderKind kind = channel == Channel.USSD ? SenderKind.SHORTCODE
+                : channel == Channel.WHATSAPP ? SenderKind.BRANDNAME : in.kind();
+        if (kind == null) {
             errors.add(invalid("kind"));
         }
         String description = Texts.trimToNull(in.description());
         if (description != null && description.length() > 255) {
             errors.add(maxLength("description", 255));
-        }
-
-        Set<Channel> channels = parseChannels(in.channels(), errors);
-        if (in.kind() == SenderKind.BRANDNAME && channels.contains(Channel.USSD)) {
-            errors.add(new FieldViolation("channels", "error.validation.brandnameSmsOnly",
-                    "Brandname chỉ dùng được cho SMS"));
-        }
-        if (in.kind() == SenderKind.SHORTCODE && channels.contains(Channel.WHATSAPP)) {
-            errors.add(new FieldViolation("channels", "error.validation.whatsappBrandOnly",
-                    "WhatsApp chỉ dùng brand (tài khoản WhatsApp chính thức), không dùng đầu số ngắn"));
         }
 
         Set<Long> workspaceIds = new LinkedHashSet<>(in.workspaceIds() == null ? List.of() : in.workspaceIds());
@@ -300,7 +341,8 @@ public class SenderNumberService {
             }
         }
 
-        GatewayInput gw = in.gateway() == null ? GatewayInput.NONE : in.gateway();
+        // Kết nối gateway chỉ dành cho SMS; USSD / WhatsApp luôn coi như không cấu hình
+        GatewayInput gw = in.gateway() == null || channel != Channel.SMS ? GatewayInput.NONE : in.gateway();
         GatewayProtocol protocol = parseProtocol(gw.protocol(), errors);
         String host = Texts.trimToNull(gw.host());
         String url = Texts.trimToNull(gw.url());
@@ -400,6 +442,37 @@ public class SenderNumberService {
             errors.add(range("gateway.tps", 1, 10_000));
         }
 
+        WhatsAppInput wa = in.whatsapp() == null || channel != Channel.WHATSAPP ? WhatsAppInput.NONE : in.whatsapp();
+        String waPhone = Texts.trimToNull(wa.phoneNumberId());
+        String waAccount = Texts.trimToNull(wa.businessAccountId());
+        String waVersion = Texts.trimToNull(wa.apiVersion());
+        String waToken = wa.accessToken() == null || wa.accessToken().isBlank() ? null : wa.accessToken().trim();
+        boolean waHasToken = waToken != null || (!wa.clearAccessToken() && s.getWaAccessTokenEnc() != null);
+        boolean waConfigured = waPhone != null || waAccount != null || waToken != null;
+        if (channel == Channel.WHATSAPP && waConfigured) {
+            if (waPhone == null) {
+                errors.add(required("whatsapp.phoneNumberId"));
+            } else if (!WA_ID.matcher(waPhone).matches()) {
+                errors.add(new FieldViolation("whatsapp.phoneNumberId", "error.validation.digitsOnly",
+                        "Chỉ nhập chữ số (tối đa 32)"));
+            }
+            if (waAccount != null && !WA_ID.matcher(waAccount).matches()) {
+                errors.add(new FieldViolation("whatsapp.businessAccountId", "error.validation.digitsOnly",
+                        "Chỉ nhập chữ số (tối đa 32)"));
+            }
+            if (!waHasToken) {
+                errors.add(required("whatsapp.accessToken"));
+            }
+        }
+        if (waVersion != null && !WA_API_VERSION.matcher(waVersion).matches()) {
+            errors.add(new FieldViolation("whatsapp.apiVersion", "error.validation.whatsappApiVersion",
+                    "Phiên bản Graph API có dạng vNN.N, vd v23.0"));
+        }
+        if (waToken != null && (waToken.length() > WA_TOKEN_MAX || !waToken.chars().allMatch(c -> c > 0x20 && c < 0x7F))) {
+            errors.add(waToken.length() > WA_TOKEN_MAX ? maxLength("whatsapp.accessToken", WA_TOKEN_MAX)
+                    : invalid("whatsapp.accessToken"));
+        }
+
         PolicyInput p = in.policy() == null ? PolicyInput.INHERIT : in.policy();
         if (p.retryMaxAttempts() != null && (p.retryMaxAttempts() < 0 || p.retryMaxAttempts() > 10)) {
             errors.add(range("policy.retryMaxAttempts", 0, 10));
@@ -423,10 +496,10 @@ public class SenderNumberService {
         }
 
         s.setCode(code);
-        s.setKind(in.kind());
+        s.setChannel(channel);
+        s.setKind(kind);
         s.setDescription(description);
         s.setEnabled(in.enabled());
-        s.setChannelSet(channels);
         s.setAllWorkspaces(in.allWorkspaces());
         if (s.getWorkspaceIds() == null) {
             s.setWorkspaceIds(new HashSet<>());
@@ -435,7 +508,12 @@ public class SenderNumberService {
         if (!in.allWorkspaces()) {
             s.getWorkspaceIds().addAll(workspaceIds);
         }
-        applyGateway(s, protocol, host, url, username, systemType, serviceId, newPassword, gw);
+        if (channel == Channel.WHATSAPP) {
+            applyWhatsApp(s, waConfigured ? waPhone : null, waConfigured ? waAccount : null, waVersion,
+                    waConfigured ? waToken : null, !waConfigured || wa.clearAccessToken());
+        } else {
+            applyGateway(s, protocol, host, url, username, systemType, serviceId, newPassword, gw);
+        }
         boolean soap = protocol == GatewayProtocol.SOAP;
         // không thuộc "endpoint": đổi SessionId / Status không làm mất kết quả kiểm tra kết nối
         s.setGwSessionId(soap ? Objects.requireNonNullElse(sessionId, SOAP_SESSION_ID_DEFAULT) : null);
@@ -495,27 +573,52 @@ public class SenderNumberService {
         }
     }
 
-    private static Set<Channel> parseChannels(Collection<String> raw, List<FieldViolation> errors) {
-        Set<Channel> out = EnumSet.noneOf(Channel.class);
-        boolean bad = false;
-        for (String v : raw == null ? List.<String>of() : raw) {
-            try {
-                Channel c = Channel.valueOf(v == null ? "" : v.trim().toUpperCase(Locale.ROOT));
-                if (SenderNumber.SUPPORTED_CHANNELS.contains(c)) {
-                    out.add(c);
-                } else {
-                    bad = true;
-                }
-            } catch (IllegalArgumentException e) {
-                bad = true;
+    /**
+     * WhatsApp Cloud API: đổi Phone Number ID / phiên bản / token thì xoá kết quả kiểm tra cũ. WABA ID không dùng khi
+     * kiểm tra nên đổi không xoá kết quả. clear = xoá token (cũng dùng khi bỏ trống toàn bộ kết nối).
+     */
+    private void applyWhatsApp(SenderNumber s, String phone, String account, String version, String newToken, boolean clear) {
+        String v = phone == null ? null : Objects.requireNonNullElse(version, WA_API_VERSION_DEFAULT);
+        boolean endpointChanged = !Objects.equals(phone, s.getWaPhoneNumberId()) || !Objects.equals(v, s.getWaApiVersion())
+                || newToken != null || (clear && s.getWaAccessTokenEnc() != null);
+        s.setWaPhoneNumberId(phone);
+        s.setWaBusinessAccountId(account);
+        s.setWaApiVersion(v);
+        if (newToken != null) {
+            s.setWaAccessTokenEnc(cipher.encrypt(newToken));
+        } else if (clear) {
+            s.setWaAccessTokenEnc(null);
+        }
+        // brand WhatsApp không có kết nối gateway SMS
+        s.setGwProtocol(null);
+        s.setGwHost(null);
+        s.setGwPort(null);
+        s.setGwSystemType(null);
+        s.setGwUrl(null);
+        s.setGwServiceId(null);
+        s.setGwUsername(null);
+        s.setGwPasswordEnc(null);
+        s.setGwTps(null);
+        if (endpointChanged) {
+            s.setGwTestAt(null);
+            s.setGwTestOk(null);
+            s.setGwTestCode(null);
+            s.setGwTestDetail(null);
+            s.setGwTestLatencyMs(null);
+        }
+    }
+
+    private static Channel parseChannel(String raw, List<FieldViolation> errors) {
+        try {
+            Channel c = Channel.valueOf(raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT));
+            if (SenderNumber.SUPPORTED_CHANNELS.contains(c)) {
+                return c;
             }
+        } catch (IllegalArgumentException ignored) {
+            // rơi xuống lỗi bên dưới
         }
-        if (bad) {
-            errors.add(invalid("channels"));
-        } else if (out.isEmpty()) {
-            errors.add(new FieldViolation("channels", "error.validation.channelsRequired", "Chọn ít nhất một kênh"));
-        }
-        return out;
+        errors.add(new FieldViolation("channel", "error.validation.channelRequired", "Chọn kênh SMS, USSD hoặc WhatsApp"));
+        return null;
     }
 
     private static GatewayProtocol parseProtocol(String raw, List<FieldViolation> errors) {

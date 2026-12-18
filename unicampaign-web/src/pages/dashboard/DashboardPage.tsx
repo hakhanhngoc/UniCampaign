@@ -291,7 +291,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <ReviewDialog decision={decision?.d ?? null} name={decision?.c.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={decide} />
+      <ReviewDialog decision={decision?.d ?? null} campaignId={decision?.c.id} name={decision?.c.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={decide} />
     </div>
   )
 }

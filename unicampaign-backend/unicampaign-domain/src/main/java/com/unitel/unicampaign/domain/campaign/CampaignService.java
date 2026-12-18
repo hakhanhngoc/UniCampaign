@@ -54,7 +54,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -551,31 +550,32 @@ public class CampaignService {
     }
 
     /**
-     * Theo cấu hình từng đầu số (V7): tồn tại, đang bật, workspace được phép dùng và hỗ trợ kênh của hành động.
+     * Theo cấu hình từng đầu số (V7): tồn tại, đang bật, workspace được phép dùng và đúng kênh của hành động — từ V19
+     * mỗi bản ghi một kênh, cùng một mã có thể có ở nhiều kênh nên tra theo (kênh, mã).
      * Mã so không phân biệt hoa thường: chiến dịch cũ lưu mã đã bị viết hoa (trước 2026-12-08 mã đầu số luôn bị
      * viết hoa), nay đầu số giữ đúng hoa thường. Engine gửi tin lấy source_addr từ đầu số, không từ JSON hành động.
      * Danh mục đọc một lần cho cả chiến dịch.
      */
     private SenderCheck senderCheck(long workspaceId) {
-        Map<String, SenderNumber> byCode = senderRepo.findAll().stream()
-                .collect(Collectors.toMap(s -> s.getCode().toUpperCase(Locale.ROOT), s -> s, (x, y) -> x));
-        return (code, channel) -> {
-            SenderNumber s = byCode.get(code.toUpperCase(Locale.ROOT));
-            return s != null && s.isEnabled() && s.allowedFor(workspaceId) && (channel == null || s.supports(channel));
-        };
+        List<SenderNumber> all = senderRepo.findAll();
+        return (code, channel) -> all.stream()
+                .filter(s -> s.getCode().equalsIgnoreCase(code) && (channel == null || s.supports(channel)))
+                .anyMatch(s -> s.isEnabled() && s.allowedFor(workspaceId));
     }
 
     /**
-     * Mã các chiến dịch chưa kết thúc (mọi workspace, kể cả Nháp / Bị từ chối) có hành động dùng đầu số này — chặn xoá
-     * đầu số. Đầu số được tham chiếu bằng mã trong JSON hành động, không có khoá ngoại.
+     * Mã các chiến dịch chưa kết thúc (mọi workspace, kể cả Nháp / Bị từ chối) có hành động thuộc kênh {@code channel}
+     * dùng đầu số này — chặn xoá đầu số. Đầu số được tham chiếu bằng mã trong JSON hành động, không có khoá ngoại; từ
+     * V19 cùng một mã ở kênh khác là bản ghi khác nên chỉ hành động cùng kênh mới tính.
      */
     @Transactional(readOnly = true)
-    public List<String> codesUsingSender(String senderCode) {
+    public List<String> codesUsingSender(String senderCode, Channel channel) {
         return repo.findByStatusIn(NOT_FINISHED).stream()
                 .filter(c -> c.getActionGroups() != null && c.getActionGroups().stream()
                         .filter(g -> g != null && g.actions() != null)
                         .flatMap(g -> g.actions().stream())
-                        .anyMatch(a -> a != null && a.senderId() != null && a.senderId().trim().equalsIgnoreCase(senderCode)))
+                        .anyMatch(a -> a != null && a.senderId() != null && a.senderId().trim().equalsIgnoreCase(senderCode)
+                                && channelOf(a.type()) == channel))
                 .map(Campaign::getCode)
                 .sorted()
                 .toList();

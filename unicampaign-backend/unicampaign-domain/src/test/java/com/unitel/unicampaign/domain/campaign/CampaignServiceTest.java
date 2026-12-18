@@ -573,14 +573,14 @@ class CampaignServiceTest {
 
     // ───────────── QA DEV-014 + cấu hình từng đầu số (V7): đầu số khi gửi duyệt ─────────────
 
-    /** Đầu số trong danh mục; {@code workspaceIds} rỗng = mọi workspace. */
-    private static SenderNumber sender(String code, boolean enabled, Set<Long> workspaceIds, Channel... channels) {
+    /** Đầu số trong danh mục; {@code workspaceIds} rỗng = mọi workspace; kênh mặc định SMS (V19: một bản ghi một kênh). */
+    private static SenderNumber sender(String code, boolean enabled, Set<Long> workspaceIds, Channel... channel) {
         SenderNumber s = new SenderNumber();
         s.setCode(code);
         s.setEnabled(enabled);
         s.setAllWorkspaces(workspaceIds.isEmpty());
         s.setWorkspaceIds(new java.util.HashSet<>(workspaceIds));
-        s.setChannelSet(channels.length == 0 ? Set.of(Channel.SMS) : Set.of(channels));
+        s.setChannel(channel.length == 0 ? Channel.SMS : channel[0]);
         return s;
     }
 
@@ -597,15 +597,18 @@ class CampaignServiceTest {
     }
 
     @Test
-    @DisplayName("Gửi duyệt: đầu số không có / đã tắt / workspace không được dùng / không hỗ trợ SMS → 400 senderUnavailable")
+    @DisplayName("Gửi duyệt: đầu số không có / đã tắt / workspace không được dùng / không phải kênh SMS → 400 senderUnavailable")
     void submitRejectsUnusableSender() {
         readySegment(100);
         when(senderRepo.findAll()).thenReturn(List.of(
                 sender("118", true, Set.of()),
                 sender("OFF", false, Set.of()),
                 sender("OTHERWS", true, Set.of(9L)),
-                sender("USSDONLY", true, Set.of(), Channel.USSD)));
-        for (String code : List.of("209", "off", "OTHERWS", "USSDONLY")) {
+                sender("USSDONLY", true, Set.of(), Channel.USSD),
+                // cùng mã ở hai kênh: bản ghi SMS tắt thì hành động SMS không dùng được dù bản ghi USSD đang bật
+                sender("DUAL", false, Set.of(), Channel.SMS),
+                sender("DUAL", true, Set.of(), Channel.USSD)));
+        for (String code : List.of("209", "off", "OTHERWS", "USSDONLY", "dual")) {
             assertThatThrownBy(() -> service.create(5L, cmd("S3" + code, null, null, null, null, null, List.of(smsGroup(code))), true, "a"))
                     .as(code)
                     .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
@@ -623,7 +626,7 @@ class CampaignServiceTest {
     }
 
     @Test
-    @DisplayName("Chiến dịch chưa kết thúc dùng đầu số (không phân biệt hoa thường) → liệt kê mã, sắp xếp; đã huỷ / hoàn thành bỏ qua")
+    @DisplayName("Chiến dịch chưa kết thúc dùng đầu số ở cùng kênh (không phân biệt hoa thường) → liệt kê mã, sắp xếp; kênh khác / đã huỷ / hoàn thành bỏ qua")
     void codesUsingSender() {
         java.util.function.BiFunction<String, String, Campaign> campaign = (code, sender) -> {
             Campaign c = new Campaign();
@@ -634,7 +637,8 @@ class CampaignServiceTest {
         when(repo.findByStatusIn(CampaignService.NOT_FINISHED)).thenReturn(List.of(
                 campaign.apply("CP00002", "unitel"), campaign.apply("CP00001", "UNITEL"), campaign.apply("CP00003", "118")));
 
-        assertThat(service.codesUsingSender("UNITEL")).containsExactly("CP00001", "CP00002");
+        assertThat(service.codesUsingSender("UNITEL", Channel.SMS)).containsExactly("CP00001", "CP00002");
+        assertThat(service.codesUsingSender("UNITEL", Channel.USSD)).as("hành động SMS không dùng bản ghi USSD").isEmpty();
         assertThat(CampaignService.NOT_FINISHED).doesNotContain(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED)
                 .contains(CampaignStatus.DRAFT, CampaignStatus.REJECTED, CampaignStatus.RUNNING);
     }

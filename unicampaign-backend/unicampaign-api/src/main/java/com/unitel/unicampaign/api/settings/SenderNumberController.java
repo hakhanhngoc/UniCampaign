@@ -19,6 +19,7 @@ import com.unitel.unicampaign.domain.settings.SenderNumberService.PolicyInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.TestOutcome;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.TestSendOutcome;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WhatsAppInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -44,8 +45,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Đầu số gửi tin + cấu hình riêng (kênh, kết nối gateway, phạm vi workspace, chính sách gửi) — chuyển từ LaoAds.
- * Quản trị: SUPER_ADMIN. Wizard chiến dịch đọc {@code /available} theo workspace hiện tại.
+ * Đầu số gửi tin + cấu hình riêng (kết nối, phạm vi workspace, chính sách gửi) — chuyển từ LaoAds. Từ V19 mỗi bản ghi
+ * một kênh (SMS | USSD | WHATSAPP): {@code gateway} chỉ có ở SMS, {@code whatsapp} chỉ có ở WhatsApp, USSD không có
+ * kết nối. Quản trị: SUPER_ADMIN. Wizard chiến dịch đọc {@code /available} theo workspace hiện tại.
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/settings/sender-numbers")
@@ -77,19 +79,27 @@ public class SenderNumberController {
     public record SenderTestSendRequest(@NotBlank @Size(max = 32) String isdn, @NotBlank String content) {
     }
 
+    /** WhatsApp Cloud API. Access token không bao giờ trả về — chỉ {@code hasAccessToken}. */
+    public record WhatsAppDto(String phoneNumberId, String businessAccountId, String apiVersion, boolean hasAccessToken,
+                              TestResultDto lastTest) {
+    }
+
     /** Mọi trường null = theo chính sách chung. */
     public record PolicyDto(Integer retryMaxAttempts, Integer retryIntervalMinutes, Boolean silentHoursEnabled,
                             String silentFrom, String silentTo, Long dailyLimit) {
     }
 
-    /** {@code sentToday} = 0 cho tới khi có engine gửi tin (đợt 3). */
-    public record SenderDto(Long id, String code, SenderKind kind, String description, boolean enabled,
-                            List<String> channels, boolean allWorkspaces, List<Long> workspaceIds, GatewayDto gateway,
+    /**
+     * channel: SMS | USSD | WHATSAPP. gateway: chỉ SMS (null ở kênh khác); whatsapp: chỉ WHATSAPP (null ở kênh khác).
+     * {@code sentToday} = 0 cho tới khi có engine gửi tin (đợt 3).
+     */
+    public record SenderDto(Long id, String code, String channel, SenderKind kind, String description, boolean enabled,
+                            boolean allWorkspaces, List<Long> workspaceIds, GatewayDto gateway, WhatsAppDto whatsapp,
                             PolicyDto policy, long sentToday, OffsetDateTime createdAt, String createdBy,
                             OffsetDateTime updatedAt, String updatedBy) {
     }
 
-    public record AvailableSenderDto(Long id, String code, SenderKind kind, String description, List<String> channels) {
+    public record AvailableSenderDto(Long id, String code, String channel, SenderKind kind, String description) {
     }
 
     /**
@@ -101,20 +111,34 @@ public class SenderNumberController {
                                  String sessionId, String mtStatus) {
     }
 
-    public record SenderRequest(@NotBlank @Size(max = 32) String code, @NotNull SenderKind kind,
-                                @Size(max = 255) String description, boolean enabled, List<String> channels,
+    /**
+     * accessToken: null/rỗng = giữ token đã lưu; khác rỗng = thay; clearAccessToken = xoá. apiVersion bỏ trống = v23.0.
+     */
+    public record WhatsAppRequest(String phoneNumberId, String businessAccountId, String apiVersion, String accessToken,
+                                  Boolean clearAccessToken) {
+    }
+
+    /**
+     * channel: SMS | USSD | WHATSAPP — bắt buộc khi thêm, bỏ qua khi sửa (kênh cố định sau khi tạo). kind: chỉ SMS cần;
+     * USSD luôn SHORTCODE, WhatsApp luôn BRANDNAME. gateway: chỉ đọc ở SMS; whatsapp: chỉ đọc ở WhatsApp.
+     */
+    public record SenderRequest(@NotBlank @Size(max = 32) String code, @Size(max = 16) String channel, SenderKind kind,
+                                @Size(max = 255) String description, boolean enabled,
                                 boolean allWorkspaces, List<Long> workspaceIds, GatewayRequest gateway,
-                                PolicyDto policy) {
+                                WhatsAppRequest whatsapp, PolicyDto policy) {
 
         SenderInput toInput() {
             GatewayInput gw = gateway == null ? GatewayInput.NONE
                     : new GatewayInput(gateway.protocol(), gateway.host(), gateway.port(), gateway.systemType(),
                     gateway.url(), gateway.username(), gateway.password(), Boolean.TRUE.equals(gateway.clearPassword()),
                     gateway.tps(), gateway.serviceId(), gateway.sessionId(), gateway.mtStatus());
+            WhatsAppInput wa = whatsapp == null ? WhatsAppInput.NONE
+                    : new WhatsAppInput(whatsapp.phoneNumberId(), whatsapp.businessAccountId(), whatsapp.apiVersion(),
+                    whatsapp.accessToken(), Boolean.TRUE.equals(whatsapp.clearAccessToken()));
             PolicyInput p = policy == null ? PolicyInput.INHERIT
                     : new PolicyInput(policy.retryMaxAttempts(), policy.retryIntervalMinutes(),
                     policy.silentHoursEnabled(), policy.silentFrom(), policy.silentTo(), policy.dailyLimit());
-            return new SenderInput(code, kind, description, enabled, channels, allWorkspaces, workspaceIds, gw, p);
+            return new SenderInput(code, kind, description, enabled, channel, allWorkspaces, workspaceIds, gw, wa, p);
         }
     }
 
@@ -143,18 +167,20 @@ public class SenderNumberController {
 
     @PostMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "Thêm đầu số", description = "Trùng mã → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.")
+    @Operation(summary = "Thêm đầu số",
+            description = "Trùng mã trong cùng kênh → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.")
     @Auditable(actionType = "CREATE", entityType = "SENDER_NUMBER", entityId = "#result.id",
-            summary = "'Thêm đầu số ' + #result.code")
+            summary = "'Thêm đầu số ' + #result.channel + ' ' + #result.code")
     public ApiResponse<SenderDto> create(@Valid @RequestBody SenderRequest req) {
         return ApiResponse.ok(dto(service.create(req.toInput(), user()), service.sentToday()));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "Sửa đầu số và cấu hình", description = "Gửi đầy đủ; gateway.password bỏ trống = giữ mật khẩu đã lưu.")
+    @Operation(summary = "Sửa đầu số và cấu hình",
+            description = "Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken bỏ trống = giữ giá trị đã lưu.")
     @Auditable(actionType = "UPDATE", entityType = "SENDER_NUMBER", entityId = "#id",
-            summary = "'Cập nhật đầu số ' + #result.code")
+            summary = "'Cập nhật đầu số ' + #result.channel + ' ' + #result.code")
     public ApiResponse<SenderDto> update(@PathVariable Long id, @Valid @RequestBody SenderRequest req) {
         return ApiResponse.ok(dto(service.update(id, req.toInput(), user()), service.sentToday()));
     }
@@ -163,7 +189,7 @@ public class SenderNumberController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Bật / tắt đầu số")
     @Auditable(actionType = "UPDATE", entityType = "SENDER_NUMBER", entityId = "#id",
-            summary = "(#result.enabled ? 'Bật' : 'Tắt') + ' đầu số ' + #result.code")
+            summary = "(#result.enabled ? 'Bật' : 'Tắt') + ' đầu số ' + #result.channel + ' ' + #result.code")
     public ApiResponse<SenderDto> setEnabled(@PathVariable Long id, @Valid @RequestBody EnabledRequest req) {
         return ApiResponse.ok(dto(service.setEnabled(id, req.enabled(), user()), service.sentToday()));
     }
@@ -171,18 +197,19 @@ public class SenderNumberController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Xoá đầu số",
-            description = "Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số → 409 SENDER_IN_USE; "
-                    + "khi đó tắt đầu số thay vì xoá.")
+            description = "Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số ở cùng kênh → 409 "
+                    + "SENDER_IN_USE; khi đó tắt đầu số thay vì xoá.")
     @Auditable(actionType = "DELETE", entityType = "SENDER_NUMBER", entityId = "#id",
-            summary = "'Xoá đầu số ' + #result.code")
+            summary = "'Xoá đầu số ' + #result.channel + ' ' + #result.code")
     public ApiResponse<SenderDto> delete(@PathVariable Long id) {
         return ApiResponse.ok(dto(service.delete(id, user()), Map.of()));
     }
 
     @PostMapping("/{id}/test-connection")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "Kiểm tra kết nối gateway theo cấu hình đã lưu",
-            description = "SMPP: bind_transceiver rồi unbind; HTTP: GET URL. Chưa cấu hình → 400 VALIDATION_ERROR.")
+    @Operation(summary = "Kiểm tra kết nối theo cấu hình đã lưu",
+            description = "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP: TCP + WSDL. WhatsApp: GET Graph API "
+                    + "/{version}/{phoneNumberId} bằng access token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR.")
     @Auditable(actionType = "TEST", entityType = "SENDER_NUMBER", entityId = "#id",
             summary = "'Kiểm tra kết nối đầu số id=' + #id + ': ' + #result.code")
     public ApiResponse<TestResultDto> testConnection(@PathVariable Long id) {
@@ -209,7 +236,7 @@ public class SenderNumberController {
     @WorkspaceScoped
     @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
     @Operation(summary = "Đầu số workspace hiện tại được dùng",
-            description = "Chỉ đầu số đang bật, trong phạm vi workspace và hỗ trợ kênh (bỏ trống = mọi kênh).")
+            description = "Chỉ đầu số đang bật, trong phạm vi workspace và đúng kênh (bỏ trống = mọi kênh).")
     public ApiResponse<List<AvailableSenderDto>> available(@RequestParam(required = false) String channel) {
         Channel c = null;
         if (channel != null && !channel.isBlank()) {
@@ -221,30 +248,32 @@ public class SenderNumberController {
             }
         }
         return ApiResponse.ok(service.available(workspaceContext.requireWorkspaceId(), c).stream()
-                .map(s -> new AvailableSenderDto(s.getId(), s.getCode(), s.getKind(), s.getDescription(), channels(s)))
+                .map(s -> new AvailableSenderDto(s.getId(), s.getCode(), s.getChannel().name(), s.getKind(),
+                        s.getDescription()))
                 .toList());
     }
 
     // ───── map ─────
 
     static SenderDto dto(SenderNumber s, Map<String, Long> sentToday) {
+        // Kết quả kiểm tra kết nối dùng chung cột GW_TEST_* cho SMS và WhatsApp
         TestResultDto lastTest = s.getGwTestAt() == null ? null
                 : new TestResultDto(Boolean.TRUE.equals(s.getGwTestOk()), s.getGwTestCode(), s.getGwTestDetail(),
                 s.getGwTestLatencyMs(), Times.toOffset(s.getGwTestAt()));
-        GatewayDto gw = new GatewayDto(s.getGwProtocol() == null ? "NONE" : s.getGwProtocol().name(), s.getGwHost(),
+        GatewayDto gw = s.getChannel() != Channel.SMS ? null
+                : new GatewayDto(s.getGwProtocol() == null ? "NONE" : s.getGwProtocol().name(), s.getGwHost(),
                 s.getGwPort(), s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), s.getGwPasswordEnc() != null,
                 s.getGwTps(), s.getGwServiceId(), s.getGwSessionId(), s.getGwMtStatus(), lastTest);
+        WhatsAppDto wa = s.getChannel() != Channel.WHATSAPP ? null
+                : new WhatsAppDto(s.getWaPhoneNumberId(), s.getWaBusinessAccountId(), s.getWaApiVersion(),
+                s.getWaAccessTokenEnc() != null, lastTest);
         PolicyDto policy = new PolicyDto(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(),
                 s.getSilentFrom(), s.getSilentTo(), s.getDailyLimit());
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()
                 : s.getWorkspaceIds().stream().sorted().toList();
-        return new SenderDto(s.getId(), s.getCode(), s.getKind(), s.getDescription(), s.isEnabled(), channels(s),
-                s.isAllWorkspaces(), ws, gw, policy, sentToday.getOrDefault(s.getCode(), 0L),
+        return new SenderDto(s.getId(), s.getCode(), s.getChannel().name(), s.getKind(), s.getDescription(),
+                s.isEnabled(), s.isAllWorkspaces(), ws, gw, wa, policy, sentToday.getOrDefault(s.getCode(), 0L),
                 Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()), s.getUpdatedBy());
-    }
-
-    private static List<String> channels(SenderNumber s) {
-        return s.channelSet().stream().map(Channel::name).toList();
     }
 
     private static String user() {

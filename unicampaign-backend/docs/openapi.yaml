@@ -264,7 +264,8 @@ paths:
       tags:
       - sender-number
       summary: Sửa đầu số và cấu hình
-      description: Gửi đầy đủ; gateway.password bỏ trống = giữ mật khẩu đã lưu.
+      description: Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken
+        bỏ trống = giữ giá trị đã lưu.
       operationId: update_2
       parameters:
       - name: id
@@ -300,7 +301,7 @@ paths:
       - sender-number
       summary: Xoá đầu số
       description: "Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dù\
-        ng đầu số → 409 SENDER_IN_USE; khi đó tắt đầu số thay vì xoá."
+        ng đầu số ở cùng kênh → 409 SENDER_IN_USE; khi đó tắt đầu số thay vì xoá."
       operationId: delete_1
       parameters:
       - name: id
@@ -1217,7 +1218,8 @@ paths:
       tags:
       - sender-number
       summary: Thêm đầu số
-      description: Trùng mã → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.
+      description: Trùng mã trong cùng kênh → 409 SENDER_CODE_DUPLICATE; dữ liệu sai
+        → 400 VALIDATION_ERROR.
       operationId: create_1
       parameters:
       - name: Accept-Language
@@ -1284,9 +1286,10 @@ paths:
     post:
       tags:
       - sender-number
-      summary: Kiểm tra kết nối gateway theo cấu hình đã lưu
-      description: "SMPP: bind_transceiver rồi unbind; HTTP: GET URL. Chưa cấu hì\
-        nh → 400 VALIDATION_ERROR."
+      summary: Kiểm tra kết nối theo cấu hình đã lưu
+      description: "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP:\
+        \ TCP + WSDL. WhatsApp: GET Graph API /{version}/{phoneNumberId} bằng access\
+        \ token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR."
       operationId: testConnection
       parameters:
       - name: id
@@ -3547,7 +3550,7 @@ paths:
       tags:
       - sender-number
       summary: Đầu số workspace hiện tại được dùng
-      description: "Chỉ đầu số đang bật, trong phạm vi workspace và hỗ trợ kênh (bỏ\
+      description: "Chỉ đầu số đang bật, trong phạm vi workspace và đúng kênh (bỏ\
         \ trống = mọi kênh)."
       operationId: available_1
       parameters:
@@ -5170,6 +5173,10 @@ components:
           type: string
           maxLength: 32
           minLength: 0
+        channel:
+          type: string
+          maxLength: 16
+          minLength: 0
         kind:
           type: string
           enum:
@@ -5181,10 +5188,6 @@ components:
           minLength: 0
         enabled:
           type: boolean
-        channels:
-          type: array
-          items:
-            type: string
         allWorkspaces:
           type: boolean
         workspaceIds:
@@ -5194,11 +5197,25 @@ components:
             format: int64
         gateway:
           $ref: "#/components/schemas/GatewayRequest"
+        whatsapp:
+          $ref: "#/components/schemas/WhatsAppRequest"
         policy:
           $ref: "#/components/schemas/PolicyDto"
       required:
       - code
-      - kind
+    WhatsAppRequest:
+      type: object
+      properties:
+        phoneNumberId:
+          type: string
+        businessAccountId:
+          type: string
+        apiVersion:
+          type: string
+        accessToken:
+          type: string
+        clearAccessToken:
+          type: boolean
     ApiResponseSenderDto:
       type: object
       properties:
@@ -5255,6 +5272,8 @@ components:
           format: int64
         code:
           type: string
+        channel:
+          type: string
         kind:
           type: string
           enum:
@@ -5264,10 +5283,6 @@ components:
           type: string
         enabled:
           type: boolean
-        channels:
-          type: array
-          items:
-            type: string
         allWorkspaces:
           type: boolean
         workspaceIds:
@@ -5277,6 +5292,8 @@ components:
             format: int64
         gateway:
           $ref: "#/components/schemas/GatewayDto"
+        whatsapp:
+          $ref: "#/components/schemas/WhatsAppDto"
         policy:
           $ref: "#/components/schemas/PolicyDto"
         sentToday:
@@ -5316,6 +5333,19 @@ components:
         testedAt:
           type: string
           format: date-time
+    WhatsAppDto:
+      type: object
+      properties:
+        phoneNumberId:
+          type: string
+        businessAccountId:
+          type: string
+        apiVersion:
+          type: string
+        hasAccessToken:
+          type: boolean
+        lastTest:
+          $ref: "#/components/schemas/TestResultDto"
     NotificationSettingsDto:
       type: object
       properties:
@@ -7853,6 +7883,8 @@ components:
           format: int64
         code:
           type: string
+        channel:
+          type: string
         kind:
           type: string
           enum:
@@ -7860,10 +7892,6 @@ components:
           - BRANDNAME
         description:
           type: string
-        channels:
-          type: array
-          items:
-            type: string
     ApiResponseListGoalCategoryDto:
       type: object
       properties:

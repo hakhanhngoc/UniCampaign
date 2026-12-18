@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Coins, Hash, MoonStar, Pencil, Plus, RefreshCcw, Send, Tag, Trash2 } from 'lucide-react'
+import { Coins, Hash, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -30,7 +30,9 @@ import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { TestWhitelistCard } from './TestWhitelistCard'
 import { GoalCategoryCard } from './GoalCategoryCard'
-import { hasCustomPolicy } from './senderForm'
+import { hasConnection, hasCustomPolicy } from './senderForm'
+
+const CHANNEL_ICON = { SMS: MessageSquareText, USSD: Smartphone, WHATSAPP: MessageCircle } as const
 
 export default function SendingSettingsPage() {
   const { t } = useTranslation()
@@ -70,7 +72,7 @@ export default function SendingSettingsPage() {
   )
 }
 
-// ───────────── Tab Đầu số: bảng + drawer ─────────────
+// ───────────── Tab Đầu số: 3 tab con SMS / USSD / WhatsApp (mỗi bản ghi một kênh, V19) + drawer ─────────────
 function SendersTab() {
   const { t } = useTranslation()
   const senders = useSenderNumbers()
@@ -79,9 +81,9 @@ function SendersTab() {
   const workspaces = useAdminWorkspaces({ page: 0, size: 200 })
   const wsName = React.useMemo(() => new Map((workspaces.data?.items ?? []).map((w) => [w.id, w.code])), [workspaces.data])
 
+  const [channel, setChannel] = React.useState<SenderChannel>('SMS')
   const [query, setQuery] = React.useState('')
   const [kind, setKind] = React.useState('')
-  const [channel, setChannel] = React.useState('')
   const [status, setStatus] = React.useState('')
 
   // Drawer: target giữ lại khi đóng để nội dung không biến mất giữa animation; seq đổi mỗi lần mở để form khởi tạo lại
@@ -101,14 +103,25 @@ function SendersTab() {
     setDeleteOpen(true)
   }
 
+  const counts = React.useMemo(() => {
+    const out: Record<SenderChannel, number> = { SMS: 0, USSD: 0, WHATSAPP: 0 }
+    for (const s of senders.data ?? []) out[s.channel] += 1
+    return out
+  }, [senders.data])
   const q = query.trim().toLowerCase()
   const rows = (senders.data ?? []).filter(
     (s) =>
+      s.channel === channel &&
       (!q || s.code.toLowerCase().includes(q) || (s.description ?? '').toLowerCase().includes(q)) &&
-      (!kind || s.kind === kind) &&
-      (!channel || s.channels.includes(channel as SenderChannel)) &&
+      // chỉ SMS có hai loại; USSD luôn đầu số ngắn, WhatsApp luôn brand
+      (channel !== 'SMS' || !kind || s.kind === kind) &&
       (!status || (status === 'ENABLED') === s.enabled),
   )
+  const copy = {
+    SMS: { desc: t('sending.sub.smsDesc'), add: t('sending.addSms') },
+    USSD: { desc: t('sending.sub.ussdDesc'), add: t('sending.addUssd') },
+    WHATSAPP: { desc: t('sending.sub.whatsappDesc'), add: t('sending.addWhatsapp') },
+  }[channel]
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const columns: Column<SenderNumber>[] = [
@@ -118,7 +131,7 @@ function SendersTab() {
       cell: (s) => (
         <div className="flex items-center gap-3">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-            {s.kind === 'SHORTCODE' ? <Hash className="size-4" /> : <Tag className="size-4" />}
+            {s.channel === 'WHATSAPP' ? <MessageCircle className="size-4" /> : s.kind === 'SHORTCODE' ? <Hash className="size-4" /> : <Tag className="size-4" />}
           </span>
           <div className="min-w-0">
             <div className="font-mono text-sm font-semibold">{s.code}</div>
@@ -132,20 +145,8 @@ function SendersTab() {
       header: t('sending.col.description'),
       cell: (s) => <span className="line-clamp-2 max-w-56 text-sm text-muted-foreground">{s.description ?? '—'}</span>,
     },
-    {
-      key: 'channels',
-      header: t('sending.col.channels'),
-      cell: (s) => (
-        <div className="flex flex-wrap gap-1">
-          {s.channels.map((c) => (
-            <Badge key={c} variant="outline">
-              {t(`channel.${c}`)}
-            </Badge>
-          ))}
-        </div>
-      ),
-    },
-    { key: 'connection', header: t('sending.col.connection'), cell: (s) => <ConnectionCell sender={s} /> },
+    // USSD chưa có kết nối → không có cột Kết nối
+    ...(hasConnection(channel) ? [{ key: 'connection', header: t('sending.col.connection'), cell: (s: SenderNumber) => <ConnectionCell sender={s} /> }] : []),
     {
       key: 'scope',
       header: t('sending.col.scope'),
@@ -233,17 +234,32 @@ function SendersTab() {
 
   return (
     <>
+      <Tabs value={channel} onValueChange={(v) => setChannel(v as SenderChannel)} className="mb-3">
+        <TabsList variant="underline" className="overflow-x-auto scrollbar-thin" aria-label={t('sending.col.channels')}>
+          {SENDER_CHANNELS.map((c) => (
+            <TabsTrigger key={c} value={c} data-testid={`sender-sub-${c}`}>
+              {React.createElement(CHANNEL_ICON[c], { className: 'size-4' })}
+              {t(`channel.${c}`)}
+              <Badge variant="neutral" className="tabular">
+                {senders.isLoading ? '…' : fmtNumber(counts[c])}
+              </Badge>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <p className="mb-4 text-sm text-muted-foreground">{copy.desc}</p>
       <DataTable
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sending.searchPh')} className="w-full sm:w-64" />
             <div className="flex flex-wrap gap-2 sm:ml-auto">
-              <Select className="w-36" value={kind} onValueChange={setKind} allLabel={t('sending.allKinds')} options={(['SHORTCODE', 'BRANDNAME'] as const).map((k) => ({ value: k, label: t(`sending.kind.${k}`) }))} />
-              <Select className="w-32" value={channel} onValueChange={setChannel} allLabel={t('sending.allChannels')} options={SENDER_CHANNELS.map((c) => ({ value: c, label: t(`channel.${c}`) }))} />
+              {channel === 'SMS' && (
+                <Select className="w-36" value={kind} onValueChange={setKind} allLabel={t('sending.allKinds')} options={(['SHORTCODE', 'BRANDNAME'] as const).map((k) => ({ value: k, label: t(`sending.kind.${k}`) }))} />
+              )}
               <Select className="w-36" value={status} onValueChange={setStatus} allLabel={t('common.allStatus')} options={(['ENABLED', 'DISABLED'] as const).map((v) => ({ value: v, label: t(`sending.status.${v === 'ENABLED' ? 'enabled' : 'disabled'}`) }))} />
               <Button onClick={() => openSheet('new')}>
                 <Plus />
-                {t('sending.addSender')}
+                {copy.add}
               </Button>
             </div>
           </>
@@ -261,6 +277,7 @@ function SendersTab() {
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         target={target}
+        channel={channel}
         seq={seq}
         onCreated={(s) => openSheet(s)}
         onDelete={askDelete}
@@ -293,19 +310,23 @@ function SendersTab() {
   )
 }
 
-/** Giao thức + chấm trạng thái lần kiểm tra cuối. */
+/** SMS: giao thức + địa chỉ gateway; WhatsApp: Cloud API + Phone Number ID; kèm chấm trạng thái lần kiểm tra cuối. */
 function ConnectionCell({ sender }: { sender: SenderNumber }) {
   const { t } = useTranslation()
   const g = sender.gateway
-  if (g.protocol === 'NONE') return <span className="text-sm text-muted-foreground">{t('sending.notConfigured')}</span>
-  const last = g.lastTest
+  const wa = sender.whatsapp
+  const configured = sender.channel === 'WHATSAPP' ? !!wa?.phoneNumberId : !!g && g.protocol !== 'NONE'
+  if (!configured) return <span className="text-sm text-muted-foreground">{t('sending.notConfigured')}</span>
+  const last = (sender.channel === 'WHATSAPP' ? wa?.lastTest : g?.lastTest) ?? null
   const tip = last ? `${t(`sending.test.${last.code}`)}${last.detail ? ` — ${last.detail}` : ''} · ${fmtDateTime(last.testedAt)}` : t('sending.conn.neverTested')
+  const label = sender.channel === 'WHATSAPP' ? t('sending.wa.cloudApi') : t(`sending.protocol.${g?.protocol ?? 'NONE'}`)
+  const target = sender.channel === 'WHATSAPP' ? wa?.phoneNumberId : g?.protocol === 'SMPP' ? `${g.host ?? ''}:${g.port ?? ''}` : g?.url
   return (
     <Tooltip content={tip}>
       <span className="inline-flex items-center gap-2 text-sm">
         <span className={cn('size-2 shrink-0 rounded-full', !last ? 'bg-muted-foreground/40' : last.ok ? 'bg-success' : 'bg-danger')} aria-hidden />
-        <span className="font-medium">{t(`sending.protocol.${g.protocol}`)}</span>
-        <span className="max-w-40 truncate font-mono text-xs text-muted-foreground">{g.protocol === 'SMPP' ? `${g.host ?? ''}:${g.port ?? ''}` : g.url}</span>
+        <span className="font-medium">{label}</span>
+        <span className="max-w-40 truncate font-mono text-xs text-muted-foreground">{target}</span>
       </span>
     </Tooltip>
   )

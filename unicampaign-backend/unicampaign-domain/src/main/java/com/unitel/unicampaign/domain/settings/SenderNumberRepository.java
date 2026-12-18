@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.settings;
 
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -8,7 +9,8 @@ public interface SenderNumberRepository extends JpaRepository<SenderNumber, Long
 
     List<SenderNumber> findAllByOrderByIdAsc();
 
-    boolean existsByCodeIgnoreCase(String code);
+    /** Mã duy nhất trong một kênh (V19), không phân biệt hoa thường. */
+    boolean existsByChannelAndCodeIgnoreCase(Channel channel, String code);
 
-    boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
+    boolean existsByChannelAndCodeIgnoreCaseAndIdNot(Channel channel, String code, Long id);
 }

@@ -71,13 +71,13 @@ export interface paths {
         get: operations["get_1"];
         /**
          * Sửa đầu số và cấu hình
-         * @description Gửi đầy đủ; gateway.password bỏ trống = giữ mật khẩu đã lưu.
+         * @description Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken bỏ trống = giữ giá trị đã lưu.
          */
         put: operations["update_2"];
         post?: never;
         /**
          * Xoá đầu số
-         * @description Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số → 409 SENDER_IN_USE; khi đó tắt đầu số thay vì xoá.
+         * @description Còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số ở cùng kênh → 409 SENDER_IN_USE; khi đó tắt đầu số thay vì xoá.
          */
         delete: operations["delete_1"];
         options?: never;
@@ -371,7 +371,7 @@ export interface paths {
         put?: never;
         /**
          * Thêm đầu số
-         * @description Trùng mã → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.
+         * @description Trùng mã trong cùng kênh → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.
          */
         post: operations["create_1"];
         delete?: never;
@@ -410,8 +410,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Kiểm tra kết nối gateway theo cấu hình đã lưu
-         * @description SMPP: bind_transceiver rồi unbind; HTTP: GET URL. Chưa cấu hình → 400 VALIDATION_ERROR.
+         * Kiểm tra kết nối theo cấu hình đã lưu
+         * @description SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP: TCP + WSDL. WhatsApp: GET Graph API /{version}/{phoneNumberId} bằng access token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR.
          */
         post: operations["testConnection"];
         delete?: never;
@@ -1426,7 +1426,7 @@ export interface paths {
         };
         /**
          * Đầu số workspace hiện tại được dùng
-         * @description Chỉ đầu số đang bật, trong phạm vi workspace và hỗ trợ kênh (bỏ trống = mọi kênh).
+         * @description Chỉ đầu số đang bật, trong phạm vi workspace và đúng kênh (bỏ trống = mọi kênh).
          */
         get: operations["available_1"];
         put?: never;
@@ -2179,15 +2179,23 @@ export interface components {
         };
         SenderRequest: {
             code: string;
+            channel?: string;
             /** @enum {string} */
-            kind: "SHORTCODE" | "BRANDNAME";
+            kind?: "SHORTCODE" | "BRANDNAME";
             description?: string;
             enabled?: boolean;
-            channels?: string[];
             allWorkspaces?: boolean;
             workspaceIds?: number[];
             gateway?: components["schemas"]["GatewayRequest"];
+            whatsapp?: components["schemas"]["WhatsAppRequest"];
             policy?: components["schemas"]["PolicyDto"];
+        };
+        WhatsAppRequest: {
+            phoneNumberId?: string;
+            businessAccountId?: string;
+            apiVersion?: string;
+            accessToken?: string;
+            clearAccessToken?: boolean;
         };
         ApiResponseSenderDto: {
             success?: boolean;
@@ -2218,14 +2226,15 @@ export interface components {
             /** Format: int64 */
             id?: number;
             code?: string;
+            channel?: string;
             /** @enum {string} */
             kind?: "SHORTCODE" | "BRANDNAME";
             description?: string;
             enabled?: boolean;
-            channels?: string[];
             allWorkspaces?: boolean;
             workspaceIds?: number[];
             gateway?: components["schemas"]["GatewayDto"];
+            whatsapp?: components["schemas"]["WhatsAppDto"];
             policy?: components["schemas"]["PolicyDto"];
             /** Format: int64 */
             sentToday?: number;
@@ -2245,6 +2254,13 @@ export interface components {
             latencyMs?: number;
             /** Format: date-time */
             testedAt?: string;
+        };
+        WhatsAppDto: {
+            phoneNumberId?: string;
+            businessAccountId?: string;
+            apiVersion?: string;
+            hasAccessToken?: boolean;
+            lastTest?: components["schemas"]["TestResultDto"];
         };
         NotificationSettingsDto: {
             /** Format: int32 */
@@ -3361,10 +3377,10 @@ export interface components {
             /** Format: int64 */
             id?: number;
             code?: string;
+            channel?: string;
             /** @enum {string} */
             kind?: "SHORTCODE" | "BRANDNAME";
             description?: string;
-            channels?: string[];
         };
         ApiResponseListGoalCategoryDto: {
             success?: boolean;

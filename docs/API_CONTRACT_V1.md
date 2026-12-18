@@ -273,19 +273,26 @@ TopWorkspace = { rank: number; id: number; code: string; name: string; status: '
 
 ## 11. Cấu hình từng đầu số (BE có từ 2026-11-30 — migration V7, chuyển từ LaoAds commit `fc8d3c9`)
 
-Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | WHATSAPP`), **kết nối gateway** (SMPP 3.4, HTTP API hoặc SOAP `sendMT` — SOAP từ V9, 2026-12-08; kèm "kiểm tra kết nối"), **phạm vi workspace** (mọi workspace hoặc danh sách) và **chính sách gửi riêng** (trường `null` = theo chính sách chung `/settings/notification`). Đầu số có trước V7 giữ hành vi cũ: kênh SMS, mọi workspace, chưa cấu hình gateway, theo chính sách chung.
+Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | WHATSAPP`), **kết nối** theo kênh, **phạm vi workspace** (mọi workspace hoặc danh sách) và **chính sách gửi riêng** (trường `null` = theo chính sách chung `/settings/notification`). Đầu số có trước V7 giữ hành vi cũ: kênh SMS, mọi workspace, chưa cấu hình gateway, theo chính sách chung.
+
+**Mỗi bản ghi một kênh (V19, người dùng chốt 2026-12-18).** `channel` bắt buộc khi thêm và **cố định** sau khi tạo (PUT bỏ qua `channel` gửi lên). Cùng một mã được có ở nhiều kênh: mỗi kênh là một bản ghi riêng; trùng mã chỉ xét trong cùng kênh (không phân biệt hoa thường, chỉ mục `LADS_SENDER_CHANNEL_CODE_UX` trên `(CHANNEL, LOWER(CODE))`). Mỗi kênh một bộ thông tin:
+- **SMS**: `kind` `SHORTCODE | BRANDNAME` + kết nối gateway (SMPP 3.4, HTTP API hoặc SOAP `sendMT` — SOAP từ V9, 2026-12-08; kèm "kiểm tra kết nối"). `whatsapp` = `null`.
+- **USSD**: luôn `SHORTCODE`; chưa có tài liệu USSD gateway nên **không có kết nối** (`gateway` / `whatsapp` = `null`; kiểm tra kết nối → 400 `ussdNoConnection`).
+- **WHATSAPP**: luôn `BRANDNAME`; kết nối **WhatsApp Cloud API** của Meta (`whatsapp`: Phone Number ID, WABA ID, phiên bản Graph API, access token mã hoá). `gateway` = `null`.
+
+V19 tách bản ghi cũ nhiều kênh: bản ghi gốc giữ kênh đầu tiên theo thứ tự SMS → USSD → WHATSAPP, mỗi kênh còn lại thành một bản ghi mới cùng mã, loại, mô tả, trạng thái, phạm vi workspace và chính sách (`updatedBy = system`); kết nối gateway chỉ còn ở bản ghi SMS. Chiến dịch không đổi: hành động vẫn lưu `senderId` = mã, BE tra theo (kênh của hành động, mã).
 
 | Endpoint | Quyền | Ghi chú |
 |---|---|---|
 | GET `/settings/sender-numbers` | SUPER_ADMIN | `SenderDto[]` (đổi từ "đăng nhập" — wizard dùng `/available`) |
 | GET `/settings/sender-numbers/{id}` | SUPER_ADMIN | `SenderDto` |
-| POST `/settings/sender-numbers` | SUPER_ADMIN | body `SenderRequest` → `SenderDto`; trùng mã (không phân biệt hoa thường) → 409 `SENDER_CODE_DUPLICATE` |
-| PUT `/settings/sender-numbers/{id}` | SUPER_ADMIN | body `SenderRequest` **đầy đủ**; `gateway.password` rỗng = giữ mật khẩu đã lưu |
+| POST `/settings/sender-numbers` | SUPER_ADMIN | body `SenderRequest` → `SenderDto`; trùng mã trong cùng kênh (không phân biệt hoa thường) → 409 `SENDER_CODE_DUPLICATE` |
+| PUT `/settings/sender-numbers/{id}` | SUPER_ADMIN | body `SenderRequest` **đầy đủ**; kênh không đổi; `gateway.password` / `whatsapp.accessToken` rỗng = giữ giá trị đã lưu |
 | PATCH `/settings/sender-numbers/{id}/enabled` | SUPER_ADMIN | `{enabled}` → `SenderDto` |
-| DELETE `/settings/sender-numbers/{id}` | SUPER_ADMIN | còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) dùng đầu số → 409 `SENDER_IN_USE` (message nêu ≤ 5 mã chiến dịch) — khi đó tắt đầu số |
-| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**; SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu), SOAP (từ V10, 2026-12-09): mở TCP tới host:port của `url` (mặc định 80 / 443; quá giờ → `TIMEOUT`, bị từ chối → `REFUSED`, sai host → `UNKNOWN_HOST`), rồi thử `GET <url>?WSDL` (≤ 2 MB, không gửi tài khoản) chỉ để báo thêm: trả WSDL không có `sendMT` → `PROTOCOL_ERROR`; có `sendMT` → `OK`; không có WSDL (gateway đóng kết nối khi nhận GET — gateway Unitel chỉ nhận POST —, HTTP lỗi, quá giờ, trang khác) vẫn `OK` kèm ghi chú; `latencyMs` = thời gian mở TCP; tài khoản / ServiceId chỉ được kiểm khi gửi tin thử; chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
+| DELETE `/settings/sender-numbers/{id}` | SUPER_ADMIN | còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) có hành động **cùng kênh** dùng mã này → 409 `SENDER_IN_USE` (message nêu ≤ 5 mã chiến dịch) — khi đó tắt đầu số |
+| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**. **WhatsApp** (V19): `GET {graph-url}/{apiVersion}/{phoneNumberId}?fields=display_phone_number,verified_name` với `Authorization: Bearer <token>` (chỉ đọc, không gửi tin; `graph-url` = `unicampaign.gateway.whatsapp-graph-url`, env `UNICAMPAIGN_WHATSAPP_GRAPH_URL`, mặc định `https://graph.facebook.com`; timeout = `probe-timeout`): 200 → `OK` "tên đã xác minh (số hiển thị)"; 401, lỗi Graph `code` 190 (token sai / hết hạn), 10 hoặc 200–299 (thiếu quyền) → `AUTH_FAILED`; lỗi Graph khác (vd 100 = id sai) → `REJECTED` "HTTP n, code=…: message"; không phải JSON → `PROTOCOL_ERROR`; chưa có Phone Number ID / token → 400 `whatsappNotConfigured`; kết quả lưu vào `whatsapp.lastTest`. **USSD** → 400 `ussdNoConnection`. **SMS**: SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu), SOAP (từ V10, 2026-12-09): mở TCP tới host:port của `url` (mặc định 80 / 443; quá giờ → `TIMEOUT`, bị từ chối → `REFUSED`, sai host → `UNKNOWN_HOST`), rồi thử `GET <url>?WSDL` (≤ 2 MB, không gửi tài khoản) chỉ để báo thêm: trả WSDL không có `sendMT` → `PROTOCOL_ERROR`; có `sendMT` → `OK`; không có WSDL (gateway đóng kết nối khi nhận GET — gateway Unitel chỉ nhận POST —, HTTP lỗi, quá giờ, trang khác) vẫn `OK` kèm ghi chú; `latencyMs` = thời gian mở TCP; tài khoản / ServiceId chỉ được kiểm khi gửi tin thử; chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
 | POST `/settings/sender-numbers/{id}/test-send` | SUPER_ADMIN | body `{isdn, content}` → `TestSendResultDto`; **gửi một tin thật** qua cấu hình đã lưu — hiện chỉ SOAP (khác → 400 field `gateway.protocol`, `testSendSoapOnly`). `isdn` chuẩn hoá như import tệp (`IsdnNormalizer`, sai → 400 field `isdn`), `content` bắt buộc, ≤ 459 ký tự sau khi bỏ khoảng trắng hai đầu (field `content`). Không cần đầu số đang bật; không ghi DB (không đổi `lastTest`); audit `TEST_SEND` (detail có số nhận + nội dung). Lỗi gateway vẫn trả 200 với `ok = false` |
-| GET `/settings/sender-numbers/available?channel=` | CAMPAIGN_VIEW + `X-Workspace-Id` | `AvailableSenderDto[]` — đầu số đang bật, trong phạm vi workspace, hỗ trợ kênh (bỏ `channel` = mọi kênh; kênh lạ → 400); thứ tự theo `id` (phần tử đầu = đầu số mặc định của wizard) |
+| GET `/settings/sender-numbers/available?channel=` | CAMPAIGN_VIEW + `X-Workspace-Id` | `AvailableSenderDto[]` — đầu số đang bật, trong phạm vi workspace, đúng kênh (bỏ `channel` = mọi kênh, khi đó một mã có thể xuất hiện nhiều lần với kênh khác nhau; kênh lạ → 400); thứ tự theo `id` (phần tử đầu = đầu số mặc định của wizard) |
 
 ```ts
 TestResultDto = { ok: boolean; code: 'OK'|'TIMEOUT'|'REFUSED'|'UNKNOWN_HOST'|'AUTH_FAILED'|'REJECTED'|'PROTOCOL_ERROR'|'ERROR';
@@ -295,20 +302,27 @@ TestSendResultDto = { ok: boolean; code: /* như TestResultDto */; detail: strin
 GatewayDto    = { protocol: 'NONE'|'SMPP'|'HTTP'|'SOAP'; host; port; systemType; url; username; hasPassword: boolean /* không bao giờ trả mật khẩu */;
                   tps: number | null; serviceId: string | null; sessionId: string | null; mtStatus: string | null /* 3 trường chỉ SOAP */;
                   lastTest: TestResultDto | null }
+WhatsAppDto   = { phoneNumberId: string | null; businessAccountId: string | null; apiVersion: string | null /* vd v23.0 */;
+                  hasAccessToken: boolean /* không bao giờ trả token */; lastTest: TestResultDto | null }
 PolicyDto     = { retryMaxAttempts; retryIntervalMinutes; silentHoursEnabled: boolean | null; silentFrom; silentTo; dailyLimit }  // null = theo chung
-SenderDto     = { id; code; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; channels: string[]; allWorkspaces: boolean; workspaceIds: number[];
-                  gateway: GatewayDto; policy: PolicyDto; sentToday: number /* 0 tới khi có engine gửi tin (đợt 3) */;
+SenderDto     = { id; code; channel: 'SMS'|'USSD'|'WHATSAPP'; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; allWorkspaces: boolean;
+                  workspaceIds: number[]; gateway: GatewayDto | null /* chỉ SMS */; whatsapp: WhatsAppDto | null /* chỉ WHATSAPP */;
+                  policy: PolicyDto; sentToday: number /* 0 tới khi có engine gửi tin (đợt 3) */;
                   createdAt; createdBy; updatedAt; updatedBy }
-AvailableSenderDto = { id; code; kind; description; channels: string[] }
-SenderRequest = { code; kind; description; enabled; channels: string[]; allWorkspaces: boolean; workspaceIds: number[];
+AvailableSenderDto = { id; code; channel; kind; description }
+SenderRequest = { code; channel /* bắt buộc khi thêm, bỏ qua khi sửa */; kind /* chỉ SMS cần; USSD → SHORTCODE, WHATSAPP → BRANDNAME */;
+                  description; enabled; allWorkspaces: boolean; workspaceIds: number[];
                   gateway: { protocol; host; port; systemType; url; username; password /* rỗng = giữ */; clearPassword?: boolean; tps; serviceId;
-                             sessionId /* rỗng = '0' */; mtStatus /* rỗng = '1' */ } | null;
+                             sessionId /* rỗng = '0' */; mtStatus /* rỗng = '1' */ } | null /* chỉ đọc ở SMS */;
+                  whatsapp: { phoneNumberId; businessAccountId; apiVersion /* rỗng = v23.0 */; accessToken /* rỗng = giữ */;
+                              clearAccessToken?: boolean } | null /* chỉ đọc ở WHATSAPP */;
                   policy: PolicyDto | null }
 ```
 
 Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
 - `code`: `^[A-Za-z0-9_]{2,32}$`, lưu **đúng hoa thường như nhập** (là brandname / `source_addr`, SMSC phân biệt hoa thường — từ 2026-12-08; trước đó bị viết hoa). Kiểm tra trùng và đối chiếu `senderId` của chiến dịch vẫn không phân biệt hoa thường.
-- `channels`: ít nhất một kênh; brandname không dùng USSD (`brandnameSmsOnly`); đầu số ngắn không dùng WhatsApp (`whatsappBrandOnly`).
+- `channel`: `SMS | USSD | WHATSAPP`, thiếu hoặc lạ → `channelRequired` (V19; thay `channels` + `brandnameSmsOnly` / `whatsappBrandOnly` cũ). `kind` chỉ bắt buộc với SMS.
+- `whatsapp.*` (chỉ WHATSAPP): bỏ trống cả Phone Number ID, WABA ID và token = chưa cấu hình kết nối (hợp lệ, gỡ cấu hình đã lưu). Đã nhập thì `phoneNumberId` bắt buộc, chỉ chữ số ≤ 32 (`digitsOnly`); `businessAccountId` tuỳ chọn, chỉ chữ số ≤ 32; phải có token (mới gửi hoặc đã lưu và không `clearAccessToken`); token ASCII in được, không khoảng trắng, ≤ 1000. `apiVersion` dạng `vNN.N` (`whatsappApiVersion`). Đổi Phone Number ID / phiên bản / token → xoá `lastTest`; đổi WABA ID thì giữ. Token mã hoá như mật khẩu gateway (`WA_ACCESS_TOKEN_ENC`).
 - `workspaceIds`: bắt buộc khi `allWorkspaces = false`, mọi id phải tồn tại.
 - `gateway.*`:
   - SMPP: cần `host` + `port` 1–65535 + `username` ≤ 15; `systemType` ≤ 12; mật khẩu ≤ 64 (chuẩn SMPP 3.4 là 8, nhưng SMSC Unitel cấp mật khẩu dài hơn); chỉ ASCII.

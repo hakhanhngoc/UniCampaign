@@ -299,7 +299,7 @@ export default function ApprovalsPage() {
         </SheetContent>
       </Dialog>
 
-      <ReviewDialog decision={decision?.d ?? null} name={decision?.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={confirm} />
+      <ReviewDialog decision={decision?.d ?? null} campaignId={decision?.id} name={decision?.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={confirm} />
     </>
   )
 }

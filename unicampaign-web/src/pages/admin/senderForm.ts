@@ -1,21 +1,27 @@
 /* Trạng thái form đầu số (drawer) ↔ SenderNumberInput gửi BE. Số giữ dạng chuỗi để ô nhập bỏ trống được. */
 import type { GatewayProtocol, SenderChannel, SenderKind, SenderNumber, SenderNumberInput, SenderPolicy } from '@/api/types'
-import { SENDER_CHANNELS } from '@/api/types'
 
 export type SilentMode = 'INHERIT' | 'CUSTOM' | 'OFF'
 export const SILENT_MODES: SilentMode[] = ['INHERIT', 'CUSTOM', 'OFF']
 export const PROTOCOLS: GatewayProtocol[] = ['NONE', 'SMPP', 'HTTP', 'SOAP']
 export type SenderTab = 'info' | 'connection' | 'scope' | 'policy'
 
-/** Brandname: SMS / brand WhatsApp, không USSD; đầu số ngắn: SMS / USSD, không WhatsApp (BE trả 400 field `channels`). */
-export const channelAllowed = (kind: SenderKind, c: SenderChannel) => (kind === 'BRANDNAME' ? c !== 'USSD' : c !== 'WHATSAPP')
+/** Phiên bản Graph API BE dùng khi bỏ trống. */
+export const WA_API_VERSION_DEFAULT = 'v23.0'
+
+/** Kênh có kết nối cấu hình được: SMS (gateway) và WhatsApp (Cloud API); USSD chưa có (V19). */
+export const hasConnection = (c: SenderChannel) => c !== 'USSD'
+
+/** Loại đầu số theo kênh: USSD luôn đầu số ngắn, WhatsApp luôn brand; chỉ SMS chọn được. */
+export const kindOf = (c: SenderChannel, kind: SenderKind): SenderKind => (c === 'USSD' ? 'SHORTCODE' : c === 'WHATSAPP' ? 'BRANDNAME' : kind)
 
 export interface SenderForm {
   code: string
+  /** cố định sau khi tạo */
+  channel: SenderChannel
   kind: SenderKind
   description: string
   enabled: boolean
-  channels: SenderChannel[]
   allWorkspaces: boolean
   workspaceIds: number[]
   protocol: GatewayProtocol
@@ -30,6 +36,11 @@ export interface SenderForm {
   serviceId: string
   sessionId: string
   mtStatus: string
+  waPhoneNumberId: string
+  waBusinessAccountId: string
+  waApiVersion: string
+  waAccessToken: string
+  waClearAccessToken: boolean
   retryOn: boolean
   retryMax: string
   intervalOn: boolean
@@ -44,15 +55,18 @@ const str = (v: string | number | null | undefined) => (v == null ? '' : String(
 const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v))
 const textOrNull = (v: string) => (v.trim() === '' ? null : v.trim())
 
-export function formFromSender(s: SenderNumber | null): SenderForm {
+/** {@code channel}: kênh của bản ghi mới (tab con đang mở); bản ghi có sẵn giữ kênh của nó. */
+export function formFromSender(s: SenderNumber | null, channel: SenderChannel = 'SMS'): SenderForm {
   const g = s?.gateway
+  const w = s?.whatsapp
   const p = s?.policy
+  const ch = s?.channel ?? channel
   return {
     code: s?.code ?? '',
-    kind: s?.kind ?? 'SHORTCODE',
+    channel: ch,
+    kind: s?.kind ?? kindOf(ch, 'SHORTCODE'),
     description: s?.description ?? '',
     enabled: s?.enabled ?? true,
-    channels: s?.channels ?? ['SMS'],
     allWorkspaces: s?.allWorkspaces ?? true,
     workspaceIds: s?.workspaceIds ?? [],
     protocol: g?.protocol ?? 'NONE',
@@ -68,6 +82,11 @@ export function formFromSender(s: SenderNumber | null): SenderForm {
     // giá trị như request mẫu của gateway khi chưa cấu hình
     sessionId: g?.sessionId ?? '0',
     mtStatus: g?.mtStatus ?? '1',
+    waPhoneNumberId: str(w?.phoneNumberId),
+    waBusinessAccountId: str(w?.businessAccountId),
+    waApiVersion: w?.apiVersion ?? WA_API_VERSION_DEFAULT,
+    waAccessToken: '',
+    waClearAccessToken: false,
     retryOn: p?.retryMaxAttempts != null,
     retryMax: str(p?.retryMaxAttempts),
     intervalOn: p?.retryIntervalMinutes != null,
@@ -83,17 +102,27 @@ export function formToInput(f: SenderForm): SenderNumberInput {
   const smpp = f.protocol === 'SMPP'
   const withUrl = f.protocol === 'HTTP' || f.protocol === 'SOAP'
   const none = f.protocol === 'NONE'
+  const wa = f.channel === 'WHATSAPP'
   return {
     // Giữ hoa thường: mã là brandname hiện trên máy người nhận, SMSC phân biệt hoa thường
     code: f.code.trim(),
-    kind: f.kind,
+    channel: f.channel,
+    kind: kindOf(f.channel, f.kind),
     description: textOrNull(f.description),
     enabled: f.enabled,
-    // Bỏ kênh loại đầu số không dùng được (người dùng đổi loại sau khi đã tick)
-    channels: SENDER_CHANNELS.filter((c) => f.channels.includes(c) && channelAllowed(f.kind, c)),
     allWorkspaces: f.allWorkspaces,
     workspaceIds: f.allWorkspaces ? [] : f.workspaceIds,
-    gateway: {
+    whatsapp: !wa
+      ? null
+      : {
+          phoneNumberId: textOrNull(f.waPhoneNumberId),
+          businessAccountId: textOrNull(f.waBusinessAccountId),
+          apiVersion: textOrNull(f.waApiVersion),
+          accessToken: f.waClearAccessToken || f.waAccessToken.trim() === '' ? null : f.waAccessToken.trim(),
+          clearAccessToken: f.waClearAccessToken || undefined,
+        },
+    // Kết nối gateway chỉ dành cho SMS
+    gateway: f.channel !== 'SMS' ? null : {
       protocol: f.protocol,
       host: smpp ? textOrNull(f.host) : null,
       port: smpp ? numOrNull(f.port) : null,
@@ -124,7 +153,7 @@ export const hasCustomPolicy = (p: SenderPolicy) =>
 
 /** Tab chứa field lỗi (theo `errors[].field` của BE). */
 export function tabOfField(field: string): SenderTab {
-  if (field.startsWith('gateway.')) return 'connection'
+  if (field.startsWith('gateway.') || field.startsWith('whatsapp.')) return 'connection'
   if (field.startsWith('workspaceIds')) return 'scope'
   if (field.startsWith('policy.')) return 'policy'
   return 'info'

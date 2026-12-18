@@ -9,6 +9,7 @@ import com.unitel.unicampaign.domain.common.SecretCipher;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.GatewayInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.PolicyInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderInput;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WhatsAppInput;
 import com.unitel.unicampaign.domain.workspace.Workspace;
 import com.unitel.unicampaign.domain.workspace.WorkspaceRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,13 +50,15 @@ class SenderNumberServiceTest {
     ConnectionProbe probe;
     @Mock
     MtGateway mtGateway;
+    @Mock
+    WhatsAppProbe whatsAppProbe;
 
     final SecretCipher cipher = new SecretCipher("test-secrets-key-0123456789abcdef", "");
     SenderNumberService service;
 
     @BeforeEach
     void setUp() {
-        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway);
+        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway, whatsAppProbe);
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(workspaceRepo.findAllById(anyIterable())).thenAnswer(inv -> {
             List<Workspace> out = new java.util.ArrayList<>();
@@ -70,8 +73,12 @@ class SenderNumberServiceTest {
         });
     }
 
-    private static SenderInput input(String code, SenderKind kind, List<String> channels, GatewayInput gw, PolicyInput p) {
-        return new SenderInput(code, kind, "mô tả", true, channels, true, List.of(), gw, p);
+    private static SenderInput input(String code, SenderKind kind, String channel, GatewayInput gw, PolicyInput p) {
+        return new SenderInput(code, kind, "mô tả", true, channel, true, List.of(), gw, WhatsAppInput.NONE, p);
+    }
+
+    private static SenderInput whatsapp(String code, WhatsAppInput wa) {
+        return new SenderInput(code, null, "brand", true, "WHATSAPP", true, List.of(), smpp("pw"), wa, PolicyInput.INHERIT);
     }
 
     private static GatewayInput smpp(String password) {
@@ -108,11 +115,11 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("SMPP: cắt khoảng trắng nhưng giữ hoa thường của mã (SMSC phân biệt), lưu kênh, mã hoá mật khẩu")
         void createSmpp() {
-            SenderNumber s = service.create(input(" Unitel_x ", SenderKind.SHORTCODE, List.of("sms", "USSD"), smpp("pw123"),
+            SenderNumber s = service.create(input(" Unitel_x ", SenderKind.SHORTCODE, " sms ", smpp("pw123"),
                     new PolicyInput(2, 15, true, "21:30", "07:00", 1000L)), "superadmin");
 
             assertThat(s.getCode()).isEqualTo("Unitel_x");
-            assertThat(s.channelSet()).containsExactlyInAnyOrder(Channel.SMS, Channel.USSD);
+            assertThat(s.getChannel()).isEqualTo(Channel.SMS);
             assertThat(s.getGwProtocol()).isEqualTo(GatewayProtocol.SMPP);
             assertThat(s.getGwPasswordEnc()).startsWith("v1:").doesNotContain("pw123");
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo("pw123");
@@ -126,12 +133,12 @@ class SenderNumberServiceTest {
         @DisplayName("SMPP: nhận mật khẩu dài hơn 8 ký tự của chuẩn 3.4 (SMSC Unitel cấp mật khẩu dài)")
         void smppPasswordLongerThanSpec() {
             String pw = "abcdefg@2099";
-            SenderNumber s = service.create(input("UNITEL", SenderKind.BRANDNAME, List.of("SMS"), smpp(pw),
+            SenderNumber s = service.create(input("UNITEL", SenderKind.BRANDNAME, "SMS", smpp(pw),
                     PolicyInput.INHERIT), "superadmin");
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo(pw);
 
             String max = "p".repeat(SenderNumberService.SMPP_PASSWORD_MAX);
-            SenderNumber t = service.create(input("UNITEL2", SenderKind.BRANDNAME, List.of("SMS"), smpp(max),
+            SenderNumber t = service.create(input("UNITEL2", SenderKind.BRANDNAME, "SMS", smpp(max),
                     PolicyInput.INHERIT), "superadmin");
             assertThat(cipher.decrypt(t.getGwPasswordEnc())).isEqualTo(max);
         }
@@ -139,8 +146,8 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("phạm vi giới hạn: lưu đúng danh sách workspace")
         void scopedWorkspaces() {
-            SenderInput in = new SenderInput("BRAND", SenderKind.BRANDNAME, null, true, List.of("SMS"), false,
-                    List.of(1L, 2L), GatewayInput.NONE, PolicyInput.INHERIT);
+            SenderInput in = new SenderInput("BRAND", SenderKind.BRANDNAME, null, true, "SMS", false,
+                    List.of(1L, 2L), GatewayInput.NONE, WhatsAppInput.NONE, PolicyInput.INHERIT);
             SenderNumber s = service.create(in, "superadmin");
             assertThat(s.isAllWorkspaces()).isFalse();
             assertThat(s.getWorkspaceIds()).containsExactlyInAnyOrder(1L, 2L);
@@ -162,18 +169,18 @@ class SenderNumberServiceTest {
             s.setGwTestCode(ConnectionTestCode.OK);
             when(repo.findById(1L)).thenReturn(Optional.of(s));
 
-            service.update(1, input("118", SenderKind.SHORTCODE, List.of("SMS"), smpp(null), PolicyInput.INHERIT), "a");
+            service.update(1, input("118", SenderKind.SHORTCODE, "SMS", smpp(null), PolicyInput.INHERIT), "a");
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo("old");
             assertThat(s.getGwTestCode()).as("cùng endpoint, giữ kết quả kiểm tra").isEqualTo(ConnectionTestCode.OK);
 
-            service.update(1, input("118", SenderKind.SHORTCODE, List.of("SMS"),
+            service.update(1, input("118", SenderKind.SHORTCODE, "SMS",
                     new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", "", false, null, null, null, null),
                     PolicyInput.INHERIT), "a");
             assertThat(s.getGwHost()).isEqualTo("smsc2.local");
             assertThat(s.getGwTestCode()).as("đổi host → kết quả cũ không còn đúng").isNull();
             assertThat(cipher.decrypt(s.getGwPasswordEnc())).isEqualTo("old");
 
-            service.update(1, input("118", SenderKind.SHORTCODE, List.of("SMS"),
+            service.update(1, input("118", SenderKind.SHORTCODE, "SMS",
                     new GatewayInput("SMPP", "smsc2.local", 2775, null, null, "unicamp", null, true, null, null, null, null),
                     PolicyInput.INHERIT), "a");
             assertThat(s.getGwPasswordEnc()).isNull();
@@ -190,7 +197,7 @@ class SenderNumberServiceTest {
             s.setRetryMax(5);
             when(repo.findById(1L)).thenReturn(Optional.of(s));
 
-            service.update(1, input("209", SenderKind.SHORTCODE, List.of("SMS"), GatewayInput.NONE, PolicyInput.INHERIT), "a");
+            service.update(1, input("209", SenderKind.SHORTCODE, "SMS", GatewayInput.NONE, PolicyInput.INHERIT), "a");
 
             assertThat(s.getGwProtocol()).isNull();
             assertThat(s.getGwUrl()).isNull();
@@ -202,7 +209,7 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("SOAP sendMT: lưu URL / tài khoản / ServiceId / SessionId / Status, mã hoá mật khẩu; đổi sang SMPP thì bỏ phần SOAP")
         void soapGateway() {
-            SenderNumber s = service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), soap("p@ss"),
+            SenderNumber s = service.create(input("Unitel", SenderKind.BRANDNAME, "SMS", soap("p@ss"),
                     PolicyInput.INHERIT), "superadmin");
             assertThat(s.getGwProtocol()).isEqualTo(GatewayProtocol.SOAP);
             assertThat(s.getGwUrl()).isEqualTo("http://gw.local/vasp/Service.asmx");
@@ -216,7 +223,7 @@ class SenderNumberServiceTest {
             s.setId(5L);
             s.setGwTestCode(ConnectionTestCode.OK);
             when(repo.findById(5L)).thenReturn(Optional.of(s));
-            service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"),
+            service.update(5, input("Unitel", SenderKind.BRANDNAME, "SMS",
                     new GatewayInput("SOAP", null, null, null, "http://gw.local/vasp/Service.asmx", "unicamp", null, false,
                             null, "camp", " 12 ", "2"), PolicyInput.INHERIT), "a");
             assertThat(s.getGwSessionId()).isEqualTo("12");
@@ -224,18 +231,144 @@ class SenderNumberServiceTest {
             assertThat(s.getGwTestCode()).as("SessionId / Status không thuộc kết nối → giữ kết quả kiểm tra")
                     .isEqualTo(ConnectionTestCode.OK);
 
-            service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"),
+            service.update(5, input("Unitel", SenderKind.BRANDNAME, "SMS",
                     new GatewayInput("SOAP", null, null, null, "http://gw.local/vasp/Service.asmx", "unicamp", null, false,
                             null, "camp2", null, null), PolicyInput.INHERIT), "a");
             assertThat(s.getGwServiceId()).isEqualTo("camp2");
             assertThat(s.getGwTestCode()).as("đổi ServiceId → kết quả kiểm tra cũ không còn đúng").isNull();
 
-            service.update(5, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), smpp(null), PolicyInput.INHERIT), "a");
+            service.update(5, input("Unitel", SenderKind.BRANDNAME, "SMS", smpp(null), PolicyInput.INHERIT), "a");
             assertThat(s.getGwUrl()).isNull();
             assertThat(s.getGwServiceId()).isNull();
             assertThat(s.getGwSessionId()).isNull();
             assertThat(s.getGwMtStatus()).isNull();
             assertThat(s.getGwHost()).isEqualTo("smsc.local");
+        }
+
+        @Test
+        @DisplayName("USSD: luôn đầu số ngắn, bỏ qua kết nối gateway gửi kèm")
+        void ussdIsShortcodeWithoutGateway() {
+            SenderNumber s = service.create(input("1555", SenderKind.BRANDNAME, "USSD", smpp("pw"), PolicyInput.INHERIT), "a");
+            assertThat(s.getChannel()).isEqualTo(Channel.USSD);
+            assertThat(s.getKind()).isEqualTo(SenderKind.SHORTCODE);
+            assertThat(s.getGwProtocol()).isNull();
+            assertThat(s.getGwPasswordEnc()).isNull();
+        }
+
+        @Test
+        @DisplayName("sửa: kênh cố định sau khi tạo — gửi kênh khác vẫn giữ kênh đã lưu")
+        void channelFixedOnUpdate() {
+            SenderNumber s = existing(1, "118");
+            when(repo.findById(1L)).thenReturn(Optional.of(s));
+            service.update(1, input("118", SenderKind.SHORTCODE, "USSD", GatewayInput.NONE, PolicyInput.INHERIT), "a");
+            assertThat(s.getChannel()).isEqualTo(Channel.SMS);
+        }
+
+        @Test
+        @DisplayName("cùng một mã được có ở kênh khác — trùng mã chỉ xét trong cùng kênh")
+        void sameCodeOtherChannel() {
+            when(repo.existsByChannelAndCodeIgnoreCase(Channel.SMS, "118")).thenReturn(true);
+            SenderNumber s = service.create(input("118", null, "USSD", GatewayInput.NONE, PolicyInput.INHERIT), "a");
+            assertThat(s.getChannel()).isEqualTo(Channel.USSD);
+        }
+    }
+
+    @Nested
+    @DisplayName("WhatsApp Cloud API")
+    class WhatsApp {
+
+        @Test
+        @DisplayName("tạo: luôn brand, mã hoá access token, phiên bản mặc định v23.0, bỏ qua gateway SMS gửi kèm")
+        void create() {
+            SenderNumber s = service.create(whatsapp("Unitel",
+                    new WhatsAppInput(" 1234567890 ", "987654321", null, " EAAtoken ", false)), "a");
+            assertThat(s.getChannel()).isEqualTo(Channel.WHATSAPP);
+            assertThat(s.getKind()).isEqualTo(SenderKind.BRANDNAME);
+            assertThat(s.getWaPhoneNumberId()).isEqualTo("1234567890");
+            assertThat(s.getWaBusinessAccountId()).isEqualTo("987654321");
+            assertThat(s.getWaApiVersion()).isEqualTo("v23.0");
+            assertThat(s.getWaAccessTokenEnc()).startsWith("v1:").doesNotContain("EAAtoken");
+            assertThat(cipher.decrypt(s.getWaAccessTokenEnc())).isEqualTo("EAAtoken");
+            assertThat(s.getGwProtocol()).isNull();
+            assertThat(s.getGwPasswordEnc()).isNull();
+        }
+
+        @Test
+        @DisplayName("bỏ trống mọi trường = chưa cấu hình kết nối (hợp lệ)")
+        void blankIsNotConfigured() {
+            SenderNumber s = service.create(whatsapp("Unitel", WhatsAppInput.NONE), "a");
+            assertThat(s.getWaPhoneNumberId()).isNull();
+            assertThat(s.getWaApiVersion()).isNull();
+            assertThat(s.getWaAccessTokenEnc()).isNull();
+        }
+
+        @Test
+        @DisplayName("Phone Number ID / WABA ID không phải số, thiếu token, phiên bản sai, token có khoảng trắng giữa → 400")
+        void invalid() {
+            assertThatThrownBy(() -> service.create(whatsapp("Unitel",
+                    new WhatsAppInput("12a", "x9", "23", null, false)), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.phoneNumberId",
+                            "whatsapp.businessAccountId", "whatsapp.accessToken", "whatsapp.apiVersion"));
+            assertThatThrownBy(() -> service.create(whatsapp("Unitel",
+                    new WhatsAppInput(null, "99", null, "EAA tok", false)), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.phoneNumberId",
+                            "whatsapp.accessToken"));
+        }
+
+        @Test
+        @DisplayName("sửa: token trống = giữ; đổi Phone Number ID xoá kết quả kiểm tra; clearAccessToken mà còn ID → thiếu token")
+        void tokenSemantics() {
+            SenderNumber s = existing(3, "Unitel");
+            s.setChannel(Channel.WHATSAPP);
+            s.setKind(SenderKind.BRANDNAME);
+            s.setWaPhoneNumberId("111");
+            s.setWaApiVersion("v23.0");
+            s.setWaAccessTokenEnc(cipher.encrypt("old"));
+            s.setGwTestAt(Instant.now());
+            s.setGwTestCode(ConnectionTestCode.OK);
+            when(repo.findById(3L)).thenReturn(Optional.of(s));
+
+            service.update(3, whatsapp("Unitel", new WhatsAppInput("111", "555", "v23.0", "", false)), "a");
+            assertThat(cipher.decrypt(s.getWaAccessTokenEnc())).isEqualTo("old");
+            assertThat(s.getWaBusinessAccountId()).isEqualTo("555");
+            assertThat(s.getGwTestCode()).as("WABA ID không dùng khi kiểm tra → giữ kết quả").isEqualTo(ConnectionTestCode.OK);
+
+            service.update(3, whatsapp("Unitel", new WhatsAppInput("222", null, "v24.0", null, false)), "a");
+            assertThat(s.getWaPhoneNumberId()).isEqualTo("222");
+            assertThat(s.getWaApiVersion()).isEqualTo("v24.0");
+            assertThat(s.getGwTestCode()).as("đổi số → kết quả cũ không còn đúng").isNull();
+
+            assertThatThrownBy(() -> service.update(3, whatsapp("Unitel", new WhatsAppInput("222", null, null, null, true)), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("whatsapp.accessToken"));
+
+            service.update(3, whatsapp("Unitel", WhatsAppInput.NONE), "a");
+            assertThat(s.getWaPhoneNumberId()).as("bỏ trống hết → gỡ cấu hình").isNull();
+            assertThat(s.getWaAccessTokenEnc()).isNull();
+        }
+
+        @Test
+        @DisplayName("kiểm tra kết nối: gọi Graph API probe với token đã giải mã, lưu kết quả; chưa cấu hình → 400")
+        void testConnection() {
+            SenderNumber s = existing(3, "Unitel");
+            s.setChannel(Channel.WHATSAPP);
+            when(repo.findById(3L)).thenReturn(Optional.of(s));
+            assertThatThrownBy(() -> service.testConnection(3, "a"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.whatsappNotConfigured"));
+
+            s.setWaPhoneNumberId("111");
+            s.setWaAccessTokenEnc(cipher.encrypt("EAAsecret"));
+            when(whatsAppProbe.probe(any())).thenReturn(new ConnectionProbe.Result(ConnectionTestCode.OK, "Unitel (+856 20)", 80L));
+
+            var out = service.testConnection(3, "a");
+
+            ArgumentCaptor<WhatsAppProbe.Target> target = ArgumentCaptor.forClass(WhatsAppProbe.Target.class);
+            verify(whatsAppProbe).probe(target.capture());
+            assertThat(target.getValue().accessToken()).isEqualTo("EAAsecret");
+            assertThat(target.getValue().apiVersion()).as("chưa lưu phiên bản → mặc định").isEqualTo("v23.0");
+            assertThat(target.getValue().phoneNumberId()).isEqualTo("111");
+            assertThat(out.ok()).isTrue();
+            assertThat(s.getGwTestCode()).isEqualTo(ConnectionTestCode.OK);
+            verify(probe, never()).probe(any());
         }
     }
 
@@ -244,24 +377,26 @@ class SenderNumberServiceTest {
     class Invalid {
 
         @Test
-        @DisplayName("brandname không dùng cho USSD; phạm vi giới hạn cần workspace")
-        void channelAndScope() {
-            SenderInput in = new SenderInput("BRAND", SenderKind.BRANDNAME, null, true, List.of("SMS", "USSD"), false,
-                    List.of(), GatewayInput.NONE, PolicyInput.INHERIT);
+        @DisplayName("SMS thiếu loại đầu số; phạm vi giới hạn cần workspace")
+        void kindAndScope() {
+            SenderInput in = new SenderInput("BRAND", null, null, true, "SMS", false,
+                    List.of(), GatewayInput.NONE, WhatsAppInput.NONE, PolicyInput.INHERIT);
             assertThatThrownBy(() -> service.create(in, "a"))
-                    .satisfies(e -> assertThat(keys(e)).contains("error.validation.brandnameSmsOnly",
-                            "error.validation.workspacesRequired"));
+                    .satisfies(e -> {
+                        assertThat(fields(e)).contains("kind");
+                        assertThat(keys(e)).contains("error.validation.workspacesRequired");
+                    });
         }
 
         @Test
-        @DisplayName("kênh rỗng / kênh không hỗ trợ / workspace không tồn tại")
+        @DisplayName("thiếu kênh / kênh không hỗ trợ / workspace không tồn tại")
         void badChannelsAndWorkspaces() {
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of(), GatewayInput.NONE,
-                    PolicyInput.INHERIT), "a")).satisfies(e -> assertThat(keys(e)).contains("error.validation.channelsRequired"));
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("EMAIL"), GatewayInput.NONE,
-                    PolicyInput.INHERIT), "a")).satisfies(e -> assertThat(fields(e)).contains("channels"));
-            SenderInput unknownWs = new SenderInput("118", SenderKind.SHORTCODE, null, true, List.of("SMS"), false,
-                    List.of(1L, 999L), GatewayInput.NONE, PolicyInput.INHERIT);
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, null, GatewayInput.NONE,
+                    PolicyInput.INHERIT), "a")).satisfies(e -> assertThat(keys(e)).contains("error.validation.channelRequired"));
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "EMAIL", GatewayInput.NONE,
+                    PolicyInput.INHERIT), "a")).satisfies(e -> assertThat(fields(e)).contains("channel"));
+            SenderInput unknownWs = new SenderInput("118", SenderKind.SHORTCODE, null, true, "SMS", false,
+                    List.of(1L, 999L), GatewayInput.NONE, WhatsAppInput.NONE, PolicyInput.INHERIT);
             assertThatThrownBy(() -> service.create(unknownWs, "a")).satisfies(e -> assertThat(fields(e)).contains("workspaceIds"));
         }
 
@@ -269,16 +404,16 @@ class SenderNumberServiceTest {
         @DisplayName("SMPP thiếu host / port / system_id, mật khẩu > 64 ký tự; HTTP URL sai")
         void gatewayFields() {
             GatewayInput bad = new GatewayInput("SMPP", null, 70000, null, null, null, "x".repeat(65), false, 0, null, null, null);
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), bad,
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "SMS", bad,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.host", "gateway.port", "gateway.username",
                             "gateway.password", "gateway.tps"));
             GatewayInput http = new GatewayInput("HTTP", null, null, null, "ftp://gw.local", null, null, false, null, null, null, null);
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), http,
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "SMS", http,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(keys(e)).contains("error.validation.urlInvalid"));
             GatewayInput proto = new GatewayInput("FTP", null, null, null, null, null, null, false, null, null, null, null);
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), proto,
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "SMS", proto,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.protocol"));
         }
@@ -287,12 +422,12 @@ class SenderNumberServiceTest {
         @DisplayName("SOAP thiếu URL / tài khoản / ServiceId; URL sai; mật khẩu có ký tự điều khiển; SessionId / Status không phải số")
         void soapFields() {
             GatewayInput empty = new GatewayInput("SOAP", null, null, null, null, null, null, false, null, null, null, null);
-            assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), empty,
+            assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, "SMS", empty,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("gateway.url", "gateway.username", "gateway.serviceId"));
             GatewayInput bad = new GatewayInput("SOAP", null, null, null, "smsgw.example:9000/vasp", "u", "a\nb", false,
                     null, "x".repeat(65), "abc", "-1");
-            assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), bad,
+            assertThatThrownBy(() -> service.create(input("Unitel", SenderKind.BRANDNAME, "SMS", bad,
                     PolicyInput.INHERIT), "a"))
                     .satisfies(e -> {
                         assertThat(keys(e)).contains("error.validation.urlInvalid");
@@ -306,7 +441,7 @@ class SenderNumberServiceTest {
         @DisplayName("chính sách: khung giờ riêng cần HH:mm, retry / giới hạn ngoài khoảng")
         void policyFields() {
             PolicyInput p = new PolicyInput(11, 0, true, "25:00", null, 0L);
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), GatewayInput.NONE, p), "a"))
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "SMS", GatewayInput.NONE, p), "a"))
                     .satisfies(e -> assertThat(fields(e)).contains("policy.retryMaxAttempts", "policy.retryIntervalMinutes",
                             "policy.silentFrom", "policy.silentTo", "policy.dailyLimit"));
         }
@@ -314,8 +449,8 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("trùng mã → 409 SENDER_CODE_DUPLICATE")
         void duplicate() {
-            when(repo.existsByCodeIgnoreCase("118")).thenReturn(true);
-            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, List.of("SMS"), GatewayInput.NONE,
+            when(repo.existsByChannelAndCodeIgnoreCase(Channel.SMS, "118")).thenReturn(true);
+            assertThatThrownBy(() -> service.create(input("118", SenderKind.SHORTCODE, "SMS", GatewayInput.NONE,
                     PolicyInput.INHERIT), "a"))
                     .isInstanceOfSatisfying(UniCampaignException.class,
                             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SENDER_CODE_DUPLICATE));
@@ -324,9 +459,9 @@ class SenderNumberServiceTest {
         @Test
         @DisplayName("mã chỉ khác hoa thường với mã đã có (Unitel / UNITEL) vẫn là trùng — so không phân biệt hoa thường")
         void duplicateIgnoringCase() {
-            when(repo.existsByCodeIgnoreCaseAndIdNot("Unitel", 2L)).thenReturn(true);
+            when(repo.existsByChannelAndCodeIgnoreCaseAndIdNot(Channel.SMS, "Unitel", 2L)).thenReturn(true);
             when(repo.findById(2L)).thenReturn(Optional.of(existing(2, "Unitel_old")));
-            assertThatThrownBy(() -> service.update(2, input("Unitel", SenderKind.BRANDNAME, List.of("SMS"), GatewayInput.NONE,
+            assertThatThrownBy(() -> service.update(2, input("Unitel", SenderKind.BRANDNAME, "SMS", GatewayInput.NONE,
                     PolicyInput.INHERIT), "a"))
                     .isInstanceOfSatisfying(UniCampaignException.class,
                             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SENDER_CODE_DUPLICATE));
@@ -342,7 +477,7 @@ class SenderNumberServiceTest {
         void deletesWhenUnused() {
             SenderNumber s = existing(7, "209");
             when(repo.findById(7L)).thenReturn(Optional.of(s));
-            when(campaignService.codesUsingSender("209")).thenReturn(List.of());
+            when(campaignService.codesUsingSender("209", Channel.SMS)).thenReturn(List.of());
 
             assertThat(service.delete(7, "superadmin")).isSameAs(s);
             verify(repo).delete(s);
@@ -352,7 +487,7 @@ class SenderNumberServiceTest {
         @DisplayName("chiến dịch chưa kết thúc đang dùng → 409 SENDER_IN_USE, nêu tối đa 5 mã")
         void blockedWhenInUse() {
             when(repo.findById(1L)).thenReturn(Optional.of(existing(1, "118")));
-            when(campaignService.codesUsingSender("118"))
+            when(campaignService.codesUsingSender("118", Channel.SMS))
                     .thenReturn(List.of("CP01", "CP02", "CP03", "CP04", "CP05", "CP06", "CP07"));
 
             assertThatThrownBy(() -> service.delete(1, "superadmin"))
@@ -411,21 +546,33 @@ class SenderNumberServiceTest {
         }
 
         @Test
-        @DisplayName("available: chỉ đầu số đang bật, trong phạm vi workspace và hỗ trợ kênh")
+        @DisplayName("USSD không có kết nối → 400 ussdNoConnection, không gọi ra mạng")
+        void ussdHasNoConnection() {
+            SenderNumber s = existing(5, "1555");
+            s.setChannel(Channel.USSD);
+            when(repo.findById(5L)).thenReturn(Optional.of(s));
+            assertThatThrownBy(() -> service.testConnection(5, "a"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.ussdNoConnection"));
+            verify(probe, never()).probe(any());
+            verify(whatsAppProbe, never()).probe(any());
+        }
+
+        @Test
+        @DisplayName("available: chỉ đầu số đang bật, trong phạm vi workspace và đúng kênh")
         void available() {
             SenderNumber sms = existing(1, "118");
             SenderNumber off = existing(2, "209");
             off.setEnabled(false);
-            SenderNumber ussd = existing(3, "1555");
-            ussd.setChannelSet(Set.of(Channel.SMS, Channel.USSD));
+            SenderNumber ussd = existing(3, "118");
+            ussd.setChannel(Channel.USSD);
             SenderNumber scoped = existing(4, "BRAND");
             scoped.setAllWorkspaces(false);
             scoped.setWorkspaceIds(new java.util.HashSet<>(Set.of(2L)));
             when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(sms, off, ussd, scoped));
 
-            assertThat(service.available(1, Channel.SMS)).extracting(SenderNumber::getCode).containsExactly("118", "1555");
-            assertThat(service.available(1, Channel.USSD)).extracting(SenderNumber::getCode).containsExactly("1555");
-            assertThat(service.available(2, null)).extracting(SenderNumber::getCode).containsExactly("118", "1555", "BRAND");
+            assertThat(service.available(1, Channel.SMS)).extracting(SenderNumber::getId).containsExactly(1L);
+            assertThat(service.available(1, Channel.USSD)).extracting(SenderNumber::getId).containsExactly(3L);
+            assertThat(service.available(2, null)).extracting(SenderNumber::getId).containsExactly(1L, 3L, 4L);
         }
     }
 

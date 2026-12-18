@@ -1,10 +1,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AlertTriangle, Ban, CheckCircle2, CircleDashed, FileCode, Globe, Hash, Info, LayoutGrid, ListChecks, PlugZap, Send, Server, Tag, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, CircleDashed, FileCode, Globe, Hash, Info, LayoutGrid, ListChecks, MessageCircle, PlugZap, Send, Server, Tag, Trash2, XCircle } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import type { NotificationSettings, SenderNumber, SenderTestSendResult } from '@/api/types'
-import { SENDER_CHANNELS } from '@/api/types'
+import type { ConnectionTestResult, NotificationSettings, SenderChannel, SenderNumber, SenderTestSendResult } from '@/api/types'
 import { useNotificationSettings, useSaveSender, useSenderNumber, useTestSendSender, useTestSenderConnection } from '@/features/campaign/api'
 import { useAdminWorkspaces } from '@/features/workspace/api'
 import { Field } from '@/components/common/dialogs'
@@ -17,18 +16,21 @@ import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
-import { channelAllowed, formFromSender, formToInput, PROTOCOLS, SILENT_MODES, tabOfField, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
+import { formFromSender, formToInput, hasConnection, PROTOCOLS, SILENT_MODES, tabOfField, WA_API_VERSION_DEFAULT, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
 
 const TABS: SenderTab[] = ['info', 'connection', 'scope', 'policy']
 
 /**
- * Drawer thêm / sửa một đầu số: Thông tin · Kết nối · Phạm vi · Chính sách.
- * `target` = 'new' khi tạo mới. Nội dung chỉ mount khi có target; `seq` đổi mỗi lần mở để form khởi tạo lại.
+ * Drawer thêm / sửa một đầu số: Thông tin · Kết nối · Phạm vi · Chính sách. Mỗi bản ghi một kênh (V19): SMS có kết nối
+ * gateway, WhatsApp có kết nối Cloud API, USSD không có tab Kết nối.
+ * `target` = 'new' khi tạo mới (kênh = `channel`, tab con đang mở). Nội dung chỉ mount khi có target; `seq` đổi mỗi lần
+ * mở để form khởi tạo lại.
  */
 export function SenderSheet({
   open,
   onOpenChange,
   target,
+  channel,
   seq,
   onCreated,
   onDelete,
@@ -36,6 +38,7 @@ export function SenderSheet({
   open: boolean
   onOpenChange: (o: boolean) => void
   target: SenderNumber | 'new' | null
+  channel: SenderChannel
   seq: number
   onCreated: (s: SenderNumber) => void
   onDelete: (s: SenderNumber) => void
@@ -47,6 +50,7 @@ export function SenderSheet({
           <SenderEditor
             key={`${seq}-${target === 'new' ? 'new' : target.id}`}
             initial={target === 'new' ? null : target}
+            channel={channel}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
             onDelete={onDelete}
@@ -59,11 +63,13 @@ export function SenderSheet({
 
 function SenderEditor({
   initial,
+  channel,
   onClose,
   onCreated,
   onDelete,
 }: {
   initial: SenderNumber | null
+  channel: SenderChannel
   onClose: () => void
   onCreated: (s: SenderNumber) => void
   onDelete: (s: SenderNumber) => void
@@ -75,7 +81,7 @@ function SenderEditor({
   const global = useNotificationSettings().data
   const save = useSaveSender()
   const test = useTestSenderConnection()
-  const [base, setBase] = React.useState<SenderForm>(() => formFromSender(initial))
+  const [base, setBase] = React.useState<SenderForm>(() => formFromSender(initial, channel))
   const [form, setForm] = React.useState<SenderForm>(base)
   const [tab, setTab] = React.useState<SenderTab>('info')
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -83,6 +89,10 @@ function SenderEditor({
   const set = (patch: Partial<SenderForm>) => setForm((f) => ({ ...f, ...patch }))
   const err = (field: string) => errors[field] ?? null
   const tabHasError = (tb: SenderTab) => Object.keys(errors).some((f) => tabOfField(f) === tb)
+  const tabs = hasConnection(form.channel) ? TABS : TABS.filter((tb) => tb !== 'connection')
+  const wa = live?.whatsapp
+  const configured = form.channel === 'WHATSAPP' ? !!wa?.phoneNumberId && wa.hasAccessToken : !!live?.gateway && live.gateway.protocol !== 'NONE'
+  const newTitle = { SMS: t('sending.sheet.newTitleSms'), USSD: t('sending.sheet.newTitleUssd'), WHATSAPP: t('sending.sheet.newTitleWhatsapp') }[form.channel]
 
   const submit = () =>
     save.mutate(
@@ -95,7 +105,7 @@ function SenderEditor({
             onCreated(s)
             return
           }
-          const next = formFromSender(s)
+          const next = formFromSender(s, s.channel)
           setBase(next)
           setForm(next)
         },
@@ -119,21 +129,24 @@ function SenderEditor({
     >
       <header className="flex items-center gap-3 border-b px-6 py-5 pr-14">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
-          {form.kind === 'BRANDNAME' ? <Tag className="size-5" /> : <Hash className="size-5" />}
+          {form.channel === 'WHATSAPP' ? <MessageCircle className="size-5" /> : form.kind === 'BRANDNAME' ? <Tag className="size-5" /> : <Hash className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <DialogTitle className={cn('truncate', !creating && 'font-mono')}>{creating ? t('sending.sheet.newTitle') : live?.code}</DialogTitle>
+          <DialogTitle className={cn('truncate', !creating && 'font-mono')}>{creating ? newTitle : live?.code}</DialogTitle>
           <DialogDescription className="truncate">
             {creating ? t('sending.sheet.newDesc') : live?.description || t(`sending.kind.${live?.kind ?? 'SHORTCODE'}`)}
           </DialogDescription>
         </div>
+        <Badge variant="outline" data-testid="sender-channel">
+          {t(`channel.${form.channel}`)}
+        </Badge>
         {!creating && live && <Badge variant={live.enabled ? 'success' : 'neutral'}>{t(live.enabled ? 'sending.status.enabled' : 'sending.status.disabled')}</Badge>}
       </header>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as SenderTab)} className="flex min-h-0 flex-1 flex-col">
         <div className="px-6 pt-3">
           <TabsList variant="underline" className="overflow-x-auto scrollbar-thin">
-            {TABS.map((tb) => (
+            {tabs.map((tb) => (
               <TabsTrigger key={tb} value={tb}>
                 {t(`sending.sheet.tab.${tb}`)}
                 {tabHasError(tb) && <span className="size-1.5 rounded-full bg-danger" aria-hidden />}
@@ -145,28 +158,38 @@ function SenderEditor({
           <TabsContent value="info" className="grid gap-5">
             <InfoTab form={form} set={set} err={err} live={live} />
           </TabsContent>
-          <TabsContent value="connection" className="grid gap-5">
-            <ConnectionTab
-              form={form}
-              set={set}
-              err={err}
-              live={live}
-              canTest={!creating && !dirty && live?.gateway.protocol !== 'NONE'}
-              testHint={creating ? t('sending.conn.testCreateFirst') : dirty ? t('sending.conn.testSaveFirst') : null}
-              testing={test.isPending}
-              onTest={() =>
-                live &&
-                test.mutate(live.id, {
-                  onSuccess: (r) => {
-                    const msg = `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`
-                    if (r.ok) toast.success(msg)
-                    else toast.error(msg)
-                  },
-                  onError: (e) => notifyFail(t('notify.action.testConnection'), e),
-                })
-              }
-            />
-          </TabsContent>
+          {hasConnection(form.channel) && (
+            <TabsContent value="connection" className="grid gap-5">
+              <ConnectionTab
+                form={form}
+                set={set}
+                err={err}
+                live={live}
+                canTest={!creating && !dirty && configured}
+                testHint={
+                  creating
+                    ? t('sending.conn.testCreateFirst')
+                    : dirty
+                      ? t('sending.conn.testSaveFirst')
+                      : !configured && form.channel === 'WHATSAPP'
+                        ? t('sending.wa.testNeedConfig')
+                        : null
+                }
+                testing={test.isPending}
+                onTest={() =>
+                  live &&
+                  test.mutate(live.id, {
+                    onSuccess: (r) => {
+                      const msg = `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`
+                      if (r.ok) toast.success(msg)
+                      else toast.error(msg)
+                    },
+                    onError: (e) => notifyFail(t('notify.action.testConnection'), e),
+                  })
+                }
+              />
+            </TabsContent>
+          )}
           <TabsContent value="scope" className="grid gap-5">
             <ScopeTab form={form} set={set} err={err} />
           </TabsContent>
@@ -189,7 +212,7 @@ function SenderEditor({
             {t('common.cancel')}
           </Button>
           <Button type="submit" loading={save.isPending} disabled={!creating && !dirty}>
-            {creating ? t('sending.addSender') : t('common.save')}
+            {creating ? newTitle : t('common.save')}
           </Button>
         </div>
       </footer>
@@ -208,45 +231,32 @@ function InfoTab({ form, set, err, live }: TabProps & { live: SenderNumber | nul
         <Field label={t('sending.code')} required error={err('code')} hint={t('sending.codeHint')}>
           <Input value={form.code} onChange={(e) => set({ code: e.target.value })} className="font-mono" maxLength={32} required autoFocus={!live} />
         </Field>
-        <Field label={t('sending.kindLabel')} error={err('kind')}>
-          <Select
-            value={form.kind}
-            onValueChange={(v) => {
-              const kind = v as SenderForm['kind']
-              const keep = form.channels.filter((c) => channelAllowed(kind, c))
-              set({ kind, channels: keep.length ? keep : ['SMS'] })
-            }}
-            options={(['SHORTCODE', 'BRANDNAME'] as const).map((k) => ({ value: k, label: t(`sending.kind.${k}`) }))}
-          />
-        </Field>
+        {form.channel === 'SMS' ? (
+          <Field label={t('sending.kindLabel')} error={err('kind')}>
+            <Select
+              value={form.kind}
+              onValueChange={(v) => set({ kind: v as SenderForm['kind'] })}
+              options={(['SHORTCODE', 'BRANDNAME'] as const).map((k) => ({ value: k, label: t(`sending.kind.${k}`) }))}
+            />
+          </Field>
+        ) : (
+          <Field label={t('sending.kindLabel')} hint={form.channel === 'USSD' ? t('sending.kindFixedUssd') : t('sending.kindFixedWhatsapp')}>
+            <Input value={t(`sending.kind.${form.kind}`)} readOnly disabled data-testid="sender-kind-fixed" />
+          </Field>
+        )}
       </div>
       <Field label={t('sending.description')} error={err('description')}>
         <Input value={form.description} onChange={(e) => set({ description: e.target.value })} maxLength={255} />
       </Field>
-      <Field label={t('sending.channels')} error={err('channels')} hint={t('sending.channelsHint')}>
-        <div className="flex flex-wrap gap-2">
-          {SENDER_CHANNELS.map((c) => {
-            const disabled = !channelAllowed(form.kind, c)
-            const checked = form.channels.includes(c)
-            return (
-              <label
-                key={c}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition has-[[data-state=checked]]:border-brand-500',
-                  disabled && 'cursor-not-allowed opacity-50',
-                )}
-              >
-                <Checkbox
-                  checked={checked}
-                  disabled={disabled}
-                  onCheckedChange={(v) => set({ channels: v ? [...form.channels, c] : form.channels.filter((x) => x !== c) })}
-                />
-                {t(`channel.${c}`)}
-              </label>
-            )
-          })}
-        </div>
+      <Field label={t('sending.channelLabel')} error={err('channel')} hint={t('sending.channelFixedHint')}>
+        <Input value={t(`channel.${form.channel}`)} readOnly disabled className="sm:max-w-60" />
       </Field>
+      {form.channel === 'USSD' && (
+        <p className="flex items-start gap-2 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground" data-testid="ussd-no-connection">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          {t('sending.ussdNoConn')}
+        </p>
+      )}
       <label className="flex items-start gap-3 rounded-xl border p-4">
         <Switch checked={form.enabled} onCheckedChange={(v) => set({ enabled: v })} className="mt-0.5" />
         <span className="grid gap-1">
@@ -292,8 +302,11 @@ function ConnectionTab({
   onTest,
 }: TabProps & { live: SenderNumber | null; canTest: boolean; testHint: string | null; testing: boolean; onTest: () => void }) {
   const { t } = useTranslation()
-  const hasPassword = !!live?.gateway.hasPassword
-  const last = live?.gateway.lastTest ?? null
+  if (form.channel === 'WHATSAPP') {
+    return <WhatsAppConnection form={form} set={set} err={err} live={live} canTest={canTest} testHint={testHint} testing={testing} onTest={onTest} />
+  }
+  const hasPassword = !!live?.gateway?.hasPassword
+  const last = live?.gateway?.lastTest ?? null
   return (
     <>
       <RadioGroup value={form.protocol} onValueChange={(v) => set({ protocol: v as SenderForm['protocol'] })} className="grid gap-3 sm:grid-cols-2">
@@ -377,42 +390,113 @@ function ConnectionTab({
         <p className="rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{t('sending.conn.noneNote')}</p>
       )}
 
-      {(form.protocol !== 'NONE' || last) && (
-        <section className="grid gap-3 rounded-xl border p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <h4 className="text-sm font-semibold">{t('sending.conn.lastTest')}</h4>
-              {last ? (
-                <p className={cn('mt-1 flex items-start gap-1.5 text-sm', last.ok ? 'text-success' : 'text-danger')}>
-                  {last.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
-                  <span>
-                    {t(`sending.test.${last.code}`)}
-                    {last.detail && <span className="text-muted-foreground"> — {last.detail}</span>}
-                    <span className="block text-xs text-muted-foreground tabular">
-                      {fmtDateTime(last.testedAt)}
-                      {last.latencyMs != null && ` · ${t('sending.conn.latency', { ms: last.latencyMs })}`}
-                    </span>
-                  </span>
-                </p>
-              ) : (
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <CircleDashed className="size-4" />
-                  {t('sending.conn.neverTested')}
-                </p>
-              )}
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={onTest} disabled={!canTest} loading={testing}>
-              <PlugZap />
-              {t('sending.conn.test')}
-            </Button>
-          </div>
-          {testHint && <p className="text-xs text-muted-foreground">{testHint}</p>}
-        </section>
-      )}
-      {form.protocol === 'SOAP' && <TestSendSection live={live} canSend={canTest && live?.gateway.protocol === 'SOAP'} hint={testHint} />}
+      {(form.protocol !== 'NONE' || last) && <LastTestSection last={last} canTest={canTest} testHint={testHint} testing={testing} onTest={onTest} />}
+      {form.protocol === 'SOAP' && <TestSendSection live={live} canSend={canTest && live?.gateway?.protocol === 'SOAP'} hint={testHint} />}
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         {t('sending.conn.simulatedNote')}
+      </p>
+    </>
+  )
+}
+
+/** Kết quả kiểm tra kết nối gần nhất + nút kiểm tra (SMS gateway và WhatsApp Cloud API dùng chung). */
+function LastTestSection({
+  last,
+  canTest,
+  testHint,
+  testing,
+  onTest,
+}: {
+  last: ConnectionTestResult | null
+  canTest: boolean
+  testHint: string | null
+  testing: boolean
+  onTest: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <section className="grid gap-3 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-sm font-semibold">{t('sending.conn.lastTest')}</h4>
+          {last ? (
+            <p className={cn('mt-1 flex items-start gap-1.5 text-sm', last.ok ? 'text-success' : 'text-danger')}>
+              {last.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
+              <span>
+                {t(`sending.test.${last.code}`)}
+                {last.detail && <span className="text-muted-foreground"> — {last.detail}</span>}
+                <span className="block text-xs text-muted-foreground tabular">
+                  {fmtDateTime(last.testedAt)}
+                  {last.latencyMs != null && ` · ${t('sending.conn.latency', { ms: last.latencyMs })}`}
+                </span>
+              </span>
+            </p>
+          ) : (
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <CircleDashed className="size-4" />
+              {t('sending.conn.neverTested')}
+            </p>
+          )}
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onTest} disabled={!canTest} loading={testing}>
+          <PlugZap />
+          {t('sending.conn.test')}
+        </Button>
+      </div>
+      {testHint && <p className="text-xs text-muted-foreground">{testHint}</p>}
+    </section>
+  )
+}
+
+/** WhatsApp Cloud API của Meta: Phone Number ID, WABA ID, phiên bản Graph API, access token (lưu mã hoá). */
+function WhatsAppConnection({
+  form,
+  set,
+  err,
+  live,
+  canTest,
+  testHint,
+  testing,
+  onTest,
+}: TabProps & { live: SenderNumber | null; canTest: boolean; testHint: string | null; testing: boolean; onTest: () => void }) {
+  const { t } = useTranslation()
+  const wa = live?.whatsapp ?? null
+  return (
+    <>
+      <p className="flex items-start gap-2 rounded-xl bg-info-soft p-4 text-sm text-info">
+        <MessageCircle className="mt-0.5 size-4 shrink-0" />
+        {t('sending.wa.intro')}
+      </p>
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field label={t('sending.wa.phoneNumberId')} error={err('whatsapp.phoneNumberId')} hint={t('sending.wa.phoneNumberIdHint')}>
+          <Input value={form.waPhoneNumberId} onChange={(e) => set({ waPhoneNumberId: e.target.value })} inputMode="numeric" className="font-mono tabular" maxLength={32} autoComplete="off" />
+        </Field>
+        <Field label={t('sending.wa.businessAccountId')} error={err('whatsapp.businessAccountId')} hint={t('sending.wa.businessAccountIdHint')}>
+          <Input value={form.waBusinessAccountId} onChange={(e) => set({ waBusinessAccountId: e.target.value })} inputMode="numeric" className="font-mono tabular" maxLength={32} autoComplete="off" />
+        </Field>
+        <SecretField
+          label={t('sending.wa.accessToken')}
+          hint={t('sending.wa.accessTokenHint')}
+          error={err('whatsapp.accessToken')}
+          value={form.waAccessToken}
+          onChange={(v) => set({ waAccessToken: v })}
+          saved={!!wa?.hasAccessToken}
+          clearing={form.waClearAccessToken}
+          onClearing={(v) => set({ waClearAccessToken: v, waAccessToken: v ? '' : form.waAccessToken })}
+          clearLabel={t('sending.wa.clearToken')}
+          willClearLabel={t('sending.wa.tokenWillClear')}
+          maxLength={1000}
+        />
+        <Field label={t('sending.wa.apiVersion')} error={err('whatsapp.apiVersion')} hint={t('sending.wa.apiVersionHint')}>
+          <Input value={form.waApiVersion} onChange={(e) => set({ waApiVersion: e.target.value })} placeholder={WA_API_VERSION_DEFAULT} className="font-mono sm:max-w-40" maxLength={10} autoComplete="off" />
+        </Field>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('sending.wa.notConfiguredNote')}</p>
+      <LastTestSection last={wa?.lastTest ?? null} canTest={canTest} testHint={testHint} testing={testing} onTest={onTest} />
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info className="mt-0.5 size-3.5 shrink-0" />
+        {t('sending.wa.testNote')}
       </p>
     </>
   )
@@ -517,28 +601,72 @@ function PasswordField({
 }: TabProps & { hasPassword: boolean; label: string; hint?: React.ReactNode; maxLength: number }) {
   const { t } = useTranslation()
   return (
-    <Field label={label} error={err('gateway.password')} hint={hint}>
+    <SecretField
+      label={label}
+      hint={hint}
+      error={err('gateway.password')}
+      value={form.password}
+      onChange={(v) => set({ password: v })}
+      saved={hasPassword}
+      clearing={form.clearPassword}
+      onClearing={(v) => set({ clearPassword: v, password: v ? '' : form.password })}
+      clearLabel={t('sending.conn.clearPassword')}
+      willClearLabel={t('sending.conn.passwordWillClear')}
+      maxLength={maxLength}
+    />
+  )
+}
+
+/** Ô bí mật không bao giờ hiện lại: bỏ trống = giữ giá trị đã lưu; có nút xoá / hoàn tác khi đã lưu. */
+function SecretField({
+  label,
+  hint,
+  error,
+  value,
+  onChange,
+  saved,
+  clearing,
+  onClearing,
+  clearLabel,
+  willClearLabel,
+  maxLength,
+}: {
+  label: string
+  hint?: React.ReactNode
+  error: string | null
+  value: string
+  onChange: (v: string) => void
+  saved: boolean
+  clearing: boolean
+  onClearing: (v: boolean) => void
+  clearLabel: string
+  willClearLabel: string
+  maxLength: number
+}) {
+  const { t } = useTranslation()
+  return (
+    <Field label={label} error={error} hint={hint}>
       <Input
         type="password"
         autoComplete="new-password"
-        value={form.password}
+        value={value}
         maxLength={maxLength}
-        disabled={form.clearPassword}
-        placeholder={hasPassword && !form.clearPassword ? t('sending.conn.passwordSaved') : undefined}
-        onChange={(e) => set({ password: e.target.value })}
+        disabled={clearing}
+        placeholder={saved && !clearing ? t('sending.conn.passwordSaved') : undefined}
+        onChange={(e) => onChange(e.target.value)}
       />
-      {hasPassword && (
+      {saved && (
         <span className="text-xs">
-          {form.clearPassword ? (
+          {clearing ? (
             <>
-              <span className="text-warning">{t('sending.conn.passwordWillClear')}</span>{' '}
-              <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => set({ clearPassword: false })}>
+              <span className="text-warning">{willClearLabel}</span>{' '}
+              <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => onClearing(false)}>
                 {t('sending.conn.undo')}
               </button>
             </>
           ) : (
-            <button type="button" className="font-medium text-danger hover:underline" onClick={() => set({ clearPassword: true, password: '' })}>
-              {t('sending.conn.clearPassword')}
+            <button type="button" className="font-medium text-danger hover:underline" onClick={() => onClearing(true)}>
+              {clearLabel}
             </button>
           )}
         </span>
