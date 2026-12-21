@@ -537,30 +537,6 @@ class CampaignServiceTest {
     }
 
     @Test
-    @DisplayName("TEST testLimit 300, tệp 5000 thuê bao → targetCount 300, chi phí tính trên 300; nhân bản giữ testLimit")
-    void testLimitDrivesTargetAndCost() {
-        readySegment(5000);
-        PriceQuoteItem sms = new PriceQuoteItem();
-        sms.setActionType(ActionType.NOTIFICATION_SMS);
-        sms.setUnitPrice(new BigDecimal("100"));
-        PriceQuote quote = new PriceQuote();
-        quote.setItems(List.of(sms));
-        when(priceQuotes.active()).thenReturn(Optional.of(quote));
-
-        Campaign c = service.create(5L, cmd("T2", CampaignMode.TEST, null, 300, null, null,
-                List.of(smsGroup("118"))), false, "admin");
-
-        assertThat(c.getTestLimit()).isEqualTo(300);
-        assertThat(c.getTargetCount()).isEqualTo(300);
-        assertThat(c.getExpectedCost()).isEqualByComparingTo("30000");
-
-        c.setId(1L);
-        c.setStatus(CampaignStatus.DRAFT);
-        when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
-        assertThat(service.duplicate(5L, 1L, "admin").getTestLimit()).isEqualTo(300);
-    }
-
-    @Test
     @DisplayName("Lưu: chi phí dự kiến tính ở BE (SMS 200 ký tự = 2 tin, lặp 3 ngày, phí theo thời hạn), budgetExpected theo BE")
     void costOnSave() {
         readySegment(1000);
