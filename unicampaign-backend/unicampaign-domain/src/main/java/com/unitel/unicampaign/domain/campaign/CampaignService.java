@@ -597,7 +597,8 @@ public class CampaignService {
     }
 
     /**
-     * Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, lịch hợp lệ,
+     * Gửi duyệt cần: tệp READY, ít nhất một nhóm (không phải đối chứng) có hành động, tổng phân bổ 100%, chiến dịch
+     * Chính thức chỉ một nhóm (A/B, đối chứng chỉ có ở Thử nghiệm), lịch hợp lệ,
      * hành động SMS (nhóm không đối chứng) phải chọn đầu số (QA DEV-014), và mọi đầu số đã chọn phải dùng được theo
      * {@code senders} (đang bật, workspace được phép, hỗ trợ kênh — V7). Đầu số bị tắt SAU khi đã gửi duyệt không bị
      * chặn ở đây (engine đợt 3 xử lý lúc gửi). Nội dung / tiêu đề chỉ được có mã link tracking ({@link MessageParams}).
@@ -620,6 +621,14 @@ public class CampaignService {
         if (!groups.isEmpty() && sum != 100) {
             errors.add(new FieldViolation("actionGroups", "error.validation.allocationSum",
                     "Tổng tỉ lệ phân bổ các nhóm phải bằng 100% (hiện " + sum + "%)", sum));
+        }
+        // Chỉ chiến dịch Thử nghiệm có A/B và nhóm đối chứng (user 2026-12-21); Chính thức: đúng một nhóm nhận cả tệp.
+        // Kiểm khi gửi duyệt như các quy tắc khác: chiến dịch cũ đang chạy nhiều nhóm vẫn chạy tiếp.
+        long realGroups = groups.stream().filter(g -> g != null).count();
+        if (c.getMode() == CampaignMode.OFFICIAL && hasAction
+                && (realGroups > 1 || groups.stream().anyMatch(g -> g != null && g.isControl()))) {
+            errors.add(new FieldViolation("actionGroups", "error.validation.officialSingleGroup",
+                    "Chiến dịch chính thức chỉ có một nhóm khách hàng, không chia nhóm A/B hay nhóm đối chứng"));
         }
         CampaignSchedule sch = c.getSchedule();
         if (sch != null && sch.type() != ScheduleType.NOW && c.getStartAt() == null) {

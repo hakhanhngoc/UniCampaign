@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlignLeft, ArrowDown, ArrowRight, ChevronDown, Code, Filter, GripVertical, Info, Link2, Pencil, Plus, Trash2, X } from 'lucide-react'
-import type { ActionGroup, ActionType, CampaignAction, SenderChannel, TrackingLink } from '@/api/types'
+import type { ActionGroup, ActionType, CampaignAction, CampaignMode, SenderChannel, TrackingLink } from '@/api/types'
 import { NOTIFICATION_ACTIONS, TELECOM_ACTIONS } from '@/api/types'
 import { useAvailableSenders, useJourneyAttributes, type AvailableSenderCodes } from '@/features/campaign/api'
 import { ConditionRows, SqlPreview } from '@/components/common/ConditionEditor'
@@ -60,7 +60,8 @@ export function newGroup(name: string, allocationPercent: number, isControl = fa
  */
 export function validateActions(groups: ActionGroup[], available: AvailableSenderCodes = {}): string | null {
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
-  if (total !== 100) return 'campaign.wizard.err.allocation'
+  // Chính thức chưa có nhóm nào (chưa thêm hành động) → báo thiếu hành động, không báo phân bổ
+  if (groups.length && total !== 100) return 'campaign.wizard.err.allocation'
   if (!groups.some((g) => !g.isControl && g.actions.length)) return 'campaign.wizard.err.noAction'
   for (const g of groups)
     for (const a of g.actions) {
@@ -532,7 +533,73 @@ function AddActionMenu({ onAdd }: { onAdd: (t: ActionType) => void }) {
   )
 }
 
-export function ActionsStep({ groups, defaultSms, onChange }: { groups: ActionGroup[]; defaultSms: string | null; onChange: (g: ActionGroup[]) => void }) {
+/** Các thẻ hành động của một nhóm, nối bằng mũi tên, và nút "Thêm hành động". */
+function ActionList({ group, defaultSms, onChange }: { group: ActionGroup; defaultSms: string | null; onChange: (patch: Partial<ActionGroup>) => void }) {
+  return (
+    <div className="grid gap-2">
+      {group.actions.map((a, i) => (
+        <div key={a.id}>
+          {i > 0 && (
+            <div className="flex justify-center py-1 text-muted-foreground">
+              <ArrowDown className="size-4" />
+            </div>
+          )}
+          <ActionEditor
+            a={a}
+            index={i}
+            sequential={group.mode === 'SEQUENTIAL'}
+            defaultSms={defaultSms}
+            onChange={(na) => onChange({ actions: group.actions.map((x) => (x.id === a.id ? na : x)) })}
+            onRemove={() => onChange({ actions: group.actions.filter((x) => x.id !== a.id) })}
+          />
+        </div>
+      ))}
+      <div className="pt-2">
+        <AddActionMenu onAdd={(type) => onChange({ actions: [...group.actions, newAction(type, defaultSms)] })} />
+      </div>
+    </div>
+  )
+}
+
+type StepProps = { groups: ActionGroup[]; defaultSms: string | null; onChange: (g: ActionGroup[]) => void }
+
+/** Bước 3 · Hành động: Thử nghiệm chia nhóm A/B + nhóm đối chứng; Chính thức chỉ có một danh sách hành động. */
+export function ActionsStep({ mode, ...props }: StepProps & { mode: CampaignMode }) {
+  return mode === 'TEST' ? <AbTestGroups {...props} /> : <OfficialActions {...props} />
+}
+
+/**
+ * Chính thức: không chia nhóm khách hàng, mọi khách hàng của tệp nhận cùng chuỗi hành động. Chỉ sửa nhóm không đối chứng
+ * đầu tiên (`groupsForMode`); bản nháp đổi từ Thử nghiệm sang, hoặc chiến dịch cũ, còn nhóm khác thì báo các nhóm đó bị bỏ
+ * khi lưu.
+ */
+function OfficialActions({ groups, defaultSms, onChange }: StepProps) {
+  const { t } = useTranslation()
+  const main = groups.find((g) => !g.isControl)
+  const dropped = groups.filter((g) => g !== main)
+  const group: ActionGroup = main ?? { id: '', name: `${t('campaign.wizard.group')} A`, allocationPercent: 100, isControl: false, mode: 'SEQUENTIAL', actions: [] }
+  // Chưa có nhóm nhận tin (bản nháp Thử nghiệm đã xoá hết, chỉ còn đối chứng): thao tác đầu tiên tạo nhóm
+  const update = (patch: Partial<ActionGroup>) =>
+    onChange(main ? groups.map((g) => (g.id === main.id ? { ...g, ...patch } : g)) : [...groups, { ...group, id: uid(), ...patch }])
+
+  return (
+    <div className="grid gap-5">
+      {dropped.length > 0 && (
+        <p role="status" className="flex gap-2 rounded-xl border border-warning/25 bg-warning-soft/70 px-4 py-3 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span>{t('campaign.wizard.officialDropped', { list: dropped.map((g) => g.name).join(', ') })}</span>
+        </p>
+      )}
+      <Field label={t('campaign.wizard.execMode')} className="w-44">
+        <Select value={group.mode} onValueChange={(v) => update({ mode: v as ActionGroup['mode'] })} options={(['SEQUENTIAL', 'PARALLEL'] as const).map((m) => ({ value: m, label: t(`campaign.wizard.mode.${m}`) }))} />
+      </Field>
+      <ActionList group={group} defaultSms={defaultSms} onChange={update} />
+    </div>
+  )
+}
+
+/** Thử nghiệm: các nhóm A/B (tên, phân bổ, cách thực hiện) và công tắc nhóm đối chứng; tổng phân bổ phải đủ 100%. */
+function AbTestGroups({ groups, defaultSms, onChange }: StepProps) {
   const { t } = useTranslation()
   const total = groups.reduce((s, g) => s + (Number(g.allocationPercent) || 0), 0)
   const update = (id: string, patch: Partial<ActionGroup>) => onChange(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)))
@@ -571,28 +638,7 @@ export function ActionsStep({ groups, defaultSms, onChange }: { groups: ActionGr
           {g.isControl ? (
             <p className="text-sm text-muted-foreground">{t('campaign.wizard.controlNote')}</p>
           ) : (
-            <div className="grid gap-2">
-              {g.actions.map((a, i) => (
-                <div key={a.id}>
-                  {i > 0 && (
-                    <div className="flex justify-center py-1 text-muted-foreground">
-                      <ArrowDown className="size-4" />
-                    </div>
-                  )}
-                  <ActionEditor
-                    a={a}
-                    index={i}
-                    sequential={g.mode === 'SEQUENTIAL'}
-                    defaultSms={defaultSms}
-                    onChange={(na) => update(g.id, { actions: g.actions.map((x) => (x.id === a.id ? na : x)) })}
-                    onRemove={() => update(g.id, { actions: g.actions.filter((x) => x.id !== a.id) })}
-                  />
-                </div>
-              ))}
-              <div className="pt-2">
-                <AddActionMenu onAdd={(type) => update(g.id, { actions: [...g.actions, newAction(type, defaultSms)] })} />
-              </div>
-            </div>
+            <ActionList group={g} defaultSms={defaultSms} onChange={(patch) => update(g.id, patch)} />
           )}
           {gi === 0 && null}
         </section>

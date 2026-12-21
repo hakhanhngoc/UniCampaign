@@ -179,6 +179,32 @@ class CampaignServiceTest {
     }
 
     @Test
+    @DisplayName("Gửi duyệt: Chính thức có nhóm A/B hoặc nhóm đối chứng → 400 officialSingleGroup; Thử nghiệm chia nhóm được")
+    void officialCampaignHasSingleGroup() {
+        Campaign c = new Campaign();
+        c.setMode(CampaignMode.OFFICIAL);
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
+        ThrowingCallable submit = () -> CampaignService.validateForSubmit(c, (code, channel) -> true);
+
+        for (List<ActionGroup> split : List.of(
+                List.of(group(90, false, ActionType.ADD_DATA), group(10, true)),
+                List.of(group(50, false, ActionType.ADD_DATA), group(50, false, ActionType.ADD_DATA)))) {
+            c.setActionGroups(split);
+            assertThatThrownBy(submit).isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                    .extracting(FieldViolation::field, FieldViolation::messageKey)
+                    .containsExactly(tuple("actionGroups", "error.validation.officialSingleGroup")));
+        }
+
+        c.setActionGroups(List.of(group(100, false, ActionType.ADD_DATA)));
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
+
+        c.setMode(CampaignMode.TEST);
+        c.setActionGroups(List.of(group(45, false, ActionType.ADD_DATA), group(45, false, ActionType.ADD_DATA), group(10, true)));
+        CampaignService.validateForSubmit(c, (code, channel) -> true);
+    }
+
+    @Test
     @DisplayName("Duyệt: lịch NOW → RUNNING; lịch tương lai → SCHEDULED")
     void approve() {
         Campaign now = stored(CampaignStatus.PENDING_APPROVAL);

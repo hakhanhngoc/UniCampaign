@@ -482,8 +482,8 @@
     "mode": {
       "OFFICIAL": "Chính thức",
       "TEST": "Thử nghiệm",
-      "OFFICIAL_desc": "Gửi cho toàn bộ tệp khách hàng sau khi chiến dịch được duyệt.",
-      "TEST_desc": "Chỉ gửi cho một nhóm nhỏ (tối đa 1.000 khách hàng) để thử nội dung trước khi chạy thật."
+      "OFFICIAL_desc": "Gửi cùng các hành động cho toàn bộ tệp khách hàng sau khi chiến dịch được duyệt.",
+      "TEST_desc": "Chỉ gửi cho một nhóm nhỏ (tối đa 1.000 khách hàng) để thử nội dung trước khi chạy thật; chia được nhóm A/B và nhóm đối chứng."
     },
     "type": {
       "STATIC": "Theo danh sách cố định",
@@ -556,6 +556,7 @@
         "basics": "Đặt tên và chọn cách chạy cho chiến dịch. Tên ngắn gọn, rõ mục đích sẽ dễ tìm lại.",
         "audience": "Chọn tệp khách hàng sẽ nhận chiến dịch. Chỉ những tệp đã sẵn sàng mới hiện ở đây.",
         "actions": "Quyết định gửi gì, qua kênh nào và cho bao nhiêu phần trăm khách hàng.",
+        "actionsOfficial": "Quyết định gửi gì và qua kênh nào. Mọi khách hàng trong tệp nhận cùng các hành động này; muốn so sánh nhóm A/B thì chọn hình thức Thử nghiệm.",
         "schedule": "Chọn khi nào chiến dịch chạy: ngay khi được duyệt, vào ngày giờ bạn chọn, hoặc lặp lại theo chu kỳ.",
         "goal": "Cho hệ thống biết thế nào là khách hàng “đạt mục tiêu”, để đo hiệu quả và ngừng gửi khi không cần nữa.",
         "review": "Xem lại chi phí dự kiến, gửi thử tới số nội bộ, rồi gửi duyệt."
@@ -577,6 +578,7 @@
       "segMore": "Đang hiện {{shown}}/{{total}} tệp — nhập tên để tìm tệp khác.",
       "testLimit": "Giới hạn số khách hàng chạy thử",
       "allocationHint": "Tỷ lệ của các nhóm cộng lại phải đủ 100%.",
+      "officialDropped": "Chiến dịch chính thức không chia nhóm khách hàng. Khi lưu, hệ thống chỉ giữ các hành động bên dưới và bỏ: {{list}}. Muốn giữ các nhóm này, đổi hình thức chạy sang Thử nghiệm.",
       "allocationTotal": "Tổng: {{n}}%",
       "groupName": "Tên nhóm",
       "allocation": "Phân bổ",

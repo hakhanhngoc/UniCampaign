@@ -483,8 +483,8 @@
     "mode": {
       "OFFICIAL": "Official",
       "TEST": "Test",
-      "OFFICIAL_desc": "Sends to the whole audience once the campaign is approved.",
-      "TEST_desc": "Sends to a small group only (up to 1,000 customers) so you can try the content before the real run."
+      "OFFICIAL_desc": "Sends the same actions to the whole audience once the campaign is approved.",
+      "TEST_desc": "Sends to a small group only (up to 1,000 customers) so you can try the content before the real run; can split into A/B groups and a control group."
     },
     "type": {
       "STATIC": "Fixed list",
@@ -557,6 +557,7 @@
         "basics": "Name the campaign and choose how it runs. A short name that says what it is for is easier to find later.",
         "audience": "Choose who receives the campaign. Only audiences that are ready are listed here.",
         "actions": "Decide what to send, on which channel, and to what share of customers.",
+        "actionsOfficial": "Decide what to send and on which channel. Every customer in the audience gets the same actions; to compare A/B groups, choose the Test run mode.",
         "schedule": "Choose when the campaign runs: as soon as it is approved, at a date and time you pick, or repeating at intervals.",
         "goal": "Tell the system what counts as reaching the goal, so it can measure results and stop sending when it is no longer needed.",
         "review": "Check the estimated cost, send a test to internal numbers, then submit for approval."
@@ -578,6 +579,7 @@
       "segMore": "Showing {{shown}} of {{total}} audiences — type a name to find others.",
       "testLimit": "Test customer limit",
       "allocationHint": "The group shares must add up to 100%.",
+      "officialDropped": "Official campaigns don't split customers into groups. Saving keeps only the actions below and drops: {{list}}. To keep these groups, switch the run mode to Test.",
       "allocationTotal": "Total: {{n}}%",
       "groupName": "Group name",
       "allocation": "Allocation",

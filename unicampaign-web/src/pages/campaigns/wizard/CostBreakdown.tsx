@@ -6,8 +6,9 @@ import { fmtKip, fmtNumber } from '@/lib/format'
 /**
  * Cách ra con số chi phí dự kiến (SRS BR-06.6), theo đúng kết quả BE trả về: mỗi nhóm không đối chứng = số KH × Σ(đơn
  * giá × số tin SMS ghép × số kỳ lặp) + phí theo thời hạn. Chiến dịch vô hạn chỉ ước tính 1 kỳ — nhắc đặt ngân sách tối đa.
+ * `grouped` = false (Chính thức, một nhóm nhận cả tệp): bỏ cột Nhóm.
  */
-export function CostBreakdown({ cost }: { cost: CostEstimate }) {
+export function CostBreakdown({ cost, grouped = true }: { cost: CostEstimate; grouped?: boolean }) {
   const { t } = useTranslation()
   if (!cost.groups.length) return null
   return (
@@ -22,7 +23,7 @@ export function CostBreakdown({ cost }: { cost: CostEstimate }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50 text-xs text-muted-foreground uppercase">
-              <th className="px-4 py-2 text-left font-medium">{t('campaign.cost.group')}</th>
+              {grouped && <th className="px-4 py-2 text-left font-medium">{t('campaign.cost.group')}</th>}
               <th className="px-4 py-2 text-right font-medium">{t('campaign.cost.recipients')}</th>
               <th className="px-4 py-2 text-left font-medium">{t('campaign.cost.perRecipient')}</th>
               <th className="px-4 py-2 text-right font-medium">{t('campaign.cost.timeFee')}</th>
@@ -32,10 +33,12 @@ export function CostBreakdown({ cost }: { cost: CostEstimate }) {
           <tbody>
             {cost.groups.map((g) => (
               <tr key={g.groupId} className="border-b align-top last:border-0">
-                <td className="px-4 py-2.5">
-                  <span className="font-medium">{g.name}</span>
-                  <span className="ml-1.5 text-xs text-muted-foreground tabular">{g.allocationPercent}%</span>
-                </td>
+                {grouped && (
+                  <td className="px-4 py-2.5">
+                    <span className="font-medium">{g.name}</span>
+                    <span className="ml-1.5 text-xs text-muted-foreground tabular">{g.allocationPercent}%</span>
+                  </td>
+                )}
                 <td className="px-4 py-2.5 text-right tabular">{fmtNumber(g.recipients)}</td>
                 <td className="px-4 py-2.5">
                   {g.actions.length === 0 ? (

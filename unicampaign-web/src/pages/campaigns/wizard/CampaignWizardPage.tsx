@@ -33,7 +33,7 @@ import { CostBreakdown } from './CostBreakdown'
 import { ExcludeCampaignsField } from './ExcludeCampaignsField'
 import { campaignRefLabel } from '@/features/campaign/exclusion'
 import { isComplete } from '@/lib/conditions'
-import { ACTION_CHANNEL, withDefaultSender } from './actionMeta'
+import { ACTION_CHANNEL, groupsForMode, withDefaultSender } from './actionMeta'
 
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
 type Step = (typeof STEPS)[number]
@@ -159,9 +159,11 @@ export default function CampaignWizardPage() {
   const notif = useNotificationSettings()
   const availableSenders = useAvailableSenderCodes()
   const save = useSaveCampaign()
-  // Hành động SMS chưa chọn đầu số dùng đầu số SMS đầu tiên workspace được dùng (điền khi kiểm tra / lưu)
+  // Hành động SMS chưa chọn đầu số dùng đầu số SMS đầu tiên workspace được dùng (điền khi kiểm tra / lưu).
+  // Chính thức chỉ lưu một nhóm (A/B, đối chứng chỉ có ở Thử nghiệm) — draft vẫn giữ các nhóm khác tới khi lưu.
   const defaultSms = availableSenders.SMS?.[0] ?? null
-  const actionGroups = withDefaultSender(draft.actionGroups, defaultSms)
+  const actionGroups = groupsForMode(withDefaultSender(draft.actionGroups, defaultSms), draft.mode)
+  const actionChannels = [...new Set(actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
 
   const set = <K extends keyof CampaignInput>(k: K, v: CampaignInput[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const setSchedule = (p: Partial<CampaignSchedule>) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...p } }))
@@ -181,7 +183,7 @@ export default function CampaignWizardPage() {
     mode: draft.mode,
     testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) || null : null,
     type: draft.type,
-    actionGroups: draft.actionGroups,
+    actionGroups,
     schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
     startAt: draft.schedule.startAt,
     endAt: draft.schedule.endAt,
@@ -235,14 +237,13 @@ export default function CampaignWizardPage() {
         return setError(msg)
       }
     }
-    const channels = [...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']
     const payload: CampaignInput = {
       ...draft,
       actionGroups,
       schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
       testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
       eventTemplate: draft.type === 'EVENT' ? draft.eventTemplate : null,
-      channels,
+      channels: actionChannels,
       targetCount: target,
       startAt: draft.schedule.type === 'NOW' ? new Date().toISOString() : draft.schedule.startAt,
       endAt: draft.schedule.endAt,
@@ -324,7 +325,9 @@ export default function CampaignWizardPage() {
             <CardContent className="p-6 md:p-8">
               <div className="mb-6">
                 <h2 className="text-lg font-semibold">{t(`campaign.wizard.steps.${step}`)}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t(`campaign.wizard.stepDesc.${step}`)}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {step === 'actions' && draft.mode === 'OFFICIAL' ? t('campaign.wizard.stepDesc.actionsOfficial') : t(`campaign.wizard.stepDesc.${step}`)}
+                </p>
               </div>
 
               {step === 'basics' && (
@@ -368,7 +371,7 @@ export default function CampaignWizardPage() {
                 </div>
               )}
 
-              {step === 'actions' && <ActionsStep groups={draft.actionGroups} defaultSms={defaultSms} onChange={(g) => set('actionGroups', g)} />}
+              {step === 'actions' && <ActionsStep mode={draft.mode} groups={draft.actionGroups} defaultSms={defaultSms} onChange={(g) => set('actionGroups', g)} />}
 
               {step === 'schedule' && (
                 <div className="grid gap-6">
@@ -465,7 +468,7 @@ export default function CampaignWizardPage() {
                       <Input type="number" min={0} step="any" value={draft.budget.max ?? ''} onChange={(e) => set('budget', { ...draft.budget, max: e.target.value ? Number(e.target.value) : null })} placeholder={expected != null ? String(expected) : ''} />
                     </Field>
                   </div>
-                  {cost.data && <CostBreakdown cost={cost.data} />}
+                  {cost.data && <CostBreakdown cost={cost.data} grouped={draft.mode === 'TEST'} />}
                   <dl className="grid gap-x-8 gap-y-3 rounded-xl border p-5 text-sm md:grid-cols-2">
                     {(
                       [
@@ -485,13 +488,19 @@ export default function CampaignWizardPage() {
                     <div className="md:col-span-2">
                       <dt className="text-xs text-muted-foreground">{t('campaign.wizard.steps.actions')}</dt>
                       <dd className="mt-1.5 flex flex-wrap gap-2">
-                        {draft.actionGroups.map((g) => (
+                        {actionGroups.map((g) => (
                           <span key={g.id} className="rounded-lg border px-2.5 py-1 text-xs">
-                            <b>{g.name}</b> {g.allocationPercent}% · {g.isControl ? t('campaign.wizard.control') : g.actions.map((a) => t(`actionType.${a.type}`)).join(' → ')}
+                            {/* Chính thức một nhóm nhận cả tệp: chỉ liệt kê chuỗi hành động, không tên nhóm / phân bổ */}
+                            {draft.mode === 'TEST' && (
+                              <>
+                                <b>{g.name}</b> {g.allocationPercent}% ·{' '}
+                              </>
+                            )}
+                            {g.isControl ? t('campaign.wizard.control') : g.actions.map((a) => t(`actionType.${a.type}`)).join(' → ')}
                           </span>
                         ))}
                       </dd>
-                      <ChannelChips className="mt-2" channels={[...new Set(draft.actionGroups.flatMap((g) => g.actions.map((a) => ACTION_CHANNEL[a.type]).filter(Boolean)))] as CampaignInput['channels']} />
+                      <ChannelChips className="mt-2" channels={actionChannels} />
                     </div>
                   </dl>
 

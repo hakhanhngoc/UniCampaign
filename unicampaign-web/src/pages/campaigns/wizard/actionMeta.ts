@@ -14,7 +14,7 @@ import {
   Wifi,
   type LucideIcon,
 } from 'lucide-react'
-import type { ActionGroup, ActionType, CampaignAction, Channel, EventTemplate, SenderChannel, TrackingLink } from '@/api/types'
+import type { ActionGroup, ActionType, CampaignAction, CampaignMode, Channel, EventTemplate, SenderChannel, TrackingLink } from '@/api/types'
 
 /** Kênh đầu số của hành động: SMS / USSD chọn đầu số, WhatsApp chọn brand. */
 export const SENDER_CHANNEL_OF: Partial<Record<ActionType, SenderChannel>> = { NOTIFICATION_SMS: 'SMS', NOTIFICATION_USSD: 'USSD', NOTIFICATION_WHATSAPP: 'WHATSAPP' }
@@ -29,6 +29,17 @@ export function matchSender(codes: string[], id: string | null | undefined): str
 export function withDefaultSender(groups: ActionGroup[], defaultSms: string | null): ActionGroup[] {
   if (!defaultSms) return groups
   return groups.map((g) => ({ ...g, actions: g.actions.map((a) => (a.type === 'NOTIFICATION_SMS' && !a.senderId?.trim() ? { ...a, senderId: defaultSms } : a)) }))
+}
+
+/**
+ * Nhóm hành động được lưu / tính chi phí / bắn thử theo hình thức chạy. Chỉ chiến dịch Thử nghiệm có A/B và nhóm đối chứng;
+ * Chính thức chỉ có một nhóm (nhóm không đối chứng đầu tiên, 100%) nhận mọi khách hàng của tệp. Bản nháp vẫn giữ các nhóm
+ * khác cho tới khi lưu, nên đổi lại Thử nghiệm trước khi lưu thì không mất gì. BE kiểm lại khi gửi duyệt.
+ */
+export function groupsForMode(groups: ActionGroup[], mode: CampaignMode): ActionGroup[] {
+  if (mode === 'TEST') return groups
+  const main = groups.find((g) => !g.isControl)
+  return main ? [main.allocationPercent === 100 ? main : { ...main, allocationPercent: 100 }] : []
 }
 
 const ICONS: Record<ActionType, LucideIcon> = {
