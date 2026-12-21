@@ -892,6 +892,8 @@ export interface NotificationSettings {
   silentFrom: string
   silentTo: string
   defaultLanguage: 'LO' | 'EN' | 'VI'
+  /** V27: trần số khách hàng của chiến dịch Thử nghiệm (testLimit ∈ [1, giá trị này]), 1–1.000.000, mặc định 1000 */
+  testModeMaxCustomers: number
 }
 
 // ───────────── Đồng bộ dữ liệu — /admin/sync (chỉ SUPER_ADMIN, chuyển từ BOC, contract §12) ─────────────

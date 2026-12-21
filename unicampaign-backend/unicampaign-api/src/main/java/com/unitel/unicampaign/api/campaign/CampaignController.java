@@ -108,8 +108,8 @@ public class CampaignController {
     @PostMapping
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
     @Operation(summary = "Tạo chiến dịch (Nháp, hoặc gửi duyệt luôn với ?submit=true)",
-            description = "Tên trùng trong workspace → 409 CAMPAIGN_NAME_DUPLICATE. TEST cần testLimit 1..1000, EVENT cần "
-                    + "eventTemplate → thiếu: 400. Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ "
+            description = "Tên trùng trong workspace → 409 CAMPAIGN_NAME_DUPLICATE. TEST cần testLimit "
+                    + "1..testModeMaxCustomers (cấu hình hệ thống, mặc định 1000), EVENT cần eventTemplate → thiếu: 400. Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ "
                     + "100%, hành động SMS có đầu số đang bật → nếu thiếu: 400 kèm errors.")
     @Auditable(actionType = "CREATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'CREATE'", entityType = "CAMPAIGN",
             workspaceId = "#workspaceHeader", summary = "(#submit ? 'Tạo và gửi duyệt ' : 'Tạo nháp ') + #result.code + ' \"' + #result.name + '\"'")

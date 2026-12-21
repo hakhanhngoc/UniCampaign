@@ -37,6 +37,7 @@ import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import com.unitel.unicampaign.domain.settings.GoalCategory;
 import com.unitel.unicampaign.domain.settings.GoalCategoryService;
+import com.unitel.unicampaign.domain.settings.NotificationSettingService;
 import com.unitel.unicampaign.domain.settings.TestWhitelistService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,13 +77,16 @@ class CampaignServiceTest {
     @Mock TestWhitelistService whitelist;
     @Mock ApplicationEventPublisher events;
     @Mock GoalCategoryService goalCategories;
+    @Mock NotificationSettingService settings;
 
     CampaignService service;
 
     @BeforeEach
     void setUp() {
-        service = new CampaignService(repo, groupRepo, segmentRepo, priceQuotes, senderRepo, whitelist, events, goalCategories);
+        service = new CampaignService(repo, groupRepo, segmentRepo, priceQuotes, senderRepo, whitelist, events, goalCategories,
+                settings);
         lenient().when(priceQuotes.active()).thenReturn(Optional.empty());
+        lenient().when(settings.testModeMaxCustomers()).thenReturn(1000);
     }
 
     /** Lệnh tạo/sửa tối thiểu; test chỉnh mode / type / testLimit / template / nhóm hành động. */
@@ -495,6 +499,24 @@ class CampaignServiceTest {
                 "testLimit");
         assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, 1001, null, null, List.of()), false, "a"),
                 "testLimit");
+    }
+
+    @Test
+    @DisplayName("Trần testLimit theo cấu hình hệ thống (V27): trần 5000 nhận 3000; trần 200 từ chối 300, báo đúng trần mới")
+    void testLimitFollowsConfiguredMax() {
+        readySegment(10_000);
+        when(settings.testModeMaxCustomers()).thenReturn(5000);
+        Campaign c = service.create(5L, cmd("T3", CampaignMode.TEST, null, 3000, null, null, List.of()), false, "a");
+        assertThat(c.getTestLimit()).isEqualTo(3000);
+        assertThat(c.getTargetCount()).isEqualTo(3000);
+
+        when(settings.testModeMaxCustomers()).thenReturn(200);
+        assertThatThrownBy(() -> service.create(5L, cmd("T4", CampaignMode.TEST, null, 300, null, null, List.of()), false, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .singleElement().satisfies(v -> {
+                            assertThat(v.field()).isEqualTo("testLimit");
+                            assertThat(v.args()).containsExactly(200);
+                        }));
     }
 
     @Test

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Coins, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
+import { Coins, FlaskConical, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -416,6 +416,15 @@ function GlobalPolicyCard() {
                   <Input type="time" value={form.silentTo} disabled={!form.silentHoursEnabled} onChange={(e) => setForm({ ...form, silentTo: e.target.value })} />
                 </Field>
               </div>
+            </section>
+            <section className="grid gap-4 border-t pt-5">
+              <h4 className="flex items-center gap-2 text-sm font-semibold">
+                <FlaskConical className="size-4 text-brand-600" />
+                {t('sending.testMode')}
+              </h4>
+              <Field label={t('sending.testModeMax')} hint={t('sending.testModeMaxHint')} className="sm:max-w-[calc(50%-0.5rem)]">
+                <Input type="number" min={1} max={1000000} step={1} value={form.testModeMaxCustomers} onChange={(e) => setForm({ ...form, testModeMaxCustomers: Number(e.target.value) })} />
+              </Field>
             </section>
             <section className="grid gap-4 border-t pt-5">
               <Field label={t('sending.defaultLang')}>

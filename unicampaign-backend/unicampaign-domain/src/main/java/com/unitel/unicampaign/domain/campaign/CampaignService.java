@@ -32,6 +32,7 @@ import com.unitel.unicampaign.domain.settings.SenderNumber;
 import com.unitel.unicampaign.domain.settings.SenderNumberRepository;
 import com.unitel.unicampaign.domain.settings.GoalCategory;
 import com.unitel.unicampaign.domain.settings.GoalCategoryService;
+import com.unitel.unicampaign.domain.settings.NotificationSettingService;
 import com.unitel.unicampaign.domain.settings.TestWhitelistService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -83,8 +84,6 @@ public class CampaignService {
     public static final String SYSTEM_ACTOR = "system";
     /** Ghi chú lịch sử khi job tự huỷ chiến dịch chờ duyệt đã hết hạn chạy. */
     static final String EXPIRED_NOTE = "Hết thời gian chạy khi chưa được duyệt";
-    /** Trần giới hạn số KH của chiến dịch Thử nghiệm ({@code testLimit} ∈ [1, TEST_MODE_LIMIT]). */
-    static final long TEST_MODE_LIMIT = 1000;
     static final int MAX_NAME = 255;
     /** Số Chiến dịch loại trừ tối đa của một chiến dịch (SRS BR-06.11 không nêu — tạm 20 như số điều kiện). */
     public static final int MAX_EXCLUDED_CAMPAIGNS = 20;
@@ -116,6 +115,8 @@ public class CampaignService {
     private final TestWhitelistService whitelist;
     private final ApplicationEventPublisher events;
     private final GoalCategoryService goalCategories;
+    /** Trần {@code testLimit} của chiến dịch Thử nghiệm: cấu hình hệ thống (V27), không còn gán cứng 1000. */
+    private final NotificationSettingService settings;
 
     public record GroupView(CampaignGroup group, long campaignCount, long runningCount) {
     }
@@ -937,11 +938,14 @@ public class CampaignService {
         }
         CampaignMode mode = cmd.mode() == null ? CampaignMode.OFFICIAL : cmd.mode();
         CampaignType type = cmd.type() == null ? CampaignType.STATIC : cmd.type();
-        // QA DEV-005 (SRS 3.2.1.4.5): TEST bắt buộc testLimit 1..TEST_MODE_LIMIT; OFFICIAL bỏ qua giá trị gửi lên
+        // QA DEV-005 (SRS 3.2.1.4.5): TEST bắt buộc testLimit 1..trần cấu hình (V27, mặc định 1000); OFFICIAL bỏ qua
         Integer testLimit = mode == CampaignMode.TEST ? cmd.testLimit() : null;
-        if (mode == CampaignMode.TEST && (testLimit == null || testLimit < 1 || testLimit > TEST_MODE_LIMIT)) {
-            errors.add(new FieldViolation("testLimit", "error.validation.testLimit",
-                    "Giới hạn số khách hàng chạy thử phải từ 1 đến " + TEST_MODE_LIMIT, TEST_MODE_LIMIT));
+        if (mode == CampaignMode.TEST) {
+            int max = settings.testModeMaxCustomers();
+            if (testLimit == null || testLimit < 1 || testLimit > max) {
+                errors.add(new FieldViolation("testLimit", "error.validation.testLimit",
+                        "Giới hạn số khách hàng chạy thử phải từ 1 đến " + max, max));
+            }
         }
         // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện bắt buộc chọn template; STATIC lưu null
         if (type == CampaignType.EVENT && cmd.eventTemplate() == null) {
@@ -1044,7 +1048,7 @@ public class CampaignService {
     }
 
     /**
-     * targetCount theo tệp (TEST: tối đa {@code testLimit} — QA DEV-005; thiếu thì trần {@value #TEST_MODE_LIMIT});
+     * targetCount theo tệp (TEST: tối đa {@code testLimit} — QA DEV-005; thiếu thì trần cấu hình hiện hành);
      * chi phí dự kiến theo bảng giá LOCKED hiện hành (SRS BR-06.6, {@link CampaignCostCalculator}) — chốt lúc tạo / lưu /
      * nhân bản, gửi duyệt và duyệt giữ nguyên. {@code budgetExpected} lấy theo cùng con số (FE không tự tính nữa).
      */
@@ -1056,10 +1060,12 @@ public class CampaignService {
         c.setBudgetExpected(est.total());
     }
 
-    private static long targetOf(Segment segment, CampaignMode mode, Integer testLimit) {
+    private long targetOf(Segment segment, CampaignMode mode, Integer testLimit) {
         long total = segment == null ? 0 : segment.getTotalUsers();
-        long limit = testLimit == null ? TEST_MODE_LIMIT : testLimit;
-        return mode == CampaignMode.TEST ? Math.min(total, limit) : total;
+        if (mode != CampaignMode.TEST) {
+            return total;
+        }
+        return Math.min(total, testLimit == null ? settings.testModeMaxCustomers() : testLimit);
     }
 
     /**

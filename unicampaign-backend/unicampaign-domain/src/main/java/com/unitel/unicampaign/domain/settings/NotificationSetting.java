@@ -50,6 +50,10 @@ public class NotificationSetting {
     @Column(name = "DEFAULT_LANGUAGE", nullable = false, length = 2)
     private Language defaultLanguage;
 
+    /** Trần số khách hàng của chiến dịch Thử nghiệm (testLimit ∈ [1, giá trị này]); V27, mặc định 1000. */
+    @Column(name = "TEST_MODE_MAX_CUSTOMERS", nullable = false)
+    private int testModeMaxCustomers;
+
     @Column(name = "UPDATED_AT")
     private Instant updatedAt;
 

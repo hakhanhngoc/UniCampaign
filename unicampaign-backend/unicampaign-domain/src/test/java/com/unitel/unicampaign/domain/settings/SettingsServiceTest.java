@@ -19,4 +19,18 @@ class SettingsServiceTest {
                         .containsExactly("retryMaxAttempts", "retryIntervalMinutes", "silentFrom", "silentTo"));
         NotificationSettingService.validate(3, 30, "21:00", "07:00");
     }
+
+    @Test
+    @DisplayName("Trần số khách hàng chiến dịch Thử nghiệm: 1–1.000.000; bỏ trống = giữ giá trị đang lưu")
+    void testModeMaxCustomersValidation() {
+        for (int bad : new int[]{0, -5, 1_000_001}) {
+            assertThatThrownBy(() -> NotificationSettingService.validate(3, 30, "21:00", "07:00", bad))
+                    .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                            .extracting(v -> v.field()).containsExactly("testModeMaxCustomers"));
+        }
+        NotificationSettingService.validate(3, 30, "21:00", "07:00", 1);
+        NotificationSettingService.validate(3, 30, "21:00", "07:00", 1_000_000);
+        NotificationSettingService.validate(3, 30, "21:00", "07:00", null);
+        assertThat(NotificationSettingService.defaults().getTestModeMaxCustomers()).isEqualTo(1000);
+    }
 }

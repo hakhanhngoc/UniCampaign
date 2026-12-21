@@ -5850,6 +5850,10 @@ components:
           - LO
           - EN
           - VI
+        testModeMaxCustomers:
+          type: integer
+          format: int32
+          minimum: 1
       required:
       - defaultLanguage
       - refundOnFailure

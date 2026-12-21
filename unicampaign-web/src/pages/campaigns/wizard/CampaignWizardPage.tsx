@@ -38,8 +38,8 @@ import { ACTION_CHANNEL, groupsForMode, withDefaultSender } from './actionMeta'
 const STEPS = ['basics', 'audience', 'actions', 'schedule', 'goal', 'review'] as const
 type Step = (typeof STEPS)[number]
 
-/** Trần giới hạn KH chạy thử — khớp CampaignService.TEST_MODE_LIMIT (QA DEV-005) */
-const TEST_LIMIT_MAX = 1000
+/** Trần KH chạy thử khi chưa tải được cấu hình hệ thống (testModeMaxCustomers, V27 — mặc định BE cũng là 1000) */
+const FALLBACK_TEST_MAX = 1000
 /** Dự phòng khi không tải được cấu hình gửi tin hệ thống (QA DEV-015 tiêu chí 5) */
 const FALLBACK_SILENT = { enabled: true, from: '21:00', to: '07:00' }
 
@@ -157,6 +157,8 @@ export default function CampaignWizardPage() {
   // Tệp đang chọn đọc riêng theo id: danh sách ở bước 2 có tìm / lọc nên tệp đang chọn có thể không nằm trong đó
   const selectedSegment = useSegment(draft.segmentId)
   const notif = useNotificationSettings()
+  // Trần testLimit do quản trị hệ thống cấu hình (tab Chính sách gửi chung), không gán cứng; BE kiểm lại khi lưu
+  const testMax = notif.data?.testModeMaxCustomers ?? FALLBACK_TEST_MAX
   const availableSenders = useAvailableSenderCodes()
   const save = useSaveCampaign()
   // Hành động SMS chưa chọn đầu số dùng đầu số SMS đầu tiên workspace được dùng (điền khi kiểm tra / lưu).
@@ -199,7 +201,7 @@ export default function CampaignWizardPage() {
     if (s === 'audience') {
       if (!draft.segmentId) return 'campaign.wizard.err.segment'
       const n = Number(draft.testLimit)
-      if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= TEST_LIMIT_MAX)) return 'campaign.wizard.err.testLimit'
+      if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= testMax)) return { key: 'campaign.wizard.err.testLimit', values: { max: fmtNumber(testMax) } }
     }
     if (s === 'actions') return validateActions(actionGroups, availableSenders)
     if (s === 'schedule') return validateSchedule(draft.schedule)
@@ -354,8 +356,8 @@ export default function CampaignWizardPage() {
                     )}
                   </p>
                   {draft.mode === 'TEST' && (
-                    <Field label={t('campaign.wizard.testLimit')} required hint={t('campaign.wizard.testLimitHint', { max: fmtNumber(TEST_LIMIT_MAX) })} className="max-w-sm">
-                      <Input type="number" min={1} max={TEST_LIMIT_MAX} step={1} value={draft.testLimit ?? ''} onChange={(e) => set('testLimit', e.target.value === '' ? null : Number(e.target.value))} />
+                    <Field label={t('campaign.wizard.testLimit')} required hint={t('campaign.wizard.testLimitHint', { max: fmtNumber(testMax) })} className="max-w-sm">
+                      <Input type="number" min={1} max={testMax} step={1} value={draft.testLimit ?? ''} onChange={(e) => set('testLimit', e.target.value === '' ? null : Number(e.target.value))} />
                     </Field>
                   )}
                   <div className="border-t pt-5">

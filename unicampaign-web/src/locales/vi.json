@@ -483,7 +483,7 @@
       "OFFICIAL": "Chính thức",
       "TEST": "Thử nghiệm",
       "OFFICIAL_desc": "Gửi cùng các hành động cho toàn bộ tệp khách hàng sau khi chiến dịch được duyệt.",
-      "TEST_desc": "Chỉ gửi cho một nhóm nhỏ (tối đa 1.000 khách hàng) để thử nội dung trước khi chạy thật; chia được nhóm A/B và nhóm đối chứng."
+      "TEST_desc": "Chỉ gửi cho một nhóm nhỏ khách hàng (không vượt số tối đa do quản trị hệ thống đặt) để thử nội dung trước khi chạy thật; chia được nhóm A/B và nhóm đối chứng."
     },
     "type": {
       "STATIC": "Theo danh sách cố định",
@@ -748,7 +748,7 @@
         "frameWeekdays": "Khung thời gian {{n}}: chọn ít nhất một thứ trong tuần.",
         "frameMaxRuns": "Khung thời gian {{n}}: số lần lặp phải là số nguyên từ 1 đến {{max}}.",
         "budget": "Ngân sách tối đa đang thấp hơn chi phí dự kiến. Hãy tăng ngân sách.",
-        "testLimit": "Giới hạn số khách hàng chạy thử phải là số nguyên từ 1 đến 1.000.",
+        "testLimit": "Giới hạn số khách hàng chạy thử phải là số nguyên từ 1 đến {{max}}.",
         "eventTemplate": "Vui lòng chọn template sự kiện.",
         "sender": "Có hành động SMS chưa chọn đầu số gửi.",
         "senderUnavailable": "Có hành động dùng đầu số / brand không còn dùng được — hãy chọn lại hoặc bỏ chọn.",
@@ -1113,6 +1113,9 @@
     "refund": "Hoàn tài nguyên đã trừ khi gửi thất bại",
     "silentDefault": "Bật khung giờ không gửi mặc định",
     "defaultLang": "Ngôn ngữ nội dung mặc định",
+    "testMode": "Chiến dịch thử nghiệm",
+    "testModeMax": "Số khách hàng tối đa của chiến dịch thử nghiệm",
+    "testModeMaxHint": "Từ 1 đến 1.000.000. Người tạo chiến dịch thử nghiệm chỉ được đặt giới hạn khách hàng trong khoảng từ 1 đến số này. Chiến dịch đã lưu giữ giới hạn cũ cho tới khi được sửa lại.",
     "deleteSender": "Xoá đầu số",
     "deleteTitle": "Xoá đầu số {{code}}?",
     "deleteDesc": "Chiến dịch đã kết thúc vẫn giữ mã này trong lịch sử. Nếu còn chiến dịch chưa kết thúc dùng đầu số này, hệ thống sẽ từ chối. Khi đó hãy tắt đầu số thay vì xoá.",

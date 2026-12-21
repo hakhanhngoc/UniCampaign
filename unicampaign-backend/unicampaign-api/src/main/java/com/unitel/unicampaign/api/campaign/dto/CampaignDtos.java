@@ -112,8 +112,8 @@ public final class CampaignDtos {
 
     /**
      * = FE CampaignInput. targetCount/startAt/endAt cấp ngoài: BE tự tính (startAt/endAt chỉ dự phòng khi schedule thiếu).
-     * testLimit: bắt buộc 1..1000 khi mode = TEST (OFFICIAL bỏ qua); eventTemplate: bắt buộc khi type = EVENT — mã ngoài
-     * danh mục → 400 VALIDATION_ERROR (field eventTemplate). excludeCampaignIds: Chiến dịch loại trừ (vắng mặt = giữ
+     * testLimit: bắt buộc 1..testModeMaxCustomers (cấu hình hệ thống, mặc định 1000) khi mode = TEST (OFFICIAL bỏ
+     * qua); eventTemplate: bắt buộc khi type = EVENT — mã ngoài danh mục → 400 VALIDATION_ERROR (field eventTemplate). excludeCampaignIds: Chiến dịch loại trừ (vắng mặt = giữ
      * danh sách đã lưu).
      */
     public record CampaignRequest(

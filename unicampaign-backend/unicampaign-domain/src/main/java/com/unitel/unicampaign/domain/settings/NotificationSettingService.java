@@ -15,7 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** Cấu hình gửi tin chung (retry, hoàn tài nguyên, khung giờ không gửi, ngôn ngữ mặc định). */
+/**
+ * Cấu hình gửi tin chung (retry, hoàn tài nguyên, khung giờ không gửi, ngôn ngữ mặc định) và trần số khách hàng của
+ * chiến dịch Thử nghiệm (V27).
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -23,6 +26,10 @@ public class NotificationSettingService {
 
     static final int MAX_RETRY = 10;
     static final int MAX_INTERVAL_MINUTES = 1440;
+    /** Trần mặc định số khách hàng của chiến dịch Thử nghiệm (= số gán cứng trước V27). */
+    public static final int DEFAULT_TEST_MODE_MAX_CUSTOMERS = 1000;
+    /** Giới hạn trên của chính trần đó: Thử nghiệm là nhóm nhỏ, không thay cho chiến dịch Chính thức. */
+    static final int MAX_TEST_MODE_MAX_CUSTOMERS = 1_000_000;
     private static final Pattern HH_MM = Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d$");
 
     private final NotificationSettingRepository repo;
@@ -32,12 +39,22 @@ public class NotificationSettingService {
         return repo.findById(NotificationSetting.SINGLETON_ID).orElseGet(NotificationSettingService::defaults);
     }
 
+    /** Trần hiện hành của {@code testLimit} (chiến dịch Thử nghiệm). */
+    @Transactional(readOnly = true)
+    public int testModeMaxCustomers() {
+        return get().getTestModeMaxCustomers();
+    }
+
+    /** {@code testModeMaxCustomers} null = giữ giá trị đang lưu (client cũ không gửi trường này). */
     @Transactional
     public NotificationSetting update(int retryMaxAttempts, int retryIntervalMinutes, boolean refundOnFailure,
                                       boolean silentHoursEnabled, String silentFrom, String silentTo,
-                                      Language defaultLanguage, String actor) {
-        validate(retryMaxAttempts, retryIntervalMinutes, silentFrom, silentTo);
+                                      Language defaultLanguage, Integer testModeMaxCustomers, String actor) {
+        validate(retryMaxAttempts, retryIntervalMinutes, silentFrom, silentTo, testModeMaxCustomers);
         NotificationSetting s = repo.findById(NotificationSetting.SINGLETON_ID).orElseGet(NotificationSettingService::defaults);
+        if (testModeMaxCustomers != null) {
+            s.setTestModeMaxCustomers(testModeMaxCustomers);
+        }
         s.setRetryMaxAttempts(retryMaxAttempts);
         s.setRetryIntervalMinutes(retryIntervalMinutes);
         s.setRefundOnFailure(refundOnFailure);
@@ -48,13 +65,24 @@ public class NotificationSettingService {
         s.setUpdatedAt(Instant.now());
         s.setUpdatedBy(actor);
         NotificationSetting saved = repo.save(s);
-        log.info("[SETTINGS] {} cập nhật cấu hình gửi tin (retry {}x/{}', silent {}–{} {})", actor, retryMaxAttempts,
-                retryIntervalMinutes, silentFrom, silentTo, silentHoursEnabled ? "bật" : "tắt");
+        log.info("[SETTINGS] {} cập nhật cấu hình gửi tin (retry {}x/{}', silent {}–{} {}, thử nghiệm tối đa {} KH)", actor,
+                retryMaxAttempts, retryIntervalMinutes, silentFrom, silentTo, silentHoursEnabled ? "bật" : "tắt",
+                saved.getTestModeMaxCustomers());
         return saved;
     }
 
     static void validate(int retryMaxAttempts, int retryIntervalMinutes, String silentFrom, String silentTo) {
+        validate(retryMaxAttempts, retryIntervalMinutes, silentFrom, silentTo, null);
+    }
+
+    static void validate(int retryMaxAttempts, int retryIntervalMinutes, String silentFrom, String silentTo,
+                         Integer testModeMaxCustomers) {
         List<FieldViolation> errors = new ArrayList<>();
+        if (testModeMaxCustomers != null
+                && (testModeMaxCustomers < 1 || testModeMaxCustomers > MAX_TEST_MODE_MAX_CUSTOMERS)) {
+            errors.add(new FieldViolation("testModeMaxCustomers", "error.validation.range",
+                    "Phải trong khoảng 1–" + MAX_TEST_MODE_MAX_CUSTOMERS, 1, MAX_TEST_MODE_MAX_CUSTOMERS));
+        }
         if (retryMaxAttempts < 0 || retryMaxAttempts > MAX_RETRY) {
             errors.add(new FieldViolation("retryMaxAttempts", "error.validation.range",
                     "Phải trong khoảng 0–" + MAX_RETRY, 0, MAX_RETRY));
@@ -93,6 +121,7 @@ public class NotificationSettingService {
         s.setSilentFrom("21:00");
         s.setSilentTo("07:00");
         s.setDefaultLanguage(Language.LO);
+        s.setTestModeMaxCustomers(DEFAULT_TEST_MODE_MAX_CUSTOMERS);
         return s;
     }
 }

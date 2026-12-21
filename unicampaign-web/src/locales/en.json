@@ -484,7 +484,7 @@
       "OFFICIAL": "Official",
       "TEST": "Test",
       "OFFICIAL_desc": "Sends the same actions to the whole audience once the campaign is approved.",
-      "TEST_desc": "Sends to a small group only (up to 1,000 customers) so you can try the content before the real run; can split into A/B groups and a control group."
+      "TEST_desc": "Sends to a small group only (no more than the maximum set by the system administrator) so you can try the content before the real run; can split into A/B groups and a control group."
     },
     "type": {
       "STATIC": "Fixed list",
@@ -749,7 +749,7 @@
         "frameWeekdays": "Time frame {{n}}: choose at least one day of the week.",
         "frameMaxRuns": "Time frame {{n}}: the number of iterations must be a whole number from 1 to {{max}}.",
         "budget": "The maximum budget is below the estimated cost. Please raise it.",
-        "testLimit": "The test customer limit must be a whole number from 1 to 1,000.",
+        "testLimit": "The test customer limit must be a whole number from 1 to {{max}}.",
         "eventTemplate": "Please choose an event template.",
         "sender": "An SMS action has no sender ID selected.",
         "senderUnavailable": "An action uses a sender / brand that is no longer available — pick another one or clear it.",
@@ -1117,6 +1117,9 @@
     "refund": "Refund deducted resources when sending fails",
     "silentDefault": "Enable default quiet hours",
     "defaultLang": "Default content language",
+    "testMode": "Test campaigns",
+    "testModeMax": "Maximum customers in a test campaign",
+    "testModeMaxHint": "1 to 1,000,000. People creating a test campaign can only set a customer limit from 1 up to this number. Saved campaigns keep their limit until they are edited again.",
     "deleteSender": "Delete sender",
     "deleteTitle": "Delete sender {{code}}?",
     "deleteDesc": "Finished campaigns keep this code in their history. If a campaign that hasn't finished still uses it, the deletion is refused. Disable the sender instead.",
