@@ -5,7 +5,7 @@
 #   docker compose build
 #   docker save unicampaign-be:latest unicampaign-fe:latest | gzip > unicampaign-images.tar.gz
 #   (scp lên server) → docker load → docker compose up -d
-# Biến môi trường BE đặt trong .env.prod (KHÔNG commit), xem unicampaign-backend/README hoặc CLAUDE.md.
+# Biến môi trường BE đặt trong .env.prod (KHÔNG commit), xem unicampaign-backend/README hoặc docs/dev/backend.md.
 
 services:
   unicampaign-be:
