@@ -626,6 +626,8 @@ export interface GroupTree {
 export interface ChannelStat {
   channel: Channel
   sent: number
+  /** Số tin gateway không nhận (lỗi) — tỷ lệ gửi thành công = sent ÷ (sent + failed) */
+  failed: number
   delivered: number
   opened: number
   clicked: number

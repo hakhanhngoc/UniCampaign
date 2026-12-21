@@ -80,6 +80,22 @@ class DashboardServiceTest {
     }
 
     @Test
+    @DisplayName("Theo kênh: trả cả số tin gửi thành công và số tin lỗi (tỷ lệ gửi thành công = gửi ÷ (gửi + lỗi)); kênh chưa có tin = 0")
+    void channelsCarrySentAndFailed() {
+        Range r = Range.of(TODAY.minusDays(6), TODAY, 7, TODAY);
+        when(sends.perChannel(eq(5L), any(), any())).thenReturn(java.util.Map.of("SMS", new long[]{3, 1}));
+
+        List<DashboardService.ChannelStat> out = new DashboardService(repo, sends).channels(5L, r);
+
+        DashboardService.ChannelStat sms = out.stream().filter(c -> c.channel() == CampaignEnums.Channel.SMS).findFirst().orElseThrow();
+        assertThat(sms.sent()).isEqualTo(3);
+        assertThat(sms.failed()).isEqualTo(1);
+        assertThat(sms.delivered()).isZero();
+        assertThat(out).filteredOn(c -> c.channel() != CampaignEnums.Channel.SMS)
+                .allSatisfy(c -> assertThat(c.sent() + c.failed()).isZero());
+    }
+
+    @Test
     @DisplayName("Không chiến dịch nào chạy tại đầu kỳ ⇒ runningCampaigns.previousTotal = 0, growth null")
     void noPreviousRunning() {
         when(repo.findRunStateCandidates(eq(5L), any(), any())).thenReturn(List.of());

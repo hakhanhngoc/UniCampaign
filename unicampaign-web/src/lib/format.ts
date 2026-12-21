@@ -24,6 +24,15 @@ export function fmtPercent(ratio: number | null | undefined, digits = 1) {
   return new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: digits }).format(ratio)
 }
 
+/**
+ * Tỷ lệ gửi thành công 0..1 = đã gửi ÷ (đã gửi + lỗi). Gateway nhận request gửi tin là tính gửi thành công; gateway giao
+ * tới thuê bao được hay không không tính (quyết định của PO 21/12/2026). Chưa gửi tin nào → 0.
+ */
+export function sendSuccessRate(sent: number, failed: number) {
+  const attempted = sent + failed
+  return attempted > 0 ? sent / attempted : 0
+}
+
 /** Chênh lệch có dấu theo locale: 4.4 → "+4,4", -0.5 → "-0,5", 0 → "0,0" (vd. uplift tính bằng điểm %). */
 export function fmtSigned(v: number | null | undefined, digits = 1) {
   if (v == null || Number.isNaN(v)) return '—'

@@ -230,7 +230,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
   - `runningCampaigns`: số đang chạy tại cuối kỳ vs đầu kỳ, dựng từ lịch sử như §10 (khoảng tới hôm nay: số `RUNNING` hiện tại).
   - `pendingApprovals`: số chờ duyệt tại cuối kỳ vs đầu kỳ, dựng từ lịch sử (mục trạng thái mới nhất là `SUBMIT`); khoảng tới hôm nay: số `PENDING_APPROVAL` hiện tại. Có so sánh từ 2026-12-18 (SRS UniCampaign UC-04: cả 4 KPI hiện % so với N ngày liền trước Ngày bắt đầu; đầu kỳ chính là cuối của N ngày đó).
   - `reachedCustomers` (từ 2026-12-19, §23): số thuê bao khác nhau nhận ít nhất một tin SMS chiến dịch thành công trong kỳ; `previousTotal` = cùng số đo trên N ngày liền trước `from`, `growth` như §10.
-- `trend`: một điểm cho mỗi ngày trong khoảng, `sent` = số tin SMS chiến dịch gửi thành công trong ngày; `channels`: theo khoảng, SMS `sent` = số tin gửi thành công (§23). `opens` / `clicks` / `conversions`, `delivered` và các kênh khác SMS vẫn bằng 0 (chưa có nguồn).
+- `trend`: một điểm cho mỗi ngày trong khoảng, `sent` = số tin SMS chiến dịch gửi thành công trong ngày; `channels`: theo khoảng, SMS `sent` = số tin gửi thành công, `failed` = số tin lỗi (§23). Tỷ lệ gửi thành công = `sent` ÷ (`sent` + `failed`): gateway nhận request gửi tin là gửi thành công, gateway giao tới thuê bao được hay không không tính (PO 21/12/2026). `opens` / `clicks` / `conversions`, `delivered` và các kênh khác SMS vẫn bằng 0 (chưa có nguồn).
 
 Trạng thái chiến dịch: submit DRAFT/REJECTED → PENDING_APPROVAL (cần tệp READY, ≥ 1 nhóm có hành động, tổng phân bổ 100%, mỗi hành động `NOTIFICATION_SMS` ở nhóm không đối chứng có đầu số; thiếu → 400 kèm `errors`); approve → RUNNING (lịch NOW / đã tới giờ) hoặc SCHEDULED; job mỗi phút SCHEDULED → RUNNING → COMPLETED theo giờ; sai trạng thái → 409 `INVALID_TRANSITION`.
 Bổ sung 2026-12-18 (yêu cầu bổ sung mục 2, 15, 16 — `docs/tinh_nang_bo_sung.md`):
@@ -772,7 +772,7 @@ Giá trị sai → `WHITELIST` kèm cảnh báo trong log.
 Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động lại thì tin còn `SENDING` → `FAILED` (không biết gateway đã nhận chưa). Log `[DISPATCH]` che giữa số thuê bao.
 
 **Số liệu**:
-- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng SMS khi đã có tin `SENT` / `FAILED`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
+- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng SMS khi đã có tin `SENT` / `FAILED` (`sent`, `failed` như `totals`). Tỷ lệ gửi thành công (tổng và theo kênh) = `sent` ÷ (`sent` + `failed`), không dùng `delivered`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
 - Dashboard (§10): `summary.reachedCustomers`, `trend[].sent`, `channels` SMS `sent`; Excel dashboard (§21) dùng cùng số.
 - `/settings/sender-numbers` `sentToday` (§11).
 

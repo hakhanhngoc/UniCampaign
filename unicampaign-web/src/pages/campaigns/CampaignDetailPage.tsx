@@ -32,7 +32,7 @@ import { lastDays } from '@/lib/dateRange'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
-import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned } from '@/lib/format'
+import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned, sendSuccessRate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
 import { NextSendCard } from './NextSendCard'
@@ -84,7 +84,7 @@ function ReportTab({ c }: { c: CampaignDetail }) {
           <>
             <Kpi label={t('metric.target')} value={fmtCompact(tot.target)} />
             <Kpi label={t('metric.sent')} value={fmtCompact(tot.sent)} sub={t('metric.failedN', { n: fmtNumber(tot.failed) })} />
-            <Kpi label={t('metric.deliveryRate')} value={fmtPercent(tot.sent ? tot.delivered / tot.sent : 0)} />
+            <Kpi label={t('metric.deliveryRate')} value={fmtPercent(sendSuccessRate(tot.sent, tot.failed))} />
             <Kpi label={t('metric.openRate')} value={fmtPercent(tot.delivered ? tot.opens / tot.delivered : 0)} />
             <Kpi label={t('metric.conversions')} value={fmtCompact(tot.conversions)} sub={fmtPercent(tot.target ? tot.conversions / tot.target : 0)} />
             <Kpi label={t('metric.spent')} value={fmtCompact(tot.spent)} sub={t('campaign.detail.ofBudget', { v: fmtCompact(c.budget.max ?? c.budget.expected) })} />
@@ -165,7 +165,7 @@ function ReportTab({ c }: { c: CampaignDetail }) {
                       </td>
                       <td className="px-3 py-3 text-right tabular">{fmtNumber(ch.sent)}</td>
                       <td className="px-3 py-3">
-                        <RateBar value={ch.sent ? ch.delivered / ch.sent : 0} color={M.color} />
+                        <RateBar value={sendSuccessRate(ch.sent, ch.failed)} color={M.color} />
                       </td>
                       <td className="px-5 py-3">{ch.channel === 'SMS' ? <span className="text-xs text-muted-foreground">{t('campaign.detail.smsNoOpen')}</span> : <RateBar value={ch.delivered ? ch.opened / ch.delivered : 0} color={M.color} />}</td>
                     </tr>

@@ -108,7 +108,7 @@ class DashboardExcelServiceTest {
                 Metric.compare(10, 8), Metric.compare(0, 0), 7, "2026-12-01", "2026-12-07"));
         when(dashboard.trend(1L, range)).thenReturn(List.of(new TrendPoint("2026-12-01", 0, 0, 0, 0)));
         when(dashboard.channels(1L, range)).thenReturn(Arrays.stream(Channel.values())
-                .map(ch -> new ChannelStat(ch, 0, 0, 0, 0, 0)).toList());
+                .map(ch -> new ChannelStat(ch, 0, 0, 0, 0, 0, 0)).toList());
         when(campaigns.findRunStateCandidates(eq(1L), any(), any())).thenReturn(List.of());
 
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(service.export(1L, range)))) {

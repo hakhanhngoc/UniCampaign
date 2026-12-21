@@ -2771,6 +2771,8 @@ export interface components {
             silentTo: string;
             /** @enum {string} */
             defaultLanguage: "LO" | "EN" | "VI";
+            /** Format: int32 */
+            testModeMaxCustomers?: number;
         };
         ApiResponseNotificationSettingsDto: {
             success?: boolean;
@@ -4338,6 +4340,8 @@ export interface components {
             clicked?: number;
             /** Format: int64 */
             converted?: number;
+            /** Format: int64 */
+            failed?: number;
         };
         ApiResponseListCampaignSummaryDto: {
             success?: boolean;

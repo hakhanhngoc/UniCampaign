@@ -9975,6 +9975,9 @@ components:
         converted:
           type: integer
           format: int64
+        failed:
+          type: integer
+          format: int64
     ApiResponseListCampaignSummaryDto:
       type: object
       properties:

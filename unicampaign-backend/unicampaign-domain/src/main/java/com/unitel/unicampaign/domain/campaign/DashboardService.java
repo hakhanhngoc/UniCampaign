@@ -64,7 +64,12 @@ public class DashboardService {
     public record TrendPoint(String date, long sent, long opens, long clicks, long conversions) {
     }
 
-    public record ChannelStat(Channel channel, long sent, long delivered, long opened, long clicked, long converted) {
+    /**
+     * {@code sent} = tin gateway đã nhận (gửi thành công), {@code failed} = tin gateway không nhận / lỗi; tỷ lệ gửi thành
+     * công = sent ÷ (sent + failed). {@code delivered} (báo nhận DLR), mở, click, chuyển đổi chưa có nguồn ⇒ 0.
+     */
+    public record ChannelStat(Channel channel, long sent, long delivered, long opened, long clicked, long converted,
+                              long failed) {
     }
 
     /** Khoảng ngày đã kiểm tra: {@code from ≤ to}, tối đa {@link #MAX_DAYS} ngày (tab Báo cáo: {@link #REPORT_MAX_DAYS}). */
@@ -181,12 +186,15 @@ public class DashboardService {
         return out;
     }
 
-    /** Hiệu quả theo kênh trong khoảng: số tin gửi thành công (báo nhận / mở / click / chuyển đổi chưa có ⇒ 0). */
+    /** Hiệu quả theo kênh trong khoảng: số tin gửi thành công và lỗi (báo nhận / mở / click / chuyển đổi chưa có ⇒ 0). */
     @Transactional(readOnly = true)
     public List<ChannelStat> channels(long workspaceId, Range range) {
         Map<String, long[]> m = sends.perChannel(workspaceId, range.start(), range.endExclusive());
         return Arrays.stream(Channel.values())
-                .map(ch -> new ChannelStat(ch, m.getOrDefault(ch.name(), new long[2])[0], 0, 0, 0, 0)).toList();
+                .map(ch -> {
+                    long[] v = m.getOrDefault(ch.name(), new long[2]);
+                    return new ChannelStat(ch, v[0], 0, 0, 0, 0, v[1]);
+                }).toList();
     }
 
     private static int clamp(int days) {

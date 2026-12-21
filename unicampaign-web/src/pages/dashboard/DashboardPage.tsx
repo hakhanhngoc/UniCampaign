@@ -18,7 +18,7 @@ import { Progress, Skeleton } from '@/components/ui/misc'
 import { EmptyState } from '@/components/common/EmptyState'
 import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { lastDays } from '@/lib/dateRange'
-import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtRelative } from '@/lib/format'
+import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtRelative, sendSuccessRate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
 
 function greetingKey() {
@@ -155,7 +155,7 @@ export default function DashboardPage() {
                             <M.icon className="size-4" style={{ color: M.color }} />
                             {t(`channel.${c.channel}`)}
                           </span>
-                          <RateBar value={c.sent ? c.delivered / c.sent : 0} color={M.color} />
+                          <RateBar value={sendSuccessRate(c.sent, c.failed)} color={M.color} />
                         </li>
                       )
                     })}

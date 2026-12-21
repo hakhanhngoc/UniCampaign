@@ -365,7 +365,7 @@ public final class CampaignDtos {
                     })
                     .toList();
             List<ChannelStat> channels = counts.sent() + counts.failed() > 0
-                    ? List.of(new ChannelStat(Channel.SMS, counts.sent(), 0, 0, 0, 0)) : List.of();
+                    ? List.of(new ChannelStat(Channel.SMS, counts.sent(), 0, 0, 0, 0, counts.failed())) : List.of();
             return new CampaignReportDto(new ReportTotals(target, counts.sent(), 0, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
                     timeseries, channels, groups);
         }
