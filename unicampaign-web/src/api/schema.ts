@@ -106,6 +106,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cấu hình máy chủ gửi email cảnh báo
+         * @description configured = false khi chưa lưu lần nào.
+         */
+        get: operations["get_2"];
+        /**
+         * Lưu cấu hình máy chủ gửi email cảnh báo
+         * @description Đổi máy chủ / cổng / bảo mật / tài khoản / mật khẩu → xoá kết quả kiểm tra cũ. Tắt → thư còn chờ chuyển SKIPPED.
+         */
+        put: operations["save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/goal-categories/{id}": {
         parameters: {
             query?: never;
@@ -137,12 +161,12 @@ export interface paths {
          * Cấu hình kết nối CGGW
          * @description configured = false khi chưa lưu lần nào.
          */
-        get: operations["get_2"];
+        get: operations["get_3"];
         /**
          * Lưu cấu hình kết nối CGGW
          * @description password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm tra cũ.
          */
-        put: operations["save"];
+        put: operations["save_1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -158,7 +182,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết bảng giá */
-        get: operations["get_3"];
+        get: operations["get_4"];
         /**
          * Sửa bảng giá — chỉ DRAFT
          * @description Không phải DRAFT → 409 PRICE_QUOTE_NOT_DRAFT.
@@ -183,7 +207,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết chiến dịch */
-        get: operations["get_4"];
+        get: operations["get_5"];
         /**
          * Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)
          * @description Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE.
@@ -420,6 +444,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/mail/test-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi một thư thử tới địa chỉ nhập vào
+         * @description Theo cấu hình đã lưu (không cần đang bật). Lỗi máy chủ mail vẫn trả 200 với ok = false.
+         */
+        post: operations["testMail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/mail/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra kết nối SMTP theo cấu hình đã lưu
+         * @description Kết nối và đăng nhập (nếu có tài khoản) rồi ngắt — không gửi thư. Chưa cấu hình → 400.
+         */
+        post: operations["testConnection_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/goal-categories": {
         parameters: {
             query?: never;
@@ -454,7 +518,7 @@ export interface paths {
          * Kiểm tra kết nối CGGW theo cấu hình đã lưu
          * @description Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
          */
-        post: operations["testConnection_1"];
+        post: operations["testConnection_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1460,6 +1524,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/mail/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nhật ký email cảnh báo (mới nhất trước)
+         * @description status trống = mọi trạng thái.
+         */
+        get: operations["outbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/goal-categories/available": {
         parameters: {
             query?: never;
@@ -1485,7 +1569,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết tệp */
-        get: operations["get_5"];
+        get: operations["get_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1754,6 +1838,26 @@ export interface paths {
          * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0.
          */
         get: operations["report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/next-send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lần gửi tin tiếp theo: thời điểm và số khách hàng dự kiến
+         * @description Tính như bộ máy gửi tin: đã lập danh sách gửi → đọc các tin còn chờ của đợt sớm nhất; chưa lập → chia thành viên tệp vào nhóm theo phân bổ (nhóm đối chứng không nhận, Thử nghiệm lấy testLimit số đầu), bước SMS sớm nhất. Trừ số thuộc chiến dịch loại trừ đang chạy và — chế độ WHITELIST — số ngoài whitelist bắn thử. Tệp lọc theo thuộc tính: latestDayCount = số thoả điều kiện trên ngày dữ liệu mới nhất.
+         */
+        get: operations["nextSend"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2343,6 +2447,61 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        MailSettingsRequest: {
+            host?: string;
+            /** Format: int32 */
+            port?: number;
+            /** @enum {string} */
+            security?: "NONE" | "STARTTLS" | "SSL";
+            username?: string;
+            password?: string;
+            clearPassword?: boolean;
+            fromAddress?: string;
+            fromName?: string;
+            appUrl?: string;
+            language?: string;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+            enabled?: boolean;
+            alertFailure?: boolean;
+            alertCompleted?: boolean;
+            /** Format: int32 */
+            failureIntervalMinutes?: number;
+        };
+        ApiResponseMailSettingsDto: {
+            success?: boolean;
+            data?: components["schemas"]["MailSettingsDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        MailSettingsDto: {
+            configured?: boolean;
+            host?: string;
+            /** Format: int32 */
+            port?: number;
+            /** @enum {string} */
+            security?: "NONE" | "STARTTLS" | "SSL";
+            username?: string;
+            hasPassword?: boolean;
+            fromAddress?: string;
+            fromName?: string;
+            appUrl?: string;
+            language?: string;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+            enabled?: boolean;
+            alertFailure?: boolean;
+            alertCompleted?: boolean;
+            /** Format: int32 */
+            failureIntervalMinutes?: number;
+            lastTest?: components["schemas"]["TestResultDto"];
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
         UpdateRequest: {
             name?: string;
             description?: string;
@@ -2882,6 +3041,9 @@ export interface components {
             metaData?: components["schemas"]["PageMeta"];
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
+        };
+        TestMailRequest: {
+            to: string;
         };
         CreateRequest: {
             code?: string;
@@ -3474,6 +3636,45 @@ export interface components {
             kind?: "SHORTCODE" | "BRANDNAME";
             description?: string;
         };
+        ApiResponseListMailOutboxDto: {
+            success?: boolean;
+            data?: components["schemas"]["MailOutboxDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        MailOutboxDto: {
+            /** Format: int64 */
+            id?: number;
+            /** @enum {string} */
+            kind?: "CAMPAIGN_SEND_FAILED" | "CAMPAIGN_COMPLETED";
+            /** Format: int64 */
+            campaignId?: number;
+            /** Format: int64 */
+            workspaceId?: number;
+            recipients?: string[];
+            subject?: string;
+            body?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "SENT" | "FAILED" | "SKIPPED";
+            /** Format: int32 */
+            attempts?: number;
+            lastError?: string;
+            /** Format: int64 */
+            failedCount?: number;
+            /** Format: date-time */
+            periodFrom?: string;
+            /** Format: date-time */
+            periodTo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            nextAt?: string;
+            /** Format: date-time */
+            sentAt?: string;
+        };
         ApiResponseListGoalCategoryDto: {
             success?: boolean;
             data?: components["schemas"]["GoalCategoryDto"][];
@@ -3750,6 +3951,47 @@ export interface components {
             /** Format: int64 */
             conversions?: number;
             spent?: number;
+        };
+        ApiResponseNextSendDto: {
+            success?: boolean;
+            data?: components["schemas"]["NextSendDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        NextSendDto: {
+            /** @enum {string} */
+            state?: "UPCOMING" | "SENT_ALL" | "ENDED" | "EVENT_UNSUPPORTED" | "NO_SEGMENT" | "NO_SMS" | "DISPATCH_OFF";
+            dispatchMode?: string;
+            planned?: boolean;
+            /** Format: date-time */
+            at?: string;
+            paused?: boolean;
+            awaitingApproval?: boolean;
+            /** Format: int64 */
+            customers?: number;
+            /** Format: int64 */
+            messages?: number;
+            /** Format: int64 */
+            candidates?: number;
+            /** Format: int64 */
+            excluded?: number;
+            /** Format: int64 */
+            notWhitelisted?: number;
+            /** Format: int64 */
+            segmentMembers?: number;
+            /** Format: int64 */
+            controlOrUnassigned?: number;
+            /** Format: int64 */
+            remainingMessages?: number;
+            /** Format: date */
+            segmentSnapshotDay?: string;
+            /** Format: date */
+            latestSnapshotDay?: string;
+            /** Format: int64 */
+            latestDayCount?: number;
         };
         ApiResponseListCampaignRefDto: {
             success?: boolean;
@@ -4266,6 +4508,54 @@ export interface operations {
             };
         };
     };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMailSettingsDto"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMailSettingsDto"];
+                };
+            };
+        };
+    };
     update_3: {
         parameters: {
             query?: never;
@@ -4294,7 +4584,7 @@ export interface operations {
             };
         };
     };
-    get_2: {
+    get_3: {
         parameters: {
             query?: never;
             header?: {
@@ -4316,7 +4606,7 @@ export interface operations {
             };
         };
     };
-    save: {
+    save_1: {
         parameters: {
             query?: never;
             header?: {
@@ -4342,7 +4632,7 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    get_4: {
         parameters: {
             query?: never;
             header?: {
@@ -4418,7 +4708,7 @@ export interface operations {
             };
         };
     };
-    get_4: {
+    get_5: {
         parameters: {
             query?: never;
             header: {
@@ -4974,6 +5264,54 @@ export interface operations {
             };
         };
     };
+    testMail: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestMailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestResultDto"];
+                };
+            };
+        };
+    };
+    testConnection_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestResultDto"];
+                };
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: never;
@@ -5022,7 +5360,7 @@ export interface operations {
             };
         };
     };
-    testConnection_1: {
+    testConnection_2: {
         parameters: {
             query?: never;
             header?: {
@@ -6652,6 +6990,32 @@ export interface operations {
             };
         };
     };
+    outbox: {
+        parameters: {
+            query?: {
+                status?: "PENDING" | "SENT" | "FAILED" | "SKIPPED";
+                page?: number;
+                size?: number;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListMailOutboxDto"];
+                };
+            };
+        };
+    };
     available_2: {
         parameters: {
             query?: never;
@@ -6676,7 +7040,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_6: {
         parameters: {
             query?: never;
             header: {
@@ -7074,6 +7438,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCampaignReportDto"];
+                };
+            };
+        };
+    };
+    nextSend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseNextSendDto"];
                 };
             };
         };

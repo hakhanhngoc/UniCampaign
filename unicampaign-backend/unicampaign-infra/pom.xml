@@ -47,6 +47,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Email cảnh báo chiến dịch (V25): SmtpMailTransport dựng JavaMailSenderImpl theo cấu hình trong DB
+             (không đặt spring.mail.* nên Spring Boot không tự tạo bean gửi mail). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- Đồng bộ dữ liệu (chuyển từ BOC): lịch cron Quartz (RAM store) + driver các CSDL nguồn.
              Engine mở kết nối nguồn bằng DriverManager nên driver chỉ cần có lúc chạy. -->
         <dependency>

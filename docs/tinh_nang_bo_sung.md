@@ -107,6 +107,13 @@ Chưa làm trong đợt 1: mục 6, 7, 8, 9, 10, 11, 14, 17, 20, mục 15 (thao 
 
 **Figma:** cập nhật sau khi commit — popup duyệt (3 loại lịch, cả Phê duyệt nhanh ở Dashboard) và tab Đầu số / drawer đầu số của `/admin/sending`.
 
+### Yêu cầu bổ sung — 21/12/2026
+
+| # | Yêu cầu | Đã làm | Còn lại |
+|---|---|---|---|
+| 21/12-4 | Khi chạy chương trình bị lỗi hoặc hết thời gian khuyến mại thì gửi mail cho người tạo và người phê duyệt. Người dùng chốt: SUPER_ADMIN cấu hình máy chủ SMTP trên màn quản trị; "lỗi" = có tin gửi lỗi, gom theo khoảng (mặc định 1 giờ). | V25, contract §26. Tab "Email cảnh báo" ở `/admin/sending`: máy chủ SMTP (mật khẩu mã hoá), người gửi, link web, ngôn ngữ thư, bật / tắt từng loại cảnh báo, khoảng gom lỗi; kiểm tra kết nối, gửi thư thử, nhật ký thư (xem nội dung). Thư báo lỗi: mỗi chiến dịch tối đa một thư mỗi khoảng, nêu số tin lỗi và 5 nguyên nhân chính. Thư hết thời gian: một lần khi chiến dịch chuyển Hoàn thành. Người nhận = người tạo + người duyệt gần nhất, theo email tài khoản. Thư xếp hàng rồi gửi nền, lỗi thì thử lại 3 lần. **Khác SRS:** BR-23.4 ghi "không gửi email" — yêu cầu này thay câu đó cho hai loại thư trên. | PO: máy chủ SMTP của Unitel (địa chỉ, cổng, tài khoản)? Có gửi thêm cho người khác (OWNER workspace, danh sách cố định)? "Hết thời gian khuyến mại" hiện hiểu là chiến dịch hết `endAt`; có cần báo trước khi hết không? |
+| 21/12-6 | Kiểm tra tổng số khách hàng thoả điều kiện chiến dịch ở các thời điểm khác nhau. Người dùng chốt: hiển thị số khách hàng dự kiến của lần gửi tin tiếp theo. | Contract §27. Thẻ "Lần gửi tin tiếp theo" trên trang chi tiết chiến dịch: thời điểm dự kiến, số khách hàng và tin SMS dự kiến, phần bị trừ (nhóm đối chứng, chiến dịch loại trừ, ngoài whitelist), tự làm mới mỗi phút. Đã lập danh sách gửi thì đọc tin còn chờ; chưa lập thì ước tính từ tệp như bộ máy gửi tin. Tệp lọc theo thuộc tính có thêm số thoả điều kiện trên ngày dữ liệu mới nhất. | Chưa tính khung giờ không gửi / hạn mức / TPS của đầu số vào thời điểm. Lịch Theo chu kỳ vẫn chỉ một lần (P10), nên chưa có "các lần sau". |
+
 ### Mâu thuẫn cần chốt
 
 Chỗ SRS_UniCampaign khác quyết định đã có, khác code hiện tại, hoặc tự mâu thuẫn. Chưa sửa theo SRS ở các điểm này.

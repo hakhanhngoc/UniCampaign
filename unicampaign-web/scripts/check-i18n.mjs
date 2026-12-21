@@ -55,7 +55,7 @@ const DYNAMIC = {
   attrGroup: ['PROFILE', 'LOCATION', 'PACKAGE', 'USAGE', 'RECHARGE', 'BALANCE', 'DEVICE', 'SERVICE', 'EVENT'],
   // = mã BE thực ghi (QA DEV-009, CT §8) — giữ khớp ACTIONS / ENTITIES của AuditLogPage
   auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN'],
-  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'CHARGING_GATEWAY', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT'],
+  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'MAIL_SETTING', 'CHARGING_GATEWAY', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT'],
   auditStatus: ['SUCCESS', 'FAILED'],
   'sending.kind': ['SHORTCODE', 'BRANDNAME'],
   'sending.status': ['enabled', 'disabled'],
@@ -82,6 +82,11 @@ const DYNAMIC = {
   sync: ['on', 'off'],
   'charging.balType': ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '24', '28'],
   'sync.db': ['testOk', 'testFailed', 'testOkShort', 'testFailedShort'],
+  'mail.kind': ['CAMPAIGN_SEND_FAILED', 'CAMPAIGN_COMPLETED'],
+  'mail.status': ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],
+  'mail.securityOpt': ['STARTTLS', 'SSL', 'NONE'],
+  'campaign.nextSend.state': ['SENT_ALL', 'EVENT_UNSUPPORTED', 'NO_SEGMENT', 'NO_SMS', 'DISPATCH_OFF'],
+  'campaign.nextSend': ['planned', 'estimate', 'sourcePlanned', 'sourceEstimate'],
 }
 
 function walk(dir) {

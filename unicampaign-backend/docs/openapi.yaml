@@ -7,7 +7,7 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8096/api
+- url: http://localhost:8113/api
   description: Generated server url
 security:
 - bearerAuth: []
@@ -57,6 +57,8 @@ tags:
   description: Ảnh chụp thuê bao hằng ngày (nguồn tệp khách hàng Từ thuộc tính)
 - name: admin-workspace
   description: Quản trị workspace (SUPER_ADMIN)
+- name: mail-settings
+  description: "Email cảnh báo chiến dịch: máy chủ SMTP và nhật ký gửi"
 paths:
   /v1/workspaces/{id}:
     get:
@@ -380,6 +382,60 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNotificationSettingsDto"
+  /v1/settings/mail:
+    get:
+      tags:
+      - mail-settings
+      summary: Cấu hình máy chủ gửi email cảnh báo
+      description: configured = false khi chưa lưu lần nào.
+      operationId: get_2
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseMailSettingsDto"
+    put:
+      tags:
+      - mail-settings
+      summary: Lưu cấu hình máy chủ gửi email cảnh báo
+      description: Đổi máy chủ / cổng / bảo mật / tài khoản / mật khẩu → xoá kết quả
+        kiểm tra cũ. Tắt → thư còn chờ chuyển SKIPPED.
+      operationId: save
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MailSettingsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseMailSettingsDto"
   /v1/settings/goal-categories/{id}:
     put:
       tags:
@@ -422,7 +478,7 @@ paths:
       - charging-gateway
       summary: Cấu hình kết nối CGGW
       description: configured = false khi chưa lưu lần nào.
-      operationId: get_2
+      operationId: get_3
       parameters:
       - name: Accept-Language
         in: header
@@ -447,7 +503,7 @@ paths:
       description: password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi
         URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm
         tra cũ.
-      operationId: save
+      operationId: save_1
       parameters:
       - name: Accept-Language
         in: header
@@ -476,7 +532,7 @@ paths:
       tags:
       - price-quote
       summary: Chi tiết bảng giá
-      operationId: get_3
+      operationId: get_4
       parameters:
       - name: id
         in: path
@@ -569,7 +625,7 @@ paths:
       tags:
       - campaign
       summary: Chi tiết chiến dịch
-      operationId: get_4
+      operationId: get_5
       parameters:
       - name: id
         in: path
@@ -1317,6 +1373,62 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseTestResultDto"
+  /v1/settings/mail/test-mail:
+    post:
+      tags:
+      - mail-settings
+      summary: Gửi một thư thử tới địa chỉ nhập vào
+      description: Theo cấu hình đã lưu (không cần đang bật). Lỗi máy chủ mail vẫn
+        trả 200 với ok = false.
+      operationId: testMail
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestMailRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestResultDto"
+  /v1/settings/mail/test-connection:
+    post:
+      tags:
+      - mail-settings
+      summary: Kiểm tra kết nối SMTP theo cấu hình đã lưu
+      description: Kết nối và đăng nhập (nếu có tài khoản) rồi ngắt — không gửi thư.
+        Chưa cấu hình → 400.
+      operationId: testConnection_1
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestResultDto"
   /v1/settings/goal-categories:
     get:
       tags:
@@ -1376,7 +1488,7 @@ paths:
       - charging-gateway
       summary: Kiểm tra kết nối CGGW theo cấu hình đã lưu
       description: Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
-      operationId: testConnection_1
+      operationId: testConnection_2
       parameters:
       - name: Accept-Language
         in: header
@@ -3637,6 +3749,52 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListAvailableSenderDto"
+  /v1/settings/mail/outbox:
+    get:
+      tags:
+      - mail-settings
+      summary: Nhật ký email cảnh báo (mới nhất trước)
+      description: status trống = mọi trạng thái.
+      operationId: outbox
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - SENT
+          - FAILED
+          - SKIPPED
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListMailOutboxDto"
   /v1/settings/goal-categories/available:
     get:
       tags:
@@ -3672,7 +3830,7 @@ paths:
       tags:
       - segment
       summary: Chi tiết tệp
-      operationId: get_5
+      operationId: get_6
       parameters:
       - name: id
         in: path
@@ -4285,6 +4443,48 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCampaignReportDto"
+  /v1/campaigns/{id}/next-send:
+    get:
+      tags:
+      - campaign
+      summary: "Lần gửi tin tiếp theo: thời điểm và số khách hàng dự kiến"
+      description: "Tính như bộ máy gửi tin: đã lập danh sách gửi → đọc các tin cò\
+        n chờ của đợt sớm nhất; chưa lập → chia thành viên tệp vào nhóm theo phân\
+        \ bổ (nhóm đối chứng không nhận, Thử nghiệm lấy testLimit số đầu), bước SMS\
+        \ sớm nhất. Trừ số thuộc chiến dịch loại trừ đang chạy và — chế độ WHITELIST\
+        \ — số ngoài whitelist bắn thử. Tệp lọc theo thuộc tính: latestDayCount =\
+        \ số thoả điều kiện trên ngày dữ liệu mới nhất."
+      operationId: nextSend
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseNextSendDto"
   /v1/campaigns/exclusion-candidates:
     get:
       tags:
@@ -5513,6 +5713,112 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    MailSettingsRequest:
+      type: object
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+          format: int32
+        security:
+          type: string
+          enum:
+          - NONE
+          - STARTTLS
+          - SSL
+        username:
+          type: string
+        password:
+          type: string
+        clearPassword:
+          type: boolean
+        fromAddress:
+          type: string
+        fromName:
+          type: string
+        appUrl:
+          type: string
+        language:
+          type: string
+        timeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        alertFailure:
+          type: boolean
+        alertCompleted:
+          type: boolean
+        failureIntervalMinutes:
+          type: integer
+          format: int32
+    ApiResponseMailSettingsDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/MailSettingsDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    MailSettingsDto:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        host:
+          type: string
+        port:
+          type: integer
+          format: int32
+        security:
+          type: string
+          enum:
+          - NONE
+          - STARTTLS
+          - SSL
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+        fromAddress:
+          type: string
+        fromName:
+          type: string
+        appUrl:
+          type: string
+        language:
+          type: string
+        timeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        alertFailure:
+          type: boolean
+        alertCompleted:
+          type: boolean
+        failureIntervalMinutes:
+          type: integer
+          format: int32
+        lastTest:
+          $ref: "#/components/schemas/TestResultDto"
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     UpdateRequest:
       type: object
       properties:
@@ -6749,6 +7055,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    TestMailRequest:
+      type: object
+      properties:
+        to:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - to
     CreateRequest:
       type: object
       properties:
@@ -8077,6 +8392,82 @@ components:
           - BRANDNAME
         description:
           type: string
+    ApiResponseListMailOutboxDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MailOutboxDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    MailOutboxDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum:
+          - CAMPAIGN_SEND_FAILED
+          - CAMPAIGN_COMPLETED
+        campaignId:
+          type: integer
+          format: int64
+        workspaceId:
+          type: integer
+          format: int64
+        recipients:
+          type: array
+          items:
+            type: string
+        subject:
+          type: string
+        body:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - SENT
+          - FAILED
+          - SKIPPED
+        attempts:
+          type: integer
+          format: int32
+        lastError:
+          type: string
+        failedCount:
+          type: integer
+          format: int64
+        periodFrom:
+          type: string
+          format: date-time
+        periodTo:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        nextAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: string
+          format: date-time
     ApiResponseListGoalCategoryDto:
       type: object
       properties:
@@ -8647,6 +9038,82 @@ components:
           format: int64
         spent:
           type: number
+    ApiResponseNextSendDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/NextSendDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    NextSendDto:
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+          - UPCOMING
+          - SENT_ALL
+          - ENDED
+          - EVENT_UNSUPPORTED
+          - NO_SEGMENT
+          - NO_SMS
+          - DISPATCH_OFF
+        dispatchMode:
+          type: string
+        planned:
+          type: boolean
+        at:
+          type: string
+          format: date-time
+        paused:
+          type: boolean
+        awaitingApproval:
+          type: boolean
+        customers:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        candidates:
+          type: integer
+          format: int64
+        excluded:
+          type: integer
+          format: int64
+        notWhitelisted:
+          type: integer
+          format: int64
+        segmentMembers:
+          type: integer
+          format: int64
+        controlOrUnassigned:
+          type: integer
+          format: int64
+        remainingMessages:
+          type: integer
+          format: int64
+        segmentSnapshotDay:
+          type: string
+          format: date
+        latestSnapshotDay:
+          type: string
+          format: date
+        latestDayCount:
+          type: integer
+          format: int64
     ApiResponseListCampaignRefDto:
       type: object
       properties:

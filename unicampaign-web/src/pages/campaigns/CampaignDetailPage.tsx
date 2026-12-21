@@ -34,6 +34,7 @@ import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components
 import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
+import { NextSendCard } from './NextSendCard'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
@@ -425,6 +426,8 @@ export default function CampaignDetailPage() {
           {t('campaign.detail.pendingNote')}
         </div>
       )}
+      {/* Yêu cầu 21/12/2026, mục 6: số khách hàng dự kiến của lần gửi tiếp theo */}
+      <NextSendCard c={c} />
       <Tabs defaultValue={canReport ? 'report' : 'info'}>
         <TabsList variant="underline" className="mb-6">
           {canReport && (

@@ -779,6 +779,36 @@
       "goalConditions": "Goal conditions",
       "goalConditionsHint": "Customers who meet the conditions below within the attribution window count as having reached the goal (e.g. registered 10K6S since entering the campaign). The system checks this against subscriber data synced from OCS.",
       "goalNoCondition": "You have not added any condition yet, so the system cannot tell who reached the goal and “Stop messaging customers who reached the goal” will have no effect."
+    },
+    "nextSend": {
+      "title": "Next send",
+      "sourcePlanned": "From the send list: the messages still waiting in the earliest batch.",
+      "sourceEstimate": "Estimated from the current customer segment, split into groups as when sending starts.",
+      "planned": "From the send list",
+      "estimate": "Estimate",
+      "refresh": "Refresh",
+      "updated": "Updated {{at}}",
+      "when": "Expected time",
+      "whenPaused": "When the campaign is resumed",
+      "whenApproved": "As soon as it is approved",
+      "whenAfterApproval": "{{at}} — if approved before then",
+      "customers": "Customers expected to receive",
+      "messages": "Expected SMS",
+      "fromCandidates": "Out of {{n}} customers in the batch",
+      "remaining": "{{n}} messages waiting across all batches",
+      "segmentLine": "{{members}} subscribers in the segment considered",
+      "minusControl": "{{n}} receive nothing (control group or unallocated)",
+      "minusExcluded": "−{{n}} in excluded campaigns",
+      "minusWhitelist": "−{{n}} outside the test whitelist",
+      "latestDay": "The segment was built from {{built}} data. On the newest data ({{day}}), {{n}} subscribers match its conditions — segments don’t update with new data.",
+      "whitelistMode": "The system only sends to numbers in the test whitelist: other numbers receive nothing.",
+      "state": {
+        "SENT_ALL": "The whole send list has been sent — nothing is waiting.",
+        "EVENT_UNSUPPORTED": "The sending engine doesn’t support event campaigns yet.",
+        "NO_SEGMENT": "No customer segment selected.",
+        "NO_SMS": "The receiving groups have no SMS action — the engine only sends SMS for now.",
+        "DISPATCH_OFF": "The sending engine is off."
+      }
     }
   },
   "approval": {
@@ -1030,7 +1060,8 @@
     "SYNC_DEPENDENCY": "Sync dependency",
     "SYNC_TARGET_TABLE": "Sync target table",
     "SYNC_RUN": "Sync run history",
-    "SUBSCRIBER_SNAPSHOT": "Subscriber data"
+    "SUBSCRIBER_SNAPSHOT": "Subscriber data",
+    "MAIL_SETTING": "Email server"
   },
   "adminWs": {
     "desc": "Create a workspace per department and assign its owner.",
@@ -1091,7 +1122,8 @@
     "tabs": {
       "senders": "Sender numbers",
       "policy": "Default sending policy",
-      "charging": "Telecom services (CGGW)"
+      "charging": "Telecom services (CGGW)",
+      "mail": "Alert emails"
     },
     "searchPh": "Search code or description",
     "allKinds": "All types",
@@ -1826,7 +1858,9 @@
       "goalCategoryUpdate": "Update standard goal",
       "goalCategoryEnable": "Enable standard goal",
       "goalCategoryDisable": "Disable standard goal",
-      "subscriberImport": "Upload subscriber data"
+      "subscriberImport": "Upload subscriber data",
+      "mailSave": "Save email settings",
+      "mailTest": "Send test email"
     }
   },
   "validation": {
@@ -1889,5 +1923,71 @@
     "emptyTitle": "No subscriber data yet",
     "emptyDesc": "Attribute-based audiences count 0 until data exists. Create a sync process into lads_subscriber_snapshot or upload a file.",
     "createSync": "Create a sync process"
+  },
+  "mail": {
+    "title": "Campaign alert emails",
+    "desc": "SMTP server that emails a campaign’s creator and approver when messages fail or when the campaign’s run time ends.",
+    "server": "SMTP server",
+    "host": "Host",
+    "port": "Port",
+    "security": "Security",
+    "securityOpt": {
+      "STARTTLS": "STARTTLS (port 587)",
+      "SSL": "SSL/TLS (port 465)",
+      "NONE": "Unencrypted (port 25)"
+    },
+    "username": "Username",
+    "usernameHint": "Leave empty if the server needs no login.",
+    "password": "Password",
+    "passwordKeep": "Leave empty to keep the saved password.",
+    "timeoutHint": "For connecting, reading and sending. 1–120 seconds, default 10.",
+    "content": "Sender and content",
+    "fromAddress": "From address",
+    "fromName": "From name",
+    "appUrl": "UniCampaign web address",
+    "appUrlHint": "Used for the “View campaign” link in emails. Empty = no link.",
+    "language": "Email language",
+    "alerts": "When to email",
+    "alertFailure": "Messages failed",
+    "alertFailureHint": "Groups each campaign’s failures into one email: how many failed and the main reasons.",
+    "interval": "At most one email per campaign every (minutes)",
+    "intervalHint": "5–1440 minutes, default 60.",
+    "alertCompleted": "Campaign run time ended",
+    "alertCompletedHint": "One email when the campaign becomes Completed, with sent, failed and not-sent counts.",
+    "recipientsNote": "Recipients: the campaign’s creator and approver, at the email on their account. Locked accounts and accounts without an email get nothing.",
+    "enabled": "Send alert emails",
+    "enabledHint": "Off = no email is sent and queued ones become Skipped. Test connection and test email still work while off.",
+    "testDesc": "Test connection: connects and logs in with the saved settings, sends nothing. Send test email: sends one real email to the address you enter.",
+    "testHintNotConfigured": "Save the settings before testing.",
+    "testHintDirty": "Save your changes first — tests use the saved settings.",
+    "sendTest": "Send test email",
+    "sendTestTitle": "Send test email",
+    "sendTestDesc": "Sends one real email with the saved settings.",
+    "sendTestSubmit": "Send",
+    "to": "To",
+    "toInvalid": "Invalid email.",
+    "testSent": "Test email sent to {{to}}",
+    "outbox": "Alert email log",
+    "outboxDesc": "Queued and sent emails, newest first. Click a row to read the email.",
+    "outboxEmpty": "No emails yet.",
+    "col": {
+      "createdAt": "Time",
+      "kind": "Type",
+      "subject": "Subject / recipients"
+    },
+    "kind": {
+      "CAMPAIGN_SEND_FAILED": "Messages failed",
+      "CAMPAIGN_COMPLETED": "Run time ended"
+    },
+    "status": {
+      "PENDING": "Queued",
+      "SENT": "Sent",
+      "FAILED": "Failed",
+      "SKIPPED": "Skipped"
+    },
+    "noRecipients": "No recipients",
+    "retryAt": "Failed {{n}} time(s) · retry at {{at}}",
+    "toLine": "To: {{to}}",
+    "failedCount": "{{n}} failed messages"
   }
 }

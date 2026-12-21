@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -211,6 +213,154 @@ public class CampaignSendStore {
                     m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3)});
                 }, workspaceId, Times.toOffset(from), Times.toOffset(to));
         return m;
+    }
+
+    // ── Tin gửi lỗi cho email cảnh báo (V25) ─────────────────────────────────────────────────────────────────────
+
+    /** Một nguyên nhân lỗi và số tin gặp phải. */
+    public record FailureReason(String detail, long count) {
+    }
+
+    /** Chiến dịch có tin FAILED được ghi trong (from, to]. */
+    public List<Long> campaignsWithFailures(Instant from, Instant to) {
+        return jdbc.queryForList("SELECT DISTINCT campaign_id FROM lads_campaign_send WHERE status = 'FAILED' "
+                + "AND updated_at > ? AND updated_at <= ? ORDER BY campaign_id", Long.class, Times.toOffset(from),
+                Times.toOffset(to));
+    }
+
+    /** Số tin FAILED của chiến dịch được ghi trong (from, to]. */
+    public long failedBetween(long campaignId, Instant from, Instant to) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_campaign_send WHERE campaign_id = ? AND status = 'FAILED' "
+                + "AND updated_at > ? AND updated_at <= ?", Long.class, campaignId, Times.toOffset(from), Times.toOffset(to));
+        return n == null ? 0 : n;
+    }
+
+    /** Lúc ghi tin FAILED sớm nhất của chiến dịch trong (from, to]; null = không có. */
+    public Instant firstFailedAt(long campaignId, Instant from, Instant to) {
+        java.sql.Timestamp t = jdbc.queryForObject("SELECT MIN(updated_at) FROM lads_campaign_send WHERE campaign_id = ? "
+                + "AND status = 'FAILED' AND updated_at > ? AND updated_at <= ?", java.sql.Timestamp.class, campaignId,
+                Times.toOffset(from), Times.toOffset(to));
+        return t == null ? null : t.toInstant();
+    }
+
+    /** Các nguyên nhân lỗi nhiều nhất của chiến dịch trong (from, to] — theo nội dung chi tiết (hoặc mã kết quả). */
+    public List<FailureReason> topFailureReasons(long campaignId, Instant from, Instant to, int limit) {
+        return jdbc.query("SELECT COALESCE(detail, result_code, '?') AS reason, COUNT(*) AS n FROM lads_campaign_send "
+                        + "WHERE campaign_id = ? AND status = 'FAILED' AND updated_at > ? AND updated_at <= ? "
+                        + "GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?",
+                (rs, i) -> new FailureReason(rs.getString(1), rs.getLong(2)),
+                campaignId, Times.toOffset(from), Times.toOffset(to), limit);
+    }
+
+    // ── Lần gửi tiếp theo (yêu cầu 21/12/2026 mục 6) ─────────────────────────────────────────────────────────────
+
+    /**
+     * Đếm một tập thuê bao sẽ nhận tin: {@code customers} = tổng; {@code whitelisted} = số có trong
+     * whitelist bắn thử đang bật; {@code excluded} = số thuộc tệp của chiến dịch loại trừ còn RUNNING; {@code
+     * eligibleWhitelist} / {@code eligibleAll} = số sẽ thật sự được gửi ở chế độ WHITELIST / ALL (đã trừ loại trừ).
+     * Đếm theo thuê bao (không theo tin).
+     */
+    public record Audience(long customers, long whitelisted, long excluded, long eligibleWhitelist, long eligibleAll) {
+        public static final Audience ZERO = new Audience(0, 0, 0, 0, 0);
+
+        public Audience plus(Audience o) {
+            return new Audience(customers + o.customers, whitelisted + o.whitelisted, excluded + o.excluded,
+                    eligibleWhitelist + o.eligibleWhitelist, eligibleAll + o.eligibleAll);
+        }
+    }
+
+    /** Đã lập danh sách gửi ({@code SEND_PLANNED_AT} có giá trị). */
+    public boolean isPlanned(long campaignId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT send_planned_at IS NOT NULL FROM lads_campaign WHERE id = ?",
+                Boolean.class, campaignId));
+    }
+
+    /** Hạn sớm nhất của các tin còn chờ (PENDING / SENDING); null = không còn tin nào. */
+    public Instant nextDue(long campaignId) {
+        java.sql.Timestamp t = jdbc.queryForObject("SELECT MIN(due_at) FROM lads_campaign_send WHERE campaign_id = ? "
+                + "AND status IN ('PENDING', 'SENDING')", java.sql.Timestamp.class, campaignId);
+        return t == null ? null : t.toInstant();
+    }
+
+    /** Số tin còn chờ có hạn trước {@code before} (cùng đợt gửi). */
+    public long pendingBefore(long campaignId, Instant before) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_campaign_send WHERE campaign_id = ? "
+                + "AND status IN ('PENDING', 'SENDING') AND due_at < ?", Long.class, campaignId, Times.toOffset(before));
+        return n == null ? 0 : n;
+    }
+
+    /** Thuê bao của các tin còn chờ có hạn trước {@code before}, theo {@link Audience}. */
+    public Audience pendingAudience(long campaignId, Instant before, List<Long> excludeCampaignIds) {
+        List<Object> args = new ArrayList<>(ids(excludeCampaignIds));   // biểu thức loại trừ đứng trước FROM của f
+        args.add(campaignId);
+        args.add(Times.toOffset(before));
+        return jdbc.queryForObject("WITH f AS (SELECT s.isdn, " + WHITELISTED + " AS wl, "
+                        + excludedExpr(excludeCampaignIds) + " AS ex "
+                        + "FROM (SELECT DISTINCT isdn FROM lads_campaign_send WHERE campaign_id = ? "
+                        + "AND status IN ('PENDING', 'SENDING') AND due_at < ?) s) " + AUDIENCE_SELECT,
+                (rs, i) -> audience(rs, 1), args.toArray());
+    }
+
+    /**
+     * Chia thành viên tệp vào các nhóm y như lúc lập danh sách gửi ({@link #plan}): tối đa {@code limit} số đầu theo
+     * ISDN, xếp theo md5(isdn:campaignId), nhóm {@code i} nhận đoạn phần trăm [{@code bounds[i-1]}, {@code bounds[i]})
+     * ({@code bounds} là mốc trên cộng dồn, không giảm, ≤ 100). Trả về {@link Audience} của từng nhóm.
+     */
+    public Audience[] segmentSplit(long campaignId, long segmentId, Long limit, int[] bounds, List<Long> excludeCampaignIds) {
+        Audience[] out = new Audience[bounds.length];
+        Arrays.fill(out, Audience.ZERO);
+        if (bounds.length == 0) {
+            return out;
+        }
+        // mốc là số nguyên đã kẹp 0..100 nên ghép thẳng vào câu SQL
+        StringBuilder bucket = new StringBuilder("CASE");
+        for (int i = 0; i < bounds.length; i++) {
+            int b = Math.max(0, Math.min(100, bounds[i]));
+            bucket.append(" WHEN r.rn * 100 < r.n * ").append(b).append(" THEN ").append(i);
+        }
+        bucket.append(" ELSE -1 END");
+        List<Object> args = new ArrayList<>();
+        args.add(segmentId);
+        args.add(limit == null ? Long.MAX_VALUE : limit);
+        args.add(campaignId);
+        args.addAll(ids(excludeCampaignIds));
+        jdbc.query("WITH m AS (SELECT isdn FROM lads_segment_member WHERE segment_id = ? ORDER BY isdn LIMIT ?), "
+                        + "r AS (SELECT isdn, row_number() OVER (ORDER BY md5(isdn || ':' || CAST(? AS TEXT))) - 1 AS rn, "
+                        + "count(*) OVER () AS n FROM m), "
+                        + "b AS (SELECT r.isdn, " + bucket + " AS g FROM r), "
+                        + "f AS (SELECT b.g, b.isdn, " + WHITELISTED.replace("s.isdn", "b.isdn") + " AS wl, "
+                        + excludedExpr(excludeCampaignIds).replace("s.isdn", "b.isdn") + " AS ex FROM b WHERE b.g >= 0) "
+                        + AUDIENCE_SELECT.replace("FROM f", "FROM f GROUP BY g").replace("SELECT ", "SELECT g, "),
+                rs -> {
+                    int g = rs.getInt(1);
+                    if (g >= 0 && g < out.length) {
+                        out[g] = audience(rs, 2);
+                    }
+                }, args.toArray());
+        return out;
+    }
+
+    private static final String WHITELISTED = "EXISTS (SELECT 1 FROM lads_test_whitelist w WHERE w.enabled AND w.isdn = s.isdn)";
+    private static final String AUDIENCE_SELECT = "SELECT COUNT(*), COUNT(*) FILTER (WHERE wl), COUNT(*) FILTER (WHERE ex), "
+            + "COUNT(*) FILTER (WHERE wl AND NOT ex), COUNT(*) FILTER (WHERE NOT ex) FROM f";
+
+    /** "Thuộc tệp của chiến dịch loại trừ đang RUNNING" cho cột {@code s.isdn}; tham số = {@link #ids}. */
+    private static String excludedExpr(List<Long> excludeCampaignIds) {
+        List<Long> ids = ids(excludeCampaignIds);
+        if (ids.isEmpty()) {
+            return "FALSE";
+        }
+        return "EXISTS (SELECT 1 FROM lads_campaign c JOIN lads_segment_member x ON x.segment_id = c.segment_id "
+                + "AND x.isdn = s.isdn WHERE c.status = 'RUNNING' AND c.id IN ("
+                + ids.stream().map(id -> "?").collect(Collectors.joining(",")) + "))";
+    }
+
+    private static List<Long> ids(List<Long> excludeCampaignIds) {
+        return excludeCampaignIds == null ? List.of() : excludeCampaignIds.stream().filter(java.util.Objects::nonNull).toList();
+    }
+
+    private static Audience audience(java.sql.ResultSet rs, int col) throws java.sql.SQLException {
+        return new Audience(rs.getLong(col), rs.getLong(col + 1), rs.getLong(col + 2), rs.getLong(col + 3), rs.getLong(col + 4));
     }
 
     private static String cut(String s, int max) {

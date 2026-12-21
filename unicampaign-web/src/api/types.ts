@@ -1061,3 +1061,116 @@ export interface SubscriberImportResult {
   /** Ngày cũ bị xoá do quá số ngày giữ lại */
   pruned: string[]
 }
+
+// ───── Email cảnh báo chiến dịch (V25) ─────
+export type MailSecurity = 'NONE' | 'STARTTLS' | 'SSL'
+export const MAIL_SECURITIES: MailSecurity[] = ['STARTTLS', 'SSL', 'NONE']
+export type MailLanguage = 'VI' | 'EN' | 'LO'
+export type MailKind = 'CAMPAIGN_SEND_FAILED' | 'CAMPAIGN_COMPLETED'
+export type MailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
+export const MAIL_STATUSES: MailStatus[] = ['PENDING', 'SENT', 'FAILED', 'SKIPPED']
+/** GET /settings/mail — configured = false: chưa lưu lần nào (các trường là mặc định). Mật khẩu không bao giờ trả về. */
+export interface MailSettings {
+  configured: boolean
+  host: string | null
+  port: number | null
+  security: MailSecurity
+  /** null = máy chủ không yêu cầu đăng nhập */
+  username: string | null
+  hasPassword: boolean
+  fromAddress: string | null
+  fromName: string | null
+  /** Địa chỉ web UniCampaign dùng cho link trong thư */
+  appUrl: string | null
+  language: MailLanguage
+  timeoutSeconds: number
+  /** Tắt = không gửi thư nào (thư đang chờ chuyển SKIPPED) */
+  enabled: boolean
+  /** Thư báo tin gửi lỗi (gom theo khoảng failureIntervalMinutes) */
+  alertFailure: boolean
+  /** Thư báo chiến dịch hết thời gian chạy */
+  alertCompleted: boolean
+  failureIntervalMinutes: number
+  lastTest: ConnectionTestResult | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** PUT /settings/mail — password rỗng = giữ mật khẩu đã lưu; số null = mặc định */
+export interface MailSettingsInput {
+  host: string
+  port: number | null
+  security: MailSecurity
+  username: string
+  password: string
+  clearPassword: boolean
+  fromAddress: string
+  fromName: string
+  appUrl: string
+  language: MailLanguage
+  timeoutSeconds: number | null
+  enabled: boolean
+  alertFailure: boolean
+  alertCompleted: boolean
+  failureIntervalMinutes: number | null
+}
+/** GET /settings/mail/outbox — một thư đã xếp / gửi */
+export interface MailOutboxItem {
+  id: number
+  kind: MailKind
+  campaignId: number | null
+  workspaceId: number | null
+  recipients: string[]
+  subject: string
+  body: string
+  status: MailStatus
+  attempts: number
+  /** "MÃ: chi tiết" của lần gửi lỗi gần nhất, hoặc lý do bỏ qua */
+  lastError: string | null
+  /** Thư báo lỗi: số tin lỗi trong khoảng periodFrom–periodTo */
+  failedCount: number | null
+  periodFrom: string | null
+  periodTo: string | null
+  createdAt: string
+  /** Lần gửi (lại) kế tiếp khi còn PENDING */
+  nextAt: string | null
+  sentAt: string | null
+}
+export interface MailOutboxQuery {
+  status?: MailStatus | ''
+  page?: number
+  size?: number
+}
+
+// ───── Lần gửi tin tiếp theo của chiến dịch (yêu cầu 21/12/2026, mục 6) ─────
+export type NextSendState = 'UPCOMING' | 'SENT_ALL' | 'ENDED' | 'EVENT_UNSUPPORTED' | 'NO_SEGMENT' | 'NO_SMS' | 'DISPATCH_OFF'
+/** GET /campaigns/{id}/next-send */
+export interface CampaignNextSend {
+  state: NextSendState
+  /** WHITELIST | ALL | OFF (UNICAMPAIGN_DISPATCH_MODE) */
+  dispatchMode: 'WHITELIST' | 'ALL' | 'OFF'
+  /** true = đã lập danh sách gửi (đọc các tin còn chờ); false = ước tính từ tệp khách hàng */
+  planned: boolean
+  /** Thời điểm dự kiến; null = gửi ngay khi được duyệt */
+  at: string | null
+  paused: boolean
+  awaitingApproval: boolean
+  /** Số khách hàng sẽ nhận tin ở lần gửi tiếp theo */
+  customers: number
+  messages: number
+  /** Khách hàng thuộc các nhóm nhận tin (trước khi trừ loại trừ / whitelist) */
+  candidates: number
+  /** Trừ vì thuộc chiến dịch loại trừ đang chạy */
+  excluded: number
+  /** Trừ vì ngoài whitelist bắn thử (chế độ WHITELIST) */
+  notWhitelisted: number
+  segmentMembers: number
+  /** Nhóm đối chứng hoặc ngoài phân bổ / ngoài testLimit */
+  controlOrUnassigned: number
+  /** Tổng tin còn chờ gửi (mọi đợt), chỉ khi planned */
+  remainingMessages: number
+  /** yyyy-MM-dd — ngày dữ liệu tệp lọc theo thuộc tính đã dựng */
+  segmentSnapshotDay: string | null
+  latestSnapshotDay: string | null
+  /** Số thuê bao thoả điều kiện tệp trên ngày dữ liệu mới nhất (khi mới hơn ngày đã dựng) */
+  latestDayCount: number | null
+}

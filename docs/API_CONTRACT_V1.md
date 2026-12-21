@@ -781,3 +781,71 @@ Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động l
 - chưa xử lý: Email / WhatsApp / USSD, quà viễn thông qua CGGW, chiến dịch theo sự kiện, điều kiện gửi theo hành trình (§14), mục tiêu và dừng khi đạt mục tiêu, chi phí thực tế và ngân sách, báo nhận (DLR);
 - TPS mặc định, cách xử lý mã `sendMTResult` khác 0 và lỗi hết thời gian chờ.
 
+## 26. Email cảnh báo chiến dịch (BE có từ 2026-12-21 — migration V25)
+
+Yêu cầu 21/12/2026, mục 4: khi chiến dịch có tin gửi lỗi hoặc hết thời gian chạy thì gửi email cho người tạo và người phê duyệt. Mục này **thay** câu "không gửi email" của SRS BR-23.4; thông báo trong ứng dụng (§18) giữ nguyên.
+
+Một máy chủ SMTP cho cả hệ thống, bảng `LADS_MAIL_SETTING` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình, không gửi thư). Thư được xếp vào `LADS_MAIL_OUTBOX` rồi job nền (mỗi phút, luồng riêng) gửi đi, nên lỗi máy chủ mail không làm hỏng thao tác chiến dịch.
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/mail` | SUPER_ADMIN | `MailSettingsDto`; `configured = false` khi chưa lưu lần nào (các trường còn lại là mặc định: cổng 587, STARTTLS, tên gửi "UniCampaign", VI, 10 giây, hai loại cảnh báo bật, 60 phút) |
+| PUT `/settings/mail` | SUPER_ADMIN | `MailSettingsRequest` → `MailSettingsDto`; audit `UPDATE` / `MAIL_SETTING` |
+| POST `/settings/mail/test-connection` | SUPER_ADMIN | kết nối + đăng nhập theo cấu hình **đã lưu**, không gửi thư → `TestResultDto` (như §11), lưu vào `lastTest`; chưa cấu hình → 400 `VALIDATION_ERROR` field `host` (`mailNotConfigured`); audit `TEST` |
+| POST `/settings/mail/test-mail` | SUPER_ADMIN | `{ to }` → gửi **một thư thật** theo cấu hình đã lưu (không cần đang bật) → `TestResultDto`, không lưu; lỗi máy chủ mail vẫn 200 với `ok = false`; audit `TEST_SEND` |
+| GET `/settings/mail/outbox?status&page&size` | SUPER_ADMIN | nhật ký thư, mới nhất trước, `metaData` phân trang; `status` trống = mọi trạng thái |
+
+```ts
+MailSettingsDto = { configured: boolean; host; port; security: 'NONE' | 'STARTTLS' | 'SSL'; username /* null = không đăng nhập */;
+                    hasPassword: boolean /* không bao giờ trả mật khẩu */; fromAddress; fromName; appUrl; language: 'VI' | 'EN' | 'LO';
+                    timeoutSeconds; enabled: boolean; alertFailure: boolean; alertCompleted: boolean; failureIntervalMinutes;
+                    lastTest: TestResultDto | null; updatedAt; updatedBy }
+MailSettingsRequest = { host; port; security; username /* trống = không đăng nhập, xoá mật khẩu đã lưu */;
+                        password /* rỗng = giữ; bắt buộc khi có username mà chưa lưu mật khẩu */; clearPassword: boolean;
+                        fromAddress; fromName; appUrl /* rỗng = thư không có link */; language /* null = VI */;
+                        timeoutSeconds /* null = 10 */; enabled: boolean; alertFailure: boolean; alertCompleted: boolean;
+                        failureIntervalMinutes /* null = 60 */ }
+MailOutboxDto = { id; kind: 'CAMPAIGN_SEND_FAILED' | 'CAMPAIGN_COMPLETED'; campaignId; workspaceId; recipients: string[]; subject; body;
+                  status: 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; attempts; lastError /* "MÃ: chi tiết" hoặc lý do bỏ qua */;
+                  failedCount /* thư báo lỗi */; periodFrom; periodTo; createdAt; nextAt; sentAt }
+```
+
+Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `host` bắt buộc, chỉ chữ / số / `.` `_` `-` `:` `[` `]`, ≤ 255; `port` bắt buộc 1–65535; `username` ≤ 255, mật khẩu ≤ 256 (không trim), không ký tự điều khiển; `fromAddress` bắt buộc, email hợp lệ ≤ 255 (key `email`); `fromName` ≤ 100; `appUrl` http/https ≤ 500 (bỏ `/` ở cuối); `language` VI / EN / LO; `timeoutSeconds` 1–120; `failureIntervalMinutes` 5–1440. Đổi máy chủ / cổng / bảo mật / tài khoản / mật khẩu → xoá `lastTest`. Tắt (`enabled` true → false) → thư `PENDING` thành `SKIPPED`.
+
+Mật khẩu mã hoá bằng `SecretCipher` (như mật khẩu gateway, §11). SSL = SMTPS (thường cổng 465); STARTTLS bắt buộc nâng cấp TLS (thường 587); NONE = không mã hoá (thường 25). `timeoutSeconds` áp cho kết nối, đọc và ghi. Mã kết quả: `OK`, `AUTH_FAILED`, `TIMEOUT`, `REFUSED`, `UNKNOWN_HOST`, `PROTOCOL_ERROR` (lỗi TLS), `REJECTED` (máy chủ từ chối người nhận / thư, mã 4xx–5xx), `ERROR`.
+
+**Khi nào xếp thư** (chỉ khi đã cấu hình, `enabled` và loại cảnh báo tương ứng bật):
+- `CAMPAIGN_SEND_FAILED` — mỗi phút, mỗi chiến dịch có tin `FAILED` (§23) mới trong 24 giờ qua, và đã qua `failureIntervalMinutes` kể từ thư báo lỗi trước của chiến dịch đó: một thư gom các tin lỗi từ cuối khoảng của thư trước (lần đầu: từ tin lỗi đầu tiên) tới lúc xếp — số tin lỗi, tối đa 5 nguyên nhân nhiều nhất, tổng đã gửi / lỗi / không gửi / còn chờ của chiến dịch.
+- `CAMPAIGN_COMPLETED` — khi chiến dịch chuyển sang Hoàn thành do hết thời gian chạy (job vòng đời, hoặc tiếp tục khi đã quá `endAt`), một lần mỗi chiến dịch, kèm tổng kết gửi tin.
+
+**Người nhận**: người tạo chiến dịch và người phê duyệt gần nhất (mục `APPROVE` cuối của lịch sử), lấy `email` trong tài khoản; bỏ tài khoản không ACTIVE hoặc không có email hợp lệ, bỏ trùng. Không còn ai → thư `SKIPPED` với lý do. Ngôn ngữ thư theo `language` (`mail.*` trong `messages*.properties`); thời gian ghi giờ Lào. Link "Xem chiến dịch" = `appUrl + /campaigns/{id}`.
+
+**Gửi**: lỗi → thử lại sau 5 rồi 10 phút; hết 3 lần → `FAILED`. Mỗi thư gửi một lần cho cả danh sách người nhận.
+
+Mã lỗi mới: không (key `error.validation.email` / `mailNotConfigured`). Audit mới: entity `MAIL_SETTING`.
+
+## 27. Lần gửi tin tiếp theo của chiến dịch (BE có từ 2026-12-21 — không đổi bảng)
+
+Yêu cầu 21/12/2026, mục 6: xem số khách hàng thoả điều kiện chiến dịch sẽ nhận tin ở lần gửi tiếp theo, và lúc nào. FE hiện thẻ "Lần gửi tin tiếp theo" trên đầu trang chi tiết chiến dịch (ẩn khi đã kết thúc), tự làm mới mỗi phút.
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/campaigns/{id}/next-send` | CAMPAIGN_VIEW + workspace header | `NextSendDto` |
+
+```ts
+NextSendDto = { state: 'UPCOMING' | 'SENT_ALL' | 'ENDED' | 'EVENT_UNSUPPORTED' | 'NO_SEGMENT' | 'NO_SMS' | 'DISPATCH_OFF';
+                dispatchMode: 'WHITELIST' | 'ALL' | 'OFF'; planned: boolean; at /* null = ngay khi được duyệt */;
+                paused: boolean; awaitingApproval: boolean;
+                customers; messages;            // dự kiến nhận / gửi ở đợt tiếp theo
+                candidates; excluded; notWhitelisted;   // khách hàng của đợt trước khi trừ, và phần bị trừ
+                segmentMembers; controlOrUnassigned;    // chỉ khi planned = false
+                remainingMessages;                      // chỉ khi planned = true: tin còn chờ ở mọi đợt
+                segmentSnapshotDay; latestSnapshotDay; latestDayCount /* yyyy-MM-dd; tệp lọc theo thuộc tính */ }
+```
+
+Tính đúng như bộ máy gửi tin (§23):
+- **Đã lập danh sách gửi** (`planned = true`): đợt tiếp theo = các tin `PENDING` có hạn trong 1 phút kể từ hạn sớm nhất; `at` = hạn đó (đã quá thì là bây giờ). Hết tin chờ → `SENT_ALL`.
+- **Chưa lập** (chờ duyệt, chờ tới giờ chạy): chia thành viên tệp vào nhóm như lúc lập (`md5(isdn:campaignId)`, Thử nghiệm lấy `testLimit` số đầu, nhóm đối chứng không nhận), lấy bước SMS sớm nhất của các nhóm. `at` = bây giờ (đang chạy / tạm dừng) hoặc `startAt` + `delayMinutes` của bước đó, dời qua khung giờ không gửi của chiến dịch; chờ duyệt mà `startAt` đã qua → `null`.
+- Cả hai trừ số thuộc tệp của chiến dịch loại trừ còn `RUNNING` (`excluded`) và — chế độ `WHITELIST` — số ngoài whitelist bắn thử (`notWhitelisted`). `messages` = số tin của các khách hàng còn lại.
+- Tệp lọc theo thuộc tính (QUERY) dựng từ ngày dữ liệu cũ hơn ngày mới nhất: `latestDayCount` = số thuê bao thoả điều kiện tệp trên ngày mới nhất (tệp không tự dựng lại).
+- Không tính: khung giờ không gửi / hạn mức ngày / TPS của đầu số, nên `at` là sớm nhất có thể.

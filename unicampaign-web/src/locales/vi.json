@@ -777,6 +777,36 @@
       "goalConditions": "Điều kiện đạt mục tiêu",
       "goalConditionsHint": "Khách hàng thoả các điều kiện dưới đây trong thời gian ghi nhận sẽ được tính là đạt mục tiêu (vd. đăng ký gói 10K6S kể từ khi vào chiến dịch). Hệ thống kiểm tra trên dữ liệu thuê bao đồng bộ từ OCS.",
       "goalNoCondition": "Bạn chưa thêm điều kiện nào, nên hệ thống chưa thể tự biết ai đạt mục tiêu và tuỳ chọn “Ngừng gửi cho khách hàng đã đạt mục tiêu” sẽ chưa có tác dụng."
+    },
+    "nextSend": {
+      "title": "Lần gửi tin tiếp theo",
+      "sourcePlanned": "Theo danh sách gửi đã lập: các tin còn chờ của đợt sớm nhất.",
+      "sourceEstimate": "Ước tính từ tệp khách hàng hiện tại, chia nhóm như khi chiến dịch bắt đầu gửi.",
+      "planned": "Theo danh sách gửi",
+      "estimate": "Ước tính",
+      "refresh": "Làm mới",
+      "updated": "Cập nhật {{at}}",
+      "when": "Thời điểm dự kiến",
+      "whenPaused": "Khi chiến dịch được tiếp tục",
+      "whenApproved": "Ngay khi được duyệt",
+      "whenAfterApproval": "{{at}} — nếu được duyệt trước lúc đó",
+      "customers": "Khách hàng dự kiến nhận tin",
+      "messages": "Tin SMS dự kiến",
+      "fromCandidates": "Trên {{n}} khách hàng của đợt",
+      "remaining": "Còn {{n}} tin chờ gửi ở mọi đợt",
+      "segmentLine": "Xét {{members}} thuê bao của tệp",
+      "minusControl": "{{n}} không nhận tin (nhóm đối chứng hoặc ngoài phân bổ)",
+      "minusExcluded": "−{{n}} thuộc chiến dịch loại trừ",
+      "minusWhitelist": "−{{n}} ngoài whitelist bắn thử",
+      "latestDay": "Tệp dựng từ dữ liệu ngày {{built}}. Trên dữ liệu mới nhất ngày {{day}} có {{n}} thuê bao thoả điều kiện tệp — tệp không tự cập nhật theo dữ liệu mới.",
+      "whitelistMode": "Hệ thống đang chỉ gửi tới số trong whitelist bắn thử: các số khác không nhận tin.",
+      "state": {
+        "SENT_ALL": "Đã gửi hết danh sách — không còn tin nào chờ gửi.",
+        "EVENT_UNSUPPORTED": "Bộ máy gửi tin chưa hỗ trợ chiến dịch theo sự kiện.",
+        "NO_SEGMENT": "Chưa chọn tệp khách hàng.",
+        "NO_SMS": "Nhóm nhận tin không có hành động SMS — bộ máy hiện chỉ gửi SMS.",
+        "DISPATCH_OFF": "Bộ máy gửi tin đang tắt."
+      }
     }
   },
   "approval": {
@@ -1026,7 +1056,8 @@
     "SYNC_DEPENDENCY": "Phụ thuộc đồng bộ",
     "SYNC_TARGET_TABLE": "Bảng đích đồng bộ",
     "SYNC_RUN": "Lịch sử đồng bộ",
-    "SUBSCRIBER_SNAPSHOT": "Dữ liệu thuê bao"
+    "SUBSCRIBER_SNAPSHOT": "Dữ liệu thuê bao",
+    "MAIL_SETTING": "Máy chủ email"
   },
   "adminWs": {
     "desc": "Tạo workspace cho từng phòng ban và gán chủ sở hữu.",
@@ -1087,7 +1118,8 @@
     "tabs": {
       "senders": "Đầu số",
       "policy": "Chính sách gửi chung",
-      "charging": "Dịch vụ viễn thông (CGGW)"
+      "charging": "Dịch vụ viễn thông (CGGW)",
+      "mail": "Email cảnh báo"
     },
     "searchPh": "Tìm mã hoặc mô tả đầu số",
     "allKinds": "Tất cả loại",
@@ -1820,7 +1852,9 @@
       "goalCategoryUpdate": "Cập nhật mục tiêu chuẩn",
       "goalCategoryEnable": "Bật mục tiêu chuẩn",
       "goalCategoryDisable": "Tắt mục tiêu chuẩn",
-      "subscriberImport": "Tải dữ liệu thuê bao"
+      "subscriberImport": "Tải dữ liệu thuê bao",
+      "mailSave": "Lưu cấu hình email",
+      "mailTest": "Gửi thư thử"
     }
   },
   "validation": {
@@ -1883,5 +1917,71 @@
     "emptyTitle": "Chưa có dữ liệu thuê bao",
     "emptyDesc": "Tệp khách hàng Từ thuộc tính sẽ ra 0 cho tới khi có dữ liệu. Tạo tiến trình đồng bộ vào bảng lads_subscriber_snapshot hoặc tải file lên.",
     "createSync": "Tạo tiến trình đồng bộ"
+  },
+  "mail": {
+    "title": "Email cảnh báo chiến dịch",
+    "desc": "Máy chủ SMTP gửi thư cho người tạo và người duyệt chiến dịch khi có tin gửi lỗi hoặc khi chiến dịch hết thời gian chạy.",
+    "server": "Máy chủ SMTP",
+    "host": "Máy chủ",
+    "port": "Cổng",
+    "security": "Bảo mật",
+    "securityOpt": {
+      "STARTTLS": "STARTTLS (cổng 587)",
+      "SSL": "SSL/TLS (cổng 465)",
+      "NONE": "Không mã hoá (cổng 25)"
+    },
+    "username": "Tài khoản",
+    "usernameHint": "Bỏ trống nếu máy chủ không yêu cầu đăng nhập.",
+    "password": "Mật khẩu",
+    "passwordKeep": "Bỏ trống để giữ mật khẩu đã lưu.",
+    "timeoutHint": "Áp dụng cho kết nối, đọc và gửi. 1–120 giây, mặc định 10.",
+    "content": "Người gửi và nội dung thư",
+    "fromAddress": "Địa chỉ gửi",
+    "fromName": "Tên người gửi",
+    "appUrl": "Địa chỉ web UniCampaign",
+    "appUrlHint": "Dùng cho link “Xem chiến dịch” trong thư. Bỏ trống thì thư không có link.",
+    "language": "Ngôn ngữ thư",
+    "alerts": "Khi nào gửi thư",
+    "alertFailure": "Có tin gửi lỗi",
+    "alertFailureHint": "Gom tin lỗi của mỗi chiến dịch vào một thư: số tin lỗi và các nguyên nhân chính.",
+    "interval": "Mỗi chiến dịch tối đa một thư trong (phút)",
+    "intervalHint": "5–1440 phút, mặc định 60.",
+    "alertCompleted": "Chiến dịch hết thời gian chạy",
+    "alertCompletedHint": "Một thư khi chiến dịch chuyển sang Hoàn thành, kèm số tin đã gửi, lỗi và không gửi.",
+    "recipientsNote": "Người nhận: người tạo và người duyệt chiến dịch, theo email trong tài khoản. Tài khoản bị khoá hoặc chưa có email thì không nhận.",
+    "enabled": "Bật gửi email cảnh báo",
+    "enabledHint": "Tắt thì không gửi thư nào và thư đang chờ chuyển sang Bỏ qua. Kiểm tra kết nối và gửi thư thử vẫn dùng được khi tắt.",
+    "testDesc": "Kiểm tra kết nối: kết nối và đăng nhập theo cấu hình đã lưu, không gửi thư. Gửi thư thử: gửi một thư thật tới địa chỉ bạn nhập.",
+    "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra.",
+    "testHintDirty": "Lưu thay đổi trước — kiểm tra dùng cấu hình đã lưu.",
+    "sendTest": "Gửi thư thử",
+    "sendTestTitle": "Gửi thư thử",
+    "sendTestDesc": "Gửi một thư thật theo cấu hình đã lưu.",
+    "sendTestSubmit": "Gửi",
+    "to": "Gửi tới",
+    "toInvalid": "Email không hợp lệ.",
+    "testSent": "Đã gửi thư thử tới {{to}}",
+    "outbox": "Nhật ký email cảnh báo",
+    "outboxDesc": "Thư đã xếp và đã gửi, mới nhất trước. Bấm một dòng để xem nội dung thư.",
+    "outboxEmpty": "Chưa có thư nào.",
+    "col": {
+      "createdAt": "Thời gian",
+      "kind": "Loại",
+      "subject": "Tiêu đề / người nhận"
+    },
+    "kind": {
+      "CAMPAIGN_SEND_FAILED": "Tin gửi lỗi",
+      "CAMPAIGN_COMPLETED": "Hết thời gian chạy"
+    },
+    "status": {
+      "PENDING": "Chờ gửi",
+      "SENT": "Đã gửi",
+      "FAILED": "Gửi lỗi",
+      "SKIPPED": "Bỏ qua"
+    },
+    "noRecipients": "Không có người nhận",
+    "retryAt": "Lỗi {{n}} lần · thử lại lúc {{at}}",
+    "toLine": "Tới: {{to}}",
+    "failedCount": "{{n}} tin lỗi"
   }
 }

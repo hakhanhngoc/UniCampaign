@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Coins, Hash, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2 } from 'lucide-react'
+import { Coins, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -30,6 +30,7 @@ import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { TestWhitelistCard } from './TestWhitelistCard'
 import { GoalCategoryCard } from './GoalCategoryCard'
+import { MailSettingsCard } from './MailSettingsCard'
 import { hasConnection, hasCustomPolicy } from './senderForm'
 
 const CHANNEL_ICON = { SMS: MessageSquareText, USSD: Smartphone, WHATSAPP: MessageCircle } as const
@@ -53,6 +54,10 @@ export default function SendingSettingsPage() {
             <Coins />
             {t('sending.tabs.charging')}
           </TabsTrigger>
+          <TabsTrigger value="mail">
+            <Mail />
+            {t('sending.tabs.mail')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="senders">
           <SendersTab />
@@ -66,6 +71,9 @@ export default function SendingSettingsPage() {
         </TabsContent>
         <TabsContent value="charging">
           <ChargingGatewayCard />
+        </TabsContent>
+        <TabsContent value="mail">
+          <MailSettingsCard />
         </TabsContent>
       </Tabs>
     </>
