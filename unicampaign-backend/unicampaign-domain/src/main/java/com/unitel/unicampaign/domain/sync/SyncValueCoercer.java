@@ -129,7 +129,7 @@ public final class SyncValueCoercer {
         if (v instanceof OffsetDateTime odt) {
             return odt.toLocalDate();
         }
-        String s = v.toString().trim();
+        String s = compactDigits(v.toString().trim());
         try {
             if (s.length() == 8 && s.chars().allMatch(Character::isDigit)) {
                 return LocalDate.parse(s, BASIC_DATE);          // yyyyMMdd (Hive)
@@ -150,7 +150,7 @@ public final class SyncValueCoercer {
         if (v instanceof LocalDate d) {
             return d.atStartOfDay();
         }
-        String s = v.toString().trim();
+        String s = compactDigits(v.toString().trim());
         try {
             if (s.length() == 10) {
                 return LocalDate.parse(s).atStartOfDay();
@@ -166,6 +166,23 @@ public final class SyncValueCoercer {
             return LocalDateTime.parse(s, SQL_TIMESTAMP);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("không đổi được '" + abbreviate(s) + "' sang thời điểm");
+        }
+    }
+
+    /**
+     * Ngày / thời điểm gọn mà nguồn trả dạng số thực ({@code 2.02612200107E13}, {@code 20261220010700.0} — Hive / Excel
+     * cất yyyyMMddHHmmss trong cột double) → chuỗi chữ số {@code 20261220010700}. Chỉ đổi khi là số nguyên; giá trị khác
+     * giữ nguyên để các bước sau xử lý / báo lỗi.
+     */
+    static String compactDigits(String s) {
+        if (s.isEmpty() || s.chars().allMatch(Character::isDigit)
+                || s.chars().noneMatch(c -> c == 'E' || c == 'e' || c == '.')) {
+            return s;
+        }
+        try {
+            return new BigDecimal(s).toBigIntegerExact().toString();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return s;
         }
     }
 

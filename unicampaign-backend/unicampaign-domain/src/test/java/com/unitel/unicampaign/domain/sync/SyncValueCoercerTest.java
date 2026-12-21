@@ -38,6 +38,19 @@ class SyncValueCoercerTest {
     }
 
     @Test
+    @DisplayName("Ngày / thời điểm gọn nguồn trả dạng số thực (2.02612200107E13, Double) vẫn đọc được; số lẻ thật thì báo lỗi")
+    void compactTimestampAsDouble() {
+        assertThat(coerce("2.02612200107E13", "timestamp with time zone")).isEqualTo(LocalDateTime.of(2026, 12, 20, 1, 7, 0));
+        assertThat(coerce(20261220010700.0, "timestamp without time zone")).isEqualTo(LocalDateTime.of(2026, 12, 20, 1, 7, 0));
+        assertThat(coerce("20261220010700.0", "timestamp")).isEqualTo(LocalDateTime.of(2026, 12, 20, 1, 7, 0));
+        assertThat(coerce(2.0261220E7, "date")).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(coerce("2.026122E7", "timestamp")).isEqualTo(LocalDateTime.of(2026, 12, 20, 0, 0));
+        assertThat(coerce("2026-12-20 01:07:00.5", "timestamp")).isEqualTo(LocalDateTime.of(2026, 12, 20, 1, 7, 0, 500_000_000));
+        assertThatThrownBy(() -> coerce("2.0261220010700E13x", "timestamp")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> coerce("2.02612200107E12", "timestamp")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @DisplayName("Số từ Oracle → cờ boolean / chữ; số lẻ vào cột nguyên làm tròn như PostgreSQL")
     void numbersFromOracle() {
         assertThat(coerce(new BigDecimal("1"), "boolean")).isEqualTo(true);
