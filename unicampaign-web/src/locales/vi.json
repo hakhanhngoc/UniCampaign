@@ -537,6 +537,7 @@
       "summary": "Tóm tắt",
       "rejected": "Chiến dịch bị từ chối",
       "pendingNote": "Chiến dịch đang chờ phê duyệt — không thể chỉnh sửa trong lúc này.",
+      "reviewHere": "Xem kỹ cấu hình ở tab Thông tin chiến dịch rồi duyệt hoặc từ chối ngay tại đây.",
       "validity": "hạn dùng {{n}} ngày"
     },
     "wizard": {

@@ -5,7 +5,6 @@ import {
   AlertOctagon,
   Ban,
   CalendarClock,
-  CheckCircle2,
   ClipboardList,
   FileText,
   FlaskConical,
@@ -37,6 +36,7 @@ import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSig
 import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
 import { NextSendCard } from './NextSendCard'
+import { PendingApprovalBar } from './PendingApprovalBar'
 import { ChainCard } from './ChainCard'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
@@ -444,12 +444,8 @@ export default function CampaignDetailPage() {
           </div>
         </div>
       )}
-      {c.status === 'PENDING_APPROVAL' && (
-        <div className="mb-6 flex items-center gap-3 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-sm">
-          <CheckCircle2 className="size-4 shrink-0 text-warning" />
-          {t('campaign.detail.pendingNote')}
-        </div>
-      )}
+      {/* Duyệt / từ chối ngay trên trang chi tiết (người có CAMPAIGN_APPROVE) */}
+      {c.status === 'PENDING_APPROVAL' && <PendingApprovalBar c={c} />}
       {/* Nhóm chiến dịch & chuỗi kế thừa (V23): vai trò trong chuỗi, nguồn / gốc */}
       <ChainCard c={c} />
       {/* Yêu cầu 21/12/2026, mục 6: số khách hàng dự kiến của lần gửi tiếp theo */}

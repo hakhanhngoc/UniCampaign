@@ -538,6 +538,7 @@
       "summary": "Summary",
       "rejected": "Campaign rejected",
       "pendingNote": "This campaign is pending approval — it can't be edited right now.",
+      "reviewHere": "Review the setup in the Campaign info tab, then approve or reject right here.",
       "validity": "valid {{n}} days"
     },
     "wizard": {
