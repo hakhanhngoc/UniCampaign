@@ -15,7 +15,8 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react'
-import type { ActionGroup, CampaignDetail } from '@/api/types'
+import type { ActionGroup, CampaignDetail, Channel } from '@/api/types'
+import type { TFunction } from 'i18next'
 import { useCampaign, useCampaignReport } from '@/features/campaign/api'
 import { describeFrame, loadSchedule } from '@/features/campaign/schedule'
 import { describeRelative, isRelative } from '@/features/campaign/chain'
@@ -30,6 +31,7 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { lastDays } from '@/lib/dateRange'
 import { Badge } from '@/components/ui/badge'
+import { Select } from '@/components/ui/select'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSigned, sendSuccessRate } from '@/lib/format'
@@ -38,7 +40,7 @@ import { CampaignMenu } from './campaignActions'
 import { NextSendCard } from './NextSendCard'
 import { PendingApprovalBar } from './PendingApprovalBar'
 import { ChainCard } from './ChainCard'
-import { actionIcon } from './wizard/actionMeta'
+import { actionIcon, splitDelay } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
 
@@ -60,11 +62,18 @@ function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub
   )
 }
 
+/** "2 giờ", "30 phút", "1 ngày" — thời gian chờ trước một hành động tuần tự (delayMinutes). */
+function delayText(minutes: number, t: TFunction) {
+  const d = splitDelay(minutes)
+  return `${fmtNumber(d.value)} ${t(`campaign.wizard.delayUnit.${d.unit}`).toLocaleLowerCase()}`
+}
+
 function ReportTab({ c }: { c: CampaignDetail }) {
   const { t } = useTranslation()
   const [range, setRange] = React.useState(() => lastDays(7))
+  const [channel, setChannel] = React.useState<Channel | ''>('')
   const [metric, setMetric] = React.useState<Metric>('conversions')
-  const r = useCampaignReport(c.id, range)
+  const r = useCampaignReport(c.id, range, channel || undefined)
   const started = ['RUNNING', 'PAUSED', 'COMPLETED'].includes(c.status)
 
   if (!started)
@@ -76,7 +85,20 @@ function ReportTab({ c }: { c: CampaignDetail }) {
   const tot = r.data?.totals
   return (
     <div className="grid gap-6">
-      <DateRangeFilter value={range} onChange={setRange} maxDays={365} className="justify-end" />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* Lọc theo kênh: chỉ các kênh chiến dịch có hành động; tổng, diễn biến, nhóm và bảng theo kênh đều theo kênh đã chọn */}
+        {c.channels.length > 1 && (
+          <Select
+            className="w-44"
+            aria-label={t('campaign.detail.channelFilter')}
+            value={channel}
+            onValueChange={(v) => setChannel(v as Channel | '')}
+            allLabel={t('campaign.detail.allChannels')}
+            options={c.channels.map((ch) => ({ value: ch, label: t(`channel.${ch}`) }))}
+          />
+        )}
+        <DateRangeFilter value={range} onChange={setRange} maxDays={365} />
+      </div>
       <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {r.isLoading || !tot ? (
           Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)
@@ -243,7 +265,7 @@ function GroupBlock({ g }: { g: ActionGroup }) {
                   <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {i + 1}. {t(`actionType.${a.type}`)}
                     {a.senderId && <Badge variant="outline">{a.senderId}</Badge>}
-                    {a.delayMinutes > 0 && <span className="text-xs font-normal text-muted-foreground">+{Math.round(a.delayMinutes / 60)}h</span>}
+                    {a.delayMinutes > 0 && <span className="text-xs font-normal text-muted-foreground">{t('campaign.wizard.waitAfter')} {delayText(a.delayMinutes, t)}</span>}
                   </div>
                   {a.content && <p className="mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] whitespace-pre-wrap text-foreground/85">{a.content}</p>}
                   {a.amount != null && (

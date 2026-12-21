@@ -28,6 +28,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignChainService;
 import com.unitel.unicampaign.domain.campaign.CampaignChainService.Preview;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
@@ -114,15 +115,18 @@ public class CampaignController {
     @Operation(summary = "Báo cáo chiến dịch",
             description = "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); "
                     + "timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ "
-                    + "máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0.")
+                    + "máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0. channel (tuỳ chọn) chỉ "
+                    + "tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhóm và bảng theo kênh.")
     public ApiResponse<CampaignReportDto> report(
             @PathVariable Long id,
             @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
-            @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to) {
+            @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
+            @Parameter(description = "Chỉ tính tin của kênh này (bỏ trống = mọi kênh)") @RequestParam(required = false) Channel channel) {
         Range range = Range.of(from, to, 7, DashboardService.REPORT_MAX_DAYS);
         Campaign c = service.get(ws(), id);
-        return ApiResponse.ok(CampaignReportDto.of(c, dashboard.campaignTrend(c.getId(), range), sends.counts(c.getId()),
-                sends.reachedByGroup(c.getId())));
+        String ch = channel == null ? null : channel.name();
+        return ApiResponse.ok(CampaignReportDto.of(c, dashboard.campaignTrend(c.getId(), range, channel),
+                sends.counts(c.getId(), ch), sends.reachedByGroup(c.getId(), ch), sends.perChannelOfCampaign(c.getId()), channel));
     }
 
     @PostMapping

@@ -9,8 +9,8 @@ import {
   Package,
   Phone,
   PhoneCall,
-  Smartphone,
   Tv,
+  Wallet,
   Wifi,
   type LucideIcon,
 } from 'lucide-react'
@@ -47,7 +47,7 @@ const ICONS: Record<ActionType, LucideIcon> = {
   NOTIFICATION_EMAIL: Mail,
   NOTIFICATION_WHATSAPP: MessageCircle,
   NOTIFICATION_USSD: Phone,
-  TOP_UP: Smartphone,
+  TOP_UP: Wallet,
   ADD_MONEY: CircleDollarSign,
   ADD_PROMOTION: Gift,
   ADD_DATA: Wifi,
@@ -58,6 +58,18 @@ const ICONS: Record<ActionType, LucideIcon> = {
   REGISTER_LAOTV: Tv,
 }
 export const actionIcon = (t: ActionType): LucideIcon => ICONS[t] ?? Coins
+
+/** Đơn vị thời gian chờ giữa các hành động tuần tự; JSON vẫn lưu delayMinutes (phút). */
+export type DelayUnit = 'DAY' | 'HOUR' | 'MINUTE'
+export const DELAY_UNITS: DelayUnit[] = ['DAY', 'HOUR', 'MINUTE']
+export const DELAY_FACTOR: Record<DelayUnit, number> = { DAY: 1440, HOUR: 60, MINUTE: 1 }
+/** Tách số phút thành giá trị + đơn vị lớn nhất chia hết (0 → giờ, như trước khi có đơn vị). */
+export function splitDelay(minutes: number): { value: number; unit: DelayUnit } {
+  const m = Math.max(0, Math.round(minutes || 0))
+  if (m === 0) return { value: 0, unit: 'HOUR' }
+  const unit = DELAY_UNITS.find((u) => m % DELAY_FACTOR[u] === 0) ?? 'MINUTE'
+  return { value: m / DELAY_FACTOR[unit], unit }
+}
 
 export const ACTION_CHANNEL: Partial<Record<ActionType, Channel>> = {
   NOTIFICATION_SMS: 'SMS',

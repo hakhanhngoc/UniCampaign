@@ -191,7 +191,7 @@
     "USSD": "USSD"
   },
   "actionType": {
-    "TOP_UP": "ເຕີມເງິນ",
+    "TOP_UP": "ເພີ່ມເງິນ U-Money",
     "ADD_MONEY": "ເພີ່ມເງິນບັນຊີຫຼັກ",
     "ADD_PROMOTION": "ເພີ່ມເງິນໂປຣໂມຊັ່ນ",
     "ADD_DATA": "ແຖມເດຕ້າ",
@@ -538,6 +538,8 @@
       "rejected": "ແຄມເປນຖືກປະຕິເສດ",
       "pendingNote": "ແຄມເປນກຳລັງລໍຖ້າອະນຸມັດ — ບໍ່ສາມາດແກ້ໄຂໄດ້ໃນຕອນນີ້.",
       "reviewHere": "ກວດເບິ່ງການຕັ້ງຄ່າໃນແຖບ ຂໍ້ມູນແຄມເປນ ແລ້ວອະນຸມັດ ຫຼື ປະຕິເສດໄດ້ທີ່ນີ້.",
+      "channelFilter": "ກັ່ນຕອງຕາມຊ່ອງທາງ",
+      "allChannels": "ທຸກຊ່ອງທາງ",
       "validity": "ໃຊ້ໄດ້ {{n}} ມື້"
     },
     "wizard": {
@@ -594,7 +596,12 @@
       "notifyActions": "ສົ່ງແຈ້ງເຕືອນ",
       "telecomActions": "ໂປຣໂທລະຄົມ",
       "waitAfter": "ລໍຖ້າ",
-      "hours": "ຊົ່ວໂມງ",
+      "delayUnit": {
+        "DAY": "ມື້",
+        "HOUR": "ຊົ່ວໂມງ",
+        "MINUTE": "ນາທີ"
+      },
+      "delayUnitLabel": "ຫົວໜ່ວຍເວລາລໍຖ້າ",
       "sender": "ເລກໝາຍສົ່ງ",
       "senderPh": "ເລືອກເລກໝາຍ / brandname",
       "subject": "ຫົວຂໍ້ email",

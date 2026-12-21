@@ -6,6 +6,7 @@ import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
+  Channel,
   AddCampaignsResult,
   AvailableSender,
   CampaignDetail,
@@ -126,11 +127,12 @@ export function useExclusionCandidates(query: string, excludeId: number | null, 
     enabled,
   })
 }
-/** Báo cáo chiến dịch trong khoảng ngày (như dashboard: tính cả hai đầu, tối đa 365 ngày); timeseries mỗi ngày một điểm. */
-export function useCampaignReport(id: number | null, range: DateRange) {
+/** Báo cáo chiến dịch trong khoảng ngày (như dashboard: tính cả hai đầu, tối đa 365 ngày); timeseries mỗi ngày một điểm.
+ *  {@code channel}: chỉ tính tin của kênh này (bỏ trống = mọi kênh). */
+export function useCampaignReport(id: number | null, range: DateRange, channel?: Channel) {
   return useQuery({
-    queryKey: ['campaign', id, 'report', range.from, range.to],
-    queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: { ...range } }),
+    queryKey: ['campaign', id, 'report', range.from, range.to, channel ?? null],
+    queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: cleanParams({ ...range, channel }) }),
     enabled: id != null && Number.isFinite(id),
   })
 }

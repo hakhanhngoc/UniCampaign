@@ -17,6 +17,9 @@ import { cn } from '@/lib/utils'
 import {
   actionIcon,
   AMOUNT_UNIT,
+  DELAY_FACTOR,
+  DELAY_UNITS,
+  type DelayUnit,
   displayText,
   invalidLinks,
   isHttpUrl,
@@ -32,6 +35,7 @@ import {
   normalizeUrl,
   replaceUrl,
   SENDER_CHANNEL_OF,
+  splitDelay,
   TRACK_LINK_ACTIONS,
   unknownTokens,
   unlinkText,
@@ -232,6 +236,9 @@ function ActionEditor({
   const smsLen = displayText(a.content, links).length
   const segments = smsLen <= 160 ? 1 : Math.ceil(smsLen / 153)
   const [linkSeed, setLinkSeed] = React.useState<LinkSeed | null>(null)
+  // Đơn vị đang chọn của thời gian chờ (Ngày / Giờ / Phút); khởi tạo theo số phút đã lưu
+  const [delayUnit, setDelayUnit] = React.useState<DelayUnit>(() => splitDelay(a.delayMinutes).unit)
+  const delayValue = a.delayMinutes / DELAY_FACTOR[delayUnit]
   // Vùng chọn khi rời ô nội dung (bấm nút chèn): chữ đang bôi đen bị thay bằng mã link; chưa vào ô lần nào → chèn vào cuối
   const sel = React.useRef<{ start: number; end: number } | null>(null)
   const range = () => {
@@ -297,8 +304,19 @@ function ActionEditor({
         {sequential && index > 0 && (
           <span className="ml-2 flex items-center gap-1.5 text-xs text-muted-foreground">
             {t('campaign.wizard.waitAfter')}
-            <Input type="number" min={0} step="any" className="h-7 w-16 px-2 text-xs" value={Math.round(a.delayMinutes / 60)} onChange={(e) => onChange({ ...a, delayMinutes: Math.max(0, Number(e.target.value) || 0) * 60 })} />
-            {t('campaign.wizard.hours')}
+            <Input type="number" min={0} step={1} className="h-7 w-16 px-2 text-xs" aria-label={t('campaign.wizard.waitAfter')} value={Number.isInteger(delayValue) ? delayValue : +delayValue.toFixed(2)} onChange={(e) => onChange({ ...a, delayMinutes: Math.round(Math.max(0, Number(e.target.value) || 0) * DELAY_FACTOR[delayUnit]) })} />
+            <Select
+              size="sm"
+              className="h-7 w-[84px] px-2 text-xs"
+              aria-label={t('campaign.wizard.delayUnitLabel')}
+              value={delayUnit}
+              onValueChange={(v) => {
+                const u = v as DelayUnit
+                setDelayUnit(u)
+                onChange({ ...a, delayMinutes: Math.round(delayValue * DELAY_FACTOR[u]) })
+              }}
+              options={DELAY_UNITS.map((u) => ({ value: u, label: t(`campaign.wizard.delayUnit.${u}`) }))}
+            />
           </span>
         )}
         <Button variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground hover:text-danger" onClick={onRemove} aria-label={t('common.delete')}>

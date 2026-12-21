@@ -192,7 +192,7 @@
     "USSD": "USSD"
   },
   "actionType": {
-    "TOP_UP": "Top up",
+    "TOP_UP": "Add U-Money balance",
     "ADD_MONEY": "Add main balance",
     "ADD_PROMOTION": "Add promo balance",
     "ADD_DATA": "Gift data",
@@ -539,6 +539,8 @@
       "rejected": "Campaign rejected",
       "pendingNote": "This campaign is pending approval — it can't be edited right now.",
       "reviewHere": "Review the setup in the Campaign info tab, then approve or reject right here.",
+      "channelFilter": "Filter by channel",
+      "allChannels": "All channels",
       "validity": "valid {{n}} days"
     },
     "wizard": {
@@ -595,7 +597,12 @@
       "notifyActions": "Notifications",
       "telecomActions": "Telecom offers",
       "waitAfter": "wait",
-      "hours": "h",
+      "delayUnit": {
+        "DAY": "Days",
+        "HOUR": "Hours",
+        "MINUTE": "Minutes"
+      },
+      "delayUnitLabel": "Wait time unit",
       "sender": "Sender",
       "senderPh": "Choose short code / brandname",
       "subject": "Email subject",

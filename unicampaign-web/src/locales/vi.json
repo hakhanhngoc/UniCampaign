@@ -191,7 +191,7 @@
     "USSD": "USSD"
   },
   "actionType": {
-    "TOP_UP": "Nạp tiền",
+    "TOP_UP": "Cộng tiền U-Money",
     "ADD_MONEY": "Cộng tiền TK chính",
     "ADD_PROMOTION": "Cộng tiền khuyến mãi",
     "ADD_DATA": "Tặng data",
@@ -538,6 +538,8 @@
       "rejected": "Chiến dịch bị từ chối",
       "pendingNote": "Chiến dịch đang chờ phê duyệt — không thể chỉnh sửa trong lúc này.",
       "reviewHere": "Xem kỹ cấu hình ở tab Thông tin chiến dịch rồi duyệt hoặc từ chối ngay tại đây.",
+      "channelFilter": "Lọc theo kênh",
+      "allChannels": "Tất cả kênh",
       "validity": "hạn dùng {{n}} ngày"
     },
     "wizard": {
@@ -594,7 +596,12 @@
       "notifyActions": "Gửi thông báo",
       "telecomActions": "Ưu đãi viễn thông",
       "waitAfter": "chờ",
-      "hours": "giờ",
+      "delayUnit": {
+        "DAY": "Ngày",
+        "HOUR": "Giờ",
+        "MINUTE": "Phút"
+      },
+      "delayUnitLabel": "Đơn vị thời gian chờ",
       "sender": "Đầu số gửi",
       "senderPh": "Chọn đầu số / brandname",
       "subject": "Tiêu đề email",

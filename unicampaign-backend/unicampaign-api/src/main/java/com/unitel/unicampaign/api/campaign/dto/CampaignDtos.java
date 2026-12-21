@@ -354,8 +354,11 @@ public final class CampaignDtos {
          * Số tin đã gửi / lỗi và tỉ lệ đã gửi của nhóm (thuê bao đã nhận ≥ 1 tin / KH của nhóm) đọc từ bộ máy gửi SMS
          * (LADS_CAMPAIGN_SEND). Báo nhận (DLR), mở, click, chuyển đổi, chi phí thực tế chưa có nguồn ⇒ 0.
          * {@code timeseries} = số tin gửi thành công mỗi ngày của khoảng đã chọn (đủ ngày, kể cả ngày 0).
+         * {@code counts} / {@code reachedByGroup} / {@code timeseries} đã lọc theo {@code channel} (null = mọi kênh);
+         * {@code perChannel} (kênh → [đã gửi, lỗi]) cho bảng theo kênh, chỉ giữ kênh đang lọc.
          */
-        public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries, Counts counts, Map<String, Long> reachedByGroup) {
+        public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries, Counts counts, Map<String, Long> reachedByGroup,
+                                           Map<String, long[]> perChannel, Channel channel) {
             long target = c.getTargetCount();
             List<ReportGroup> groups = c.getActionGroups().stream()
                     .map(g -> {
@@ -364,8 +367,12 @@ public final class CampaignDtos {
                         return new ReportGroup(g.name(), g.isControl(), t, t > 0 ? Math.min(1.0, reached / (double) t) : 0, 0, 0, null);
                     })
                     .toList();
-            List<ChannelStat> channels = counts.sent() + counts.failed() > 0
-                    ? List.of(new ChannelStat(Channel.SMS, counts.sent(), 0, 0, 0, 0, counts.failed())) : List.of();
+            List<ChannelStat> channels = java.util.Arrays.stream(Channel.values())
+                    .filter(ch -> channel == null || ch == channel)
+                    .filter(ch -> perChannel.containsKey(ch.name()))
+                    .filter(ch -> perChannel.get(ch.name())[0] + perChannel.get(ch.name())[1] > 0)
+                    .map(ch -> new ChannelStat(ch, perChannel.get(ch.name())[0], 0, 0, 0, 0, perChannel.get(ch.name())[1]))
+                    .toList();
             return new CampaignReportDto(new ReportTotals(target, counts.sent(), 0, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
                     timeseries, channels, groups);
         }

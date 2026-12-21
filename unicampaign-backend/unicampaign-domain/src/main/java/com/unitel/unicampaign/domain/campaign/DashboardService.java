@@ -175,7 +175,13 @@ public class DashboardService {
     /** Như {@link #trend(long, Range)} nhưng của một chiến dịch (tab Báo cáo). */
     @Transactional(readOnly = true)
     public List<TrendPoint> campaignTrend(long campaignId, Range range) {
-        return points(range, sends.sentPerDay(null, campaignId, range.start(), range.endExclusive()));
+        return campaignTrend(campaignId, range, null);
+    }
+
+    /** Như trên, chỉ tính tin của một kênh ({@code channel} null = mọi kênh). */
+    public List<TrendPoint> campaignTrend(long campaignId, Range range, Channel channel) {
+        return points(range, sends.sentPerDay(null, campaignId, channel == null ? null : channel.name(), range.start(),
+                range.endExclusive()));
     }
 
     private static List<TrendPoint> points(Range range, Map<LocalDate, Long> sent) {

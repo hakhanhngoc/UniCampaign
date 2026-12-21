@@ -101,6 +101,7 @@ const DYNAMIC = {
   'campaign.nextSend.state': ['SENT_ALL', 'EVENT_UNSUPPORTED', 'NO_SEGMENT', 'NO_SMS', 'DISPATCH_OFF'],
   'campaign.nextSend': ['planned', 'estimate', 'sourcePlanned', 'sourceEstimate'],
   'segment.sourceDesc': ['QUERY', 'FILE', 'SUBTRACT'],
+  'campaign.wizard.delayUnit': ['DAY', 'HOUR', 'MINUTE'],
 }
 
 function walk(dir) {

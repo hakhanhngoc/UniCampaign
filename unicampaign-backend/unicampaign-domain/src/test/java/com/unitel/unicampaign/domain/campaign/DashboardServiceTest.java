@@ -177,4 +177,17 @@ class DashboardServiceTest {
         assertThat(t.get(0).sent()).isZero();
         assertThat(t).allMatch(p -> p.conversions() == 0);
     }
+
+    @Test
+    @DisplayName("campaignTrend lọc theo kênh: chỉ đếm tin của kênh đã chọn; không chọn kênh thì đếm mọi kênh")
+    void campaignTrendFiltersByChannel() {
+        Range r = new Range(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3));
+        when(sends.sentPerDay(null, 9L, "SMS", r.start(), r.endExclusive())).thenReturn(java.util.Map.of(LocalDate.of(2026, 12, 2), 4L));
+        when(sends.sentPerDay(null, 9L, null, r.start(), r.endExclusive())).thenReturn(java.util.Map.of(LocalDate.of(2026, 12, 2), 7L));
+
+        DashboardService svc = new DashboardService(repo, sends);
+
+        assertThat(svc.campaignTrend(9L, r, CampaignEnums.Channel.SMS).get(1).sent()).isEqualTo(4);
+        assertThat(svc.campaignTrend(9L, r).get(1).sent()).isEqualTo(7);
+    }
 }

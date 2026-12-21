@@ -199,7 +199,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 |---|---|---|
 | Tổng quan | GET `/dashboard/summary`, `/dashboard/trend`, `/dashboard/channels` — cùng tham số `from`, `to` (xem dưới bảng); GET `/dashboard/export` (.xlsx, §21) | REPORT_VIEW |
 | Nhóm | GET / POST `/campaign-groups` | VIEW / CREATE |
-| Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report?from&to` (khoảng ngày như dashboard, xem dưới bảng) | CAMPAIGN_VIEW / REPORT_VIEW |
+| Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report?from&to&channel` (khoảng ngày như dashboard, xem dưới bảng) | CAMPAIGN_VIEW / REPORT_VIEW |
 | | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
 | | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED **và chưa từng chạy**, xem dưới bảng) | SUBMIT · UPDATE · UPDATE · CANCEL · CREATE · DELETE (MEMBER: chỉ chiến dịch của mình, §2) |
 | | POST `/campaigns/test-send` `{campaignId?, isdns[1..20], actionGroups?[≤10]}` — gửi nội dung đang soạn, SMS gửi thật (§17); mọi số phải nằm trong whitelist bắn thử đang bật (§17), có số sai định dạng hoặc ngoài whitelist → 400 `TEST_ISDN_NOT_ALLOWED` cho cả yêu cầu (message liệt kê các số bị chặn, giữ cách viết của người dùng) | CREATE |
@@ -222,7 +222,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | | Đầu số + cấu hình từng đầu số: xem §11 (`/settings/sender-numbers…`; danh sách đầy đủ chỉ SUPER_ADMIN, wizard dùng `/available`) | |
 
 **Khoảng thời gian của dashboard và báo cáo chiến dịch** (2026-12-17): `from`, `to` dạng `yyyy-MM-dd`, ngày theo giờ Lào, **tính cả hai đầu**; FE mặc định 7 ngày gần nhất (`from` = hôm nay − 6, `to` = hôm nay). Mọi bộ lọc thời gian của FE (dashboard, báo cáo chiến dịch, nhật ký, lịch sử đồng bộ) dùng chung một mẫu: nút chọn nhanh 1 / 7 / 30 ngày gần nhất (1 = hôm nay) + ô "Ngày bắt đầu – Ngày kết thúc" mở lịch; lịch không cho chọn ngày tương lai; dashboard không cho khoảng dài quá **90 ngày** (từ 2026-12-18, yêu cầu bổ sung mục 1), báo cáo chiến dịch vẫn 365 ngày.
-- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (`sent` = số tin SMS chiến dịch gửi thành công trong ngày, §23). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ.
+- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (`sent` = số tin SMS chiến dịch gửi thành công trong ngày, §23). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ. `channel` (tuỳ chọn, `SMS|EMAIL|WHATSAPP|USSD`, 21/12/2026) chỉ tính tin của kênh đó: `totals.sent/failed`, `timeseries`, `groups[].sentRate` và `channels` (chỉ còn dòng của kênh đó); `totals.target` không đổi. `channels` có một dòng cho mỗi kênh đã có tin `SENT` / `FAILED`, theo thứ tự SMS → Email → WhatsApp → USSD.
 - Thiếu cả hai → `summary` lấy `periodDays` (mặc định 7), `trend` lấy `days` (mặc định 30) ngày kết thúc hôm nay (tham số cũ, giữ cho tương thích). Thiếu `to` → hôm nay; thiếu `from` → `to` − 6.
 - `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`); dài hơn 90 ngày (`/dashboard/*`) hoặc 365 ngày (`/campaigns/{id}/report`) → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`); ngày sai định dạng → 400 `INVALID_PARAM`.
 - `summary` (`DashboardSummary` thêm `from`, `to` đã áp dụng; `periodDays` = số ngày của khoảng): mỗi chỉ số so **cuối kỳ** với **đầu kỳ** (00:00 ngày `from`), công thức `growth` như §10 (QA DEV-016). Cuối kỳ = 00:00 ngày sau `to`, hoặc hiện tại nếu `to` là hôm nay.
@@ -772,7 +772,7 @@ Giá trị sai → `WHITELIST` kèm cảnh báo trong log.
 Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động lại thì tin còn `SENDING` → `FAILED` (không biết gateway đã nhận chưa). Log `[DISPATCH]` che giữa số thuê bao.
 
 **Số liệu**:
-- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng SMS khi đã có tin `SENT` / `FAILED` (`sent`, `failed` như `totals`). Tỷ lệ gửi thành công (tổng và theo kênh) = `sent` ÷ (`sent` + `failed`), không dùng `delivered`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
+- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng cho mỗi kênh đã có tin `SENT` / `FAILED` (`sent`, `failed` của kênh đó; `?channel=` chỉ giữ dòng của kênh đã chọn). Tỷ lệ gửi thành công (tổng và theo kênh) = `sent` ÷ (`sent` + `failed`), không dùng `delivered`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
 - Dashboard (§10): `summary.reachedCustomers`, `trend[].sent`, `channels` SMS `sent`; Excel dashboard (§21) dùng cùng số.
 - `/settings/sender-numbers` `sentToday` (§11).
 

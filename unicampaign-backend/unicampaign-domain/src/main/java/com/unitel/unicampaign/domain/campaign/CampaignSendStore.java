@@ -165,34 +165,74 @@ public class CampaignSendStore {
     // ── Số liệu cho báo cáo chiến dịch / dashboard ─────────────────────────────────────────────────────────────
 
     public Counts counts(long campaignId) {
+        return counts(campaignId, null);
+    }
+
+    /** Như {@link #counts(long)}, chỉ tính tin của một kênh ({@code channel} = tên {@code Channel}; null = mọi kênh). */
+    public Counts counts(long campaignId, String channel) {
         Map<String, Long> m = new HashMap<>();
-        jdbc.query("SELECT status, COUNT(*) FROM lads_campaign_send WHERE campaign_id = ? GROUP BY status",
+        jdbc.query("SELECT status, COUNT(*) FROM lads_campaign_send WHERE campaign_id = ?" + channelFilter(channel)
+                        + " GROUP BY status",
                 rs -> {
                     m.put(rs.getString(1), rs.getLong(2));
-                }, campaignId);
+                }, args(channel, campaignId));
         return new Counts(m.getOrDefault(SENT, 0L), m.getOrDefault(FAILED, 0L),
                 m.getOrDefault(PENDING, 0L) + m.getOrDefault(SENDING, 0L), m.getOrDefault(SKIPPED, 0L));
     }
 
     /** Số thuê bao đã nhận ít nhất một tin, theo nhóm hành động (id nhóm trong JSON). */
     public Map<String, Long> reachedByGroup(long campaignId) {
+        return reachedByGroup(campaignId, null);
+    }
+
+    /** Như {@link #reachedByGroup(long)}, chỉ tính tin của một kênh (null = mọi kênh). */
+    public Map<String, Long> reachedByGroup(long campaignId, String channel) {
         Map<String, Long> m = new HashMap<>();
-        jdbc.query("SELECT group_id, COUNT(DISTINCT isdn) FROM lads_campaign_send WHERE campaign_id = ? AND status = 'SENT' "
-                + "GROUP BY group_id", rs -> {
+        jdbc.query("SELECT group_id, COUNT(DISTINCT isdn) FROM lads_campaign_send WHERE campaign_id = ? AND status = 'SENT'"
+                + channelFilter(channel) + " GROUP BY group_id", rs -> {
                     m.put(rs.getString(1), rs.getLong(2));
+                }, args(channel, campaignId));
+        return m;
+    }
+
+    /** Số tin đã gửi / lỗi theo kênh của một chiến dịch (kênh → [đã gửi, lỗi]); kênh chưa có tin nào thì không có. */
+    public Map<String, long[]> perChannelOfCampaign(long campaignId) {
+        Map<String, long[]> m = new HashMap<>();
+        jdbc.query("SELECT channel, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED') "
+                        + "FROM lads_campaign_send WHERE campaign_id = ? GROUP BY channel",
+                rs -> {
+                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3)});
                 }, campaignId);
         return m;
     }
 
+    private static String channelFilter(String channel) {
+        return channel == null ? "" : " AND channel = ?";
+    }
+
+    /** Tham số bind: các tham số đầu rồi kênh (nếu lọc theo kênh). */
+    private static Object[] args(String channel, Object... head) {
+        if (channel == null) return head;
+        Object[] out = java.util.Arrays.copyOf(head, head.length + 1);
+        out[head.length] = channel;
+        return out;
+    }
+
     /** Tin gửi thành công mỗi ngày (giờ Lào) trong [from, to) của một chiến dịch (campaignId) hoặc cả workspace. */
     public Map<LocalDate, Long> sentPerDay(Long workspaceId, Long campaignId, Instant from, Instant to) {
+        return sentPerDay(workspaceId, campaignId, null, from, to);
+    }
+
+    /** Như trên, chỉ tính tin của một kênh ({@code channel} null = mọi kênh). */
+    public Map<LocalDate, Long> sentPerDay(Long workspaceId, Long campaignId, String channel, Instant from, Instant to) {
         Map<LocalDate, Long> m = new HashMap<>();
         String scope = campaignId != null ? "campaign_id = ?" : "workspace_id = ?";
         jdbc.query("SELECT CAST(sent_at AT TIME ZONE '" + Times.ZONE.getId() + "' AS DATE) AS d, COUNT(*) FROM lads_campaign_send "
-                        + "WHERE " + scope + " AND status = 'SENT' AND sent_at >= ? AND sent_at < ? GROUP BY d",
+                        + "WHERE " + scope + " AND status = 'SENT' AND sent_at >= ? AND sent_at < ?" + channelFilter(channel)
+                        + " GROUP BY d",
                 rs -> {
                     m.put(rs.getObject(1, LocalDate.class), rs.getLong(2));
-                }, campaignId != null ? campaignId : workspaceId, Times.toOffset(from), Times.toOffset(to));
+                }, args(channel, campaignId != null ? campaignId : workspaceId, Times.toOffset(from), Times.toOffset(to)));
         return m;
     }
 
