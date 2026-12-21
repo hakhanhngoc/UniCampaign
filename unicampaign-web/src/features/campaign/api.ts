@@ -37,6 +37,8 @@ import type {
   TestWhitelistEntry,
   TestWhitelistInput,
   TimePoint,
+  UMoneyGateway,
+  UMoneyGatewayInput,
 } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 
@@ -512,5 +514,25 @@ export function useTestCharge() {
   return useMutation({
     mutationFn: (body: { isdn: string; balTypeId: number; amount: number; addDays: number; contents: string }) =>
       request<ChargingTestChargeResult>({ url: '/settings/charging-gateway/test-charge', method: 'POST', data: body, timeout: 150_000 }),
+  })
+}
+
+// ───── Kết nối ví U-Money (Super Admin): ['settings','umoney'] ─────
+export function useUMoneyGateway() {
+  return useQuery({ queryKey: ['settings', 'umoney'], queryFn: () => request<UMoneyGateway>({ url: '/settings/umoney-gateway' }) })
+}
+export function useSaveUMoneyGateway() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: UMoneyGatewayInput) => request<UMoneyGateway>({ url: '/settings/umoney-gateway', method: 'PUT', data: body }),
+    onSuccess: (data) => qc.setQueryData(['settings', 'umoney'], data),
+  })
+}
+/** Lấy token OAuth2 theo cấu hình đã lưu — không chuyển tiền. */
+export function useTestUMoneyConnection() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => request<ConnectionTestResult>({ url: '/settings/umoney-gateway/test-connection', method: 'POST', timeout: 150_000 }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'umoney'] }),
   })
 }

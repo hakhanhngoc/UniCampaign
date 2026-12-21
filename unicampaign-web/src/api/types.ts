@@ -686,6 +686,43 @@ export interface ChargingTestChargeResult {
   errorCode: string | null
   description: string | null
 }
+/** UMoneyGatewayDto — kết nối ví U-Money (REST, OAuth2), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
+export interface UMoneyGateway {
+  configured: boolean
+  /** địa chỉ gốc API, vd http://host:8087 */
+  baseUrl: string | null
+  /** mặc định /ewallet/token */
+  tokenPath: string
+  /** mặc định /api/v1.0/partner/creditAccount — lưu sẵn, chưa gọi */
+  creditPath: string
+  clientId: string | null
+  /** Client secret không bao giờ trả về */
+  hasClientSecret: boolean
+  username: string | null
+  /** Mật khẩu không bao giờ trả về */
+  hasPassword: boolean
+  merchantService: string | null
+  connectTimeoutSeconds: number
+  readTimeoutSeconds: number
+  enabled: boolean
+  lastTest: ConnectionTestResult | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** UMoneyGatewayRequest — clientSecret / password rỗng = giữ giá trị đã lưu (lần đầu bắt buộc); đường dẫn rỗng = mặc định. */
+export interface UMoneyGatewayInput {
+  baseUrl: string
+  tokenPath: string
+  creditPath: string
+  clientId: string
+  clientSecret: string
+  username: string
+  password: string
+  merchantService: string
+  connectTimeoutSeconds: number | null
+  readTimeoutSeconds: number | null
+  enabled: boolean
+}
 /** PolicyDto — mọi trường null = theo chính sách chung (/settings/notification). */
 export interface SenderPolicy {
   retryMaxAttempts: number | null

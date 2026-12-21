@@ -781,6 +781,35 @@ Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động l
 - chưa xử lý: Email / WhatsApp / USSD, quà viễn thông qua CGGW, chiến dịch theo sự kiện, điều kiện gửi theo hành trình (§14), mục tiêu và dừng khi đạt mục tiêu, chi phí thực tế và ngân sách, báo nhận (DLR);
 - TPS mặc định, cách xử lý mã `sendMTResult` khác 0 và lỗi hết thời gian chờ.
 
+## 24. Kết nối ví U-Money (BE có từ 2026-12-21 — migration V24)
+
+U-Money là ví điện tử của Unitel, gọi qua REST, xác thực OAuth2 `grant_type=password`. Một cấu hình cho cả hệ thống, bảng `LADS_UMONEY_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Hiện chỉ lưu cấu hình và kiểm tra kết nối (lấy token, không chuyển tiền). Chưa cộng tiền vào ví (`creditAccount`): chưa có tài liệu định dạng request / phản hồi, và hành động chiến dịch "Cộng tiền ví U-Money" cần PO chốt (SRS BR-06.14, Mục 6 dòng 5).
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/umoney-gateway` | SUPER_ADMIN | `UMoneyGatewayDto`; `configured = false` khi chưa lưu lần nào (các trường còn lại là mặc định) |
+| PUT `/settings/umoney-gateway` | SUPER_ADMIN | `UMoneyGatewayRequest` → `UMoneyGatewayDto`; audit `UPDATE` / `UMONEY_GATEWAY` |
+| POST `/settings/umoney-gateway/test-connection` | SUPER_ADMIN | lấy token theo cấu hình **đã lưu** → `TestResultDto` (như §11), lưu vào `lastTest`; chưa cấu hình → 400 `VALIDATION_ERROR` field `baseUrl` (`umoneyNotConfigured`); audit `TEST` |
+
+```ts
+UMoneyGatewayDto = { configured: boolean; baseUrl; tokenPath /* mặc định '/ewallet/token' */; creditPath /* mặc định '/api/v1.0/partner/creditAccount', chưa gọi */;
+                     clientId; hasClientSecret: boolean; username; hasPassword: boolean /* không bao giờ trả bí mật */; merchantService;
+                     connectTimeoutSeconds; readTimeoutSeconds; enabled: boolean; lastTest: TestResultDto | null; updatedAt; updatedBy }
+UMoneyGatewayRequest = { baseUrl; tokenPath /* rỗng = mặc định */; creditPath /* rỗng = mặc định */; clientId;
+                         clientSecret /* rỗng = giữ; lần đầu bắt buộc */; username; password /* rỗng = giữ; lần đầu bắt buộc */;
+                         merchantService; connectTimeoutSeconds /* null = 10 */; readTimeoutSeconds /* null = 10 */; enabled: boolean }
+```
+
+Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `baseUrl` http/https ≤ 1000 (bỏ `/` ở cuối); `tokenPath` / `creditPath` bắt đầu bằng `/`, ASCII in được, không khoảng trắng, ≤ 200 (key `umoneyPath`); `clientId` / `username` ≤ 128, `merchantService` ≤ 64 — bắt buộc, chỉ ASCII in được; `clientId` không chứa `:`; client secret / mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi `baseUrl` / `tokenPath` / `clientId` / `username` / một bí mật → xoá `lastTest`; đổi `creditPath` / `merchantService` / timeout / bật-tắt thì giữ.
+
+Request lấy token (theo cấu hình mẫu của hệ thống Unitel khác, khối `u-money.auth` / `u-money.param`): `POST <baseUrl><tokenPath>`, `Authorization: Basic base64(clientId:clientSecret)`, `Content-Type: application/x-www-form-urlencoded`, thân `grant_type=password&username=…&password=…`.
+
+Phản hồi: `OK` khi HTTP 200 có `access_token` (tìm cả trong đối tượng lồng; `detail` kèm `token_type` / `expires_in`, không bao giờ kèm token). 401 / 403, hoặc mã lỗi OAuth2 `invalid_client` / `invalid_grant` / `unauthorized_client` / `unauthorized` / `access_denied` → `AUTH_FAILED`; 200 không có token hoặc không phải JSON → `PROTOCOL_ERROR`; HTTP khác → `REJECTED`. `detail` lấy `error` / `error_description` / `message` / `description` của phản hồi.
+
+Không lưu `merchant-service` ở cấp gốc, `request-otp` và các tham số pool kết nối của cấu hình mẫu: UniCampaign chỉ cộng tiền khuyến mại, chưa rõ hai giá trị đầu dùng cho luồng nào.
+
+Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.umoneyNotConfigured` / `umoneyPath`). Audit mới: entity `UMONEY_GATEWAY`.
+
 ## 26. Email cảnh báo chiến dịch (BE có từ 2026-12-21 — migration V25)
 
 Yêu cầu 21/12/2026, mục 4: khi chiến dịch có tin gửi lỗi hoặc hết thời gian chạy thì gửi email cho người tạo và người phê duyệt. Mục này **thay** câu "không gửi email" của SRS BR-23.4; thông báo trong ứng dụng (§18) giữ nguyên.

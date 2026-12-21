@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Coins, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2 } from 'lucide-react'
+import { Coins, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -29,6 +29,7 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { TestWhitelistCard } from './TestWhitelistCard'
+import { UMoneyGatewayCard } from './UMoneyGatewayCard'
 import { GoalCategoryCard } from './GoalCategoryCard'
 import { MailSettingsCard } from './MailSettingsCard'
 import { hasConnection, hasCustomPolicy } from './senderForm'
@@ -54,6 +55,10 @@ export default function SendingSettingsPage() {
             <Coins />
             {t('sending.tabs.charging')}
           </TabsTrigger>
+          <TabsTrigger value="umoney">
+            <Wallet />
+            {t('sending.tabs.umoney')}
+          </TabsTrigger>
           <TabsTrigger value="mail">
             <Mail />
             {t('sending.tabs.mail')}
@@ -71,6 +76,9 @@ export default function SendingSettingsPage() {
         </TabsContent>
         <TabsContent value="charging">
           <ChargingGatewayCard />
+        </TabsContent>
+        <TabsContent value="umoney">
+          <UMoneyGatewayCard />
         </TabsContent>
         <TabsContent value="mail">
           <MailSettingsCard />

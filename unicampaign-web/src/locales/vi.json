@@ -1049,6 +1049,7 @@
     "SENDER_NUMBER": "Đầu số gửi",
     "NOTIFICATION_SETTING": "Cài đặt gửi tin",
     "CHARGING_GATEWAY": "Kết nối CGGW",
+    "UMONEY_GATEWAY": "Kết nối U-Money",
     "AUDIT_LOG": "Nhật ký hệ thống",
     "DASHBOARD": "Tổng quan hệ thống",
     "DB_CONNECTION": "CSDL nguồn",
@@ -1095,7 +1096,7 @@
     "note": "Quản trị hệ thống luôn có toàn quyền và không phụ thuộc ma trận này. Phía BE vẫn kiểm tra quyền trên từng API."
   },
   "sending": {
-    "desc": "Đầu số gửi tin, cơ chế gửi lại, khung giờ không làm phiền mặc định và kết nối CGGW.",
+    "desc": "Đầu số gửi tin, cơ chế gửi lại, khung giờ không làm phiền mặc định, kết nối CGGW, ví U-Money và email cảnh báo.",
     "sendersDesc": "Mỗi bản ghi thuộc một kênh. Cùng một mã dùng cho nhiều kênh thì khai báo ở từng tab. Bấm vào một dòng để cấu hình chi tiết.",
     "code": "Đầu số / brandname",
     "kindLabel": "Loại",
@@ -1119,6 +1120,7 @@
       "senders": "Đầu số",
       "policy": "Chính sách gửi chung",
       "charging": "Dịch vụ viễn thông (CGGW)",
+      "umoney": "Ví U-Money",
       "mail": "Email cảnh báo"
     },
     "searchPh": "Tìm mã hoặc mô tả đầu số",
@@ -1387,6 +1389,32 @@
       "done": "CGGW đã chấp nhận yêu cầu cho {{receiver}}",
       "requestId": "requestId"
     }
+  },
+  "umoney": {
+    "title": "Kết nối ví U-Money",
+    "desc": "API ví điện tử U-Money (REST, xác thực OAuth2) để cộng tiền thưởng vào ví của thuê bao.",
+    "baseUrl": "Địa chỉ API (base-url)",
+    "baseUrlHint": "Địa chỉ gốc, không kèm đường dẫn, vd http://umoney.example:8087.",
+    "client": "Ứng dụng — OAuth2 client (auth)",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "secretKeep": "Bỏ trống để giữ giá trị đã lưu.",
+    "partner": "Tài khoản đối tác — grant_type=password (param)",
+    "username": "Tài khoản",
+    "password": "Mật khẩu",
+    "api": "Đường dẫn API",
+    "tokenPath": "Lấy token (get-token)",
+    "tokenPathHint": "Mặc định /ewallet/token.",
+    "creditPath": "Cộng tiền vào ví (transfer-money)",
+    "creditPathHint": "Mặc định /api/v1.0/partner/creditAccount. Lưu sẵn — chưa gọi.",
+    "merchantService": "merchantService",
+    "merchantServiceHint": "Gửi kèm khi cộng tiền — giá trị merchantService của khối param.",
+    "enabled": "Cho phép chiến dịch cộng tiền qua U-Money",
+    "enabledHint": "Chưa có hành động chiến dịch nào dùng U-Money; công tắc có tác dụng khi có hành động đó. Kiểm tra kết nối vẫn dùng được khi tắt.",
+    "testDesc": "Kiểm tra kết nối lấy token OAuth2 theo cấu hình đã lưu — chỉ đăng nhập, không chuyển tiền.",
+    "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra.",
+    "testHintDirty": "Lưu thay đổi trước — kiểm tra dùng cấu hình đã lưu.",
+    "creditNote": "Chưa cộng tiền vào ví: cần tài liệu API creditAccount của U-Money, và hành động chiến dịch “Cộng tiền ví U-Money” cần PO chốt (SRS BR-06.14, Mục 6)."
   },
   "auditStatus": {
     "SUCCESS": "Thành công",
@@ -1829,6 +1857,7 @@
       "whitelistDelete": "Xoá số bắn thử",
       "notificationSave": "Lưu cấu hình gửi tin",
       "chargingSave": "Lưu kết nối CGGW",
+      "umoneySave": "Lưu kết nối U-Money",
       "testConnection": "Kiểm tra kết nối",
       "testSend": "Gửi thử",
       "testCharge": "Cộng thử",

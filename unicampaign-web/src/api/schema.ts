@@ -42,6 +42,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/umoney-gateway": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cấu hình kết nối U-Money
+         * @description configured = false khi chưa lưu lần nào.
+         */
+        get: operations["get_1"];
+        /**
+         * Lưu cấu hình kết nối U-Money
+         * @description clientSecret / password bỏ trống = giữ giá trị đã lưu (lần đầu bắt buộc). Đổi địa chỉ / đường dẫn token / client id / tài khoản / bí mật → xoá kết quả kiểm tra cũ.
+         */
+        put: operations["save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/test-whitelist/{id}": {
         parameters: {
             query?: never;
@@ -68,7 +92,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết đầu số */
-        get: operations["get_1"];
+        get: operations["get_2"];
         /**
          * Sửa đầu số và cấu hình
          * @description Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken bỏ trống = giữ giá trị đã lưu.
@@ -117,12 +141,12 @@ export interface paths {
          * Cấu hình máy chủ gửi email cảnh báo
          * @description configured = false khi chưa lưu lần nào.
          */
-        get: operations["get_2"];
+        get: operations["get_3"];
         /**
          * Lưu cấu hình máy chủ gửi email cảnh báo
          * @description Đổi máy chủ / cổng / bảo mật / tài khoản / mật khẩu → xoá kết quả kiểm tra cũ. Tắt → thư còn chờ chuyển SKIPPED.
          */
-        put: operations["save"];
+        put: operations["save_1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -161,12 +185,12 @@ export interface paths {
          * Cấu hình kết nối CGGW
          * @description configured = false khi chưa lưu lần nào.
          */
-        get: operations["get_3"];
+        get: operations["get_4"];
         /**
          * Lưu cấu hình kết nối CGGW
          * @description password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm tra cũ.
          */
-        put: operations["save_1"];
+        put: operations["save_2"];
         post?: never;
         delete?: never;
         options?: never;
@@ -182,7 +206,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết bảng giá */
-        get: operations["get_4"];
+        get: operations["get_5"];
         /**
          * Sửa bảng giá — chỉ DRAFT
          * @description Không phải DRAFT → 409 PRICE_QUOTE_NOT_DRAFT.
@@ -207,7 +231,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết chiến dịch */
-        get: operations["get_5"];
+        get: operations["get_6"];
         /**
          * Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)
          * @description Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE.
@@ -359,6 +383,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/umoney-gateway/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra kết nối U-Money theo cấu hình đã lưu
+         * @description Lấy token OAuth2 (grant_type=password) — không chuyển tiền. Chưa cấu hình → 400 VALIDATION_ERROR.
+         */
+        post: operations["testConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/test-whitelist": {
         parameters: {
             query?: never;
@@ -437,7 +481,7 @@ export interface paths {
          * Kiểm tra kết nối theo cấu hình đã lưu
          * @description SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP: TCP + WSDL. WhatsApp: GET Graph API /{version}/{phoneNumberId} bằng access token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR.
          */
-        post: operations["testConnection"];
+        post: operations["testConnection_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -477,7 +521,7 @@ export interface paths {
          * Kiểm tra kết nối SMTP theo cấu hình đã lưu
          * @description Kết nối và đăng nhập (nếu có tài khoản) rồi ngắt — không gửi thư. Chưa cấu hình → 400.
          */
-        post: operations["testConnection_1"];
+        post: operations["testConnection_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -518,7 +562,7 @@ export interface paths {
          * Kiểm tra kết nối CGGW theo cấu hình đã lưu
          * @description Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
          */
-        post: operations["testConnection_2"];
+        post: operations["testConnection_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1569,7 +1613,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi tiết tệp */
-        get: operations["get_6"];
+        get: operations["get_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2287,6 +2331,60 @@ export interface components {
             /** Format: date-time */
             joinedAt?: string;
         };
+        UMoneyGatewayRequest: {
+            baseUrl?: string;
+            tokenPath?: string;
+            creditPath?: string;
+            clientId?: string;
+            clientSecret?: string;
+            username?: string;
+            password?: string;
+            merchantService?: string;
+            /** Format: int32 */
+            connectTimeoutSeconds?: number;
+            /** Format: int32 */
+            readTimeoutSeconds?: number;
+            enabled?: boolean;
+        };
+        ApiResponseUMoneyGatewayDto: {
+            success?: boolean;
+            data?: components["schemas"]["UMoneyGatewayDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        TestResultDto: {
+            ok?: boolean;
+            /** @enum {string} */
+            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
+            detail?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            /** Format: date-time */
+            testedAt?: string;
+        };
+        UMoneyGatewayDto: {
+            configured?: boolean;
+            baseUrl?: string;
+            tokenPath?: string;
+            creditPath?: string;
+            clientId?: string;
+            hasClientSecret?: boolean;
+            username?: string;
+            hasPassword?: boolean;
+            merchantService?: string;
+            /** Format: int32 */
+            connectTimeoutSeconds?: number;
+            /** Format: int32 */
+            readTimeoutSeconds?: number;
+            enabled?: boolean;
+            lastTest?: components["schemas"]["TestResultDto"];
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
         WhitelistRequest: {
             isdn: string;
             note?: string;
@@ -2408,16 +2506,6 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
             updatedBy?: string;
-        };
-        TestResultDto: {
-            ok?: boolean;
-            /** @enum {string} */
-            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
-            detail?: string;
-            /** Format: int64 */
-            latencyMs?: number;
-            /** Format: date-time */
-            testedAt?: string;
         };
         WhatsAppDto: {
             phoneNumberId?: string;
@@ -3009,6 +3097,15 @@ export interface components {
             /** @enum {string} */
             role: "OWNER" | "ADMIN" | "MEMBER";
         };
+        ApiResponseTestResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["TestResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
         SenderTestSendRequest: {
             isdn: string;
             content: string;
@@ -3032,15 +3129,6 @@ export interface components {
             /** Format: date-time */
             sentAt?: string;
             receiver?: string;
-        };
-        ApiResponseTestResultDto: {
-            success?: boolean;
-            data?: components["schemas"]["TestResultDto"];
-            message?: string;
-            statusCode?: string;
-            metaData?: components["schemas"]["PageMeta"];
-            requestId?: string;
-            errors?: components["schemas"]["ApiFieldError"][];
         };
         TestMailRequest: {
             to: string;
@@ -4332,6 +4420,54 @@ export interface operations {
             };
         };
     };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseUMoneyGatewayDto"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UMoneyGatewayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseUMoneyGatewayDto"];
+                };
+            };
+        };
+    };
     update_1: {
         parameters: {
             query?: never;
@@ -4384,7 +4520,7 @@ export interface operations {
             };
         };
     };
-    get_1: {
+    get_2: {
         parameters: {
             query?: never;
             header?: {
@@ -4508,7 +4644,7 @@ export interface operations {
             };
         };
     };
-    get_2: {
+    get_3: {
         parameters: {
             query?: never;
             header?: {
@@ -4530,7 +4666,7 @@ export interface operations {
             };
         };
     };
-    save: {
+    save_1: {
         parameters: {
             query?: never;
             header?: {
@@ -4584,7 +4720,7 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    get_4: {
         parameters: {
             query?: never;
             header?: {
@@ -4606,7 +4742,7 @@ export interface operations {
             };
         };
     };
-    save_1: {
+    save_2: {
         parameters: {
             query?: never;
             header?: {
@@ -4632,7 +4768,7 @@ export interface operations {
             };
         };
     };
-    get_4: {
+    get_5: {
         parameters: {
             query?: never;
             header?: {
@@ -4708,7 +4844,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_6: {
         parameters: {
             query?: never;
             header: {
@@ -5116,6 +5252,28 @@ export interface operations {
             };
         };
     };
+    testConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestResultDto"];
+                };
+            };
+        };
+    };
     list_1: {
         parameters: {
             query?: never;
@@ -5240,7 +5398,7 @@ export interface operations {
             };
         };
     };
-    testConnection: {
+    testConnection_1: {
         parameters: {
             query?: never;
             header?: {
@@ -5290,7 +5448,7 @@ export interface operations {
             };
         };
     };
-    testConnection_1: {
+    testConnection_2: {
         parameters: {
             query?: never;
             header?: {
@@ -5360,7 +5518,7 @@ export interface operations {
             };
         };
     };
-    testConnection_2: {
+    testConnection_3: {
         parameters: {
             query?: never;
             header?: {
@@ -7040,7 +7198,7 @@ export interface operations {
             };
         };
     };
-    get_6: {
+    get_7: {
         parameters: {
             query?: never;
             header: {

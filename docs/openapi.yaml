@@ -7,7 +7,7 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8113/api
+- url: http://localhost:8098/api
   description: Generated server url
 security:
 - bearerAuth: []
@@ -22,6 +22,8 @@ tags:
   description: Tổng quan
 - name: member
   description: Thành viên workspace
+- name: umoney-gateway
+  description: Kết nối ví U-Money
 - name: charging-gateway
   description: "Kết nối CGGW: cộng / trừ tài khoản thuê bao"
 - name: price-quote
@@ -172,6 +174,61 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/settings/umoney-gateway:
+    get:
+      tags:
+      - umoney-gateway
+      summary: Cấu hình kết nối U-Money
+      description: configured = false khi chưa lưu lần nào.
+      operationId: get_1
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseUMoneyGatewayDto"
+    put:
+      tags:
+      - umoney-gateway
+      summary: Lưu cấu hình kết nối U-Money
+      description: clientSecret / password bỏ trống = giữ giá trị đã lưu (lần đầu
+        bắt buộc). Đổi địa chỉ / đường dẫn token / client id / tài khoản / bí mật
+        → xoá kết quả kiểm tra cũ.
+      operationId: save
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UMoneyGatewayRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseUMoneyGatewayDto"
   /v1/settings/test-whitelist/{id}:
     put:
       tags:
@@ -240,7 +297,7 @@ paths:
       tags:
       - sender-number
       summary: Chi tiết đầu số
-      operationId: get_1
+      operationId: get_2
       parameters:
       - name: id
         in: path
@@ -388,7 +445,7 @@ paths:
       - mail-settings
       summary: Cấu hình máy chủ gửi email cảnh báo
       description: configured = false khi chưa lưu lần nào.
-      operationId: get_2
+      operationId: get_3
       parameters:
       - name: Accept-Language
         in: header
@@ -412,7 +469,7 @@ paths:
       summary: Lưu cấu hình máy chủ gửi email cảnh báo
       description: Đổi máy chủ / cổng / bảo mật / tài khoản / mật khẩu → xoá kết quả
         kiểm tra cũ. Tắt → thư còn chờ chuyển SKIPPED.
-      operationId: save
+      operationId: save_1
       parameters:
       - name: Accept-Language
         in: header
@@ -478,7 +535,7 @@ paths:
       - charging-gateway
       summary: Cấu hình kết nối CGGW
       description: configured = false khi chưa lưu lần nào.
-      operationId: get_3
+      operationId: get_4
       parameters:
       - name: Accept-Language
         in: header
@@ -503,7 +560,7 @@ paths:
       description: password bỏ trống = giữ mật khẩu đã lưu (lần đầu bắt buộc). Đổi
         URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá kết quả kiểm
         tra cũ.
-      operationId: save_1
+      operationId: save_2
       parameters:
       - name: Accept-Language
         in: header
@@ -532,7 +589,7 @@ paths:
       tags:
       - price-quote
       summary: Chi tiết bảng giá
-      operationId: get_4
+      operationId: get_5
       parameters:
       - name: id
         in: path
@@ -625,7 +682,7 @@ paths:
       tags:
       - campaign
       summary: Chi tiết chiến dịch
-      operationId: get_5
+      operationId: get_6
       parameters:
       - name: id
         in: path
@@ -1195,6 +1252,31 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/settings/umoney-gateway/test-connection:
+    post:
+      tags:
+      - umoney-gateway
+      summary: Kiểm tra kết nối U-Money theo cấu hình đã lưu
+      description: Lấy token OAuth2 (grant_type=password) — không chuyển tiền. Chưa
+        cấu hình → 400 VALIDATION_ERROR.
+      operationId: testConnection
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestResultDto"
   /v1/settings/test-whitelist:
     get:
       tags:
@@ -1349,7 +1431,7 @@ paths:
       description: "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP:\
         \ TCP + WSDL. WhatsApp: GET Graph API /{version}/{phoneNumberId} bằng access\
         \ token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR."
-      operationId: testConnection
+      operationId: testConnection_1
       parameters:
       - name: id
         in: path
@@ -1411,7 +1493,7 @@ paths:
       summary: Kiểm tra kết nối SMTP theo cấu hình đã lưu
       description: Kết nối và đăng nhập (nếu có tài khoản) rồi ngắt — không gửi thư.
         Chưa cấu hình → 400.
-      operationId: testConnection_1
+      operationId: testConnection_2
       parameters:
       - name: Accept-Language
         in: header
@@ -1488,7 +1570,7 @@ paths:
       - charging-gateway
       summary: Kiểm tra kết nối CGGW theo cấu hình đã lưu
       description: Gọi ProcessAuthen — không đổi số dư. Chưa cấu hình → 400 VALIDATION_ERROR.
-      operationId: testConnection_2
+      operationId: testConnection_3
       parameters:
       - name: Accept-Language
         in: header
@@ -3830,7 +3912,7 @@ paths:
       tags:
       - segment
       summary: Chi tiết tệp
-      operationId: get_6
+      operationId: get_7
       parameters:
       - name: id
         in: path
@@ -5378,6 +5460,112 @@ components:
         joinedAt:
           type: string
           format: date-time
+    UMoneyGatewayRequest:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+        tokenPath:
+          type: string
+        creditPath:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+        merchantService:
+          type: string
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+    ApiResponseUMoneyGatewayDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/UMoneyGatewayDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    TestResultDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: string
+          enum:
+          - OK
+          - TIMEOUT
+          - REFUSED
+          - UNKNOWN_HOST
+          - AUTH_FAILED
+          - REJECTED
+          - PROTOCOL_ERROR
+          - ERROR
+        detail:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        testedAt:
+          type: string
+          format: date-time
+    UMoneyGatewayDto:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        baseUrl:
+          type: string
+        tokenPath:
+          type: string
+        creditPath:
+          type: string
+        clientId:
+          type: string
+        hasClientSecret:
+          type: boolean
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+        merchantService:
+          type: string
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        lastTest:
+          $ref: "#/components/schemas/TestResultDto"
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     WhitelistRequest:
       type: object
       properties:
@@ -5624,30 +5812,6 @@ components:
           format: date-time
         updatedBy:
           type: string
-    TestResultDto:
-      type: object
-      properties:
-        ok:
-          type: boolean
-        code:
-          type: string
-          enum:
-          - OK
-          - TIMEOUT
-          - REFUSED
-          - UNKNOWN_HOST
-          - AUTH_FAILED
-          - REJECTED
-          - PROTOCOL_ERROR
-          - ERROR
-        detail:
-          type: string
-        latencyMs:
-          type: integer
-          format: int64
-        testedAt:
-          type: string
-          format: date-time
     WhatsAppDto:
       type: object
       properties:
@@ -6978,6 +7142,25 @@ components:
       required:
       - identifier
       - role
+    ApiResponseTestResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/TestResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
     SenderTestSendRequest:
       type: object
       properties:
@@ -7036,25 +7219,6 @@ components:
           format: date-time
         receiver:
           type: string
-    ApiResponseTestResultDto:
-      type: object
-      properties:
-        success:
-          type: boolean
-        data:
-          $ref: "#/components/schemas/TestResultDto"
-        message:
-          type: string
-        statusCode:
-          type: string
-        metaData:
-          $ref: "#/components/schemas/PageMeta"
-        requestId:
-          type: string
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/ApiFieldError"
     TestMailRequest:
       type: object
       properties:

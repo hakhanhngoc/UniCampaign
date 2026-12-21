@@ -1053,6 +1053,7 @@
     "SENDER_NUMBER": "Sender ID",
     "NOTIFICATION_SETTING": "Sending settings",
     "CHARGING_GATEWAY": "CGGW connection",
+    "UMONEY_GATEWAY": "U-Money connection",
     "AUDIT_LOG": "Audit log",
     "DASHBOARD": "System overview",
     "DB_CONNECTION": "Source database",
@@ -1099,7 +1100,7 @@
     "note": "System admins always have every permission regardless of this matrix. The backend still checks permissions on every API."
   },
   "sending": {
-    "desc": "Sender numbers, retry policy, default quiet hours and the CGGW connection.",
+    "desc": "Sender numbers, retry policy, default quiet hours, the CGGW and U-Money wallet connections, and alert emails.",
     "sendersDesc": "Each record belongs to one channel. To use one code on several channels, add it in each tab. Click a row to configure it.",
     "code": "Short code / brandname",
     "kindLabel": "Type",
@@ -1123,6 +1124,7 @@
       "senders": "Sender numbers",
       "policy": "Default sending policy",
       "charging": "Telecom services (CGGW)",
+      "umoney": "U-Money wallet",
       "mail": "Alert emails"
     },
     "searchPh": "Search code or description",
@@ -1391,6 +1393,32 @@
       "done": "CGGW accepted the request for {{receiver}}",
       "requestId": "requestId"
     }
+  },
+  "umoney": {
+    "title": "U-Money wallet connection",
+    "desc": "U-Money e-wallet API (REST, OAuth2 authentication) for crediting reward money to subscribers’ wallets.",
+    "baseUrl": "API address (base-url)",
+    "baseUrlHint": "Root address without a path, e.g. http://umoney.example:8087.",
+    "client": "Application — OAuth2 client (auth)",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "secretKeep": "Leave empty to keep the saved value.",
+    "partner": "Partner account — grant_type=password (param)",
+    "username": "Username",
+    "password": "Password",
+    "api": "API paths",
+    "tokenPath": "Get token (get-token)",
+    "tokenPathHint": "Default /ewallet/token.",
+    "creditPath": "Credit wallet (transfer-money)",
+    "creditPathHint": "Default /api/v1.0/partner/creditAccount. Stored for later — not called yet.",
+    "merchantService": "merchantService",
+    "merchantServiceHint": "Sent with each credit — the merchantService value of the param block.",
+    "enabled": "Allow campaigns to credit money via U-Money",
+    "enabledHint": "No campaign action uses U-Money yet; this switch takes effect once one exists. Connection tests still work when off.",
+    "testDesc": "The connection test requests an OAuth2 token with the saved configuration — it only signs in and moves no money.",
+    "testHintNotConfigured": "Save the configuration before testing.",
+    "testHintDirty": "Save your changes first — the test uses the saved configuration.",
+    "creditNote": "Wallet credits are not implemented yet: this needs U-Money’s creditAccount API documentation, and the PO must approve a “Credit U-Money wallet” campaign action (SRS BR-06.14, section 6)."
   },
   "auditStatus": {
     "SUCCESS": "Success",
@@ -1835,6 +1863,7 @@
       "whitelistDelete": "Delete test number",
       "notificationSave": "Save sending settings",
       "chargingSave": "Save CGGW connection",
+      "umoneySave": "Save U-Money connection",
       "testConnection": "Test connection",
       "testSend": "Send test",
       "testCharge": "Test charge",

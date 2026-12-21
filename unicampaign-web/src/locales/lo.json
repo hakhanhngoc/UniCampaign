@@ -1049,6 +1049,7 @@
     "SENDER_NUMBER": "ເລກໝາຍຜູ້ສົ່ງ",
     "NOTIFICATION_SETTING": "ຕັ້ງຄ່າການສົ່ງຂໍ້ຄວາມ",
     "CHARGING_GATEWAY": "ການເຊື່ອມຕໍ່ CGGW",
+    "UMONEY_GATEWAY": "ການເຊື່ອມຕໍ່ U-Money",
     "AUDIT_LOG": "ບັນທຶກລະບົບ",
     "DASHBOARD": "ພາບລວມລະບົບ",
     "DB_CONNECTION": "ຖານຂໍ້ມູນຕົ້ນທາງ",
@@ -1095,7 +1096,7 @@
     "note": "ຜູ້ບໍລິຫານລະບົບມີສິດທັງໝົດສະເໝີ ໂດຍບໍ່ຂຶ້ນກັບຕາຕະລາງນີ້. BE ຍັງກວດສອບສິດໃນທຸກ API."
   },
   "sending": {
-    "desc": "ເລກໝາຍສົ່ງ, ກົນໄກສົ່ງຊ້ຳ, ຊ່ວງເວລາບໍ່ລົບກວນເລີ່ມຕົ້ນ ແລະ ການເຊື່ອມຕໍ່ CGGW.",
+    "desc": "ເລກໝາຍສົ່ງ, ກົນໄກສົ່ງຊ້ຳ, ຊ່ວງເວລາບໍ່ລົບກວນເລີ່ມຕົ້ນ, ການເຊື່ອມຕໍ່ CGGW, ກະເປົາ U-Money ແລະ ອີເມວແຈ້ງເຕືອນ.",
     "sendersDesc": "ແຕ່ລະບັນທຶກເປັນຂອງຊ່ອງທາງດຽວ. ລະຫັດດຽວໃຊ້ຫຼາຍຊ່ອງທາງໃຫ້ເພີ່ມໃນແຕ່ລະແຖບ. ກົດແຖວເພື່ອຕັ້ງຄ່າລະອຽດ.",
     "code": "ເລກໝາຍ / brandname",
     "kindLabel": "ປະເພດ",
@@ -1119,6 +1120,7 @@
       "senders": "ເລກໝາຍ",
       "policy": "ນະໂຍບາຍການສົ່ງທົ່ວໄປ",
       "charging": "ບໍລິການໂທລະຄົມ (CGGW)",
+      "umoney": "ກະເປົາ U-Money",
       "mail": "ອີເມວແຈ້ງເຕືອນ"
     },
     "searchPh": "ຊອກຫາລະຫັດ ຫຼື ຄຳອະທິບາຍ",
@@ -1387,6 +1389,32 @@
       "done": "CGGW ຮັບຄຳຂໍສຳລັບ {{receiver}} ແລ້ວ",
       "requestId": "requestId"
     }
+  },
+  "umoney": {
+    "title": "ການເຊື່ອມຕໍ່ກະເປົາ U-Money",
+    "desc": "API ກະເປົາເງິນເອເລັກໂຕຣນິກ U-Money (REST, ຢືນຢັນຕົວຕົນ OAuth2) ເພື່ອເຕີມເງິນລາງວັນເຂົ້າກະເປົາຂອງຜູ້ໃຊ້.",
+    "baseUrl": "ທີ່ຢູ່ API (base-url)",
+    "baseUrlHint": "ທີ່ຢູ່ຫຼັກ, ບໍ່ລວມເສັ້ນທາງ, ເຊັ່ນ http://umoney.example:8087.",
+    "client": "ແອັບພລິເຄຊັນ — OAuth2 client (auth)",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret",
+    "secretKeep": "ປະຫວ່າງໄວ້ເພື່ອຮັກສາຄ່າທີ່ບັນທຶກແລ້ວ.",
+    "partner": "ບັນຊີຄູ່ຮ່ວມ — grant_type=password (param)",
+    "username": "ບັນຊີ",
+    "password": "ລະຫັດຜ່ານ",
+    "api": "ເສັ້ນທາງ API",
+    "tokenPath": "ຂໍ token (get-token)",
+    "tokenPathHint": "ຄ່າເລີ່ມຕົ້ນ /ewallet/token.",
+    "creditPath": "ເຕີມເງິນເຂົ້າກະເປົາ (transfer-money)",
+    "creditPathHint": "ຄ່າເລີ່ມຕົ້ນ /api/v1.0/partner/creditAccount. ບັນທຶກໄວ້ກ່ອນ — ຍັງບໍ່ໄດ້ເອີ້ນໃຊ້.",
+    "merchantService": "merchantService",
+    "merchantServiceHint": "ສົ່ງໄປພ້ອມເມື່ອເຕີມເງິນ — ຄ່າ merchantService ຂອງບລັອກ param.",
+    "enabled": "ອະນຸຍາດໃຫ້ແຄມເປນເຕີມເງິນຜ່ານ U-Money",
+    "enabledHint": "ຍັງບໍ່ມີການກະທຳຂອງແຄມເປນທີ່ໃຊ້ U-Money; ສະວິດນີ້ຈະມີຜົນເມື່ອມີການກະທຳນັ້ນ. ການກວດສອບການເຊື່ອມຕໍ່ຍັງໃຊ້ໄດ້ເມື່ອປິດ.",
+    "testDesc": "ການກວດສອບການເຊື່ອມຕໍ່ຂໍ token OAuth2 ຕາມການຕັ້ງຄ່າທີ່ບັນທຶກແລ້ວ — ພຽງແຕ່ເຂົ້າສູ່ລະບົບ, ບໍ່ໂອນເງິນ.",
+    "testHintNotConfigured": "ບັນທຶກການຕັ້ງຄ່າກ່ອນແລ້ວຈຶ່ງກວດສອບ.",
+    "testHintDirty": "ບັນທຶກການປ່ຽນແປງກ່ອນ — ການກວດສອບໃຊ້ການຕັ້ງຄ່າທີ່ບັນທຶກແລ້ວ.",
+    "creditNote": "ຍັງບໍ່ເຕີມເງິນເຂົ້າກະເປົາ: ຕ້ອງການເອກະສານ API creditAccount ຈາກ U-Money, ແລະ ການກະທຳແຄມເປນ “ເຕີມເງິນກະເປົາ U-Money” ຕ້ອງໃຫ້ PO ຢືນຢັນ (SRS BR-06.14, ຂໍ້ 6)."
   },
   "auditStatus": {
     "SUCCESS": "ສຳເລັດ",
@@ -1829,6 +1857,7 @@
       "whitelistDelete": "ລຶບເບີທົດສອບ",
       "notificationSave": "ບັນທຶກການຕັ້ງຄ່າການສົ່ງ",
       "chargingSave": "ບັນທຶກການເຊື່ອມຕໍ່ CGGW",
+      "umoneySave": "ບັນທຶກການເຊື່ອມຕໍ່ U-Money",
       "testConnection": "ກວດສອບການເຊື່ອມຕໍ່",
       "testSend": "ສົ່ງທົດລອງ",
       "testCharge": "ທົດລອງເຕີມ",
