@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Database, FileSpreadsheet, Lock, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
 import { SEGMENT_FILTER_TYPES, type Segment, type SegmentStatus, type SegmentType } from '@/api/types'
 import { useDeleteSegments, useSegments } from '@/features/campaign/api'
@@ -16,7 +16,6 @@ import { Select } from '@/components/ui/select'
 import { Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
-import { CreateSegmentDialog } from './CreateSegmentDialog'
 import { SegmentMenu } from './segmentActions'
 
 export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, SUBTRACT: SquareMinus, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
@@ -25,7 +24,7 @@ export default function SegmentsPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const can = useCan()
-  const [sp, setSp] = useSearchParams()
+  const [sp] = useSearchParams()
   const [page, setPage] = React.useState(0)
   const [query, setQuery] = React.useState('')
   const [type, setType] = React.useState('')
@@ -37,13 +36,6 @@ export default function SegmentsPage() {
   // Tệp đã được chiến dịch dùng (mọi trạng thái) không xoá được (SRS BR-10.1): ô chọn hiện ổ khoá + lý do, "Chọn tất cả" bỏ qua chúng
   const deletable = (s: Segment) => s.referencedBy === 0
   const lockedOnPage = (list.data?.items ?? []).filter((s) => !deletable(s)).length
-  const createOpen = sp.get('create') === '1'
-  const setCreate = (o: boolean) => {
-    const n = new URLSearchParams(sp)
-    if (o) n.set('create', '1')
-    else n.delete('create')
-    setSp(n, { replace: true })
-  }
   // Đổi filter → về trang đầu + bỏ lựa chọn (quy ước bulk-delete); đổi trang chỉ bỏ lựa chọn
   const refilter = (fn: () => void) => {
     fn()
@@ -92,6 +84,9 @@ export default function SegmentsPage() {
     { key: 'actions', header: '', align: 'right', cell: (s) => <SegmentMenu s={s} /> },
   ]
 
+  // Link cũ /segments?create=1 (trước khi tạo tệp thành trang riêng) → trang tạo tệp
+  if (sp.get('create') === '1') return <Navigate to="/segments/new" replace />
+
   return (
     <>
       <PageHeader
@@ -100,7 +95,7 @@ export default function SegmentsPage() {
         description={t('segment.desc')}
         actions={
           can('SEGMENT_MANAGE') && (
-            <Button onClick={() => setCreate(true)}>
+            <Button onClick={() => navigate('/segments/new')}>
               <Plus />
               {t('segment.create')}
             </Button>
@@ -153,7 +148,6 @@ export default function SegmentsPage() {
         lockedHint={(s) => t('segment.lockedHint', { count: s.referencedBy })}
         empty={<EmptyState icon={<UsersRound />} title={t('segment.emptyTitle')} description={t('segment.emptyDesc')} />}
       />
-      {createOpen && <CreateSegmentDialog open onOpenChange={setCreate} />}
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}

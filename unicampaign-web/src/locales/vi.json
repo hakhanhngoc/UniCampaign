@@ -902,6 +902,13 @@
     "deleteDesc": "Tệp đang được chiến dịch sử dụng sẽ không bị xoá.",
     "info": "Thông tin tệp",
     "source": "Nguồn dữ liệu",
+    "sourcePick": "Chọn cách lấy danh sách khách hàng cho tệp.",
+    "sourceDesc": {
+      "QUERY": "Lọc thuê bao theo các điều kiện trên dữ liệu thuê bao Unitel ngày mới nhất.",
+      "FILE": "Tải lên file .xlsx, .xls hoặc .csv chứa danh sách số thuê bao.",
+      "SUBTRACT": "Lấy khách hàng của tệp A, bỏ những người thuộc các tệp B."
+    },
+    "removeFile": "Bỏ file đã chọn",
     "file": "File",
     "conditions": "Điều kiện lọc",
     "members": "Danh sách khách hàng",

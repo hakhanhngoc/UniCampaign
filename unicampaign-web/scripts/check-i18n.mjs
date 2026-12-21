@@ -100,6 +100,7 @@ const DYNAMIC = {
   'mail.securityOpt': ['STARTTLS', 'SSL', 'NONE'],
   'campaign.nextSend.state': ['SENT_ALL', 'EVENT_UNSUPPORTED', 'NO_SEGMENT', 'NO_SMS', 'DISPATCH_OFF'],
   'campaign.nextSend': ['planned', 'estimate', 'sourcePlanned', 'sourceEstimate'],
+  'segment.sourceDesc': ['QUERY', 'FILE', 'SUBTRACT'],
 }
 
 function walk(dir) {

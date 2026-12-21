@@ -906,6 +906,13 @@
     "deleteDesc": "Audiences used by campaigns won't be deleted.",
     "info": "Audience info",
     "source": "Data source",
+    "sourcePick": "Choose how to get the customer list for this segment.",
+    "sourceDesc": {
+      "QUERY": "Filter subscribers by conditions on the latest Unitel subscriber data.",
+      "FILE": "Upload an .xlsx, .xls or .csv file with a list of phone numbers.",
+      "SUBTRACT": "Take the customers of segment A, minus those in segments B."
+    },
+    "removeFile": "Remove selected file",
     "file": "File",
     "conditions": "Filter conditions",
     "members": "Customer list",

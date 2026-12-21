@@ -501,7 +501,7 @@ function CampaignWizard() {
                       <p className="text-sm text-muted-foreground">
                         {t('campaign.wizard.noSegment')}{' '}
                         {can('SEGMENT_VIEW') && can('SEGMENT_MANAGE') && (
-                          <Link to="/segments?create=1" className="font-medium text-link hover:underline">
+                          <Link to="/segments/new" className="font-medium text-link hover:underline">
                             {t('segment.create')}
                           </Link>
                         )}

@@ -35,6 +35,7 @@ export const router = createBrowserRouter([
           { path: '/campaigns/:id/edit', element: <RequirePermission perm="CAMPAIGN_UPDATE">{L(() => import('@/pages/campaigns/wizard/CampaignWizardPage'))}</RequirePermission> },
           { path: '/approvals', element: <RequirePermission perm="CAMPAIGN_APPROVE">{L(() => import('@/pages/approvals/ApprovalsPage'))}</RequirePermission> },
           { path: '/segments', element: <RequirePermission perm="SEGMENT_VIEW">{L(() => import('@/pages/segments/SegmentsPage'))}</RequirePermission> },
+          { path: '/segments/new', element: <RequirePermission perm="SEGMENT_MANAGE">{L(() => import('@/pages/segments/CreateSegmentPage'))}</RequirePermission> },
           { path: '/segments/:id', element: <RequirePermission perm="SEGMENT_VIEW">{L(() => import('@/pages/segments/SegmentDetailPage'))}</RequirePermission> },
           { path: '/workspace', element: <RequirePermission perm="WORKSPACE_VIEW">{L(() => import('@/pages/workspace/WorkspacePage'))}</RequirePermission> },
           { path: '/workspace/members', element: <RequirePermission perm="WORKSPACE_VIEW">{L(() => import('@/pages/workspace/MembersPage'))}</RequirePermission> },

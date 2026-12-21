@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronDown, FlaskConical, FolderKanban, Megaphone, Plus, Rocket, UserRound } from 'lucide-react'
+import { FolderKanban, Megaphone, Plus, UserRound } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useCampaignGroup, useCampaigns } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -14,7 +14,6 @@ import { SortHeader, type SortDir } from '@/components/common/SortHeader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtTime } from '@/lib/format'
 import { notifyFail } from '@/lib/notify'
 import { CampaignMenu } from './campaignActions'
@@ -23,39 +22,17 @@ import { GroupFilter, StatusMultiFilter, UNGROUPED } from './filters'
 import { CreateGroupButton, GroupsTab } from './groups/GroupsTab'
 
 /**
- * "Tạo chiến dịch mới ⌄" (Chính thức / Thử nghiệm). `groupId`: tạo từ Chi tiết nhóm — wizard điền sẵn và khoá trường
- * Nhóm (đặc tả mục 3.8).
+ * "Tạo chiến dịch mới": vào thẳng wizard (yêu cầu 21/12/2026, mục 5 — bỏ menu chọn Chính thức / Thử nghiệm; hình thức chọn ở
+ * bước 1, mặc định Chính thức). `groupId`: tạo từ Chi tiết nhóm — wizard điền sẵn và khoá trường Nhóm (đặc tả mục 3.8).
  */
 export function CreateCampaignButton({ groupId, variant }: { groupId?: number; variant?: 'default' | 'outline' } = {}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const g = groupId != null ? `&group=${groupId}` : ''
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant={variant}>
-          <Plus />
-          {t('campaign.create')}
-          <ChevronDown className="opacity-80" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuItem onSelect={() => navigate(`/campaigns/new?mode=OFFICIAL${g}`)} className="items-start py-2.5">
-          <Rocket className="mt-0.5 text-brand-600!" />
-          <span>
-            <span className="block font-medium">{t('campaign.mode.OFFICIAL')}</span>
-            <span className="block text-xs text-muted-foreground">{t('campaign.mode.OFFICIAL_desc')}</span>
-          </span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate(`/campaigns/new?mode=TEST${g}`)} className="items-start py-2.5">
-          <FlaskConical className="mt-0.5 text-info!" />
-          <span>
-            <span className="block font-medium">{t('campaign.mode.TEST')}</span>
-            <span className="block text-xs text-muted-foreground">{t('campaign.mode.TEST_desc')}</span>
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button variant={variant} onClick={() => navigate(groupId != null ? `/campaigns/new?group=${groupId}` : '/campaigns/new')}>
+      <Plus />
+      {t('campaign.create')}
+    </Button>
   )
 }
 

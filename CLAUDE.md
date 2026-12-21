@@ -99,7 +99,7 @@ Every Vite server shares the `node_modules/.vite` cache. A server whose root is 
 Single `translation` namespace per language in `src/locales/{vi,en,lo}.json` (vi = fallback). `scripts/check-i18n.mjs` scans static `t('…')` keys; keys built dynamically (`` t(`campaignStatus.${s}`) ``) or chosen inside ternaries must be listed in its `DYNAMIC` map — add new enums there. Lao text is a best-effort translation and needs native review. Number/percent formatting goes through `src/lib/format.ts` (`Intl` with `LOCALE_MAP`); relative time uses `Intl.RelativeTimeFormat` because date-fns has no Lao locale. Never shorten a person's name for greetings — Lao names put the given name first, Vietnamese last.
 
 ### React 19 / react-hooks v7 lint rules that bite
-- No `setState` inside `useEffect` to sync props/reset forms: derive (`edits ?? serverData`), adjust state during render (see `SearchInput`), reset in the event handler, or mount the dialog only while open (see `CreateSegmentDialog`).
+- No `setState` inside `useEffect` to sync props/reset forms: derive (`edits ?? serverData`), adjust state during render (see `SearchInput`), reset in the event handler, or mount the dialog body only while open (see `AddExistingDialog`).
 - No impure calls in render (`Date.now()` → `useState(() => Date.now())`).
 - Don't create components from function calls in render (`const I = actionIcon(t); <I/>` at component top level fails) — use `React.createElement(actionIcon(t), props)`.
 
