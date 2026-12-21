@@ -1,6 +1,11 @@
 package com.unitel.unicampaign.api.campaign;
 
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignDetailDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainDayOptionDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainPreviewDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainPreviewRequest;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainPreviewRunDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainSourceDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRefDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignReportDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRequest;
@@ -19,6 +24,8 @@ import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.campaign.Campaign;
+import com.unitel.unicampaign.domain.campaign.CampaignChainService;
+import com.unitel.unicampaign.domain.campaign.CampaignChainService.Preview;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
@@ -27,6 +34,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
 import com.unitel.unicampaign.domain.campaign.CampaignTestSendService;
 import com.unitel.unicampaign.domain.campaign.DashboardService;
 import com.unitel.unicampaign.domain.campaign.DashboardService.Range;
+import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -46,6 +54,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -54,6 +63,9 @@ import java.util.List;
  * sửa/tạm dừng/tiếp tục CAMPAIGN_UPDATE, huỷ CAMPAIGN_CANCEL (V14), gửi duyệt CAMPAIGN_SUBMIT (kể cả ?submit=true khi
  * lưu), xoá CAMPAIGN_DELETE, báo cáo REPORT_VIEW. Thành viên (MEMBER) chỉ sửa / tạm dừng / tiếp tục / huỷ chiến dịch
  * do mình tạo, ngược lại 403 FORBIDDEN (SRS BR-08.9, BR-20.4 — {@code @perm.ownCampaignsOnly()}).
+ * <p>
+ * Chiến dịch thuộc chuỗi kế thừa (đặc tả Nhóm chiến dịch mục 11.4): gửi duyệt → cả chuỗi; tạm dừng / tiếp tục / huỷ /
+ * nhân bản trên gốc → thao tác chuỗi, trên chiến dịch kế thừa → 409 CHAIN_LOCKED; sửa khi chuỗi đã duyệt → 409.
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/campaigns")
@@ -68,18 +80,26 @@ public class CampaignController {
     private final CampaignSendStore sends;
     private final WorkspaceContext workspace;
     private final PermissionGuard perm;
+    private final CampaignViews views;
+    private final CampaignChainService chains;
 
     @GetMapping
     @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
-    @Operation(summary = "Danh sách chiến dịch (mới nhất trước)", description = "query tìm theo tên hoặc mã.")
+    @Operation(summary = "Danh sách chiến dịch",
+            description = "query tìm theo tên (không phân biệt hoa thường, dấu) hoặc mã; status lặp lại được (chọn nhiều); "
+                    + "groupId lọc theo nhóm, ungrouped=true chỉ chiến dịch chưa thuộc nhóm; sort = createdAt (mặc định) | "
+                    + "startAt | endAt, dir = desc (mặc định) | asc. Mỗi dòng có chain (null với chiến dịch độc lập).")
     public ApiResponse<List<CampaignSummaryDto>> list(@RequestParam(required = false) Integer page,
                                                       @RequestParam(required = false) Integer size,
                                                       @RequestParam(required = false) String query,
-                                                      @RequestParam(required = false) CampaignStatus status,
+                                                      @RequestParam(required = false) List<CampaignStatus> status,
                                                       @RequestParam(required = false) CampaignMode mode,
-                                                      @RequestParam(required = false) Long groupId) {
-        return ApiResponse.page(service.search(ws(), query, status, mode, groupId, PageParams.of(page, size)),
-                CampaignSummaryDto::from);
+                                                      @RequestParam(required = false) Long groupId,
+                                                      @RequestParam(defaultValue = "false") boolean ungrouped,
+                                                      @RequestParam(required = false) String sort,
+                                                      @RequestParam(required = false) String dir) {
+        return views.page(service.search(ws(), query, status, mode, groupId, ungrouped,
+                CampaignViews.sorted(PageParams.of(page, size), sort, dir)));
     }
 
     @GetMapping("/{id}")
@@ -111,23 +131,33 @@ public class CampaignController {
             description = "Tên trùng trong workspace → 409 CAMPAIGN_NAME_DUPLICATE. TEST cần testLimit "
                     + "1..testModeMaxCustomers (cấu hình hệ thống, mặc định 1000), EVENT cần eventTemplate → thiếu: 400. Gửi duyệt cần tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ "
                     + "100%, hành động SMS có đầu số đang bật → nếu thiếu: 400 kèm errors.")
-    @Auditable(actionType = "CREATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'CREATE'", entityType = "CAMPAIGN",
-            workspaceId = "#workspaceHeader", summary = "(#submit ? 'Tạo và gửi duyệt ' : 'Tạo nháp ') + #result.code + ' \"' + #result.name + '\"'")
+    @Auditable(actionType = "CREATE",
+            actionTypeExpr = "#submit ? (#req.parentCampaignId() != null ? 'SUBMIT_CHAIN' : 'SUBMIT') : 'CREATE'",
+            entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
+            summary = "(#submit ? 'Tạo và gửi duyệt ' : 'Tạo nháp ') + #result.code + ' \"' + #result.name + '\"'"
+                    + " + (#req.parentCampaignId() != null ? ' (kế thừa từ id=' + #req.parentCampaignId() + ')' : '')")
     public ApiResponse<CampaignDetailDto> create(@Valid @RequestBody CampaignRequest req,
-                                                 @RequestParam(defaultValue = "false") boolean submit) {
-        return ApiResponse.ok(detail(service.create(ws(), req.toCommand(), submit, actor())));
+                                                 @RequestParam(defaultValue = "false") boolean submit,
+                                                 @RequestParam(defaultValue = "false") boolean confirmAffected) {
+        return ApiResponse.ok(detail(service.create(ws(), req.toCommand(confirmAffected), submit, actor())));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("@perm.has('CAMPAIGN_UPDATE') and (!#submit or @perm.has('CAMPAIGN_SUBMIT'))")
     @Operation(summary = "Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)",
-            description = "Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE.")
-    @Auditable(actionType = "UPDATE", actionTypeExpr = "#submit ? 'SUBMIT' : 'UPDATE'", entityType = "CAMPAIGN",
-            entityId = "#id", workspaceId = "#workspaceHeader",
+            description = "Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409 CAMPAIGN_NAME_DUPLICATE. Chiến "
+                    + "dịch thuộc chuỗi: sửa được khi chuỗi chưa duyệt (đã duyệt → 409 CHAIN_LOCKED); làm chiến dịch phía sau "
+                    + "không còn hợp lệ → 409 CHAIN_AFFECTED, gọi lại với confirmAffected=true để gắn nhãn Cần sửa; chuỗi "
+                    + "Đang chờ mà lưu nháp → cả chuỗi về Nháp.")
+    @Auditable(actionType = "UPDATE",
+            actionTypeExpr = "#submit ? (#result?.chain != null ? 'SUBMIT_CHAIN' : 'SUBMIT') : 'UPDATE'",
+            entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "(#submit ? 'Sửa và gửi duyệt ' : 'Cập nhật ') + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> update(@PathVariable Long id, @Valid @RequestBody CampaignRequest req,
-                                                 @RequestParam(defaultValue = "false") boolean submit) {
-        return ApiResponse.ok(detail(service.update(ws(), id, req.toCommand(), submit, actor(), perm.ownCampaignsOnly())));
+                                                 @RequestParam(defaultValue = "false") boolean submit,
+                                                 @RequestParam(defaultValue = "false") boolean confirmAffected) {
+        return ApiResponse.ok(detail(service.update(ws(), id, req.toCommand(confirmAffected), submit, actor(),
+                perm.ownCampaignsOnly())));
     }
 
     @DeleteMapping("/{id}")
@@ -142,8 +172,11 @@ public class CampaignController {
 
     @PostMapping("/{id}/submit")
     @PreAuthorize("@perm.has('CAMPAIGN_SUBMIT')")
-    @Operation(summary = "Gửi duyệt (Nháp / Bị từ chối → Chờ duyệt)")
-    @Auditable(actionType = "SUBMIT", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+    @Operation(summary = "Gửi duyệt (Nháp / Bị từ chối → Chờ duyệt)",
+            description = "Chiến dịch thuộc chuỗi: gửi duyệt cả chuỗi; còn chiến dịch thiếu dữ liệu / Cần sửa → 400 "
+                    + "CHAIN_INVALID nêu tên, errors có field dạng <mã chiến dịch>:<trường>.")
+    @Auditable(actionType = "SUBMIT", actionTypeExpr = "#result?.chain != null ? 'SUBMIT_CHAIN' : 'SUBMIT'",
+            entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Gửi duyệt ' + #result.code + ' \"' + #result.name + '\"'")
     public ApiResponse<CampaignDetailDto> submit(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.submit(ws(), id, actor())));
@@ -151,8 +184,9 @@ public class CampaignController {
 
     @PostMapping("/{id}/pause")
     @PreAuthorize("@perm.has('CAMPAIGN_UPDATE')")
-    @Operation(summary = "Tạm dừng (Đang chạy → Tạm dừng)")
-    @Auditable(actionType = "PAUSE", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+    @Operation(summary = "Tạm dừng (Đang chạy → Tạm dừng)",
+            description = "Gốc của chuỗi: tạm dừng cả chuỗi; chiến dịch kế thừa → 409 CHAIN_LOCKED (thao tác ở gốc).")
+    @Auditable(actionType = "PAUSE", actionTypeExpr = "#result?.chain != null ? 'PAUSE_CHAIN' : 'PAUSE'", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Tạm dừng ' + #result.code")
     public ApiResponse<CampaignDetailDto> pause(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.pause(ws(), id, actor(), perm.ownCampaignsOnly())));
@@ -160,8 +194,8 @@ public class CampaignController {
 
     @PostMapping("/{id}/resume")
     @PreAuthorize("@perm.has('CAMPAIGN_UPDATE')")
-    @Operation(summary = "Tiếp tục (Tạm dừng → Đang chạy)")
-    @Auditable(actionType = "RESUME", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+    @Operation(summary = "Tiếp tục (Tạm dừng → Đang chạy)", description = "Gốc của chuỗi: tiếp tục cả chuỗi.")
+    @Auditable(actionType = "RESUME", actionTypeExpr = "#result?.chain != null ? 'RESUME_CHAIN' : 'RESUME'", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Tiếp tục ' + #result.code")
     public ApiResponse<CampaignDetailDto> resume(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.resume(ws(), id, actor(), perm.ownCampaignsOnly())));
@@ -169,8 +203,9 @@ public class CampaignController {
 
     @PostMapping("/{id}/cancel")
     @PreAuthorize("@perm.has('CAMPAIGN_CANCEL')")
-    @Operation(summary = "Huỷ (Chờ duyệt / Lên lịch / Đang chạy / Tạm dừng → Đã huỷ)")
-    @Auditable(actionType = "CANCEL", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+    @Operation(summary = "Huỷ (Chờ duyệt / Lên lịch / Đang chạy / Tạm dừng → Đã huỷ)",
+            description = "Gốc của chuỗi đã duyệt: dừng cả chuỗi (không hoàn tác).")
+    @Auditable(actionType = "CANCEL", actionTypeExpr = "#result?.chain != null ? 'STOP_CHAIN' : 'CANCEL'", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Huỷ ' + #result.code")
     public ApiResponse<CampaignDetailDto> cancel(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.cancel(ws(), id, actor(), perm.ownCampaignsOnly())));
@@ -179,8 +214,10 @@ public class CampaignController {
     @PostMapping("/{id}/duplicate")
     @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
     @Operation(summary = "Nhân bản thành chiến dịch Nháp mới",
-            description = "Tên mới \"X (bản sao)\", đã có thì \"X (bản sao 2)\", \"X (bản sao 3)\"…")
-    @Auditable(actionType = "CREATE", entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
+            description = "Tên mới \"X (bản sao)\", đã có thì \"X (bản sao 2)\", \"X (bản sao 3)\"… Gốc của chuỗi: nhân "
+                    + "bản cả chuỗi (trả gốc mới); chiến dịch kế thừa của chuỗi chưa gửi duyệt: bản sao cùng nguồn.")
+    @Auditable(actionType = "CREATE", actionTypeExpr = "#result?.chain?.role?.name() == 'ROOT' ? 'CLONE_CHAIN' : 'CREATE'",
+            entityType = "CAMPAIGN", workspaceId = "#workspaceHeader",
             summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result?.code")
     public ApiResponse<CampaignDetailDto> duplicate(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.duplicate(ws(), id, actor())));
@@ -231,8 +268,39 @@ public class CampaignController {
         return ApiResponse.ok(new SqlPreviewResponse(SegmentSqlBuilder.previewJourney(req.conditions())));
     }
 
+    @GetMapping("/chain-sources")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Chiến dịch chọn được làm nguồn kế thừa trong nhóm",
+            description = "IN-01..IN-04: cùng nhóm, theo danh sách cố định, mục tiêu AUTO_OCS, gốc chạy một lần / theo chu kỳ "
+                    + "tuần / tháng, chuỗi chưa gửi duyệt; bỏ excludeId (chiến dịch đang sửa) và mọi chiến dịch phía sau nó.")
+    public ApiResponse<List<ChainSourceDto>> chainSources(@RequestParam Long groupId,
+                                                          @RequestParam(required = false) Long excludeId) {
+        return ApiResponse.ok(chains.sources(ws(), groupId, excludeId).stream()
+                .map(o -> new ChainSourceDto(o.campaign().getId(), o.campaign().getCode(), o.campaign().getName(),
+                        o.campaign().getMode(), o.campaign().getStatus(), o.role(), o.hasWhatsapp(), o.rootId(), o.rootName()))
+                .toList());
+    }
+
+    @PostMapping("/chain-schedule/preview")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Xem trước lịch của chiến dịch kế thừa (bước 4, không lưu)",
+            description = "Các kỳ sắp tới (tối đa 4) theo lần chạy của gốc, lỗi đầu tiên ở mọi kỳ (TOO_EARLY, "
+                    + "AFTER_NEXT_ROOT, AFTER_ROOT_END, KIND_MISMATCH, NO_DAY, INCOMPLETE) và lưới Ngày cố định trong kỳ (ngày "
+                    + "thực ở kỳ đầu, enabled=false khi không hợp lệ ở mọi kỳ).")
+    public ApiResponse<ChainPreviewDto> chainPreview(@Valid @RequestBody ChainPreviewRequest req) {
+        Preview p = chains.preview(ws(), req.parentCampaignId(), req.schedule(), 4, Instant.now());
+        return ApiResponse.ok(new ChainPreviewDto(p.root().getId(), p.root().getCode(), p.root().getName(), p.kind().name(),
+                p.tentative(), p.once(), Times.toOffset(p.rootEnd()),
+                p.runs().stream().map(r -> new ChainPreviewRunDto(r.period().index(), Times.toOffset(r.period().start()),
+                        Times.toOffset(r.period().end()), Times.toOffset(r.sourceAt()), Times.toOffset(r.at()),
+                        r.error() == null ? null : r.error().name(), r.skipped())).toList(),
+                p.error() == null ? null : p.error().name(),
+                p.dayOptions().stream().map(d -> new ChainDayOptionDto(d.mode().name(), d.day(), d.week(), d.weekday(),
+                        d.date() == null ? null : d.date().toString(), d.enabled())).toList()));
+    }
+
     private CampaignDetailDto detail(Campaign c) {
-        return CampaignDetailDto.from(c, service.excludedCampaigns(c), service.goalCategoryOf(c).orElse(null));
+        return views.detail(c);
     }
 
     private long ws() {

@@ -810,6 +810,97 @@ Không lưu `merchant-service` ở cấp gốc, `request-otp` và các tham số
 
 Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.umoneyNotConfigured` / `umoneyPath`). Audit mới: entity `UMONEY_GATEWAY`.
 
+## 25. Nhóm chiến dịch & chuỗi chiến dịch kế thừa (BE có từ 2026-12-21 — migration V23)
+
+Đặc tả "Nhóm chiến dịch & Chuỗi chiến dịch kế thừa (trigger tự động)" (21/12/2026). Phần (A) nhóm chiến dịch làm đủ. Phần (B) chuỗi chỉ làm phần **thiết kế**: cấu trúc chuỗi, wizard kế thừa, lịch tương đối, gói duyệt chuỗi, quy tắc khoá, thao tác chuỗi ở gốc, nhãn "Cần sửa" (P-09). Bộ máy chạy chuỗi (chốt tệp từ kết quả nguồn lúc chạy, kích hoạt theo kỳ) chưa làm — P11 trong `docs/tinh_nang_bo_sung.md`.
+
+### 25.1 Nhóm chiến dịch
+
+Bảng `LADS_CAMPAIGN_GROUP` thêm `DESCRIPTION` (≤ 500), `STATUS` `ACTIVE | DELETED` (xoá mềm), `NAME_NORMALIZED` (trim, chữ thường, bỏ dấu tiếng Việt). Tên duy nhất giữa các nhóm ACTIVE của workspace theo tên đã chuẩn hoá ("Tết" = "tet"). Chiến dịch thêm `NAME_FOLD` để tìm tên không phân biệt hoa thường / dấu.
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/campaign-groups` | CAMPAIGN_VIEW | phân trang `CampaignGroupDto`; `query` tìm theo tên (không dấu); `sort` = `createdAt` (mặc định) \| `name`, `dir` = `desc` (mặc định) \| `asc` |
+| GET `/campaign-groups/options` | CAMPAIGN_VIEW | `GroupOptionDto[]` (`{id, name}`), mới tạo trước, `query`, `limit` ≤ 200 (mặc định 50) — bộ lọc và trường Nhóm ở wizard |
+| POST `/campaign-groups` | CAMPAIGN_CREATE | `{name, description}` → `CampaignGroupDto`; tên trống / > 255, mô tả > 500 → 400; trùng → 409 `GROUP_NAME_DUPLICATE`; audit `CREATE` / `CAMPAIGN_GROUP` |
+| GET `/campaign-groups/{id}` | CAMPAIGN_VIEW | không có / đã xoá → 404 |
+| PUT `/campaign-groups/{id}` | CAMPAIGN_UPDATE | sửa tên / mô tả, lỗi như tạo; audit `UPDATE` |
+| DELETE `/campaign-groups/{id}` | CAMPAIGN_DELETE | `GroupDeleteResultDto {id, name, ungrouped}`: mọi chiến dịch về "Không thuộc nhóm", không xoá chiến dịch. Còn chuỗi chưa kết thúc → 409 `GROUP_HAS_ACTIVE_CHAIN` (P-07); audit `DELETE` |
+| GET `/campaign-groups/{id}/tree` | CAMPAIGN_VIEW | `GroupTreeDto` (25.3); `page`, `size`, `query` |
+| GET `/campaign-groups/{id}/candidates` | CAMPAIGN_UPDATE | phân trang `CampaignSummaryDto`: chiến dịch độc lập chưa thuộc nhóm nào, mọi trạng thái; `query`, `status` lặp lại được |
+| POST `/campaign-groups/{id}/campaigns` | CAMPAIGN_UPDATE | `{campaignIds}` (1..100) → `{requested, added, skipped}`; bỏ qua chiến dịch đã thuộc nhóm khác, thuộc chuỗi, không còn, hoặc không do mình tạo (Thành viên); audit `ADD_TO_GROUP` |
+| DELETE `/campaign-groups/{id}/campaigns/{campaignId}` | CAMPAIGN_UPDATE | gỡ chiến dịch độc lập khỏi nhóm → `CampaignSummaryDto`; không thuộc nhóm → 409 `CONFLICT`; thuộc chuỗi → 409 `CHAIN_LOCKED` (`.groupRemove`); Thành viên gỡ chiến dịch của người khác → 403; audit `REMOVE_FROM_GROUP` |
+
+```ts
+CampaignGroupDto = { id; name; description: string | null; campaignCount; runningCount;
+                     statusCounts: Partial<Record<CampaignStatus, number>>; hasActiveChain: boolean /* true → không xoá được */;
+                     createdAt; createdBy; updatedAt: string | null }
+```
+
+`GET /campaigns` thêm: `status` chọn nhiều (lặp lại hoặc `A,B`), `groupId`, `ungrouped=true` (chỉ chiến dịch chưa thuộc nhóm), `sort` = `createdAt` \| `startAt` \| `endAt`, `dir`; `query` tìm tên không dấu hoặc mã. Chiến dịch tạo với `groupId` của nhóm đã xoá → 404 (`error.notFound.campaignGroupCreate`).
+
+### 25.2 Chuỗi kế thừa — mô hình
+
+Chiến dịch kế thừa trỏ về chiến dịch **nguồn** (`PARENT_CAMPAIGN_ID`) và **gốc** của chuỗi (`ROOT_CAMPAIGN_ID`; gốc trỏ về chính nó, chiến dịch độc lập để `NULL`). Cột mới ở `LADS_CAMPAIGN`: `INHERIT_TYPE`, `CHAIN_CONTROL` (chỉ ở gốc), `APPROVAL_PACKAGE_ID`, `NEEDS_REVIEW` + `NEEDS_REVIEW_REASONS` (JSONB), `PACKAGE_UPDATED`. Mọi DTO chiến dịch có:
+
+```ts
+chain: null /* độc lập */ | {
+  role: 'ROOT' | 'INHERITED'; rootId; parentId: number | null; inheritType: InheritType | null;
+  phase: 'EDITABLE' /* gốc Nháp / Bị từ chối */ | 'PENDING' /* chờ duyệt */ | 'ACTIVE' /* đã duyệt, còn chiến dịch chưa xong */ | 'FINISHED';
+  childCount /* kế thừa trực tiếp */; chainSize /* cả chuỗi, kể cả gốc */; control: 'NORMAL' | 'PAUSED' | 'STOPPED' /* đọc từ gốc */;
+  approvalPackageId: string | null; needsReview: boolean; needsReviewReasons: NeedsReviewReason[]; packageUpdated: boolean }
+InheritType = 'NOT_CONVERTED' /* chưa đạt mục tiêu */ | 'CONVERTED' /* đạt mục tiêu */ | 'FAILED_DELIVERY' /* gửi WhatsApp lỗi */
+NeedsReviewReason = 'SOURCE_NO_WHATSAPP' | 'SCHEDULE_TOO_EARLY' | 'SCHEDULE_AFTER_NEXT_ROOT' | 'SCHEDULE_AFTER_ROOT_END' | 'SCHEDULE_KIND_MISMATCH' | 'SCHEDULE_NO_DAY'
+```
+
+Chi tiết chiến dịch thêm `parentCampaignId`, `inheritType` (ghi được) và `parentCampaign`, `rootCampaign` (`{id, code, name, mode, status}`, chỉ đọc).
+
+**Tạo chiến dịch kế thừa** = POST `/campaigns` với `groupId` + `parentCampaignId` + `inheritType`. BE ép: `type = STATIC`, `segmentId = null` (tệp chốt lúc chạy), `startAt = null`, `endAt` = ngày kết thúc của gốc, mục tiêu (`mode`, `categoryId`, `conditions`, `description`) lấy theo gốc — chỉ `attributionWindowDays`, `maxNoResponse`, `stopOnGoal` cấu hình riêng. `mode` tự chọn (TEST cần `testLimit`, áp cho từng lần chạy). Đã là kế thừa thì luôn là kế thừa; chiến dịch độc lập / gốc không đổi sang kế thừa khi sửa (BE bỏ qua `parentCampaignId`).
+
+Nguồn hợp lệ (`GET /campaigns/chain-sources?groupId=&excludeId=`, CAMPAIGN_CREATE hoặc CAMPAIGN_UPDATE → `ChainSourceDto[]` `{id, code, name, mode, status, role, hasWhatsapp, rootId, rootName}`): cùng nhóm, theo danh sách cố định, mục tiêu `AUTO_OCS`; gốc chạy một lần (Ngay bây giờ / Theo lịch) hoặc theo chu kỳ mà mọi khung cùng đơn vị tuần hoặc tháng, mỗi 1 tuần / tháng; chuỗi chưa gửi duyệt. Chặt hơn IN-03: nguồn phải là chiến dịch độc lập Nháp / Bị từ chối, hoặc thành viên của chuỗi còn sửa được (câu hỏi PO). `excludeId` bỏ chiến dịch đang sửa và mọi chiến dịch phía sau nó. Nguồn sai → 400 field `parentCampaignId` (`chainSource`); `FAILED_DELIVERY` mà nguồn không có hành động WhatsApp → 400 field `inheritType` (`inheritWhatsapp`).
+
+**Lịch tương đối** — trong JSON `schedule`, không có cột mới:
+
+```ts
+schedule = { type: 'AFTER_INTERVAL' | 'FIXED_DAY_IN_PERIOD'; startAt: null; endAt: null; silentHours?;
+             relative: { offsetDays?: number /* AFTER_INTERVAL: 1..366 ngày sau lần chạy của nguồn cùng kỳ */;
+                         fixedDay?: { mode: 'DAY_OF_MONTH'; day: 1..31 | -1 /* cuối tháng */ }
+                                  | { mode: 'WEEKDAY'; weekday: 0..6 /* 0 = CN */; week?: 1..4 | -1 /* chỉ kỳ tháng */ };
+                         runTime: 'HH:mm' } }
+```
+
+Mỗi lần chạy của gốc mở một **kỳ** (gốc chạy một lần: một kỳ tới ngày kết thúc); chiến dịch kế thừa chạy một đợt mỗi kỳ. Kỳ theo tuần chỉ chọn thứ (không `week`, không `DAY_OF_MONTH`). Đợt chạy phải sau ngày chạy của nguồn ít nhất 1 ngày (`TOO_EARLY`), trước lần chạy kế tiếp của gốc (`AFTER_NEXT_ROOT`) và — gốc chạy một lần — trước ngày kết thúc của gốc (`AFTER_ROOT_END`); kỳ cuối của gốc lặp mà đợt rơi sau ngày kết thúc thì bỏ qua (`skipped`). Lỗi khác: `KIND_MISMATCH`, `NO_DAY`, `INCOMPLETE`, `SOURCE_SKIPPED`.
+
+POST `/campaigns/chain-schedule/preview` (CAMPAIGN_CREATE hoặc CAMPAIGN_UPDATE, không lưu) `{parentCampaignId, schedule}` →
+
+```ts
+ChainPreviewDto = { rootId; rootCode; rootName; kind: 'WEEK' | 'MONTH'; tentative: boolean /* gốc Ngay bây giờ chưa duyệt: kỳ tính tạm theo hôm nay */;
+                    once: boolean; rootEndAt: string | null;
+                    periods: { index; periodStart; periodEnd; sourceAt; runAt; error: ChainRunError | null; skipped: boolean }[] /* tối đa 4 */;
+                    error: ChainRunError | null /* lỗi đầu tiên ở mọi kỳ */;
+                    dayOptions: { mode; day; week; weekday; date /* yyyy-MM-dd ở kỳ đầu */; enabled /* false = không hợp lệ ở mọi kỳ */ }[] }
+```
+
+### 25.3 Cây chiến dịch của nhóm
+
+`GroupTreeDto = { group: CampaignGroupDto; items: TreeNode[]; totalItems; totalPages; page; size; chainCount; independentCount; inheritBlocked: null | 'EMPTY' | 'NO_SOURCE' }` — phân trang theo dòng cấp cao nhất (gốc và chiến dịch độc lập, mới tạo trước); chiến dịch kế thừa đi cùng gốc. `query` giữ nguyên nhánh có chiến dịch khớp (`match = true` ở dòng khớp). `inheritBlocked` ≠ null → khoá nút "Tạo chiến dịch kế thừa" (nhóm trống / không có nguồn hợp lệ).
+
+`TreeNode = { campaign: CampaignSummaryDto; role; depth; chainSize; firstRunAt: string | null /* kế thừa: lần chạy dự kiến đầu tiên */; match: boolean; children: TreeNode[] }`
+
+### 25.4 Gửi duyệt, duyệt gói, vận hành, sửa
+
+- **Gửi duyệt** một chiến dịch bất kỳ của chuỗi (POST `/{id}/submit` hoặc lưu `?submit=true`) gửi **cả chuỗi** (P-01): mọi chiến dịch cùng `approvalPackageId`, audit `SUBMIT_CHAIN`. Chưa đủ điều kiện → 400 `CHAIN_INVALID` nêu tên, `errors[].field` dạng `<mã chiến dịch>:<trường>`.
+- `GET /campaign-approvals` vẫn liệt kê từng chiến dịch; thành viên chuỗi có `chain.approvalPackageId`. Duyệt / từ chối lẻ một thành viên chuỗi → 409 `CHAIN_LOCKED` (`.package`).
+- GET `/campaign-approvals/chains/{rootId}` (CAMPAIGN_APPROVE) → `ChainPackageDto { packageId; rootId; members: { campaign: CampaignDetailDto; depth; firstRunAt; feasible }[] /* thứ tự cây */; warnings: string[] /* tên chiến dịch không còn lần chạy khả thi */ }`. `rootId` không phải gốc → 409 `CHAIN_LOCKED`.
+- POST `/campaign-approvals/chains/{rootId}/approve` \| `/reject` `{packageId, reason}` (lý do bắt buộc khi từ chối, ≤ 1000): `packageId` khác gói hiện hành → 409 `CHAIN_CHANGED`; người tạo của bất kỳ chiến dịch nào trong gói → 403 `SELF_APPROVAL_FORBIDDEN` (trừ SUPER_ADMIN); quá ngày kết thúc của gốc → cả chuỗi Đã huỷ, 409. Audit `APPROVE_CHAIN` / `REJECT_CHAIN`.
+- **Pause / resume / cancel** ở gốc áp cho cả chuỗi (P-02, P-08, P-03; audit `PAUSE_CHAIN`, `RESUME_CHAIN`, `STOP_CHAIN`); ở chiến dịch kế thừa → 409 `CHAIN_LOCKED` (`.rootOnly`).
+- **Duplicate** gốc đã gửi duyệt = nhân bản cả chuỗi thành chuỗi Nháp mới (P-04, audit `CLONE_CHAIN`); chiến dịch kế thừa của chuỗi đã gửi duyệt → 409 `CHAIN_LOCKED` (`.cloneRoot`).
+- **Xoá**: chiến dịch còn kế thừa phía sau → 409 `CHAIN_LOCKED` (`.hasChildren`); chuỗi đang chờ duyệt → 409 (`.pending`). `deletable` của DTO đã tính các quy tắc này.
+- **Sửa** (PUT): chuỗi đã duyệt → 409 `CHAIN_LOCKED` (`.approved`, P-06). Chuỗi đang chờ: lưu nháp rút cả chuỗi về Nháp (P-05); gửi duyệt gửi lại cả gói, chiến dịch vừa sửa có `packageUpdated = true`; không đổi nguồn (400 `chainSource`). Đổi nhóm của chiến dịch thuộc chuỗi → 409 `CHAIN_LOCKED` (`.group`).
+- **Ảnh hưởng phía sau** (P-09): lưu làm chiến dịch phía sau không còn hợp lệ (nguồn bỏ WhatsApp, đổi lịch gốc…) → 409 `CHAIN_AFFECTED`, `message` nêu tên. Gọi lại với `?confirmAffected=true` thì lưu và gắn nhãn "Cần sửa" (`needsReview`) cho các chiến dịch đó; chiến dịch đang có kế thừa mà thôi đủ điều kiện làm nguồn (đổi sang Theo sự kiện, bỏ AUTO_OCS…) → 409 `CHAIN_LOCKED` (`.sourceIneligible`), không có "Vẫn lưu".
+
+Mã lỗi mới: `GROUP_NAME_DUPLICATE` 409, `GROUP_HAS_ACTIVE_CHAIN` 409, `CHAIN_LOCKED` 409, `CHAIN_AFFECTED` 409, `CHAIN_INVALID` 400, `CHAIN_CHANGED` 409. Audit mới: `SUBMIT_CHAIN`, `APPROVE_CHAIN`, `REJECT_CHAIN`, `PAUSE_CHAIN`, `RESUME_CHAIN`, `STOP_CHAIN`, `CLONE_CHAIN`, `ADD_TO_GROUP`, `REMOVE_FROM_GROUP`; entity `CAMPAIGN_GROUP`.
+
 ## 26. Email cảnh báo chiến dịch (BE có từ 2026-12-21 — migration V25)
 
 Yêu cầu 21/12/2026, mục 4: khi chiến dịch có tin gửi lỗi hoặc hết thời gian chạy thì gửi email cho người tạo và người phê duyệt. Mục này **thay** câu "không gửi email" của SRS BR-23.4; thông báo trong ứng dụng (§18) giữ nguyên.

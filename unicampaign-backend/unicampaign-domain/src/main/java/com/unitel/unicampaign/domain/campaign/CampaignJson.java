@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.campaign;
 
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.FixedDayMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.MonthMode;
@@ -68,7 +69,32 @@ public final class CampaignJson {
      */
     public record CampaignSchedule(ScheduleType type, String startAt, String endAt, Integer every, RecurUnit unit,
                                    List<Integer> weekdays, String sendTime, SilentHours silentHours,
-                                   Boolean advanced, List<ScheduleFrame> frames) {
+                                   Boolean advanced, List<ScheduleFrame> frames, RelativeSchedule relative) {
+
+        /** Lịch không tương đối (chiến dịch thường / gốc). */
+        public CampaignSchedule(ScheduleType type, String startAt, String endAt, Integer every, RecurUnit unit,
+                                List<Integer> weekdays, String sendTime, SilentHours silentHours, Boolean advanced,
+                                List<ScheduleFrame> frames) {
+            this(type, startAt, endAt, every, unit, weekdays, sendTime, silentHours, advanced, frames, null);
+        }
+    }
+
+    /**
+     * Lịch tương đối của chiến dịch kế thừa (đặc tả mục 7): mỗi kỳ của gốc chạy tối đa một lần.
+     *
+     * @param offsetDays AFTER_INTERVAL: số ngày (≥ 1) sau ngày bắt đầu lần chạy của nguồn cùng kỳ
+     * @param fixedDay   FIXED_DAY_IN_PERIOD: ngày chọn trong kỳ
+     * @param runTime    giờ chạy HH:mm (giờ Lào)
+     */
+    public record RelativeSchedule(Integer offsetDays, FixedDay fixedDay, String runTime) {
+    }
+
+    /**
+     * Ngày cố định trong kỳ. {@code DAY_OF_MONTH}: {@code day} 1..31 hoặc -1 (ngày cuối tháng; tháng thiếu ngày đó thì
+     * chạy ngày cuối tháng). {@code WEEKDAY}: {@code weekday} 0..6 (0 = Chủ nhật, như JS) và — khi kỳ theo tháng —
+     * {@code week} 1..4 hoặc -1 (tuần cuối); kỳ theo tuần để {@code week} null.
+     */
+    public record FixedDay(FixedDayMode mode, Integer day, Integer week, Integer weekday) {
     }
 
     /**

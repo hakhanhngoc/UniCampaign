@@ -148,6 +148,9 @@ public final class CampaignRunState {
     }
 
     private static boolean startsImmediately(Campaign c, Instant approvedAt) {
+        if (c.isInherited()) {
+            return false;                       // chiến dịch kế thừa được duyệt thì vào Chờ lịch chạy, không chạy ngay
+        }
         return c.getSchedule() == null || c.getSchedule().type() == ScheduleType.NOW
                 || c.getStartAt() == null || !c.getStartAt().isAfter(approvedAt);
     }

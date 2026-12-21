@@ -29,6 +29,7 @@ export const router = createBrowserRouter([
           { index: true, element: <HomeRedirect /> },
           { path: '/dashboard', element: <RequirePermission perm="REPORT_VIEW">{L(() => import('@/pages/dashboard/DashboardPage'))}</RequirePermission> },
           { path: '/campaigns', element: <RequirePermission perm="CAMPAIGN_VIEW">{L(() => import('@/pages/campaigns/CampaignsPage'))}</RequirePermission> },
+          { path: '/campaigns/groups/:id', element: <RequirePermission perm="CAMPAIGN_VIEW">{L(() => import('@/pages/campaigns/groups/GroupDetailPage'))}</RequirePermission> },
           { path: '/campaigns/new', element: <RequirePermission perm="CAMPAIGN_CREATE">{L(() => import('@/pages/campaigns/wizard/CampaignWizardPage'))}</RequirePermission> },
           { path: '/campaigns/:id', element: <RequirePermission perm="CAMPAIGN_VIEW">{L(() => import('@/pages/campaigns/CampaignDetailPage'))}</RequirePermission> },
           { path: '/campaigns/:id/edit', element: <RequirePermission perm="CAMPAIGN_UPDATE">{L(() => import('@/pages/campaigns/wizard/CampaignWizardPage'))}</RequirePermission> },

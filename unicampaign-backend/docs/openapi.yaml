@@ -7,7 +7,7 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8098/api
+- url: http://localhost:8113/api
   description: Generated server url
 security:
 - bearerAuth: []
@@ -717,8 +717,11 @@ paths:
       tags:
       - campaign
       summary: Sửa chiến dịch Nháp / Bị từ chối (tuỳ chọn gửi duyệt luôn)
-      description: Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409
-        CAMPAIGN_NAME_DUPLICATE.
+      description: "Trạng thái khác → 409 CAMPAIGN_LOCKED. Đổi sang tên đã có → 409\
+        \ CAMPAIGN_NAME_DUPLICATE. Chiến dịch thuộc chuỗi: sửa được khi chuỗi chư\
+        a duyệt (đã duyệt → 409 CHAIN_LOCKED); làm chiến dịch phía sau không còn hợ\
+        p lệ → 409 CHAIN_AFFECTED, gọi lại với confirmAffected=true để gắn nhãn Cầ\
+        n sửa; chuỗi Đang chờ mà lưu nháp → cả chuỗi về Nháp."
       operationId: update_5
       parameters:
       - name: id
@@ -728,6 +731,12 @@ paths:
           type: integer
           format: int64
       - name: submit
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: confirmAffected
         in: query
         required: false
         schema:
@@ -798,13 +807,129 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseVoid"
+  /v1/campaign-groups/{id}:
+    get:
+      tags:
+      - campaign-group
+      summary: Chi tiết nhóm
+      description: Không có / đã xoá → 404.
+      operationId: get_7
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignGroupDto"
+    put:
+      tags:
+      - campaign-group
+      summary: Sửa tên / mô tả nhóm
+      description: Không đụng chiến dịch trong nhóm. Lỗi như tạo nhóm.
+      operationId: update_6
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignGroupDto"
+    delete:
+      tags:
+      - campaign-group
+      summary: Xoá nhóm
+      description: "Mọi chiến dịch về \"Không thuộc nhóm\", chiến dịch không bị xoá\
+        . Còn chuỗi chưa kết thúc → 409 GROUP_HAS_ACTIVE_CHAIN."
+      operationId: delete_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseGroupDeleteResultDto"
   /v1/admin/users/{id}:
     put:
       tags:
       - admin-user
       summary: Cập nhật user
       description: Tự đổi systemRole của mình → 400 CANNOT_CHANGE_SELF.
-      operationId: update_6
+      operationId: update_7
       parameters:
       - name: id
         in: path
@@ -2264,8 +2389,12 @@ paths:
     get:
       tags:
       - campaign
-      summary: Danh sách chiến dịch (mới nhất trước)
-      description: query tìm theo tên hoặc mã.
+      summary: Danh sách chiến dịch
+      description: "query tìm theo tên (không phân biệt hoa thường, dấu) hoặc mã;\
+        \ status lặp lại được (chọn nhiều); groupId lọc theo nhóm, ungrouped=true\
+        \ chỉ chiến dịch chưa thuộc nhóm; sort = createdAt (mặc định) | startAt |\
+        \ endAt, dir = desc (mặc định) | asc. Mỗi dòng có chain (null với chiến dị\
+        ch độc lập)."
       operationId: list_6
       parameters:
       - name: page
@@ -2289,16 +2418,18 @@ paths:
         in: query
         required: false
         schema:
-          type: string
-          enum:
-          - DRAFT
-          - PENDING_APPROVAL
-          - SCHEDULED
-          - RUNNING
-          - PAUSED
-          - COMPLETED
-          - REJECTED
-          - CANCELLED
+          type: array
+          items:
+            type: string
+            enum:
+            - DRAFT
+            - PENDING_APPROVAL
+            - SCHEDULED
+            - RUNNING
+            - PAUSED
+            - COMPLETED
+            - REJECTED
+            - CANCELLED
       - name: mode
         in: query
         required: false
@@ -2313,6 +2444,22 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: ungrouped
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: dir
+        in: query
+        required: false
+        schema:
+          type: string
       - name: X-Workspace-Id
         in: header
         description: Workspace hiện hành (bắt buộc)
@@ -2352,6 +2499,12 @@ paths:
         schema:
           type: boolean
           default: false
+      - name: confirmAffected
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       - name: X-Workspace-Id
         in: header
         description: Workspace hiện hành (bắt buộc)
@@ -2386,6 +2539,9 @@ paths:
       tags:
       - campaign
       summary: Gửi duyệt (Nháp / Bị từ chối → Chờ duyệt)
+      description: "Chiến dịch thuộc chuỗi: gửi duyệt cả chuỗi; còn chiến dịch thiế\
+        u dữ liệu / Cần sửa → 400 CHAIN_INVALID nêu tên, errors có field dạng <mã\
+        \ chiến dịch>:<trường>."
       operationId: submit
       parameters:
       - name: id
@@ -2422,6 +2578,7 @@ paths:
       tags:
       - campaign
       summary: Tiếp tục (Tạm dừng → Đang chạy)
+      description: "Gốc của chuỗi: tiếp tục cả chuỗi."
       operationId: resume
       parameters:
       - name: id
@@ -2458,6 +2615,8 @@ paths:
       tags:
       - campaign
       summary: Tạm dừng (Đang chạy → Tạm dừng)
+      description: "Gốc của chuỗi: tạm dừng cả chuỗi; chiến dịch kế thừa → 409 CHAIN_LOCKED\
+        \ (thao tác ở gốc)."
       operationId: pause
       parameters:
       - name: id
@@ -2495,7 +2654,8 @@ paths:
       - campaign
       summary: Nhân bản thành chiến dịch Nháp mới
       description: "Tên mới \"X (bản sao)\", đã có thì \"X (bản sao 2)\", \"X (bả\
-        n sao 3)\"…"
+        n sao 3)\"… Gốc của chuỗi: nhân bản cả chuỗi (trả gốc mới); chiến dịch kế\
+        \ thừa của chuỗi chưa gửi duyệt: bản sao cùng nguồn."
       operationId: duplicate
       parameters:
       - name: id
@@ -2532,6 +2692,7 @@ paths:
       tags:
       - campaign
       summary: Huỷ (Chờ duyệt / Lên lịch / Đang chạy / Tạm dừng → Đã huỷ)
+      description: "Gốc của chuỗi đã duyệt: dừng cả chuỗi (không hoàn tác)."
       operationId: cancel
       parameters:
       - name: id
@@ -2687,13 +2848,83 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSqlPreviewResponse"
+  /v1/campaigns/chain-schedule/preview:
+    post:
+      tags:
+      - campaign
+      summary: "Xem trước lịch của chiến dịch kế thừa (bước 4, không lưu)"
+      description: "Các kỳ sắp tới (tối đa 4) theo lần chạy của gốc, lỗi đầu tiên\
+        \ ở mọi kỳ (TOO_EARLY, AFTER_NEXT_ROOT, AFTER_ROOT_END, KIND_MISMATCH, NO_DAY,\
+        \ INCOMPLETE) và lưới Ngày cố định trong kỳ (ngày thực ở kỳ đầu, enabled=false\
+        \ khi không hợp lệ ở mọi kỳ)."
+      operationId: chainPreview
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChainPreviewRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseChainPreviewDto"
   /v1/campaign-groups:
     get:
       tags:
       - campaign-group
-      summary: Danh sách nhóm kèm số chiến dịch / đang chạy
+      summary: Danh sách nhóm (phân trang)
+      description: "query tìm theo tên (không phân biệt hoa thường, dấu); sort = createdAt\
+        \ (mặc định) | name, dir = desc (mặc định) | asc. Mỗi nhóm kèm số chiến dị\
+        ch theo trạng thái và có chuỗi chưa kết thúc không."
       operationId: list_7
       parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: dir
+        in: query
+        required: false
+        schema:
+          type: string
       - name: X-Workspace-Id
         in: header
         description: Workspace hiện hành (bắt buộc)
@@ -2721,7 +2952,8 @@ paths:
       tags:
       - campaign-group
       summary: Tạo nhóm
-      description: Trùng tên trong workspace → 409 GROUP_NAME_DUPLICATE.
+      description: "Tên trống / quá 255 ký tự, mô tả quá 500 → 400; trùng tên nhó\
+        m đang hoạt động (không phân biệt hoa thường, dấu) → 409 GROUP_NAME_DUPLICATE."
       operationId: create_6
       parameters:
       - name: X-Workspace-Id
@@ -2744,7 +2976,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateGroupRequest"
+              $ref: "#/components/schemas/GroupRequest"
         required: true
       responses:
         "200":
@@ -2753,13 +2985,59 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCampaignGroupDto"
+  /v1/campaign-groups/{id}/campaigns:
+    post:
+      tags:
+      - campaign-group
+      summary: Thêm chiến dịch có sẵn vào nhóm
+      description: "Tối đa 100 id mỗi lần; không chọn gì → 400. Bỏ qua (skipped) chiế\
+        n dịch đã thuộc nhóm khác, thuộc chuỗi, không còn, hoặc không do mình tạo\
+        \ (Thành viên)."
+      operationId: addCampaigns
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCampaignsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseAddCampaignsResultDto"
   /v1/campaign-approvals/{id}/reject:
     post:
       tags:
       - campaign-approval
       summary: Từ chối (bắt buộc lý do)
       description: Thiếu lý do → 400; người tạo tự từ chối → 403 SELF_APPROVAL_FORBIDDEN
-        (trừ SUPER_ADMIN); không ở Chờ duyệt → 409 INVALID_TRANSITION.
+        (trừ SUPER_ADMIN); không ở Chờ duyệt → 409 INVALID_TRANSITION; thuộc gói duyệt
+        chuỗi → 409 CHAIN_LOCKED.
       operationId: reject
       parameters:
       - name: id
@@ -2802,7 +3080,7 @@ paths:
       - campaign-approval
       summary: Duyệt
       description: Người tạo tự duyệt → 403 SELF_APPROVAL_FORBIDDEN (trừ SUPER_ADMIN);
-        không ở Chờ duyệt → 409 INVALID_TRANSITION.
+        không ở Chờ duyệt → 409 INVALID_TRANSITION; thuộc gói duyệt chuỗi → 409 CHAIN_LOCKED.
       operationId: approve
       parameters:
       - name: id
@@ -2832,6 +3110,93 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ReasonRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignDetailDto"
+  /v1/campaign-approvals/chains/{rootId}/reject:
+    post:
+      tags:
+      - campaign-approval
+      summary: Từ chối cả gói chuỗi (bắt buộc lý do)
+      description: Mọi chiến dịch của chuỗi về Bị từ chối kèm lý do. Lỗi như duyệt
+        gói.
+      operationId: rejectChain
+      parameters:
+      - name: rootId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChainDecisionRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignDetailDto"
+  /v1/campaign-approvals/chains/{rootId}/approve:
+    post:
+      tags:
+      - campaign-approval
+      summary: Duyệt cả gói chuỗi
+      description: "packageId khác gói hiện hành → 409 CHAIN_CHANGED; người tạo củ\
+        a bất kỳ chiến dịch nào trong gói → 403 SELF_APPROVAL_FORBIDDEN (trừ SUPER_ADMIN);\
+        \ quá ngày kết thúc của gốc → cả chuỗi Đã huỷ, 409."
+      operationId: approveChain
+      parameters:
+      - name: rootId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChainDecisionRequest"
       responses:
         "200":
           description: OK
@@ -3912,7 +4277,7 @@ paths:
       tags:
       - segment
       summary: Chi tiết tệp
-      operationId: get_7
+      operationId: get_8
       parameters:
       - name: id
         in: path
@@ -4611,11 +4976,227 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListCampaignRefDto"
+  /v1/campaigns/chain-sources:
+    get:
+      tags:
+      - campaign
+      summary: Chiến dịch chọn được làm nguồn kế thừa trong nhóm
+      description: "IN-01..IN-04: cùng nhóm, theo danh sách cố định, mục tiêu AUTO_OCS,\
+        \ gốc chạy một lần / theo chu kỳ tuần / tháng, chuỗi chưa gửi duyệt; bỏ excludeId\
+        \ (chiến dịch đang sửa) và mọi chiến dịch phía sau nó."
+      operationId: chainSources
+      parameters:
+      - name: groupId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: excludeId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListChainSourceDto"
+  /v1/campaign-groups/{id}/tree:
+    get:
+      tags:
+      - campaign-group
+      summary: Cây chiến dịch của nhóm
+      description: "Phân trang theo dòng cấp cao nhất (gốc của chuỗi và chiến dịch\
+        \ độc lập, mới tạo trước); chiến dịch kế thừa đi cùng gốc. query giữ nguyê\
+        n nhánh chứa chiến dịch khớp (match = true ở dòng khớp)."
+      operationId: tree
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseGroupTreeDto"
+  /v1/campaign-groups/{id}/candidates:
+    get:
+      tags:
+      - campaign-group
+      summary: Chiến dịch có sẵn thêm được vào nhóm
+      description: "Chiến dịch độc lập chưa thuộc nhóm nào, mọi trạng thái; status\
+        \ lặp lại được."
+      operationId: candidates_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - DRAFT
+            - PENDING_APPROVAL
+            - SCHEDULED
+            - RUNNING
+            - PAUSED
+            - COMPLETED
+            - REJECTED
+            - CANCELLED
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListCampaignSummaryDto"
+  /v1/campaign-groups/options:
+    get:
+      tags:
+      - campaign-group
+      summary: "Nhóm để chọn (bộ lọc, trường Nhóm ở wizard)"
+      description: "Mới tạo trước, tối đa limit (≤ 200)."
+      operationId: options
+      parameters:
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListGroupOptionDto"
   /v1/campaign-approvals:
     get:
       tags:
       - campaign-approval
       summary: Chiến dịch đang chờ duyệt
+      description: Chiến dịch thuộc chuỗi có chain.approvalPackageId.
       operationId: list_11
       parameters:
       - name: page
@@ -4666,6 +5247,45 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListCampaignSummaryDto"
+  /v1/campaign-approvals/chains/{rootId}:
+    get:
+      tags:
+      - campaign-approval
+      summary: Gói duyệt chuỗi
+      description: "Mọi chiến dịch của chuỗi theo thứ tự cây, độ sâu, lần chạy dự\
+        \ kiến đầu tiên; warnings = tên chiến dịch không còn lần chạy khả thi trướ\
+        c ngày kết thúc của gốc. rootId không phải gốc → 409 CHAIN_LOCKED."
+      operationId: chainPackage
+      parameters:
+      - name: rootId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseChainPackageDto"
   /v1/auth/vsa/config:
     get:
       tags:
@@ -5298,6 +5918,51 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseVoid"
+  /v1/campaign-groups/{id}/campaigns/{campaignId}:
+    delete:
+      tags:
+      - campaign-group
+      summary: Gỡ chiến dịch độc lập khỏi nhóm
+      description: Nhóm không còn → 404; chiến dịch không thuộc nhóm → 409 CONFLICT;
+        thuộc chuỗi → 409 CHAIN_LOCKED; Thành viên gỡ chiến dịch không do mình tạo
+        → 403.
+      operationId: removeCampaign
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: campaignId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignSummaryDto"
 components:
   schemas:
     WorkspaceUpdateRequest:
@@ -6410,6 +7075,15 @@ components:
             format: int64
           maxItems: 100
           minItems: 0
+        parentCampaignId:
+          type: integer
+          format: int64
+        inheritType:
+          type: string
+          enum:
+          - NOT_CONVERTED
+          - CONVERTED
+          - FAILED_DELIVERY
       required:
       - name
     CampaignSchedule:
@@ -6421,6 +7095,8 @@ components:
           - NOW
           - ONCE
           - RECURRING
+          - AFTER_INTERVAL
+          - FIXED_DAY_IN_PERIOD
         startAt:
           type: string
         endAt:
@@ -6449,6 +7125,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScheduleFrame"
+        relative:
+          $ref: "#/components/schemas/RelativeSchedule"
+    FixedDay:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - DAY_OF_MONTH
+          - WEEKDAY
+        day:
+          type: integer
+          format: int32
+        week:
+          type: integer
+          format: int32
+        weekday:
+          type: integer
+          format: int32
+    RelativeSchedule:
+      type: object
+      properties:
+        offsetDays:
+          type: integer
+          format: int32
+        fixedDay:
+          $ref: "#/components/schemas/FixedDay"
+        runTime:
+          type: string
     ScheduleFrame:
       type: object
       properties:
@@ -6670,6 +7375,47 @@ components:
             $ref: "#/components/schemas/CampaignRefDto"
         goalCategory:
           $ref: "#/components/schemas/GoalCategoryRefDto"
+        chain:
+          $ref: "#/components/schemas/ChainInfoDto"
+        parentCampaignId:
+          type: integer
+          format: int64
+        inheritType:
+          type: string
+          enum:
+          - NOT_CONVERTED
+          - CONVERTED
+          - FAILED_DELIVERY
+        parentCampaign:
+          $ref: "#/components/schemas/CampaignLiteDto"
+        rootCampaign:
+          $ref: "#/components/schemas/CampaignLiteDto"
+    CampaignLiteDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+          - OFFICIAL
+          - TEST
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PENDING_APPROVAL
+          - SCHEDULED
+          - RUNNING
+          - PAUSED
+          - COMPLETED
+          - REJECTED
+          - CANCELLED
     CampaignRefDto:
       type: object
       properties:
@@ -6701,6 +7447,56 @@ components:
           type: string
         workspaceName:
           type: string
+    ChainInfoDto:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - ROOT
+          - INHERITED
+          - INDEPENDENT
+        rootId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        inheritType:
+          type: string
+          enum:
+          - NOT_CONVERTED
+          - CONVERTED
+          - FAILED_DELIVERY
+        phase:
+          type: string
+          enum:
+          - EDITABLE
+          - PENDING
+          - ACTIVE
+          - FINISHED
+        childCount:
+          type: integer
+          format: int32
+        chainSize:
+          type: integer
+          format: int32
+        control:
+          type: string
+          enum:
+          - NORMAL
+          - PAUSED
+          - STOPPED
+        approvalPackageId:
+          type: string
+        needsReview:
+          type: boolean
+        needsReviewReasons:
+          type: array
+          items:
+            type: string
+        packageUpdated:
+          type: boolean
     GoalCategoryRefDto:
       type: object
       properties:
@@ -6724,6 +7520,63 @@ components:
           type: string
         note:
           type: string
+    GroupRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    ApiResponseCampaignGroupDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CampaignGroupDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    CampaignGroupDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        campaignCount:
+          type: integer
+          format: int64
+        runningCount:
+          type: integer
+          format: int64
+        statusCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        hasActiveChain:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
     UpdateUserRequest:
       type: object
       properties:
@@ -7890,22 +8743,23 @@ components:
           minItems: 1
       required:
       - conditions
-    CreateGroupRequest:
+    ChainPreviewRequest:
       type: object
       properties:
-        name:
-          type: string
-          maxLength: 255
-          minLength: 0
+        parentCampaignId:
+          type: integer
+          format: int64
+        schedule:
+          $ref: "#/components/schemas/CampaignSchedule"
       required:
-      - name
-    ApiResponseCampaignGroupDto:
+      - parentCampaignId
+    ApiResponseChainPreviewDto:
       type: object
       properties:
         success:
           type: boolean
         data:
-          $ref: "#/components/schemas/CampaignGroupDto"
+          $ref: "#/components/schemas/ChainPreviewDto"
         message:
           type: string
         statusCode:
@@ -7918,26 +8772,126 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
-    CampaignGroupDto:
+    ChainDayOptionDto:
       type: object
       properties:
-        id:
-          type: integer
-          format: int64
-        name:
+        mode:
           type: string
-        campaignCount:
+        day:
+          type: integer
+          format: int32
+        week:
+          type: integer
+          format: int32
+        weekday:
+          type: integer
+          format: int32
+        date:
+          type: string
+        enabled:
+          type: boolean
+    ChainPreviewDto:
+      type: object
+      properties:
+        rootId:
           type: integer
           format: int64
-        runningCount:
-          type: integer
-          format: int64
-        createdAt:
+        rootCode:
+          type: string
+        rootName:
+          type: string
+        kind:
+          type: string
+        tentative:
+          type: boolean
+        once:
+          type: boolean
+        rootEndAt:
           type: string
           format: date-time
+        periods:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChainPreviewRunDto"
+        error:
+          type: string
+        dayOptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChainDayOptionDto"
+    ChainPreviewRunDto:
+      type: object
+      properties:
+        index:
+          type: integer
+          format: int32
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        sourceAt:
+          type: string
+          format: date-time
+        runAt:
+          type: string
+          format: date-time
+        error:
+          type: string
+        skipped:
+          type: boolean
+    AddCampaignsRequest:
+      type: object
+      properties:
+        campaignIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    AddCampaignsResultDto:
+      type: object
+      properties:
+        requested:
+          type: integer
+          format: int32
+        added:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+    ApiResponseAddCampaignsResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/AddCampaignsResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
     ReasonRequest:
       type: object
       properties:
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 0
+    ChainDecisionRequest:
+      type: object
+      properties:
+        packageId:
+          type: string
         reason:
           type: string
           maxLength: 1000
@@ -9122,6 +10076,8 @@ components:
           format: double
         deletable:
           type: boolean
+        chain:
+          $ref: "#/components/schemas/ChainInfoDto"
     ApiResponseCampaignReportDto:
       type: object
       properties:
@@ -9303,6 +10259,66 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListChainSourceDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChainSourceDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ChainSourceDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+          - OFFICIAL
+          - TEST
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PENDING_APPROVAL
+          - SCHEDULED
+          - RUNNING
+          - PAUSED
+          - COMPLETED
+          - REJECTED
+          - CANCELLED
+        role:
+          type: string
+          enum:
+          - ROOT
+          - INHERITED
+          - INDEPENDENT
+        hasWhatsapp:
+          type: boolean
+        rootId:
+          type: integer
+          format: int64
+        rootName:
+          type: string
     ApiResponseListCampaignGroupDto:
       type: object
       properties:
@@ -9324,6 +10340,153 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseGroupTreeDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/GroupTreeDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    GroupTreeDto:
+      type: object
+      properties:
+        group:
+          $ref: "#/components/schemas/CampaignGroupDto"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TreeNodeDto"
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        chainCount:
+          type: integer
+          format: int64
+        independentCount:
+          type: integer
+          format: int64
+        inheritBlocked:
+          type: string
+    TreeNodeDto:
+      type: object
+      properties:
+        campaign:
+          $ref: "#/components/schemas/CampaignSummaryDto"
+        role:
+          type: string
+          enum:
+          - ROOT
+          - INHERITED
+          - INDEPENDENT
+        depth:
+          type: integer
+          format: int32
+        chainSize:
+          type: integer
+          format: int32
+        firstRunAt:
+          type: string
+          format: date-time
+        match:
+          type: boolean
+    ApiResponseListGroupOptionDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupOptionDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    GroupOptionDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    ApiResponseChainPackageDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ChainPackageDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ChainPackageDto:
+      type: object
+      properties:
+        packageId:
+          type: string
+        rootId:
+          type: integer
+          format: int64
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChainPackageMemberDto"
+        warnings:
+          type: array
+          items:
+            type: string
+    ChainPackageMemberDto:
+      type: object
+      properties:
+        campaign:
+          $ref: "#/components/schemas/CampaignDetailDto"
+        depth:
+          type: integer
+          format: int32
+        firstRunAt:
+          type: string
+          format: date-time
+        feasible:
+          type: boolean
     ApiResponseVsaConfigDto:
       type: object
       properties:
@@ -9817,6 +10980,55 @@ components:
         campaignCount:
           type: integer
           format: int64
+    ApiResponseGroupDeleteResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/GroupDeleteResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    GroupDeleteResultDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        ungrouped:
+          type: integer
+          format: int32
+    ApiResponseCampaignSummaryDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CampaignSummaryDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
   securitySchemes:
     bearerAuth:
       type: http

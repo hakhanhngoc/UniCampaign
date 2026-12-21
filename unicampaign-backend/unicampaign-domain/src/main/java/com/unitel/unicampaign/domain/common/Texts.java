@@ -58,4 +58,32 @@ public final class Texts {
         }
         return sb.append('%').toString();
     }
+
+    /**
+     * Khoá tìm / so trùng "không phân biệt hoa thường và dấu tiếng Việt" (đặc tả Nhóm chiến dịch BR-12, BR-21): chữ
+     * thường, bỏ dấu (tách NFD rồi bỏ dấu kết hợp U+0300–U+036F), đ → d. Không trim (người gọi tự trim). Dấu của chữ Lào
+     * (U+0EB0…) không thuộc khoảng đó nên giữ nguyên — bỏ đi sẽ làm hai tên Lào khác nhau trùng nhau. Khớp hàm
+     * translate() của migration V23 với chữ Việt dựng sẵn.
+     */
+    public static String fold(String s) {
+        if (s == null) {
+            return null;
+        }
+        String d = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD);
+        StringBuilder sb = new StringBuilder(d.length());
+        for (int i = 0; i < d.length(); i++) {
+            char c = d.charAt(i);
+            if (c >= '\u0300' && c <= '\u036F') {
+                continue;
+            }
+            sb.append(c == 'đ' || c == 'Đ' ? 'd' : c);
+        }
+        return java.text.Normalizer.normalize(sb, java.text.Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+    }
+
+    /** Như {@link #likePattern} nhưng trên chuỗi đã {@link #fold}: so với cột *_FOLD / NAME_NORMALIZED. */
+    public static String foldLikePattern(String q) {
+        String t = trimToNull(q);
+        return t == null ? null : likePattern(fold(t));
+    }
 }

@@ -79,6 +79,26 @@ public final class ScheduleRuns {
         return new Runs(Math.min(out.size(), CAP), false);
     }
 
+    /**
+     * Mọi thời điểm chạy của lịch lặp trong {@code startAt} → {@code endAt}, tăng dần, tối đa {@code cap} (cùng cách hiểu
+     * khung thời gian với {@link #count}). Lịch không phải RECURRING / thiếu mốc / chưa có khung → rỗng. Dùng để tính kỳ
+     * của chuỗi kế thừa ({@link ChainSchedule}).
+     */
+    public static List<Instant> instants(CampaignSchedule s, Instant startAt, Instant endAt, int cap) {
+        if (s == null || s.type() != ScheduleType.RECURRING || startAt == null || endAt == null) {
+            return List.of();
+        }
+        boolean advanced = advancedOf(s);
+        Set<Instant> out = new HashSet<>();
+        for (ScheduleFrame f : framesOf(s)) {
+            addFrame(out, f, advanced, startAt, endAt);
+            if (out.size() >= CAP) {
+                break;
+            }
+        }
+        return out.stream().sorted().limit(cap).toList();
+    }
+
     /** Lịch cũ (một chu kỳ every/unit/weekdays/sendTime, chưa có khung) đọc như một khung — giống {@code loadSchedule} ở FE. */
     static List<ScheduleFrame> framesOf(CampaignSchedule s) {
         if (s.frames() != null && !s.frames().isEmpty()) {

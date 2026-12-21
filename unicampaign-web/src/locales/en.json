@@ -423,11 +423,7 @@
     "tabCampaigns": "Campaigns",
     "tabGroups": "Campaign groups",
     "searchPh": "Search by campaign name or code…",
-    "allGroups": "All groups",
-    "groupTotal": "Campaigns",
     "createGroup": "Create campaign group",
-    "groupCount": "Groups: {{n}}",
-    "groupEmptyTitle": "No campaign groups yet",
     "groupEmptyDesc": "Put campaigns with the same goal in a group to filter and track them quickly.",
     "customers": "{{n}} customers",
     "sentShort": "Sent {{v}}",
@@ -445,7 +441,10 @@
       "createdAt": "Created",
       "createdBy": "Created by",
       "startAt": "Start time",
-      "endAt": "End time"
+      "endAt": "End time",
+      "group": "Campaign group",
+      "start": "Start",
+      "end": "End"
     },
     "cost": {
       "title": "How the estimated cost is calculated",
@@ -566,7 +565,6 @@
       "namePh": "e.g. Monthly data upgrade – Dec 2026",
       "eventTemplate": "Event template",
       "group": "Group",
-      "noGroup": "No group",
       "language": "Content language",
       "description": "Description",
       "subs": "subscribers",
@@ -632,7 +630,11 @@
         "RECURRING": "Interval",
         "NOW_desc": "The campaign starts as soon as it is approved.",
         "ONCE_desc": "The campaign starts at the date and time you pick (once approved).",
-        "RECURRING_desc": "The campaign sends repeatedly in the time frames you set, within the run period."
+        "RECURRING_desc": "The campaign sends repeatedly in the time frames you set, within the run period.",
+        "AFTER_INTERVAL": "After an interval",
+        "FIXED_DAY_IN_PERIOD": "Fixed day in period",
+        "AFTER_INTERVAL_desc": "Runs N days after the source campaign's run in the same period.",
+        "FIXED_DAY_IN_PERIOD_desc": "Runs on a chosen day in each period of the root campaign."
       },
       "startAt": "Start",
       "endAt": "End",
@@ -755,11 +757,14 @@
         "senderUnavailable": "An action uses a sender / brand that is no longer available — pick another one or clear it.",
         "validityDays": "Validity must be a whole number of days from 1 to 3,650.",
         "condition": "A send condition is missing a value.",
-        "goalCondition": "A goal condition is missing a value."
+        "goalCondition": "A goal condition is missing a value.",
+        "chainSource": "Please choose a source campaign.",
+        "inheritType": "Please choose the inherited audience.",
+        "relativeOffset": "Days after must be a whole number of at least 1.",
+        "relativeTime": "Please choose the run time.",
+        "relativeDay": "Please choose the run day in the period.",
+        "relativeInvalid": "The schedule is not valid in every period: {{reason}}"
       },
-      "newGroup": "New group",
-      "newGroupName": "Group name",
-      "newGroupRequired": "Please enter a group name",
       "testLimitHint": "1 to {{max}}. If the audience is smaller than this, everyone in it receives the message.",
       "senderNone": "None (default gateway)",
       "senderUnavailable": "no longer available",
@@ -809,7 +814,12 @@
         "NO_SMS": "The receiving groups have no SMS action — the engine only sends SMS for now.",
         "DISPATCH_OFF": "The sending engine is off."
       }
-    }
+    },
+    "statusFilter": "Select status",
+    "statusCount": "{{n}} statuses",
+    "searchCodePh": "Search campaign name or code",
+    "noMatch": "No matching campaigns.",
+    "sortBy": "Sort by {{col}}"
   },
   "approval": {
     "desc": "Review content, audience and cost before letting a campaign run.",
@@ -1039,7 +1049,16 @@
     "TEST_CHARGE": "Test charge",
     "ARCHIVE": "Archive",
     "UNARCHIVE": "Restore",
-    "RUN": "Run"
+    "RUN": "Run",
+    "SUBMIT_CHAIN": "Submit chain",
+    "APPROVE_CHAIN": "Approve chain",
+    "REJECT_CHAIN": "Reject chain",
+    "PAUSE_CHAIN": "Pause chain",
+    "RESUME_CHAIN": "Resume chain",
+    "STOP_CHAIN": "Stop chain",
+    "CLONE_CHAIN": "Clone chain",
+    "ADD_TO_GROUP": "Add to group",
+    "REMOVE_FROM_GROUP": "Remove from group"
   },
   "auditEntity": {
     "USER": "User",
@@ -1892,7 +1911,18 @@
       "goalCategoryDisable": "Disable standard goal",
       "subscriberImport": "Upload subscriber data",
       "mailSave": "Save email settings",
-      "mailTest": "Send test email"
+      "mailTest": "Send test email",
+      "groupUpdate": "Update campaign group",
+      "groupDelete": "Delete campaign group",
+      "groupAdd": "Add campaigns to group",
+      "groupRemove": "Remove campaign from group",
+      "chainSubmit": "Submit campaign chain",
+      "chainPause": "Pause chain",
+      "chainResume": "Resume chain",
+      "chainStop": "Stop chain",
+      "chainClone": "Clone chain",
+      "chainApprove": "Approve chain package",
+      "chainReject": "Reject chain package"
     }
   },
   "validation": {
@@ -2021,5 +2051,269 @@
     "retryAt": "Failed {{n}} time(s) · retry at {{at}}",
     "toLine": "To: {{to}}",
     "failedCount": "{{n}} failed messages"
+  },
+  "group": {
+    "searchPh": "Search campaign group name",
+    "col": {
+      "name": "Campaign group",
+      "count": "Campaigns",
+      "status": "Campaign status",
+      "createdAt": "Created at"
+    },
+    "running": "{{n}} running",
+    "noRunning": "No running campaigns",
+    "noCampaign": "No campaigns yet",
+    "emptyTitle": "No campaign groups yet.",
+    "noMatch": "No matching campaign groups.",
+    "gone": "The campaign group does not exist or has been deleted.",
+    "legend": "Status legend",
+    "form": {
+      "createTitle": "Create campaign group",
+      "editTitle": "Edit campaign group",
+      "name": "Campaign group name",
+      "namePh": "Enter campaign group name",
+      "description": "Description",
+      "descriptionPh": "Enter a description...",
+      "nameRequired": "Please enter the campaign group name.",
+      "nameLength": "The campaign group name must not exceed 255 characters.",
+      "descriptionLength": "The description must not exceed 500 characters."
+    },
+    "deleteGroup": "Delete group",
+    "delete": {
+      "title": "Delete this campaign group?",
+      "desc": "Group {{name}} has {{n}} campaigns. The campaigns are not deleted; they simply leave the group.",
+      "descEmpty": "Group {{name}} has no campaigns.",
+      "blockedTitle": "The group cannot be deleted yet",
+      "blockedDesc": "The group has chains that have not finished. Stop the approved chains and delete the unapproved ones (or wait for the chains to finish) before deleting the group."
+    },
+    "removeTitle": "Remove the campaign from this group?",
+    "removeDesc": "Campaign {{name}} keeps all its settings and keeps running as usual.",
+    "removeFromGroup": "Remove from group",
+    "filter": {
+      "placeholder": "Select campaign group",
+      "search": "Search campaign group name",
+      "all": "All groups",
+      "ungrouped": "Not in a group",
+      "sortNote": "Sorted by newest first"
+    },
+    "detail": {
+      "title": "Campaign group details",
+      "info": "Group information",
+      "campaigns": "Campaigns in the group",
+      "noDescription": "No description",
+      "searchPh": "Search campaign name",
+      "showing": "Showing {{from}}–{{to}} of {{total}} items ({{chains}} chains, {{independent}} standalone)",
+      "emptyTitle": "This group has no campaigns",
+      "emptyDesc": "Add existing campaigns or create a new one. A campaign created here can be the root of an inherited chain.",
+      "chainsHint": "Inherited chain: the root campaign runs first; each inherited campaign takes customers from its source campaign in every period."
+    },
+    "view": {
+      "list": "List",
+      "tree": "Tree"
+    },
+    "addExisting": "Add existing campaigns",
+    "createInherit": "Create inherited campaign",
+    "inheritBlocked": {
+      "EMPTY": "Create a root campaign first.",
+      "NO_SOURCE": "Every chain in the group is approved. To change a chain, use Clone chain on its root campaign."
+    },
+    "add": {
+      "title": "Add existing campaigns to the group",
+      "desc": "Group: {{name}} · Only campaigns that are in no group and not in an inherited chain are listed.",
+      "selected": "{{n}} campaigns selected",
+      "submit": "Add to group",
+      "none": "There are no campaigns outside a group.",
+      "pickOne": "Please select at least one campaign.",
+      "max": "You can select at most 100 campaigns at a time.",
+      "partial": "Added {{added}}/{{requested}} campaigns to the group. {{skipped}} campaigns could not be added because they are already in another group or no longer exist.",
+      "noneAdded": "Could not add the campaigns. They are already in another group or no longer exist."
+    },
+    "field": {
+      "placeholder": "Select campaign group",
+      "search": "Search or type a new group name",
+      "quickCreate": "Create group “{{name}}”",
+      "clear": "Remove group",
+      "lockedFromGroup": "Created from the group details screen, so the group cannot be changed.",
+      "lockedEditFromGroup": "Edited from the group details screen, so the group cannot be changed here.",
+      "lockedChain": "The campaign belongs to an inherited chain, so its group cannot be changed.",
+      "gone": "The campaign group does not exist or has been deleted. Please choose another group."
+    }
+  },
+  "chain": {
+    "role": {
+      "ROOT": "Root campaign",
+      "INHERITED": "Inherited",
+      "INDEPENDENT": "Standalone"
+    },
+    "size": "{{n}} campaigns",
+    "inherit": {
+      "NOT_CONVERTED": "Not converted",
+      "CONVERTED": "Converted",
+      "FAILED_DELIVERY": "WhatsApp failed"
+    },
+    "inheritDesc": {
+      "NOT_CONVERTED": "Customers who received the source's message but have not reached the goal.",
+      "CONVERTED": "Customers who received the source's message and reached the goal.",
+      "FAILED_DELIVERY": "Customers whose WhatsApp message from the source failed."
+    },
+    "col": {
+      "source": "Inherits"
+    },
+    "lockedAtRun": "Fixed at run time",
+    "needsReview": "Needs fixing",
+    "updated": "Updated",
+    "reason": {
+      "SOURCE_NO_WHATSAPP": "The source campaign no longer has a WhatsApp action",
+      "SCHEDULE_TOO_EARLY": "The run is less than 1 day after the source's run",
+      "SCHEDULE_AFTER_NEXT_ROOT": "The run falls on or after the root campaign's next run",
+      "SCHEDULE_AFTER_ROOT_END": "The run is after the root campaign's end date",
+      "SCHEDULE_KIND_MISMATCH": "The day choice no longer matches the root campaign's cycle",
+      "SCHEDULE_NO_DAY": "Some period has no day matching the choice"
+    },
+    "runError": {
+      "INCOMPLETE": "The schedule is incomplete.",
+      "KIND_MISMATCH": "The day choice does not match the root campaign's cycle.",
+      "NO_DAY": "Some period has no day matching the choice.",
+      "TOO_EARLY": "The run must be at least 1 day after the source campaign's run.",
+      "AFTER_NEXT_ROOT": "The run must be before the root campaign's next run.",
+      "AFTER_ROOT_END": "The run must be before the root campaign's end date.",
+      "SOURCE_SKIPPED": "The source campaign does not run in this period."
+    },
+    "expand": "Expand chain",
+    "collapse": "Collapse chain",
+    "ops": {
+      "stop": "Stop",
+      "clone": "Clone chain",
+      "hasChildren": "Inherited campaigns depend on it",
+      "inChain": "Part of an inherited chain"
+    },
+    "p01": {
+      "title": "Submit the whole chain?",
+      "desc": "This campaign belongs to a chain. The whole chain is submitted together and locked once approved.",
+      "confirm": "Submit"
+    },
+    "p02": {
+      "title": "Pause the chain?",
+      "desc": "Unfinished campaigns in the chain will pause. Runs due while paused are skipped.",
+      "confirm": "Pause"
+    },
+    "p03": {
+      "title": "Stop the chain?",
+      "desc": "This cannot be undone. Unfinished campaigns in the chain become Cancelled.",
+      "confirm": "Stop"
+    },
+    "p04": {
+      "title": "Clone the chain?",
+      "desc": "Creates a new Draft chain with the same settings. The current chain keeps running.",
+      "confirm": "Clone"
+    },
+    "p05": {
+      "title": "Withdraw the chain from approval?",
+      "desc": "Saving a draft moves the whole chain back to Draft. Submit again when done.",
+      "confirm": "Save draft"
+    },
+    "p06": {
+      "title": "The chain has been approved",
+      "desc": "Your changes were not saved because the chain was just approved."
+    },
+    "p08": {
+      "title": "Resume the chain?",
+      "desc": "Paused campaigns in the chain run on schedule again. Skipped runs are not sent later.",
+      "confirm": "Resume"
+    },
+    "p09": {
+      "title": "This change affects inherited campaigns",
+      "cancel": "Discard change",
+      "confirm": "Save anyway"
+    },
+    "diagram": {
+      "start": "Start: {{time}}",
+      "nextRun": "Next run: {{time}}",
+      "lastBatch": "Last batch: {{n}} customers · {{rate}}",
+      "independent": "Standalone campaigns",
+      "edit": "Edit",
+      "legend": "Arrows go from the source campaign to the inherited campaign; the label is the inherited audience."
+    },
+    "wizard": {
+      "banner": "An inherited campaign takes customers from a source campaign in the group and runs at the root campaign's pace.",
+      "eventOff": "Inherited campaigns only run on a fixed list.",
+      "audienceMode": "Customer source",
+      "ownSegment": "Choose a customer segment",
+      "ownSegmentDesc": "Use a segment available in the workspace.",
+      "inheritOption": "Inherit from a campaign in the group",
+      "inheritOptionDesc": "Take customers from the results of another campaign in the group.",
+      "inheritOnlyFromGroup": "Only available when created from the group details screen.",
+      "source": "1. Source campaign",
+      "sourcePh": "Choose a source campaign",
+      "sourceSearch": "Search campaign name",
+      "sourceNone": "No campaign in the group can be a source yet.",
+      "sourceRule": "A source must run on a fixed list with an automatic (OCS) goal.",
+      "target": "2. Inherited audience",
+      "pickSourceFirst": "Choose a source campaign first.",
+      "noWhatsapp": "The source campaign has no WhatsApp action.",
+      "rule": "3. Segment rule",
+      "ruleText": "The segment is fixed at run time: taken from the source run of the same period, using the latest subscriber data, without adding up earlier runs. The customer limit applies to each run.",
+      "summary": "Segment summary",
+      "thisCampaign": "This campaign",
+      "inheritFrom": "Inherited from {{name}}",
+      "saveAndInherit": "Save and create inherited campaign",
+      "saveAndInheritNext": "Save and inherit again",
+      "newInheritTitle": "Create inherited campaign"
+    },
+    "schedule": {
+      "banner": "The inherited campaign runs at the pace of root campaign {{root}}: one batch per period.",
+      "bannerNoSource": "Choose a source campaign in the Segment step to set the schedule.",
+      "runAfter": "Run after",
+      "days": "days",
+      "at": "At",
+      "dayInPeriod": "Run day in the period",
+      "byMonthDay": "Day of month",
+      "byWeekday": "Day of week",
+      "check": "First period opens {{period}} · source starts {{source}} · this batch runs {{run}}",
+      "upcoming": "Upcoming periods",
+      "period": "Period",
+      "sourceStart": "Source starts",
+      "runAt": "This batch runs",
+      "skipped": "Skipped",
+      "tentative": "The actual run dates are recalculated when the chain is approved.",
+      "endsWithRoot": "Ends with the root campaign: {{date}}",
+      "endsWithRootOpen": "Ends with the root campaign (no end date set)",
+      "dayTip": "Actual date in the first period: {{date}}",
+      "dayDisabled": "Not valid in every period",
+      "weekRoot": "The root campaign runs weekly, so only a weekday can be chosen.",
+      "loading": "Calculating upcoming periods…"
+    },
+    "goal": {
+      "inherited": "Inherited from the root campaign",
+      "inheritedDesc": "The goal definition is shared with root campaign {{root}} and cannot be edited here. The attribution window and options below are set per campaign."
+    },
+    "detail": {
+      "title": "Inherited chain",
+      "source": "Source campaign",
+      "root": "Root campaign",
+      "inherit": "Inherited audience",
+      "childNote": "Pause / stop from the root campaign.",
+      "openRoot": "Open root campaign",
+      "openGroup": "View chain in group",
+      "rootNote": "Root of a chain of {{n}} campaigns. Submit, pause, resume and stop apply to the whole chain."
+    },
+    "approval": {
+      "badge": "Part of a chain package",
+      "open": "Open package",
+      "title": "Chain approval package",
+      "desc": "Approve or reject the whole package. Campaigns are not approved one by one.",
+      "members": "{{n}} campaigns in the package",
+      "firstRun": "Expected first run",
+      "infeasible": "No feasible run left",
+      "warning": "These campaigns have no feasible run before the root campaign's end date: {{list}}. If approved, they are skipped and become Completed.",
+      "approve": "Approve package",
+      "reject": "Reject package",
+      "approveTitle": "Approve the whole chain?",
+      "approveDesc": "Every campaign in the package becomes Scheduled and the chain is locked.",
+      "rejectTitle": "Reject chain package",
+      "rejectDesc": "The whole chain becomes Rejected; the reason is sent to the creator.",
+      "changed": "The chain was just updated. The package has been reloaded.",
+      "self": "You created a campaign in this package, so you cannot approve it."
+    }
   }
 }

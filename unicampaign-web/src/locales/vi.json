@@ -422,11 +422,7 @@
     "tabCampaigns": "Chiến dịch",
     "tabGroups": "Nhóm chiến dịch",
     "searchPh": "Tìm theo tên hoặc mã chiến dịch…",
-    "allGroups": "Tất cả nhóm",
-    "groupTotal": "Chiến dịch",
     "createGroup": "Tạo nhóm chiến dịch",
-    "groupCount": "{{n}} nhóm",
-    "groupEmptyTitle": "Chưa có nhóm chiến dịch",
     "groupEmptyDesc": "Gom các chiến dịch cùng mục tiêu vào một nhóm để lọc và theo dõi nhanh.",
     "customers": "{{n}} khách hàng",
     "sentShort": "Đã gửi {{v}}",
@@ -444,7 +440,10 @@
       "createdAt": "Ngày tạo",
       "createdBy": "Người tạo",
       "startAt": "Thời gian bắt đầu",
-      "endAt": "Thời gian kết thúc"
+      "endAt": "Thời gian kết thúc",
+      "group": "Nhóm chiến dịch",
+      "start": "Bắt đầu",
+      "end": "Kết thúc"
     },
     "cost": {
       "title": "Cách tính chi phí dự kiến",
@@ -565,7 +564,6 @@
       "namePh": "vd: Nâng cấp gói Data tháng – T12/2026",
       "eventTemplate": "Template sự kiện",
       "group": "Nhóm",
-      "noGroup": "Không thuộc nhóm",
       "language": "Ngôn ngữ nội dung",
       "description": "Mô tả",
       "subs": "thuê bao",
@@ -631,7 +629,11 @@
         "RECURRING": "Theo chu kỳ",
         "NOW_desc": "Chiến dịch bắt đầu ngay khi được duyệt.",
         "ONCE_desc": "Chiến dịch bắt đầu vào ngày giờ bạn chọn (sau khi đã được duyệt).",
-        "RECURRING_desc": "Chiến dịch gửi lặp lại theo các khung thời gian bạn đặt, trong khoảng thời gian chạy."
+        "RECURRING_desc": "Chiến dịch gửi lặp lại theo các khung thời gian bạn đặt, trong khoảng thời gian chạy.",
+        "AFTER_INTERVAL": "Sau khoảng thời gian",
+        "FIXED_DAY_IN_PERIOD": "Ngày cố định trong kỳ",
+        "AFTER_INTERVAL_desc": "Chạy N ngày sau lần chạy của chiến dịch nguồn trong cùng kỳ.",
+        "FIXED_DAY_IN_PERIOD_desc": "Chạy vào một ngày đã chọn trong mỗi kỳ của chiến dịch gốc."
       },
       "startAt": "Bắt đầu",
       "endAt": "Kết thúc",
@@ -754,11 +756,14 @@
         "senderUnavailable": "Có hành động dùng đầu số / brand không còn dùng được — hãy chọn lại hoặc bỏ chọn.",
         "validityDays": "Hạn dùng phải là số ngày nguyên từ 1 đến 3.650.",
         "condition": "Có điều kiện gửi chưa nhập đủ giá trị.",
-        "goalCondition": "Có điều kiện đạt mục tiêu chưa nhập đủ giá trị."
+        "goalCondition": "Có điều kiện đạt mục tiêu chưa nhập đủ giá trị.",
+        "chainSource": "Vui lòng chọn chiến dịch nguồn.",
+        "inheritType": "Vui lòng chọn đối tượng kế thừa.",
+        "relativeOffset": "Số ngày chạy sau phải là số nguyên từ 1 trở lên.",
+        "relativeTime": "Vui lòng chọn giờ chạy (Vào lúc).",
+        "relativeDay": "Vui lòng chọn ngày chạy trong kỳ.",
+        "relativeInvalid": "Lịch chạy chưa hợp lệ ở mọi kỳ: {{reason}}"
       },
-      "newGroup": "Tạo nhóm mới",
-      "newGroupName": "Tên nhóm",
-      "newGroupRequired": "Vui lòng nhập tên nhóm",
       "testLimitHint": "Từ 1 đến {{max}}. Nếu tệp có ít khách hàng hơn số này, cả tệp sẽ nhận tin.",
       "senderNone": "Không chọn (gateway mặc định)",
       "senderUnavailable": "không còn dùng được",
@@ -807,7 +812,12 @@
         "NO_SMS": "Nhóm nhận tin không có hành động SMS — bộ máy hiện chỉ gửi SMS.",
         "DISPATCH_OFF": "Bộ máy gửi tin đang tắt."
       }
-    }
+    },
+    "statusFilter": "Chọn trạng thái",
+    "statusCount": "{{n}} trạng thái",
+    "searchCodePh": "Tìm tên, mã chiến dịch",
+    "noMatch": "Không tìm thấy chiến dịch phù hợp.",
+    "sortBy": "Sắp xếp theo {{col}}"
   },
   "approval": {
     "desc": "Xem xét nội dung, tệp khách hàng và chi phí trước khi cho phép chiến dịch chạy.",
@@ -1035,7 +1045,16 @@
     "TEST_CHARGE": "Cộng thử",
     "ARCHIVE": "Lưu trữ",
     "UNARCHIVE": "Khôi phục",
-    "RUN": "Chạy"
+    "RUN": "Chạy",
+    "SUBMIT_CHAIN": "Gửi duyệt chuỗi",
+    "APPROVE_CHAIN": "Duyệt chuỗi",
+    "REJECT_CHAIN": "Từ chối chuỗi",
+    "PAUSE_CHAIN": "Tạm dừng chuỗi",
+    "RESUME_CHAIN": "Tiếp tục chuỗi",
+    "STOP_CHAIN": "Dừng chuỗi",
+    "CLONE_CHAIN": "Nhân bản chuỗi",
+    "ADD_TO_GROUP": "Thêm vào nhóm",
+    "REMOVE_FROM_GROUP": "Gỡ khỏi nhóm"
   },
   "auditEntity": {
     "USER": "Người dùng",
@@ -1886,7 +1905,18 @@
       "goalCategoryDisable": "Tắt mục tiêu chuẩn",
       "subscriberImport": "Tải dữ liệu thuê bao",
       "mailSave": "Lưu cấu hình email",
-      "mailTest": "Gửi thư thử"
+      "mailTest": "Gửi thư thử",
+      "groupUpdate": "Cập nhật nhóm chiến dịch",
+      "groupDelete": "Xoá nhóm chiến dịch",
+      "groupAdd": "Thêm chiến dịch vào nhóm",
+      "groupRemove": "Gỡ chiến dịch khỏi nhóm",
+      "chainSubmit": "Gửi duyệt chuỗi chiến dịch",
+      "chainPause": "Tạm dừng chuỗi",
+      "chainResume": "Tiếp tục chuỗi",
+      "chainStop": "Dừng chuỗi",
+      "chainClone": "Nhân bản chuỗi",
+      "chainApprove": "Duyệt gói chuỗi",
+      "chainReject": "Từ chối gói chuỗi"
     }
   },
   "validation": {
@@ -2015,5 +2045,269 @@
     "retryAt": "Lỗi {{n}} lần · thử lại lúc {{at}}",
     "toLine": "Tới: {{to}}",
     "failedCount": "{{n}} tin lỗi"
+  },
+  "group": {
+    "searchPh": "Tìm tên nhóm chiến dịch",
+    "col": {
+      "name": "Tên nhóm chiến dịch",
+      "count": "Số chiến dịch",
+      "status": "Tình trạng chiến dịch",
+      "createdAt": "Thời gian tạo"
+    },
+    "running": "{{n}} đang chạy",
+    "noRunning": "Không có chiến dịch đang chạy",
+    "noCampaign": "Chưa có chiến dịch",
+    "emptyTitle": "Chưa có nhóm chiến dịch nào.",
+    "noMatch": "Không tìm thấy nhóm chiến dịch phù hợp.",
+    "gone": "Nhóm chiến dịch không tồn tại hoặc đã được xoá.",
+    "legend": "Chú thích trạng thái",
+    "form": {
+      "createTitle": "Tạo nhóm chiến dịch",
+      "editTitle": "Chỉnh sửa nhóm chiến dịch",
+      "name": "Tên nhóm chiến dịch",
+      "namePh": "Nhập tên nhóm chiến dịch",
+      "description": "Mô tả",
+      "descriptionPh": "Nhập mô tả nhóm chiến dịch...",
+      "nameRequired": "Vui lòng nhập tên nhóm chiến dịch.",
+      "nameLength": "Tên nhóm chiến dịch không được vượt quá 255 ký tự.",
+      "descriptionLength": "Mô tả không được vượt quá 500 ký tự."
+    },
+    "deleteGroup": "Xoá nhóm",
+    "delete": {
+      "title": "Bạn có chắc chắn muốn xoá nhóm chiến dịch?",
+      "desc": "Nhóm {{name}} đang có {{n}} chiến dịch. Các chiến dịch không bị xoá và không còn thuộc nhóm.",
+      "descEmpty": "Nhóm {{name}} chưa có chiến dịch nào.",
+      "blockedTitle": "Chưa xoá được nhóm",
+      "blockedDesc": "Nhóm có chuỗi chưa kết thúc. Dừng các chuỗi đã duyệt và xoá các chuỗi chưa duyệt (hoặc chờ chuỗi hoàn thành) trước khi xoá nhóm."
+    },
+    "removeTitle": "Bạn có chắc chắn muốn gỡ chiến dịch khỏi nhóm chiến dịch?",
+    "removeDesc": "Chiến dịch {{name}} vẫn giữ nguyên thông tin và tiếp tục hoạt động bình thường.",
+    "removeFromGroup": "Gỡ khỏi nhóm",
+    "filter": {
+      "placeholder": "Chọn nhóm chiến dịch",
+      "search": "Tìm tên nhóm chiến dịch",
+      "all": "Tất cả nhóm",
+      "ungrouped": "Chưa thuộc nhóm",
+      "sortNote": "Sắp xếp theo thời gian tạo mới nhất"
+    },
+    "detail": {
+      "title": "Chi tiết nhóm chiến dịch",
+      "info": "Thông tin nhóm",
+      "campaigns": "Danh sách chiến dịch trong nhóm",
+      "noDescription": "Chưa có mô tả",
+      "searchPh": "Tìm tên chiến dịch",
+      "showing": "Hiển thị {{from}}–{{to}} trên {{total}} mục ({{chains}} chuỗi, {{independent}} độc lập)",
+      "emptyTitle": "Nhóm chưa có chiến dịch",
+      "emptyDesc": "Thêm chiến dịch có sẵn hoặc tạo chiến dịch mới. Chiến dịch tạo ở đây có thể làm gốc cho một chuỗi kế thừa.",
+      "chainsHint": "Chuỗi kế thừa: chiến dịch gốc chạy trước, các chiến dịch kế thừa nhận khách hàng từ chiến dịch nguồn của mình theo từng kỳ."
+    },
+    "view": {
+      "list": "Danh sách",
+      "tree": "Sơ đồ cây"
+    },
+    "addExisting": "Thêm chiến dịch có sẵn",
+    "createInherit": "Tạo chiến dịch kế thừa",
+    "inheritBlocked": {
+      "EMPTY": "Cần tạo chiến dịch gốc trước.",
+      "NO_SOURCE": "Mọi chuỗi trong nhóm đã duyệt. Muốn đổi chuỗi, dùng Nhân bản chuỗi ở chiến dịch gốc."
+    },
+    "add": {
+      "title": "Thêm chiến dịch có sẵn vào nhóm",
+      "desc": "Nhóm: {{name}} · Chỉ hiển thị chiến dịch chưa thuộc nhóm nào và không thuộc chuỗi kế thừa.",
+      "selected": "Đã chọn {{n}} chiến dịch",
+      "submit": "Thêm vào nhóm",
+      "none": "Không có chiến dịch nào chưa thuộc nhóm.",
+      "pickOne": "Vui lòng chọn ít nhất một chiến dịch.",
+      "max": "Chỉ được chọn tối đa 100 chiến dịch mỗi lần thêm.",
+      "partial": "Đã thêm {{added}}/{{requested}} chiến dịch vào nhóm. {{skipped}} chiến dịch không thể thêm do đã thuộc nhóm khác hoặc không còn tồn tại.",
+      "noneAdded": "Không thể thêm chiến dịch. Các chiến dịch đã chọn đã thuộc nhóm khác hoặc không còn tồn tại."
+    },
+    "field": {
+      "placeholder": "Chọn nhóm chiến dịch",
+      "search": "Tìm hoặc nhập tên nhóm mới",
+      "quickCreate": "Tạo nhóm “{{name}}”",
+      "clear": "Bỏ nhóm",
+      "lockedFromGroup": "Tạo từ màn Chi tiết nhóm nên không đổi được nhóm.",
+      "lockedEditFromGroup": "Chỉnh sửa từ màn Chi tiết nhóm chiến dịch nên không thể thay đổi nhóm tại đây.",
+      "lockedChain": "Chiến dịch thuộc chuỗi kế thừa nên không đổi được nhóm.",
+      "gone": "Nhóm chiến dịch không tồn tại hoặc đã được xoá. Vui lòng chọn nhóm khác."
+    }
+  },
+  "chain": {
+    "role": {
+      "ROOT": "Chiến dịch gốc",
+      "INHERITED": "Kế thừa",
+      "INDEPENDENT": "Độc lập"
+    },
+    "size": "{{n}} chiến dịch",
+    "inherit": {
+      "NOT_CONVERTED": "Chưa đạt mục tiêu",
+      "CONVERTED": "Đạt mục tiêu",
+      "FAILED_DELIVERY": "Gửi WhatsApp lỗi"
+    },
+    "inheritDesc": {
+      "NOT_CONVERTED": "Khách đã nhận tin của nguồn nhưng chưa đạt mục tiêu.",
+      "CONVERTED": "Khách đã nhận tin của nguồn và đã đạt mục tiêu.",
+      "FAILED_DELIVERY": "Khách có tin WhatsApp của nguồn gửi lỗi."
+    },
+    "col": {
+      "source": "Nguồn kế thừa"
+    },
+    "lockedAtRun": "Chốt lúc chạy",
+    "needsReview": "Cần sửa",
+    "updated": "Đã cập nhật",
+    "reason": {
+      "SOURCE_NO_WHATSAPP": "Chiến dịch nguồn không còn hành động WhatsApp",
+      "SCHEDULE_TOO_EARLY": "Thời điểm chạy chưa đủ 1 ngày sau lần chạy của nguồn",
+      "SCHEDULE_AFTER_NEXT_ROOT": "Thời điểm chạy rơi từ lần chạy kế tiếp của chiến dịch gốc trở đi",
+      "SCHEDULE_AFTER_ROOT_END": "Thời điểm chạy sau ngày kết thúc của chiến dịch gốc",
+      "SCHEDULE_KIND_MISMATCH": "Kiểu chọn ngày không còn phù hợp chu kỳ của chiến dịch gốc",
+      "SCHEDULE_NO_DAY": "Có kỳ không có ngày khớp lựa chọn"
+    },
+    "runError": {
+      "INCOMPLETE": "Chưa nhập đủ lịch chạy.",
+      "KIND_MISMATCH": "Kiểu chọn ngày không phù hợp chu kỳ của chiến dịch gốc.",
+      "NO_DAY": "Có kỳ không có ngày khớp lựa chọn.",
+      "TOO_EARLY": "Thời điểm chạy phải sau lần chạy của chiến dịch nguồn ít nhất 1 ngày.",
+      "AFTER_NEXT_ROOT": "Thời điểm chạy phải trước lần chạy kế tiếp của chiến dịch gốc.",
+      "AFTER_ROOT_END": "Thời điểm chạy phải trước ngày kết thúc của chiến dịch gốc.",
+      "SOURCE_SKIPPED": "Chiến dịch nguồn không chạy ở kỳ này."
+    },
+    "expand": "Mở rộng chuỗi",
+    "collapse": "Thu gọn chuỗi",
+    "ops": {
+      "stop": "Dừng",
+      "clone": "Nhân bản chuỗi",
+      "hasChildren": "Còn chiến dịch kế thừa phía sau",
+      "inChain": "Thuộc chuỗi kế thừa"
+    },
+    "p01": {
+      "title": "Gửi duyệt cả chuỗi?",
+      "desc": "Chiến dịch này thuộc một chuỗi. Cả chuỗi sẽ được gửi duyệt cùng lúc và bị khoá sau khi duyệt.",
+      "confirm": "Gửi duyệt"
+    },
+    "p02": {
+      "title": "Tạm dừng chuỗi?",
+      "desc": "Các chiến dịch chưa hoàn thành trong chuỗi sẽ tạm dừng. Lần chạy đến giờ trong lúc tạm dừng sẽ bị bỏ qua.",
+      "confirm": "Tạm dừng"
+    },
+    "p03": {
+      "title": "Dừng chuỗi?",
+      "desc": "Không thể hoàn tác. Các chiến dịch chưa hoàn thành trong chuỗi chuyển sang Đã huỷ.",
+      "confirm": "Dừng"
+    },
+    "p04": {
+      "title": "Nhân bản chuỗi?",
+      "desc": "Tạo một chuỗi mới ở trạng thái Nháp với cấu hình giống chuỗi hiện tại. Chuỗi hiện tại vẫn chạy.",
+      "confirm": "Nhân bản"
+    },
+    "p05": {
+      "title": "Rút chuỗi khỏi hàng chờ duyệt?",
+      "desc": "Lưu nháp sẽ đưa cả chuỗi về trạng thái Nháp. Sửa xong, gửi duyệt lại.",
+      "confirm": "Lưu nháp"
+    },
+    "p06": {
+      "title": "Chuỗi đã được duyệt",
+      "desc": "Thay đổi của bạn chưa được lưu vì chuỗi vừa được duyệt."
+    },
+    "p08": {
+      "title": "Tiếp tục chuỗi?",
+      "desc": "Các chiến dịch đang tạm dừng trong chuỗi sẽ chạy lại theo lịch. Lần chạy đã bị bỏ qua không được gửi bù.",
+      "confirm": "Tiếp tục"
+    },
+    "p09": {
+      "title": "Thay đổi ảnh hưởng chiến dịch kế thừa",
+      "cancel": "Huỷ thay đổi",
+      "confirm": "Vẫn lưu"
+    },
+    "diagram": {
+      "start": "Bắt đầu: {{time}}",
+      "nextRun": "Chạy tới: {{time}}",
+      "lastBatch": "Đợt gần nhất: {{n}} KH · {{rate}}",
+      "independent": "Chiến dịch độc lập",
+      "edit": "Sửa",
+      "legend": "Mũi tên đi từ chiến dịch nguồn tới chiến dịch kế thừa; nhãn trên mũi tên là đối tượng được kế thừa."
+    },
+    "wizard": {
+      "banner": "Chiến dịch kế thừa nhận khách hàng từ một chiến dịch nguồn trong nhóm và chạy theo nhịp của chiến dịch gốc.",
+      "eventOff": "Chiến dịch kế thừa chỉ chạy theo danh sách cố định.",
+      "audienceMode": "Nguồn khách hàng",
+      "ownSegment": "Chọn tệp khách hàng",
+      "ownSegmentDesc": "Dùng tệp khách hàng có sẵn trong workspace.",
+      "inheritOption": "Kế thừa từ chiến dịch trong nhóm",
+      "inheritOptionDesc": "Lấy khách hàng từ kết quả của một chiến dịch khác trong nhóm.",
+      "inheritOnlyFromGroup": "Chỉ dùng khi tạo từ màn Chi tiết nhóm.",
+      "source": "1. Chiến dịch nguồn",
+      "sourcePh": "Chọn chiến dịch nguồn",
+      "sourceSearch": "Tìm tên chiến dịch",
+      "sourceNone": "Chưa có chiến dịch nào trong nhóm làm nguồn được.",
+      "sourceRule": "Nguồn phải chạy theo danh sách cố định với mục tiêu tự động (OCS).",
+      "target": "2. Đối tượng kế thừa",
+      "pickSourceFirst": "Chọn chiến dịch nguồn trước.",
+      "noWhatsapp": "Chiến dịch nguồn không có hành động WhatsApp.",
+      "rule": "3. Quy tắc lấy tệp",
+      "ruleText": "Tệp được chốt lúc chạy: lấy từ tệp gửi của lần chạy nguồn cùng kỳ, theo dữ liệu thuê bao mới nhất; không cộng dồn các lần chạy trước. Giới hạn số khách áp cho từng lần chạy.",
+      "summary": "Tóm tắt tệp khách hàng",
+      "thisCampaign": "Chiến dịch này",
+      "inheritFrom": "Kế thừa từ {{name}}",
+      "saveAndInherit": "Lưu và tạo chiến dịch kế thừa",
+      "saveAndInheritNext": "Lưu và tạo kế thừa tiếp",
+      "newInheritTitle": "Tạo chiến dịch kế thừa"
+    },
+    "schedule": {
+      "banner": "Chiến dịch kế thừa chạy theo nhịp của chiến dịch gốc {{root}}: mỗi kỳ chạy một đợt.",
+      "bannerNoSource": "Chọn chiến dịch nguồn ở bước Tệp khách hàng để đặt lịch chạy.",
+      "runAfter": "Chạy sau",
+      "days": "ngày",
+      "at": "Vào lúc",
+      "dayInPeriod": "Ngày chạy trong kỳ",
+      "byMonthDay": "Ngày trong tháng",
+      "byWeekday": "Thứ trong tuần",
+      "check": "Kỳ đầu mở {{period}} · nguồn bắt đầu {{source}} · đợt này chạy {{run}}",
+      "upcoming": "Các kỳ sắp tới",
+      "period": "Kỳ",
+      "sourceStart": "Nguồn bắt đầu",
+      "runAt": "Đợt này chạy",
+      "skipped": "Bỏ qua",
+      "tentative": "Ngày chạy thực tế được tính lại khi chuỗi được duyệt.",
+      "endsWithRoot": "Kết thúc cùng chiến dịch gốc: {{date}}",
+      "endsWithRootOpen": "Kết thúc cùng chiến dịch gốc (chưa đặt ngày kết thúc)",
+      "dayTip": "Ngày thực tế ở kỳ đầu: {{date}}",
+      "dayDisabled": "Không hợp lệ ở mọi kỳ",
+      "weekRoot": "Chiến dịch gốc chạy theo tuần nên chỉ chọn thứ trong tuần.",
+      "loading": "Đang tính các kỳ sắp tới…"
+    },
+    "goal": {
+      "inherited": "Kế thừa từ chiến dịch gốc",
+      "inheritedDesc": "Định nghĩa mục tiêu dùng chung của chiến dịch gốc {{root}} và không sửa được ở đây. Thời gian ghi nhận và các tuỳ chọn bên dưới cấu hình riêng."
+    },
+    "detail": {
+      "title": "Chuỗi kế thừa",
+      "source": "Chiến dịch nguồn",
+      "root": "Chiến dịch gốc",
+      "inherit": "Đối tượng kế thừa",
+      "childNote": "Tạm dừng / Dừng thực hiện ở chiến dịch gốc.",
+      "openRoot": "Mở chiến dịch gốc",
+      "openGroup": "Xem chuỗi trong nhóm",
+      "rootNote": "Chiến dịch gốc của chuỗi {{n}} chiến dịch. Gửi duyệt, tạm dừng, tiếp tục, dừng áp dụng cho cả chuỗi."
+    },
+    "approval": {
+      "badge": "Thuộc gói duyệt chuỗi",
+      "open": "Mở gói duyệt",
+      "title": "Gói duyệt chuỗi",
+      "desc": "Duyệt hoặc từ chối cả gói. Không duyệt riêng từng chiến dịch.",
+      "members": "{{n}} chiến dịch trong gói",
+      "firstRun": "Lần chạy đầu dự kiến",
+      "infeasible": "Không còn lần chạy khả thi",
+      "warning": "Các chiến dịch sau không còn lần chạy khả thi trước ngày kết thúc của chiến dịch gốc: {{list}}. Nếu duyệt, các chiến dịch này bị bỏ qua và chuyển Hoàn thành.",
+      "approve": "Duyệt cả gói",
+      "reject": "Từ chối cả gói",
+      "approveTitle": "Duyệt cả chuỗi?",
+      "approveDesc": "Mọi chiến dịch trong gói chuyển Chờ lịch chạy và chuỗi bị khoá.",
+      "rejectTitle": "Từ chối gói duyệt chuỗi",
+      "rejectDesc": "Cả chuỗi chuyển Bị từ chối; lý do được gửi tới người tạo.",
+      "changed": "Chuỗi vừa được cập nhật. Nội dung gói đã được tải lại.",
+      "self": "Bạn là người tạo một chiến dịch trong gói nên không thể duyệt gói này."
+    }
   }
 }

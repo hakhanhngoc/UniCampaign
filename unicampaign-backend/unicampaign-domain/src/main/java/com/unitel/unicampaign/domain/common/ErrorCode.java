@@ -76,6 +76,16 @@ public enum ErrorCode {
     INVALID_TRANSITION(409),
     /** QA DEV-004: tên chiến dịch trùng (không phân biệt hoa thường) trong cùng workspace. */
     CAMPAIGN_NAME_DUPLICATE(409),
+    /** Nhóm còn chuỗi kế thừa chưa kết thúc — không xoá được (đặc tả nhóm 3.5, P-07). */
+    GROUP_HAS_ACTIVE_CHAIN(409),
+    /** Thao tác vi phạm khoá chuỗi kế thừa (key {@code .rootOnly}, {@code .approved}, {@code .hasChildren}…, mục 11.4). */
+    CHAIN_LOCKED(409),
+    /** Lưu thay đổi làm chiến dịch kế thừa phía sau không còn hợp lệ — cần xác nhận "Vẫn lưu" (P-09). */
+    CHAIN_AFFECTED(409),
+    /** Gửi duyệt chuỗi khi còn chiến dịch thiếu dữ liệu / Cần sửa (MSG-25). */
+    CHAIN_INVALID(400),
+    /** Gói duyệt chuỗi đã đổi so với bản người duyệt đang xem (mục 11.2). */
+    CHAIN_CHANGED(409),
 
     // ===== Đồng bộ dữ liệu (chuyển từ BOC, contract §12) =====
     /** Tên CSDL nguồn / tiến trình trùng (không phân biệt hoa thường). */

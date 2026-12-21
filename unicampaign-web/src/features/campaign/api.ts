@@ -6,9 +6,18 @@ import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
+  AddCampaignsResult,
   AvailableSender,
   CampaignDetail,
   CampaignGroup,
+  CampaignGroupInput,
+  CampaignSchedule,
+  ChainPackage,
+  ChainPreview,
+  ChainSource,
+  GroupDeleteResult,
+  GroupOption,
+  GroupTree,
   CampaignInput,
   CampaignRef,
   CampaignReport,
@@ -80,9 +89,15 @@ export function exportDashboard(range: DateRange, workspaceCode: string) {
 
 // ───── Chiến dịch ─────
 export interface CampaignQuery extends PageQuery {
+  /** Một hoặc nhiều trạng thái, phân tách bằng dấu phẩy (BE nhận danh sách) */
   status?: string
   groupId?: number | ''
+  /** Chỉ chiến dịch chưa thuộc nhóm */
+  ungrouped?: boolean
   mode?: string
+  /** createdAt (mặc định) | startAt | endAt */
+  sort?: string
+  dir?: 'asc' | 'desc'
 }
 export function useCampaigns(q: CampaignQuery) {
   return useQuery({
@@ -119,14 +134,120 @@ export function useCampaignReport(id: number | null, range: DateRange) {
     enabled: id != null && Number.isFinite(id),
   })
 }
-export function useCampaignGroups() {
-  return useQuery({ queryKey: ['campaign-groups', useWs()], queryFn: () => request<CampaignGroup[]>({ url: '/campaign-groups' }) })
+
+// ───── Nhóm chiến dịch (contract §25): ['campaign-groups', ws, …] danh sách / lựa chọn; ['campaign-group', id, …] chi tiết ─────
+export interface GroupQuery extends PageQuery {
+  /** createdAt (mặc định) | name */
+  sort?: string
+  dir?: 'asc' | 'desc'
 }
-export function useCreateCampaignGroup() {
+export function useCampaignGroups(q: GroupQuery, enabled = true) {
+  return useQuery({
+    queryKey: ['campaign-groups', useWs(), q],
+    queryFn: () => requestPage<CampaignGroup>({ url: '/campaign-groups', params: cleanParams({ ...q }) }),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+/** Nhóm để chọn (bộ lọc danh sách, trường Nhóm ở wizard), mới tạo trước. */
+export function useGroupOptions(query = '', enabled = true) {
+  return useQuery({
+    queryKey: ['campaign-groups', useWs(), 'options', query],
+    queryFn: () => request<GroupOption[]>({ url: '/campaign-groups/options', params: cleanParams({ query, limit: 200 }) }),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+export function useCampaignGroup(id: number | null) {
+  return useQuery({
+    queryKey: ['campaign-group', id],
+    queryFn: () => request<CampaignGroup>({ url: `/campaign-groups/${id}` }),
+    enabled: id != null && Number.isFinite(id),
+  })
+}
+export function useGroupTree(id: number | null, q: { page: number; size: number; query?: string }) {
+  return useQuery({
+    queryKey: ['campaign-group', id, 'tree', q],
+    queryFn: () => request<GroupTree>({ url: `/campaign-groups/${id}/tree`, params: cleanParams({ ...q }) }),
+    placeholderData: keepPreviousData,
+    enabled: id != null && Number.isFinite(id),
+  })
+}
+/** Chiến dịch có sẵn thêm được vào nhóm: độc lập, chưa thuộc nhóm nào, mọi trạng thái. */
+export function useGroupCandidates(id: number | null, q: PageQuery & { status?: string }, enabled = true) {
+  return useQuery({
+    queryKey: ['campaign-group', id, 'candidates', q],
+    queryFn: () => requestPage<CampaignSummary>({ url: `/campaign-groups/${id}/candidates`, params: cleanParams({ ...q }) }),
+    placeholderData: keepPreviousData,
+    enabled: enabled && id != null,
+  })
+}
+function useInvalidateGroups() {
   const qc = useQueryClient()
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['campaign-groups'] }),
+      qc.invalidateQueries({ queryKey: ['campaign-group'] }),
+      qc.invalidateQueries({ queryKey: ['campaigns'] }),
+      qc.invalidateQueries({ queryKey: ['campaign'] }),
+    ])
+}
+export function useSaveCampaignGroup() {
+  const inv = useInvalidateGroups()
   return useMutation({
-    mutationFn: (name: string) => request<CampaignGroup>({ url: '/campaign-groups', method: 'POST', data: { name } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['campaign-groups'] }),
+    mutationFn: ({ id, ...body }: CampaignGroupInput & { id?: number }) =>
+      request<CampaignGroup>({ url: id ? `/campaign-groups/${id}` : '/campaign-groups', method: id ? 'PUT' : 'POST', data: body }),
+    onSuccess: inv,
+  })
+}
+export function useDeleteCampaignGroup() {
+  const inv = useInvalidateGroups()
+  return useMutation({
+    mutationFn: (id: number) => request<GroupDeleteResult>({ url: `/campaign-groups/${id}`, method: 'DELETE' }),
+    onSettled: inv,
+  })
+}
+export function useAddCampaignsToGroup() {
+  const inv = useInvalidateGroups()
+  return useMutation({
+    mutationFn: ({ groupId, campaignIds }: { groupId: number; campaignIds: number[] }) =>
+      request<AddCampaignsResult>({ url: `/campaign-groups/${groupId}/campaigns`, method: 'POST', data: { campaignIds } }),
+    onSettled: inv,
+  })
+}
+export function useRemoveCampaignFromGroup() {
+  const inv = useInvalidateGroups()
+  return useMutation({
+    mutationFn: ({ groupId, campaignId }: { groupId: number; campaignId: number }) =>
+      request<CampaignSummary>({ url: `/campaign-groups/${groupId}/campaigns/${campaignId}`, method: 'DELETE' }),
+    onSettled: inv,
+  })
+}
+
+// ───── Chuỗi chiến dịch kế thừa ─────
+/** Nguồn chọn được ở bước 2 (cùng nhóm, IN-01..IN-04); `excludeId` = chiến dịch đang sửa (bỏ nó và mọi chiến dịch phía sau). */
+export function useChainSources(groupId: number | null, excludeId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['campaign-group', groupId, 'chain-sources', excludeId],
+    queryFn: () => request<ChainSource[]>({ url: '/campaigns/chain-sources', params: cleanParams({ groupId, excludeId }) }),
+    enabled: enabled && groupId != null,
+  })
+}
+/** Xem trước lịch tương đối ở bước 4 (không lưu): 4 kỳ sắp tới, lỗi đầu tiên, lưới Ngày cố định trong kỳ. */
+export function useChainPreview(parentCampaignId: number | null, schedule: CampaignSchedule | null, enabled = true) {
+  return useQuery({
+    queryKey: ['chain-preview', useWs(), parentCampaignId, schedule],
+    queryFn: () =>
+      request<ChainPreview>({ url: '/campaigns/chain-schedule/preview', method: 'POST', data: { parentCampaignId, schedule } }),
+    placeholderData: keepPreviousData,
+    enabled: enabled && parentCampaignId != null,
+  })
+}
+export function useChainPackage(rootId: number | null) {
+  return useQuery({
+    queryKey: ['approvals', 'chain', rootId],
+    queryFn: () => request<ChainPackage>({ url: `/campaign-approvals/chains/${rootId}` }),
+    enabled: rootId != null,
   })
 }
 
@@ -137,18 +258,24 @@ function useInvalidateCampaigns() {
     qc.invalidateQueries({ queryKey: ['campaign'] })
     qc.invalidateQueries({ queryKey: ['approvals'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
+    qc.invalidateQueries({ queryKey: ['campaign-groups'] })
+    qc.invalidateQueries({ queryKey: ['campaign-group'] })
   }
 }
 
+/**
+ * Lưu chiến dịch. `confirmAffected` = "Vẫn lưu" ở P-09: BE gắn nhãn Cần sửa cho chiến dịch phía sau thay vì trả 409
+ * CHAIN_AFFECTED.
+ */
 export function useSaveCampaign() {
   const inv = useInvalidateCampaigns()
   return useMutation({
-    mutationFn: ({ id, submit, ...body }: CampaignInput & { id?: number; submit?: boolean }) =>
+    mutationFn: ({ id, submit, confirmAffected, ...body }: CampaignInput & { id?: number; submit?: boolean; confirmAffected?: boolean }) =>
       request<CampaignDetail>({
         url: id ? `/campaigns/${id}` : '/campaigns',
         method: id ? 'PUT' : 'POST',
         data: body,
-        params: submit ? { submit: true } : undefined,
+        params: cleanParams({ submit: submit || undefined, confirmAffected: confirmAffected || undefined }),
       }),
     onSuccess: inv,
   })
@@ -194,6 +321,15 @@ export function useApprovals(q: PageQuery & { mode?: string }, enabled = true) {
     queryFn: () => requestPage<CampaignSummary>({ url: '/campaign-approvals', params: cleanParams({ ...q }) }),
     placeholderData: keepPreviousData,
     enabled,
+  })
+}
+/** Duyệt / từ chối cả gói chuỗi; `packageId` = gói đang xem (gói đổi → 409 CHAIN_CHANGED). */
+export function useReviewChain() {
+  const inv = useInvalidateCampaigns()
+  return useMutation({
+    mutationFn: ({ rootId, decision, packageId, reason }: { rootId: number; decision: 'approve' | 'reject'; packageId: string | null; reason?: string }) =>
+      request<CampaignDetail>({ url: `/campaign-approvals/chains/${rootId}/${decision}`, method: 'POST', data: { packageId, reason } }),
+    onSettled: inv,
   })
 }
 export function useReviewCampaign() {

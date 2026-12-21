@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, BadgeCheck, CalendarDays, Download, Megaphone, Rocket, UsersRound } from 'lucide-react'
+import { ArrowRight, BadgeCheck, CalendarDays, Download, Layers, Megaphone, Rocket, UsersRound } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace } from '@/features/auth/permissions'
@@ -269,7 +269,7 @@ export default function DashboardPage() {
                         <BadgeCheck className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <Link to={`/approvals?focus=${c.id}`} className="block truncate text-sm font-medium hover:underline" title={c.name}>
+                        <Link to={c.chain?.approvalPackageId ? `/approvals?chain=${c.chain.rootId}` : `/approvals?focus=${c.id}`} className="block truncate text-sm font-medium hover:underline" title={c.name}>
                           {c.name}
                         </Link>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -281,7 +281,17 @@ export default function DashboardPage() {
                           </span>
                         )}
                       </div>
-                      <ReviewButtons size="sm" own={own} className="shrink-0" onDecide={(d) => setDecision({ c, d })} />
+                      {c.chain?.approvalPackageId ? (
+                        // Thuộc chuỗi: không duyệt riêng, mở gói duyệt chuỗi ở màn Phê duyệt
+                        <Button size="sm" variant="outline" className="shrink-0" asChild>
+                          <Link to={`/approvals?chain=${c.chain.rootId}`}>
+                            <Layers />
+                            {t('chain.approval.open')}
+                          </Link>
+                        </Button>
+                      ) : (
+                        <ReviewButtons size="sm" own={own} className="shrink-0" onDecide={(d) => setDecision({ c, d })} />
+                      )}
                     </li>
                   )
                 })}

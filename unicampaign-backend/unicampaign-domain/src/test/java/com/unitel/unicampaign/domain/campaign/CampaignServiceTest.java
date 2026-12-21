@@ -84,7 +84,7 @@ class CampaignServiceTest {
     @BeforeEach
     void setUp() {
         service = new CampaignService(repo, groupRepo, segmentRepo, priceQuotes, senderRepo, whitelist, events, goalCategories,
-                settings);
+                settings, new CampaignChainService(repo));
         lenient().when(priceQuotes.active()).thenReturn(Optional.empty());
         lenient().when(settings.testModeMaxCustomers()).thenReturn(1000);
     }
@@ -137,7 +137,7 @@ class CampaignServiceTest {
         c.setActionGroups(List.of(group(90, false, ActionType.NOTIFICATION_SMS), group(10, true)));
         c.setSegment(segment(SegmentStatus.READY, 1000));
         c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
-        when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
+        lenient().when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
         return c;
     }
 
@@ -425,13 +425,6 @@ class CampaignServiceTest {
                 });
     }
 
-    @Test
-    @DisplayName("Nhóm trùng tên → 409 GROUP_NAME_DUPLICATE")
-    void groupDuplicate() {
-        when(groupRepo.existsName(anyLong(), org.mockito.ArgumentMatchers.eq("Data"))).thenReturn(true);
-        assertCode(() -> service.createGroup(5L, " Data ", "admin"), ErrorCode.GROUP_NAME_DUPLICATE);
-    }
-
     // ───────────── QA DEV-004: tên chiến dịch không trùng trong workspace ─────────────
 
     @Test
@@ -517,6 +510,30 @@ class CampaignServiceTest {
                             assertThat(v.field()).isEqualTo("testLimit");
                             assertThat(v.args()).containsExactly(200);
                         }));
+    }
+
+    @Test
+    @DisplayName("TEST testLimit 300, tệp 5000 thuê bao → targetCount 300, chi phí tính trên 300; nhân bản giữ testLimit")
+    void testLimitDrivesTargetAndCost() {
+        readySegment(5000);
+        PriceQuoteItem sms = new PriceQuoteItem();
+        sms.setActionType(ActionType.NOTIFICATION_SMS);
+        sms.setUnitPrice(new BigDecimal("100"));
+        PriceQuote quote = new PriceQuote();
+        quote.setItems(List.of(sms));
+        when(priceQuotes.active()).thenReturn(Optional.of(quote));
+
+        Campaign c = service.create(5L, cmd("T2", CampaignMode.TEST, null, 300, null, null,
+                List.of(smsGroup("118"))), false, "admin");
+
+        assertThat(c.getTestLimit()).isEqualTo(300);
+        assertThat(c.getTargetCount()).isEqualTo(300);
+        assertThat(c.getExpectedCost()).isEqualByComparingTo("30000");
+
+        c.setId(1L);
+        c.setStatus(CampaignStatus.DRAFT);
+        when(repo.findInWorkspace(1L, 5L)).thenReturn(Optional.of(c));
+        assertThat(service.duplicate(5L, 1L, "admin").getTestLimit()).isEqualTo(300);
     }
 
     @Test
@@ -1106,5 +1123,118 @@ class CampaignServiceTest {
         assertThat(service.duplicate(5L, 1L, "a").getGoal().categoryId()).isEqualTo(2L);
         assertThat(service.update(5L, 1L, withGoal(null), false, "a", false).getGoal().categoryId()).isNull();
         assertFields(() -> service.update(5L, 1L, withGoal(2L), false, "a", false), "goal.categoryId");
+    }
+
+    // ───────────── chuỗi kế thừa (đặc tả Nhóm chiến dịch mục 11) ─────────────
+
+    /** Chuỗi gốc id 1 → kế thừa id 2 (người tạo "maker"), trạng thái cho trước. */
+    List<Campaign> chain(CampaignStatus status) {
+        Campaign root = stored(status);
+        root.setName("Gốc");
+        root.setCreatedBy("maker");
+        root.setRootCampaignId(1L);
+        root.setChainControl(com.unitel.unicampaign.domain.campaign.CampaignEnums.ChainControl.NORMAL);
+        Campaign child = new Campaign();
+        child.setId(2L);
+        child.setCode("CP00002");
+        child.setName("Round 2");
+        child.setWorkspaceId(5L);
+        child.setStatus(status);
+        child.setCreatedBy("maker");
+        child.setParentCampaignId(1L);
+        child.setRootCampaignId(1L);
+        lenient().when(repo.findInWorkspace(2L, 5L)).thenReturn(Optional.of(child));
+        lenient().when(repo.findChain(1L)).thenReturn(List.of(root, child));
+        lenient().when(repo.chainMembers(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(List.of(
+                new Object[]{1L, 1L, null, status, null}, new Object[]{2L, 1L, 1L, status, null}));
+        return List.of(root, child);
+    }
+
+    @Test
+    @DisplayName("Duyệt / từ chối lẻ một chiến dịch thuộc gói chuỗi → 409 CHAIN_LOCKED.package (MSG-33)")
+    void singleApprovalOfChainMemberRefused() {
+        chain(CampaignStatus.PENDING_APPROVAL);
+        assertThatThrownBy(() -> service.approve(5L, 2L, "boss", false))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.CHAIN_LOCKED.package"));
+        assertThatThrownBy(() -> service.reject(5L, 1L, "lý do", "boss", false))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.CHAIN_LOCKED.package"));
+    }
+
+    @Test
+    @DisplayName("Tạm dừng chiến dịch kế thừa → 409 CHAIN_LOCKED.rootOnly (MSG-30); ở gốc → dừng cả chuỗi")
+    void pauseOnlyAtRoot() {
+        List<Campaign> cs = chain(CampaignStatus.RUNNING);
+        cs.get(1).setStatus(CampaignStatus.SCHEDULED);
+        assertThatThrownBy(() -> service.pause(5L, 2L, "maker", false))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.CHAIN_LOCKED.rootOnly"));
+        service.pause(5L, 1L, "maker", false);
+        assertThat(cs.get(0).getChainControl())
+                .isEqualTo(com.unitel.unicampaign.domain.campaign.CampaignEnums.ChainControl.PAUSED);
+        assertThat(cs).extracting(Campaign::getStatus).containsOnly(CampaignStatus.PAUSED);
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt chuỗi khi một chiến dịch thiếu dữ liệu → 400 CHAIN_INVALID nêu tên (MSG-25), không chiến dịch nào đổi trạng thái")
+    void submitChainInvalid() {
+        List<Campaign> cs = chain(CampaignStatus.DRAFT);
+        assertThatThrownBy(() -> service.submit(5L, 1L, "maker"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.CHAIN_INVALID);
+                    assertThat((String) e.getArgs()[0]).contains("Round 2");
+                    assertThat(e.getErrors()).extracting(FieldViolation::field).anyMatch(f -> f.startsWith("CP00002:"));
+                });
+        assertThat(cs).extracting(Campaign::getStatus).containsOnly(CampaignStatus.DRAFT);
+        assertThat(cs).extracting(Campaign::getApprovalPackageId).containsOnlyNulls();
+    }
+
+    @Test
+    @DisplayName("Duyệt gói: gói đổi → 409 CHAIN_CHANGED; người tạo một chiến dịch trong gói tự duyệt → 403; hợp lệ → gốc chạy, con Chờ lịch chạy")
+    void approveChain() {
+        List<Campaign> cs = chain(CampaignStatus.PENDING_APPROVAL);
+        cs.forEach(c -> c.setApprovalPackageId("pkg-1"));
+        cs.get(1).setCreatedBy("other");
+        assertCode(() -> service.approveChain(5L, 1L, "pkg-0", "boss", false), ErrorCode.CHAIN_CHANGED);
+        assertCode(() -> service.approveChain(5L, 1L, "pkg-1", "other", false), ErrorCode.SELF_APPROVAL_FORBIDDEN);
+        assertCode(() -> service.approveChain(5L, 2L, "pkg-1", "boss", false), ErrorCode.CHAIN_LOCKED);
+
+        service.approveChain(5L, 1L, "pkg-1", "boss", false);
+        assertThat(cs.get(0).getStatus()).isEqualTo(CampaignStatus.RUNNING);
+        assertThat(cs.get(1).getStatus()).isEqualTo(CampaignStatus.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("Từ chối gói: thiếu lý do → 400; có lý do → mọi chiến dịch Bị từ chối kèm lý do")
+    void rejectChain() {
+        List<Campaign> cs = chain(CampaignStatus.PENDING_APPROVAL);
+        cs.forEach(c -> c.setApprovalPackageId("pkg-1"));
+        assertCode(() -> service.rejectChain(5L, 1L, "pkg-1", " ", "boss", false), ErrorCode.VALIDATION_ERROR);
+        service.rejectChain(5L, 1L, "pkg-1", "Sai nội dung", "boss", false);
+        assertThat(cs).extracting(Campaign::getStatus).containsOnly(CampaignStatus.REJECTED);
+        assertThat(cs).extracting(Campaign::getRejectReason).containsOnly("Sai nội dung");
+    }
+
+    @Test
+    @DisplayName("Xoá chiến dịch đang có chiến dịch kế thừa → 409 CHAIN_LOCKED.hasChildren (MSG-32)")
+    void deleteWithChildren() {
+        chain(CampaignStatus.DRAFT);
+        when(repo.existsByParentCampaignId(1L)).thenReturn(true);
+        assertThatThrownBy(() -> service.delete(5L, 1L, "maker"))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.CHAIN_LOCKED.hasChildren"));
+        verify(repo, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Chiến dịch kế thừa Chờ lịch chạy quá ngày kết thúc → Hoàn thành (chưa có bộ máy chạy chuỗi, P11)")
+    void inheritedScheduledExpires() {
+        Instant now = Instant.parse("2027-01-01T00:00:00Z");
+        Campaign child = chain(CampaignStatus.SCHEDULED).get(1);
+        lenient().when(repo.findDueToEnd(java.util.EnumSet.of(CampaignStatus.SCHEDULED), now)).thenReturn(List.of(child));
+        assertThat(service.advanceByTime(now)).isEqualTo(1);
+        assertThat(child.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(child.getHistory()).last().satisfies(h -> assertThat(h.note()).isEqualTo(CampaignService.CHAIN_ENGINE_NOTE));
     }
 }

@@ -16,7 +16,23 @@ public final class CampaignEnums {
 
     public enum GroupMode { SEQUENTIAL, PARALLEL }
 
-    public enum ScheduleType { NOW, ONCE, RECURRING }
+    /**
+     * {@code AFTER_INTERVAL} / {@code FIXED_DAY_IN_PERIOD}: lịch tương đối, chỉ của chiến dịch kế thừa (chạy theo kỳ của
+     * chiến dịch gốc — {@link ChainSchedule}); ba loại đầu chỉ của chiến dịch thường / gốc.
+     */
+    public enum ScheduleType { NOW, ONCE, RECURRING, AFTER_INTERVAL, FIXED_DAY_IN_PERIOD }
+
+    /** Đối tượng chiến dịch kế thừa lấy từ lần chạy của nguồn (đặc tả mục 6.2). */
+    public enum InheritType { NOT_CONVERTED, CONVERTED, FAILED_DELIVERY }
+
+    /** Điều khiển cả chuỗi, chỉ lưu ở chiến dịch gốc (đặc tả mục 11.3); không hiển thị thành nhãn. */
+    public enum ChainControl { NORMAL, PAUSED, STOPPED }
+
+    /** Ngày cố định trong kỳ: theo ngày trong tháng, hoặc theo thứ (kèm thứ tự tuần khi kỳ theo tháng). */
+    public enum FixedDayMode { DAY_OF_MONTH, WEEKDAY }
+
+    /** Nhóm chiến dịch: xoá là xoá mềm (DELETED), người dùng không thấy trạng thái. */
+    public enum GroupStatus { ACTIVE, DELETED }
 
     public enum RecurUnit { DAY, WEEK, MONTH }
 

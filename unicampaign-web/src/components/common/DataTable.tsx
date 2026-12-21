@@ -232,10 +232,16 @@ export function Pagination({
   meta,
   onPageChange,
   onPageSizeChange,
+  summary,
+  pageSizes,
 }: {
   meta: PageMeta
   onPageChange?: (p: number) => void
   onPageSizeChange?: (s: number) => void
+  /** Thay dòng "Hiển thị a–b / N" (vd Chi tiết nhóm: "… trên N mục (X chuỗi, Y độc lập)"); nhận from / to đã tính. */
+  summary?: (range: { from: number; to: number }) => React.ReactNode
+  /** Lựa chọn số dòng mỗi trang; mặc định 10 / 20 / 50 / 100 */
+  pageSizes?: number[]
 }) {
   const { t } = useTranslation()
   const from = meta.currentPage * meta.pageSize + 1
@@ -244,7 +250,7 @@ export function Pagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-[13px] text-muted-foreground">
       <span className="tabular">
-        {t('table.showing', { from: fmtNumber(from), to: fmtNumber(to), total: fmtNumber(meta.totalItems) })}
+        {summary ? summary({ from, to }) : t('table.showing', { from: fmtNumber(from), to: fmtNumber(to), total: fmtNumber(meta.totalItems) })}
       </span>
       <div className="flex items-center gap-1">
         {onPageSizeChange && (
@@ -254,7 +260,7 @@ export function Pagination({
               aria-label={t('table.pageSize')}
               value={String(meta.pageSize)}
               onValueChange={(v) => onPageSizeChange(Number(v))}
-              options={[10, 20, 50, 100].map((n) => ({ value: String(n), label: t('table.perPage', { n }) }))}
+              options={(pageSizes ?? [10, 20, 50, 100]).map((n) => ({ value: String(n), label: t('table.perPage', { n }) }))}
             />
           </div>
         )}

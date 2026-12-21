@@ -59,6 +59,43 @@ export function ConfirmDialog({
   )
 }
 
+/** Hộp thông báo chỉ có nút Đóng (vd P-06 "Chuỗi đã được duyệt", P-07 "Chưa xoá được nhóm"). */
+export function NoticeDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  tone = 'warning',
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  title: React.ReactNode
+  description?: React.ReactNode
+  tone?: 'warning' | 'danger'
+}) {
+  const { t } = useTranslation()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md" hideClose>
+        <div className="flex gap-4">
+          <span className={cn('grid size-10 shrink-0 place-items-center rounded-full', tone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning')}>
+            <AlertTriangle className="size-5" />
+          </span>
+          <DialogHeader className="pr-0">
+            <DialogTitle>{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </DialogHeader>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t('common.close')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function FormDialog({
   open,
   onOpenChange,

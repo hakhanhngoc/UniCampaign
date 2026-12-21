@@ -16,7 +16,7 @@ import { fmtDateTime } from '@/lib/format'
 import { notifyFail } from '@/lib/notify'
 
 // Đúng các mã BE đang ghi (QA DEV-009) — giữ đồng bộ với DYNAMIC.auditAction / auditEntity của check-i18n.mjs và CT §8
-const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN']
+const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN', 'SUBMIT_CHAIN', 'APPROVE_CHAIN', 'REJECT_CHAIN', 'PAUSE_CHAIN', 'RESUME_CHAIN', 'STOP_CHAIN', 'CLONE_CHAIN', 'ADD_TO_GROUP', 'REMOVE_FROM_GROUP']
 const ENTITIES = ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'MAIL_SETTING', 'CHARGING_GATEWAY', 'UMONEY_GATEWAY', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT']
 const STATUSES: AuditStatus[] = ['SUCCESS', 'FAILED']
 const TONE: Record<string, BadgeVariant> = {
@@ -37,6 +37,15 @@ const TONE: Record<string, BadgeVariant> = {
   RUN: 'brand',
   ARCHIVE: 'warning',
   UNARCHIVE: 'success',
+  SUBMIT_CHAIN: 'brand',
+  APPROVE_CHAIN: 'success',
+  REJECT_CHAIN: 'danger',
+  PAUSE_CHAIN: 'warning',
+  RESUME_CHAIN: 'success',
+  STOP_CHAIN: 'danger',
+  CLONE_CHAIN: 'success',
+  ADD_TO_GROUP: 'info',
+  REMOVE_FROM_GROUP: 'warning',
 }
 
 function AuditStatusBadge({ status }: { status: AuditStatus }) {

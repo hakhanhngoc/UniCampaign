@@ -1,5 +1,10 @@
 package com.unitel.unicampaign.domain.campaign;
 
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.ChainControl;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.InheritType;
+import com.unitel.unicampaign.domain.common.Texts;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
@@ -163,6 +168,64 @@ public class Campaign {
 
     @Column(name = "UPDATED_BY", length = 64)
     private String updatedBy;
+
+    /** V23: tên chuẩn hoá để tìm không dấu (BR-21) — tự đặt khi lưu ({@link #fold()}). */
+    @Column(name = "NAME_FOLD", nullable = false, length = 300)
+    private String nameFold;
+
+    // ───── Chuỗi chiến dịch kế thừa (V23) — xem CampaignChainService ─────
+
+    /** Chiến dịch nguồn của chiến dịch kế thừa; null = gốc hoặc độc lập. */
+    @Column(name = "PARENT_CAMPAIGN_ID")
+    private Long parentCampaignId;
+
+    /** Gốc của chuỗi: gốc trỏ về chính nó (khi có con), chiến dịch kế thừa trỏ về gốc, chiến dịch độc lập null. */
+    @Column(name = "ROOT_CAMPAIGN_ID")
+    private Long rootCampaignId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "INHERIT_TYPE", length = 20)
+    private InheritType inheritType;
+
+    /** Chỉ ở gốc: điều khiển vận hành cả chuỗi (Tạm dừng / Dừng); null như NORMAL. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "CHAIN_CONTROL", length = 10)
+    private ChainControl chainControl;
+
+    @Column(name = "APPROVAL_PACKAGE_ID", length = 40)
+    private String approvalPackageId;
+
+    /** Nhãn "Cần sửa": nguồn đổi làm chiến dịch này không còn hợp lệ (đặc tả mục 5.7). Không phải trạng thái. */
+    @Column(name = "NEEDS_REVIEW", nullable = false)
+    private boolean needsReview;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "NEEDS_REVIEW_REASONS", columnDefinition = "jsonb")
+    private List<String> needsReviewReasons;
+
+    /** Nhãn "Đã cập nhật": sửa rồi gửi lại cả gói khi chuỗi đang chờ duyệt (đặc tả mục 11.2). */
+    @Column(name = "PACKAGE_UPDATED", nullable = false)
+    private boolean packageUpdated;
+
+    /** Thuộc một chuỗi (gốc có con, hoặc chiến dịch kế thừa). */
+    public boolean inChain() {
+        return rootCampaignId != null;
+    }
+
+    /** Chiến dịch kế thừa (có nguồn). */
+    public boolean isInherited() {
+        return parentCampaignId != null;
+    }
+
+    public boolean isChainRoot() {
+        return rootCampaignId != null && rootCampaignId.equals(id);
+    }
+
+    @PrePersist
+    @PreUpdate
+    void fold() {
+        nameFold = Texts.fold(name == null ? "" : name);
+    }
 
     /** Ghi lịch sử (tạo list mới để Hibernate thấy thay đổi của cột JSON). */
     public void addHistory(String actor, String action, String note) {

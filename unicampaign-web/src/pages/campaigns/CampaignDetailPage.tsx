@@ -19,6 +19,8 @@ import {
 import type { ActionGroup, CampaignDetail } from '@/api/types'
 import { useCampaign, useCampaignReport } from '@/features/campaign/api'
 import { describeFrame, loadSchedule } from '@/features/campaign/schedule'
+import { describeRelative, isRelative } from '@/features/campaign/chain'
+import { InheritTag } from '@/features/campaign/chainUi'
 import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -35,6 +37,7 @@ import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSig
 import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
 import { NextSendCard } from './NextSendCard'
+import { ChainCard } from './ChainCard'
 import { actionIcon } from './wizard/actionMeta'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
@@ -275,13 +278,34 @@ function ConfigSection({ c }: { c: CampaignDetail }) {
     // QA DEV-006: template sự kiện lưu riêng, mô tả hiển thị cho mọi loại chiến dịch
     ...(c.type === 'EVENT' ? [[Zap, t('campaign.wizard.eventTemplate'), c.eventTemplate ? t(`campaign.event.${c.eventTemplate}`, { defaultValue: c.eventTemplate }) : '—'] as [React.ElementType, string, React.ReactNode]] : []),
     ...(c.description ? [[FileText, t('campaign.wizard.description'), <span className="whitespace-pre-wrap">{c.description}</span>] as [React.ElementType, string, React.ReactNode]] : []),
-    [Users2, t('campaign.wizard.steps.audience'), c.segmentId ? (canSegment ? <Link className="text-link hover:underline" to={`/segments/${c.segmentId}`}>{c.segmentName}</Link> : c.segmentName) : '—'],
+    [
+      Users2,
+      t('campaign.wizard.steps.audience'),
+      // Chiến dịch kế thừa: tệp chốt lúc chạy từ kết quả của nguồn
+      c.parentCampaign ? (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {t('chain.wizard.inheritFrom', { name: c.parentCampaign.name })}
+          <InheritTag type={c.inheritType} />
+          <span className="text-muted-foreground">· {t('chain.lockedAtRun')}</span>
+        </span>
+      ) : c.segmentId ? (
+        canSegment ? (
+          <Link className="text-link hover:underline" to={`/segments/${c.segmentId}`}>
+            {c.segmentName}
+          </Link>
+        ) : (
+          c.segmentName
+        )
+      ) : (
+        '—'
+      ),
+    ],
     [Ban, t('campaign.exclude.title'), <ExcludedCampaigns refs={c.excludeCampaigns ?? []} />],
     [
       CalendarClock,
       t('campaign.wizard.steps.schedule'),
       <>
-        {`${t(`campaign.wizard.schedule.${c.schedule.type}`)} · ${fmtDateTime(c.schedule.startAt)}${c.schedule.endAt ? ' → ' + fmtDateTime(c.schedule.endAt) : ''}${c.schedule.silentHours?.enabled ? ` · ${t('campaign.wizard.silent')} ${c.schedule.silentHours.from}–${c.schedule.silentHours.to}` : ''}`}
+        {`${t(`campaign.wizard.schedule.${c.schedule.type}`)} · ${isRelative(c.schedule) ? describeRelative(c.schedule, t) : fmtDateTime(c.schedule.startAt)}${c.schedule.endAt ? ' → ' + fmtDateTime(c.schedule.endAt) : ''}${c.schedule.silentHours?.enabled ? ` · ${t('campaign.wizard.silent')} ${c.schedule.silentHours.from}–${c.schedule.silentHours.to}` : ''}`}
         {c.schedule.type === 'RECURRING' && (
           <ul className="mt-1 grid gap-0.5 text-[13px] text-muted-foreground">
             {(schedule.frames ?? []).map((f, i) => (
@@ -426,6 +450,8 @@ export default function CampaignDetailPage() {
           {t('campaign.detail.pendingNote')}
         </div>
       )}
+      {/* Nhóm chiến dịch & chuỗi kế thừa (V23): vai trò trong chuỗi, nguồn / gốc */}
+      <ChainCard c={c} />
       {/* Yêu cầu 21/12/2026, mục 6: số khách hàng dự kiến của lần gửi tiếp theo */}
       <NextSendCard c={c} />
       <Tabs defaultValue={canReport ? 'report' : 'info'}>

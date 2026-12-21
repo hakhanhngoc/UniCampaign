@@ -36,6 +36,12 @@ public class UniCampaignException extends RuntimeException {
         return new UniCampaignException(code, messageKey, defaultMessage, List.of(), args);
     }
 
+    /** Mã nghiệp vụ riêng kèm danh sách field lỗi (vd gửi duyệt chuỗi: lỗi của từng chiến dịch). */
+    public static UniCampaignException withErrors(ErrorCode code, String messageKey, String defaultMessage,
+                                                  List<FieldViolation> errors, Object... args) {
+        return new UniCampaignException(code, messageKey, defaultMessage, errors, args);
+    }
+
     /** 400 VALIDATION_ERROR kèm danh sách field lỗi. */
     public static UniCampaignException validation(List<FieldViolation> errors) {
         return new UniCampaignException(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.messageKey(),

@@ -15,7 +15,12 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.HistoryEntry;
-import com.unitel.unicampaign.domain.campaign.CampaignService.GroupView;
+import com.unitel.unicampaign.domain.campaign.CampaignChainService.ChainInfo;
+import com.unitel.unicampaign.domain.campaign.CampaignChainService.Phase;
+import com.unitel.unicampaign.domain.campaign.CampaignChainService.Role;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.ChainControl;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.InheritType;
+import com.unitel.unicampaign.domain.campaign.CampaignGroupService.GroupStats;
 import com.unitel.unicampaign.domain.campaign.DashboardService.ChannelStat;
 import com.unitel.unicampaign.domain.campaign.DashboardService.TrendPoint;
 import com.unitel.unicampaign.domain.common.Language;
@@ -42,20 +47,51 @@ public final class CampaignDtos {
     private CampaignDtos() {
     }
 
+    /**
+     * Thông tin chuỗi kế thừa của một chiến dịch (null với chiến dịch độc lập) — FE dựng menu, nhãn, khoá theo đây
+     * (đặc tả mục 4.5, 11.4). {@code phase}: EDITABLE | PENDING | ACTIVE | FINISHED; {@code control}: điều khiển chuỗi ở gốc.
+     */
+    public record ChainInfoDto(Role role, Long rootId, Long parentId, InheritType inheritType, Phase phase, int childCount,
+                               int chainSize, ChainControl control, String approvalPackageId, boolean needsReview,
+                               List<String> needsReviewReasons, boolean packageUpdated) {
+        public static ChainInfoDto from(ChainInfo i) {
+            return i == null ? null : new ChainInfoDto(i.role(), i.rootId(), i.parentId(), i.inheritType(), i.phase(),
+                    i.childCount(), i.chainSize(), i.control(), i.approvalPackageId(), i.needsReview(),
+                    i.needsReviewReasons(), i.packageUpdated());
+        }
+    }
+
     public record CampaignSummaryDto(Long id, String code, String name, CampaignMode mode, CampaignType type,
                                      CampaignStatus status, Long groupId, String groupName, Long segmentId,
                                      String segmentName, long targetCount, List<Channel> channels, OffsetDateTime startAt,
                                      OffsetDateTime endAt, OffsetDateTime createdAt, String createdBy, BigDecimal expectedCost,
                                      double sentRate, double openRate, double conversionRate, Double uplift,
-                                     boolean deletable) {
+                                     boolean deletable, ChainInfoDto chain) {
 
         public static CampaignSummaryDto from(Campaign c) {
+            return from(c, (ChainInfo) null);
+        }
+
+        /** {@code chain}: thông tin chuỗi ({@code CampaignChainService.infoFor}); null = độc lập / không cần. */
+        public static CampaignSummaryDto from(Campaign c, ChainInfo chain) {
             return new CampaignSummaryDto(c.getId(), c.getCode(), c.getName(), c.getMode(), c.getType(), c.getStatus(),
                     c.getGroup() == null ? null : c.getGroup().getId(), c.getGroup() == null ? null : c.getGroup().getName(),
                     c.getSegment() == null ? null : c.getSegment().getId(),
                     c.getSegment() == null ? null : c.getSegment().getName(), c.getTargetCount(), c.getChannels(),
                     Times.toOffset(c.getStartAt()), Times.toOffset(c.getEndAt()), Times.toOffset(c.getCreatedAt()),
-                    c.getCreatedBy(), money(c.getExpectedCost()), 0, 0, 0, null, CampaignService.deletable(c));
+                    c.getCreatedBy(), money(c.getExpectedCost()), 0, 0, 0, null,
+                    CampaignService.deletable(c) && (chain == null || chain.deletableInChain()), ChainInfoDto.from(chain));
+        }
+
+        public static CampaignSummaryDto from(Campaign c, Map<Long, ChainInfo> chains) {
+            return from(c, chains.get(c.getId()));
+        }
+    }
+
+    /** Chiến dịch nguồn / gốc gắn kèm chi tiết chiến dịch kế thừa. */
+    public record CampaignLiteDto(Long id, String code, String name, CampaignMode mode, CampaignStatus status) {
+        public static CampaignLiteDto from(Campaign c) {
+            return c == null ? null : new CampaignLiteDto(c.getId(), c.getCode(), c.getName(), c.getMode(), c.getStatus());
         }
     }
 
@@ -71,14 +107,22 @@ public final class CampaignDtos {
                                     List<ActionGroup> actionGroups, CampaignSchedule schedule, CampaignGoal goal,
                                     BudgetDto budget, String rejectReason, List<HistoryEntry> history,
                                     Integer testLimit, String eventTemplate, List<Long> excludeCampaignIds,
-                                    List<CampaignRefDto> excludeCampaigns, GoalCategoryRefDto goalCategory) {
+                                    List<CampaignRefDto> excludeCampaigns, GoalCategoryRefDto goalCategory,
+                                    ChainInfoDto chain, Long parentCampaignId, InheritType inheritType,
+                                    CampaignLiteDto parentCampaign, CampaignLiteDto rootCampaign) {
+
+        public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category) {
+            return from(c, excluded, category, null, null, null);
+        }
 
         /**
          * {@code excluded}: Chiến dịch loại trừ đã tra ({@code CampaignService.excludedCampaigns}); {@code category}: Mục
-         * tiêu chuẩn đã gắn ({@code CampaignService.goalCategoryOf}), null nếu chưa chọn.
+         * tiêu chuẩn đã gắn ({@code CampaignService.goalCategoryOf}), null nếu chưa chọn; {@code chain}, {@code parent},
+         * {@code root}: thông tin chuỗi, nguồn, gốc (null với chiến dịch độc lập).
          */
-        public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category) {
-            CampaignSummaryDto s = CampaignSummaryDto.from(c);
+        public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category, ChainInfo chain,
+                                             Campaign parent, Campaign root) {
+            CampaignSummaryDto s = CampaignSummaryDto.from(c, chain);
             return new CampaignDetailDto(s.id(), s.code(), s.name(), s.mode(), s.type(), s.status(), s.groupId(),
                     s.groupName(), s.segmentId(), s.segmentName(), s.targetCount(), s.channels(), s.startAt(), s.endAt(),
                     s.createdAt(), s.createdBy(), s.expectedCost(), s.sentRate(), s.openRate(), s.conversionRate(),
@@ -87,7 +131,8 @@ public final class CampaignDtos {
                     c.getHistory(), c.getTestLimit(), c.getEventTemplate(),
                     c.getExcludeCampaignIds() == null ? List.of() : c.getExcludeCampaignIds(),
                     excluded.stream().map(CampaignRefDto::from).toList(),
-                    category == null ? null : GoalCategoryRefDto.from(category));
+                    category == null ? null : GoalCategoryRefDto.from(category), s.chain(), c.getParentCampaignId(),
+                    c.getInheritType(), CampaignLiteDto.from(parent), CampaignLiteDto.from(root));
         }
     }
 
@@ -135,12 +180,20 @@ public final class CampaignDtos {
             BudgetDto budget,
             Integer testLimit,
             EventTemplate eventTemplate,
-            @Size(max = 100) List<Long> excludeCampaignIds) {
+            @Size(max = 100) List<Long> excludeCampaignIds,
+            Long parentCampaignId,
+            InheritType inheritType) {
 
         public CampaignCommand toCommand() {
+            return toCommand(false);
+        }
+
+        /** {@code confirmAffected}: "Vẫn lưu" ở P-09 (query {@code ?confirmAffected=true}). */
+        public CampaignCommand toCommand(boolean confirmAffected) {
             return new CampaignCommand(name, description, mode, type, groupId, segmentId, channels, language, testIsdns,
                     actionGroups, schedule, goal, budget == null ? null : budget.expected(),
-                    budget == null ? null : budget.max(), startAt, endAt, testLimit, eventTemplate, excludeCampaignIds);
+                    budget == null ? null : budget.max(), startAt, endAt, testLimit, eventTemplate, excludeCampaignIds,
+                    parentCampaignId, inheritType, confirmAffected);
         }
     }
 
@@ -201,14 +254,89 @@ public final class CampaignDtos {
                                   @Size(max = 10) List<ActionGroup> actionGroups) {
     }
 
-    public record CampaignGroupDto(Long id, String name, long campaignCount, long runningCount, OffsetDateTime createdAt) {
-        public static CampaignGroupDto from(GroupView v) {
-            return new CampaignGroupDto(v.group().getId(), v.group().getName(), v.campaignCount(), v.runningCount(),
-                    Times.toOffset(v.group().getCreatedAt()));
+    /**
+     * Nhóm chiến dịch (đặc tả mục 3.3): {@code statusCounts} = số chiến dịch theo trạng thái hiện tại (thanh Tình trạng),
+     * {@code hasActiveChain} = còn chuỗi chưa kết thúc (xoá nhóm bị chặn — P-07).
+     */
+    public record CampaignGroupDto(Long id, String name, String description, long campaignCount, long runningCount,
+                                   Map<CampaignStatus, Long> statusCounts, boolean hasActiveChain,
+                                   OffsetDateTime createdAt, String createdBy, OffsetDateTime updatedAt) {
+        public static CampaignGroupDto from(GroupStats v) {
+            return new CampaignGroupDto(v.group().getId(), v.group().getName(), v.group().getDescription(), v.total(),
+                    v.running(), v.counts(), v.hasActiveChain(), Times.toOffset(v.group().getCreatedAt()),
+                    v.group().getCreatedBy(), Times.toOffset(v.group().getUpdatedAt()));
         }
     }
 
-    public record CreateGroupRequest(@NotBlank @Size(max = 255) String name) {
+    /** Tạo / sửa nhóm: tên 1..255 (trim), mô tả ≤ 500 — kiểm ở service để trả đúng thông điệp MSG-01..03. */
+    public record GroupRequest(String name, String description) {
+    }
+
+    public record GroupOptionDto(Long id, String name) {
+    }
+
+    /** Thêm chiến dịch có sẵn: tối đa 100 id mỗi lần. */
+    public record AddCampaignsRequest(List<Long> campaignIds) {
+    }
+
+    /** {@code added} = số chiến dịch đã thêm; {@code skipped} = đã thuộc nhóm khác / thuộc chuỗi / không còn (MSG-13, 14). */
+    public record AddCampaignsResultDto(int requested, int added, int skipped) {
+    }
+
+    /** Xoá nhóm: {@code ungrouped} = số chiến dịch đã về "Không thuộc nhóm". */
+    public record GroupDeleteResultDto(Long id, String name, int ungrouped) {
+    }
+
+    /** Một dòng của cây chiến dịch ở Chi tiết nhóm. */
+    public record TreeNodeDto(CampaignSummaryDto campaign, Role role, int depth, int chainSize, OffsetDateTime firstRunAt,
+                              boolean match, List<TreeNodeDto> children) {
+    }
+
+    /**
+     * Cây chiến dịch của nhóm, phân trang theo dòng cấp cao nhất (mục 4.3): {@code totalItems} = số gốc + độc lập sau khi
+     * tìm. {@code inheritBlocked}: null = bật nút "Tạo chiến dịch kế thừa"; EMPTY | NO_SOURCE = khoá (tooltip mục 4.2).
+     */
+    public record GroupTreeDto(CampaignGroupDto group, List<TreeNodeDto> items, long totalItems, int totalPages, int page,
+                               int size, long chainCount, long independentCount, String inheritBlocked) {
+    }
+
+    /** Lựa chọn ở ô "Chiến dịch nguồn" (bước 2 chiến dịch kế thừa). */
+    public record ChainSourceDto(Long id, String code, String name, CampaignMode mode, CampaignStatus status, Role role,
+                                 boolean hasWhatsapp, Long rootId, String rootName) {
+    }
+
+    /** Xem trước lịch tương đối: nguồn + lịch đang nhập ở bước 4. */
+    public record ChainPreviewRequest(@NotNull Long parentCampaignId, CampaignSchedule schedule) {
+    }
+
+    /** Một kỳ sắp tới: kỳ mở lúc {@code periodStart}, nguồn chạy {@code sourceAt}, đợt này chạy {@code runAt}. */
+    public record ChainPreviewRunDto(int index, OffsetDateTime periodStart, OffsetDateTime periodEnd,
+                                     OffsetDateTime sourceAt, OffsetDateTime runAt, String error, boolean skipped) {
+    }
+
+    /** Một ô của lưới "Ngày cố định trong kỳ": ngày thực ở kỳ đầu, khoá khi không hợp lệ ở mọi kỳ (SC-01, SC-02). */
+    public record ChainDayOptionDto(String mode, Integer day, Integer week, Integer weekday, String date, boolean enabled) {
+    }
+
+    /**
+     * {@code kind}: WEEK | MONTH (kỳ theo tuần chỉ chọn thứ — SC-06); {@code tentative}: gốc Ngay bây giờ chưa duyệt, kỳ
+     * tính tạm theo hôm nay; {@code error}: lỗi đầu tiên ở mọi kỳ (null = hợp lệ).
+     */
+    public record ChainPreviewDto(Long rootId, String rootCode, String rootName, String kind, boolean tentative,
+                                  boolean once, OffsetDateTime rootEndAt, List<ChainPreviewRunDto> periods, String error,
+                                  List<ChainDayOptionDto> dayOptions) {
+    }
+
+    /** Một chiến dịch trong gói duyệt chuỗi. {@code feasible} = còn lần chạy khả thi trước ngày kết thúc của gốc. */
+    public record ChainPackageMemberDto(CampaignDetailDto campaign, int depth, OffsetDateTime firstRunAt, boolean feasible) {
+    }
+
+    /** Gói duyệt chuỗi (mục 11.1): {@code warnings} = tên chiến dịch không còn lần chạy khả thi (TC-33). */
+    public record ChainPackageDto(String packageId, Long rootId, List<ChainPackageMemberDto> members, List<String> warnings) {
+    }
+
+    /** Duyệt / từ chối cả gói: {@code packageId} của bản đang xem (đổi → 409 CHAIN_CHANGED); lý do bắt buộc khi từ chối. */
+    public record ChainDecisionRequest(String packageId, @Size(max = 1000) String reason) {
     }
 
     public record ReportTotals(long target, long sent, long delivered, long failed, long opens, long clicks,

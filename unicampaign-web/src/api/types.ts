@@ -273,8 +273,120 @@ export interface CampaignSummary {
   openRate: number
   conversionRate: number
   uplift: number | null
-  /** Xoá được: Nháp / Bị từ chối / Đã huỷ khi chưa từng chạy (BE quyết định). */
+  /** Xoá được: Nháp / Bị từ chối / Đã huỷ khi chưa từng chạy, và quy tắc chuỗi (BE quyết định). */
   deletable: boolean
+  /** Thông tin chuỗi kế thừa; null = chiến dịch độc lập (contract §25). */
+  chain: ChainInfo | null
+}
+
+// ───── Nhóm chiến dịch & chuỗi chiến dịch kế thừa (V23, contract §25) ─────
+export type ChainRole = 'ROOT' | 'INHERITED' | 'INDEPENDENT'
+/** EDITABLE = gốc Nháp / Bị từ chối; PENDING = chờ duyệt; ACTIVE = đã duyệt, còn chiến dịch chưa xong; FINISHED = đã kết thúc */
+export type ChainPhase = 'EDITABLE' | 'PENDING' | 'ACTIVE' | 'FINISHED'
+export type ChainControl = 'NORMAL' | 'PAUSED' | 'STOPPED'
+/** Đối tượng kế thừa: Chưa đạt mục tiêu / Đã đạt / Gửi WhatsApp lỗi */
+export type InheritType = 'NOT_CONVERTED' | 'CONVERTED' | 'FAILED_DELIVERY'
+/** Lý do "Cần sửa" do nguồn / gốc thay đổi */
+export type NeedsReviewReason =
+  | 'SOURCE_NO_WHATSAPP'
+  | 'SCHEDULE_TOO_EARLY'
+  | 'SCHEDULE_AFTER_NEXT_ROOT'
+  | 'SCHEDULE_AFTER_ROOT_END'
+  | 'SCHEDULE_KIND_MISMATCH'
+  | 'SCHEDULE_NO_DAY'
+export interface ChainInfo {
+  role: ChainRole
+  rootId: number
+  parentId: number | null
+  inheritType: InheritType | null
+  phase: ChainPhase
+  /** Số chiến dịch kế thừa trực tiếp */
+  childCount: number
+  /** Số chiến dịch của cả chuỗi, kể cả gốc */
+  chainSize: number
+  /** Điều khiển chuỗi, đọc từ gốc */
+  control: ChainControl
+  approvalPackageId: string | null
+  needsReview: boolean
+  needsReviewReasons: NeedsReviewReason[]
+  /** Gói đã gửi duyệt rồi được sửa và gửi lại */
+  packageUpdated: boolean
+}
+export interface CampaignLite {
+  id: number
+  code: string
+  name: string
+  mode: CampaignMode
+  status: CampaignStatus
+}
+/** Ngày cố định trong kỳ: DAY_OF_MONTH `day` 1..31 / -1 (cuối tháng); WEEKDAY `weekday` 0..6 (0 = CN), kỳ tháng thêm `week` 1..4 / -1 */
+export interface FixedDay {
+  mode: 'DAY_OF_MONTH' | 'WEEKDAY'
+  day?: number | null
+  week?: number | null
+  weekday?: number | null
+}
+/** Lịch tương đối của chiến dịch kế thừa: AFTER_INTERVAL dùng `offsetDays`, FIXED_DAY_IN_PERIOD dùng `fixedDay`; giờ HH:mm */
+export interface RelativeSchedule {
+  offsetDays?: number | null
+  fixedDay?: FixedDay | null
+  runTime: string | null
+}
+export type ChainRunError = 'INCOMPLETE' | 'KIND_MISMATCH' | 'NO_DAY' | 'TOO_EARLY' | 'AFTER_NEXT_ROOT' | 'AFTER_ROOT_END' | 'SOURCE_SKIPPED'
+export interface ChainSource {
+  id: number
+  code: string
+  name: string
+  mode: CampaignMode
+  status: CampaignStatus
+  role: ChainRole
+  hasWhatsapp: boolean
+  rootId: number | null
+  rootName: string | null
+}
+export interface ChainPreviewRun {
+  index: number
+  periodStart: string
+  periodEnd: string | null
+  sourceAt: string | null
+  runAt: string | null
+  error: ChainRunError | null
+  skipped: boolean
+}
+export interface ChainDayOption {
+  mode: 'DAY_OF_MONTH' | 'WEEKDAY'
+  day: number | null
+  week: number | null
+  weekday: number | null
+  /** yyyy-MM-dd — ngày chạy ở kỳ đầu */
+  date: string | null
+  enabled: boolean
+}
+export interface ChainPreview {
+  rootId: number
+  rootCode: string
+  rootName: string
+  kind: 'WEEK' | 'MONTH'
+  /** Gốc Ngay bây giờ chưa duyệt: kỳ tính tạm theo hôm nay */
+  tentative: boolean
+  once: boolean
+  rootEndAt: string | null
+  periods: ChainPreviewRun[]
+  error: ChainRunError | null
+  dayOptions: ChainDayOption[]
+}
+export interface ChainPackageMember {
+  campaign: CampaignDetail
+  depth: number
+  firstRunAt: string | null
+  feasible: boolean
+}
+export interface ChainPackage {
+  packageId: string | null
+  rootId: number
+  members: ChainPackageMember[]
+  /** Tên chiến dịch không còn lần chạy khả thi trước ngày kết thúc của gốc */
+  warnings: string[]
 }
 
 export interface CampaignAction {
@@ -331,7 +443,8 @@ export interface ScheduleFrame {
   maxRuns?: number | null
 }
 export interface CampaignSchedule {
-  type: 'NOW' | 'ONCE' | 'RECURRING'
+  /** AFTER_INTERVAL / FIXED_DAY_IN_PERIOD: chỉ chiến dịch kế thừa (lịch tương đối theo nguồn) */
+  type: 'NOW' | 'ONCE' | 'RECURRING' | 'AFTER_INTERVAL' | 'FIXED_DAY_IN_PERIOD'
   startAt: string | null
   endAt: string | null
   /** "Cài đặt nâng cao" của lịch lặp */
@@ -343,6 +456,8 @@ export interface CampaignSchedule {
   weekdays?: number[] | null
   sendTime?: string | null
   silentHours?: { enabled: boolean; from: string; to: string }
+  /** Lịch tương đối của chiến dịch kế thừa */
+  relative?: RelativeSchedule | null
 }
 export interface CampaignGoal {
   mode: 'AUTO_OCS' | 'MANUAL_FILE' | 'NONE'
@@ -375,6 +490,12 @@ export interface CampaignDetail extends CampaignSummary {
   excludeCampaigns: CampaignRef[]
   /** Mục tiêu chuẩn đã gắn (BE tra, chỉ đọc); null = chưa chọn */
   goalCategory: GoalCategoryRef | null
+  /** Chiến dịch nguồn (chiến dịch kế thừa); null = gốc / độc lập */
+  parentCampaignId: number | null
+  inheritType: InheritType | null
+  /** Nguồn và gốc (BE tra, chỉ đọc) */
+  parentCampaign: CampaignLite | null
+  rootCampaign: CampaignLite | null
 }
 /** Chiến dịch loại trừ / ứng viên (GET /campaigns/exclusion-candidates) — chỉ thông tin nhận diện, kể cả workspace khác. */
 export interface CampaignRef {
@@ -439,14 +560,67 @@ export type CampaignInput = Omit<
   | 'expectedCost'
   | 'excludeCampaigns'
   | 'goalCategory'
+  | 'chain'
+  | 'parentCampaign'
+  | 'rootCampaign'
 >
 
 export interface CampaignGroup {
   id: number
   name: string
+  description: string | null
   campaignCount: number
   runningCount: number
+  /** Số chiến dịch theo trạng thái (thanh trạng thái ở danh sách nhóm) */
+  statusCounts: Partial<Record<CampaignStatus, number>>
+  /** Còn chuỗi chưa kết thúc → không xoá được (P-07) */
+  hasActiveChain: boolean
   createdAt: string
+  createdBy: string
+  updatedAt: string | null
+}
+export interface CampaignGroupInput {
+  name: string
+  description: string | null
+}
+export interface GroupOption {
+  id: number
+  name: string
+}
+export interface AddCampaignsResult {
+  requested: number
+  added: number
+  skipped: number
+}
+export interface GroupDeleteResult {
+  id: number
+  name: string
+  ungrouped: number
+}
+/** Một dòng của cây chiến dịch ở Chi tiết nhóm */
+export interface TreeNode {
+  campaign: CampaignSummary
+  role: ChainRole
+  depth: number
+  /** Ở gốc: số chiến dịch của chuỗi */
+  chainSize: number
+  /** Chiến dịch kế thừa: lần chạy dự kiến đầu tiên */
+  firstRunAt: string | null
+  /** Khớp từ khoá tìm */
+  match: boolean
+  children: TreeNode[]
+}
+export interface GroupTree {
+  group: CampaignGroup
+  items: TreeNode[]
+  totalItems: number
+  totalPages: number
+  page: number
+  size: number
+  chainCount: number
+  independentCount: number
+  /** null = bật "Tạo chiến dịch kế thừa"; EMPTY = nhóm trống; NO_SOURCE = không chiến dịch nào làm nguồn được */
+  inheritBlocked: 'EMPTY' | 'NO_SOURCE' | null
 }
 
 export interface ChannelStat {

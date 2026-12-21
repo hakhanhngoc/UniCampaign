@@ -101,15 +101,15 @@ function ReviewBody({
   const campaign = useCampaign(approve ? campaignId : null)
   const c = approve ? campaign.data : undefined
   const pending = approve && campaignId != null && campaign.isLoading
-  const copy = c
-    ? {
-        NOW: { title: t('approval.confirm.nowTitle'), desc: t('approval.confirm.nowDesc') },
-        ONCE: { title: t('approval.confirm.onceTitle'), desc: t('approval.confirm.onceDesc') },
-        RECURRING: { title: t('approval.confirm.recurringTitle'), desc: t('approval.confirm.recurringDesc') },
-      }[c.schedule.type]
-    : approve
-      ? { title: t('approval.approveTitle'), desc: t('approval.approveDesc') }
-      : { title: t('approval.rejectTitle'), desc: t('approval.rejectDesc') }
+  const byType: Partial<Record<string, { title: string; desc: string }>> = {
+    NOW: { title: t('approval.confirm.nowTitle'), desc: t('approval.confirm.nowDesc') },
+    ONCE: { title: t('approval.confirm.onceTitle'), desc: t('approval.confirm.onceDesc') },
+    RECURRING: { title: t('approval.confirm.recurringTitle'), desc: t('approval.confirm.recurringDesc') },
+  }
+  // Lịch tương đối (chiến dịch kế thừa) chỉ duyệt qua gói chuỗi — không có câu riêng ở popup duyệt lẻ
+  const copy =
+    (c && byType[c.schedule.type]) ||
+    (approve ? { title: t('approval.approveTitle'), desc: t('approval.approveDesc') } : { title: t('approval.rejectTitle'), desc: t('approval.rejectDesc') })
   return (
     <>
       <DialogHeader>

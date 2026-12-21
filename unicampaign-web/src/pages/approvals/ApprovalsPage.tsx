@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BadgeCheck, ExternalLink, FolderKanban } from 'lucide-react'
+import { BadgeCheck, ExternalLink, FolderKanban, Layers } from 'lucide-react'
 import type { CampaignSummary } from '@/api/types'
 import { useApprovals, useCampaign, useReviewCampaign } from '@/features/campaign/api'
 import { useIsOwnCampaign } from '@/features/campaign/selfApproval'
@@ -22,6 +22,18 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
 import { ExcludedCampaigns } from '@/pages/campaigns/wizard/ExcludeCampaignsField'
 import { goalCategoryLabel } from '@/features/campaign/goalCategory'
+import { ChainPackageSheet } from './ChainPackageSheet'
+
+/** Chiến dịch thuộc chuỗi đang chờ duyệt: không duyệt riêng, chỉ mở gói duyệt chuỗi (đặc tả mục 11.1). */
+export function ChainPackageButton({ size, labelClassName, onOpen }: { size?: 'sm' | 'default'; labelClassName?: string; onOpen: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Button size={size} variant="outline" aria-label={t('chain.approval.open')} onClick={onOpen}>
+      <Layers />
+      <span className={labelClassName}>{t('chain.approval.open')}</span>
+    </Button>
+  )
+}
 
 /** Ngày / giờ hai dòng để cột hẹp (112px) vẫn không cuộn ngang. */
 function DateTime({ v }: { v: string | null }) {
@@ -34,12 +46,13 @@ function DateTime({ v }: { v: string | null }) {
   )
 }
 
-function Preview({ id, onDecide }: { id: number; onDecide: (d: ReviewDecision, name: string) => void }) {
+function Preview({ id, onDecide, onOpenChain }: { id: number; onDecide: (d: ReviewDecision, name: string) => void; onOpenChain: (rootId: number) => void }) {
   const { t } = useTranslation()
   const { data: c, isLoading } = useCampaign(id)
   const isOwn = useIsOwnCampaign()
   if (isLoading || !c) return <Skeleton className="m-6 h-80" />
   const own = isOwn(c.createdBy)
+  const chainRoot = c.chain?.approvalPackageId ? c.chain.rootId : null
   return (
     <>
       <div className="border-b px-6 py-5 pr-12">
@@ -113,10 +126,17 @@ function Preview({ id, onDecide }: { id: number; onDecide: (d: ReviewDecision, n
             {t('approval.openDetail')}
           </Link>
         </Button>
-        <div className="ml-auto flex flex-col items-end gap-1">
-          <ReviewButtons own={own} onDecide={(d) => onDecide(d, c.name)} />
-          {own && <p className="text-xs text-muted-foreground">{t('approval.selfNote')}</p>}
-        </div>
+        {chainRoot != null ? (
+          <div className="ml-auto flex flex-col items-end gap-1">
+            <ChainPackageButton onOpen={() => onOpenChain(chainRoot)} />
+            <p className="text-xs text-muted-foreground">{t('chain.approval.badge')}</p>
+          </div>
+        ) : (
+          <div className="ml-auto flex flex-col items-end gap-1">
+            <ReviewButtons own={own} onDecide={(d) => onDecide(d, c.name)} />
+            {own && <p className="text-xs text-muted-foreground">{t('approval.selfNote')}</p>}
+          </div>
+        )}
       </div>
     </>
   )
@@ -131,6 +151,15 @@ export default function ApprovalsPage() {
   const list = useApprovals({ page, size: 10, query, mode })
   const review = useReviewCampaign()
   const focus = Number(sp.get('focus')) || null
+  // ?chain=<id gốc>: mở gói duyệt chuỗi (từ Dashboard / danh sách)
+  const chainRoot = Number(sp.get('chain')) || null
+  const setChain = (rootId: number | null) => {
+    const n = new URLSearchParams(sp)
+    n.delete('focus')
+    if (rootId) n.set('chain', String(rootId))
+    else n.delete('chain')
+    setSp(n, { replace: true })
+  }
   const [decision, setDecision] = React.useState<null | { id: number; name: string; d: ReviewDecision }>(null)
   // QA DEV-010 (PO 28/11/2026): người tạo không tự duyệt / từ chối, trừ SUPER_ADMIN — BE vẫn kiểm (403)
   const isOwn = useIsOwnCampaign()
@@ -199,6 +228,17 @@ export default function ApprovalsPage() {
                   {t('campaign.mode.TEST')}
                 </Badge>
               )}
+              {c.chain?.approvalPackageId && (
+                <Badge variant="brand" className="shrink-0">
+                  <Layers aria-hidden />
+                  {t('chain.approval.badge')}
+                </Badge>
+              )}
+              {c.chain?.packageUpdated && (
+                <Badge variant="info" className="shrink-0">
+                  {t('chain.updated')}
+                </Badge>
+              )}
             </div>
           </div>
         </div>
@@ -260,6 +300,14 @@ export default function ApprovalsPage() {
       headerClassName: 'w-30 @min-[494px]:w-54',
       cell: (c) => {
         const own = isOwn(c.createdBy)
+        const root = c.chain?.approvalPackageId ? c.chain.rootId : null
+        if (root != null) {
+          return (
+            <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+              <ChainPackageButton size="sm" labelClassName="hidden @min-[494px]:inline" onOpen={() => setChain(root)} />
+            </div>
+          )
+        }
         return (
           <div className="flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
             <ReviewButtons size="sm" own={own} labelClassName="hidden @min-[494px]:inline" onDecide={(d) => setDecision({ id: c.id, name: c.name, d })} />
@@ -288,16 +336,18 @@ export default function ApprovalsPage() {
         loading={list.isLoading}
         meta={list.data?.meta}
         onPageChange={setPage}
-        onRowClick={(c) => setFocus(c.id)}
+        onRowClick={(c) => (c.chain?.approvalPackageId ? setChain(c.chain.rootId) : setFocus(c.id))}
         empty={<EmptyState icon={<BadgeCheck />} title={t('approval.emptyTitle')} description={t('approval.emptyDesc')} />}
       />
 
       <Dialog open={!!focus} onOpenChange={(o) => !o && setFocus(null)}>
         <SheetContent aria-describedby={undefined}>
           <DialogTitle className="sr-only">{t('approval.preview')}</DialogTitle>
-          {focus && <Preview id={focus} onDecide={(d, name) => setDecision({ id: focus, name, d })} />}
+          {focus && <Preview id={focus} onDecide={(d, name) => setDecision({ id: focus, name, d })} onOpenChain={setChain} />}
         </SheetContent>
       </Dialog>
+
+      <ChainPackageSheet rootId={chainRoot} onClose={() => setChain(null)} />
 
       <ReviewDialog decision={decision?.d ?? null} campaignId={decision?.id} name={decision?.name} loading={review.isPending} onClose={() => setDecision(null)} onConfirm={confirm} />
     </>

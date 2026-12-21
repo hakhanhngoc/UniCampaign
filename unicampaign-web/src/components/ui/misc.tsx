@@ -132,18 +132,21 @@ function RadioCard({
   description,
   icon,
   className,
+  disabled,
 }: {
   value: string
   title: React.ReactNode
   description?: React.ReactNode
   icon?: React.ReactNode
   className?: string
+  disabled?: boolean
 }) {
   return (
     <RadioPrimitive.Item
       value={value}
+      disabled={disabled}
       className={cn(
-        'group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none transition hover:border-brand-300 focus-visible:ring-[3px] focus-visible:ring-ring data-[state=checked]:border-brand-500 data-[state=checked]:bg-accent/60 data-[state=checked]:shadow-[0_0_0_1px_var(--brand-500)]',
+        'group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none transition hover:border-brand-300 focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-border data-[state=checked]:border-brand-500 data-[state=checked]:bg-accent/60 data-[state=checked]:shadow-[0_0_0_1px_var(--brand-500)]',
         className,
       )}
     >
@@ -176,7 +179,7 @@ function SegmentedRadio({
 }: {
   value: string
   onValueChange: (v: string) => void
-  options: { value: string; label: React.ReactNode; icon?: React.ReactNode }[]
+  options: { value: string; label: React.ReactNode; icon?: React.ReactNode; disabled?: boolean; title?: string }[]
   size?: 'default' | 'sm'
   className?: string
   'aria-label'?: string
@@ -187,8 +190,10 @@ function SegmentedRadio({
         <RadioPrimitive.Item
           key={o.value}
           value={o.value}
+          disabled={o.disabled}
+          title={o.title}
           className={cn(
-            'relative -ml-px inline-flex min-w-0 cursor-pointer items-center justify-center gap-2 border border-input bg-card text-center leading-tight shadow-xs outline-none transition-colors first:ml-0 first:rounded-l-lg last:rounded-r-lg hover:text-brand-600 focus-visible:z-20 focus-visible:ring-[3px] focus-visible:ring-ring data-[state=checked]:z-10 data-[state=checked]:border-brand-500 data-[state=checked]:bg-accent/60 data-[state=checked]:font-medium data-[state=checked]:text-brand-600 dark:hover:text-brand-400 dark:data-[state=checked]:text-brand-400 [&_svg]:size-4 [&_svg]:shrink-0',
+            'relative -ml-px inline-flex min-w-0 cursor-pointer items-center justify-center gap-2 border border-input bg-card text-center leading-tight shadow-xs outline-none transition-colors first:ml-0 first:rounded-l-lg last:rounded-r-lg hover:text-brand-600 focus-visible:z-20 focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-inherit data-[state=checked]:z-10 data-[state=checked]:border-brand-500 data-[state=checked]:bg-accent/60 data-[state=checked]:font-medium data-[state=checked]:text-brand-600 dark:hover:text-brand-400 dark:data-[state=checked]:text-brand-400 [&_svg]:size-4 [&_svg]:shrink-0',
             size === 'sm' ? 'min-h-8 px-2.5 py-1 text-[13px]' : 'min-h-10 px-3.5 py-1.5 text-sm',
           )}
         >

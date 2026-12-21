@@ -1,10 +1,14 @@
 package com.unitel.unicampaign.domain.campaign;
 
+import com.unitel.unicampaign.domain.campaign.CampaignChainService.Phase;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.ChainControl;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GoalMode;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupStatus;
+import com.unitel.unicampaign.domain.campaign.CampaignEnums.InheritType;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.MonthMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.RecurUnit;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
@@ -49,6 +53,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -59,6 +64,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -73,6 +79,10 @@ import java.util.stream.Collectors;
  *   <li>người tạo không tự duyệt / từ chối chiến dịch của mình, trừ SUPER_ADMIN → 403 SELF_APPROVAL_FORBIDDEN
  *       (QA DEV-010, quyết định PO 28/11/2026).</li>
  * </ul>
+ * Chuỗi kế thừa ({@link CampaignChainService}): gửi duyệt / duyệt / từ chối cả gói, tạm dừng / tiếp tục / dừng / nhân bản
+ * chuỗi chỉ ở gốc; gọi các thao tác đơn lẻ trên chiến dịch thuộc chuỗi thì được chuyển sang thao tác chuỗi hoặc bị chặn
+ * 409 CHAIN_LOCKED (đặc tả mục 11.4).
+ * <p>
  * Gửi tin: {@link CampaignDispatcher} (bản đầu chỉ SMS) lập danh sách khi chiến dịch STATIC vào RUNNING và chỉ gửi khi
  * chiến dịch đang RUNNING (tạm dừng thì tin chờ, kết thúc / huỷ thì tin chờ bị bỏ qua).
  */
@@ -117,9 +127,10 @@ public class CampaignService {
     private final GoalCategoryService goalCategories;
     /** Trần {@code testLimit} của chiến dịch Thử nghiệm: cấu hình hệ thống (V27), không còn gán cứng 1000. */
     private final NotificationSettingService settings;
+    private final CampaignChainService chains;
 
-    public record GroupView(CampaignGroup group, long campaignCount, long runningCount) {
-    }
+    /** Ghi chú lịch sử khi chiến dịch kế thừa hết hạn mà bộ máy chạy chuỗi chưa có (P11). */
+    static final String CHAIN_ENGINE_NOTE = "Hết thời gian chạy của chuỗi (bộ máy chạy chiến dịch kế thừa chưa hoạt động)";
 
     public record TestSendResult(String isdn, String channel, String status, String detail) {
     }
@@ -127,20 +138,28 @@ public class CampaignService {
     // ───────────── đọc ─────────────
 
     @Transactional(readOnly = true)
-    public Page<Campaign> search(long workspaceId, String query, CampaignStatus status, CampaignMode mode, Long groupId,
-                                 Pageable pageable) {
-        return repo.search(workspaceId, status, mode, groupId, Texts.likePattern(query), pageable);
+    public Page<Campaign> search(long workspaceId, String query, Collection<CampaignStatus> statuses, CampaignMode mode,
+                                 Long groupId, boolean ungrouped, Pageable pageable) {
+        boolean all = statuses == null || statuses.isEmpty();
+        return repo.search(workspaceId, all, all ? List.of(CampaignStatus.DRAFT) : statuses, mode, groupId, ungrouped,
+                Texts.foldLikePattern(query), pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Campaign> pendingApprovals(long workspaceId, String query, CampaignMode mode, Pageable pageable) {
-        return search(workspaceId, query, CampaignStatus.PENDING_APPROVAL, mode, null, pageable);
+        return search(workspaceId, query, List.of(CampaignStatus.PENDING_APPROVAL), mode, null, false, pageable);
     }
 
     @Transactional(readOnly = true)
     public Campaign get(long workspaceId, long id) {
         return repo.findInWorkspace(id, workspaceId).orElseThrow(() -> UniCampaignException.notFound(
                 "error.notFound.campaign", "Không tìm thấy chiến dịch id=" + id, id));
+    }
+
+    /** Chiến dịch {@code id} của workspace nếu còn (nguồn / gốc gắn kèm chi tiết chiến dịch kế thừa). */
+    @Transactional(readOnly = true)
+    public Optional<Campaign> find(long workspaceId, Long id) {
+        return id == null ? Optional.empty() : repo.findInWorkspace(id, workspaceId);
     }
 
     /**
@@ -180,37 +199,74 @@ public class CampaignService {
         c.setStatus(CampaignStatus.DRAFT);
         c.setCreatedAt(Instant.now());
         c.setCreatedBy(actor);
-        apply(c, cmd, workspaceId);
-        c.addHistory(actor, "CREATE", null);
-        if (submit) {
-            doSubmit(c, actor);
-        }
+        Campaign source = apply(c, cmd, workspaceId);
+        c.addHistory(actor, "CREATE", source == null ? null : "Kế thừa từ " + source.getCode());
         Campaign saved = repo.save(c);
+        if (source != null) {
+            chains.attach(saved, source);
+            chains.revalidate(saved, cmd.confirmAffected(), Instant.now());
+        }
+        if (submit) {
+            submitAny(saved, actor);
+        }
         log.info("[CAMPAIGN] {} tạo {} '{}' ({})", actor, saved.getCode(), saved.getName(), saved.getStatus());
         return saved;
     }
 
-    /** {@code ownOnly}: người gọi là Thành viên (MEMBER) — chỉ sửa chiến dịch do mình tạo ({@link #requireOwner}). */
+    /**
+     * {@code ownOnly}: người gọi là Thành viên (MEMBER) — chỉ sửa chiến dịch do mình tạo ({@link #requireOwner}).
+     * Chiến dịch thuộc chuỗi (mục 11.2): sửa được khi chuỗi Nháp / Bị từ chối / Đang chờ, đã duyệt → 409
+     * CHAIN_LOCKED.approved (MSG-31). Chuỗi Đang chờ: lưu nháp rút cả chuỗi về Nháp (P-05), gửi duyệt thì gửi lại cả gói
+     * và gắn nhãn "Đã cập nhật". Mọi lần lưu kiểm tra lại các chiến dịch phía sau (mục 5.7, {@code confirmAffected}).
+     */
     @Transactional
     public Campaign update(long workspaceId, long id, CampaignCommand cmd, boolean submit, String actor, boolean ownOnly) {
         Campaign c = get(workspaceId, id);
         requireOwner(c, actor, ownOnly);
-        if (!EDITABLE.contains(c.getStatus())) {
+        Phase phase = c.inChain() ? chains.phase(c.getRootCampaignId()) : null;
+        if (phase == Phase.ACTIVE || phase == Phase.FINISHED) {
+            throw chainApproved();
+        }
+        if (phase == null && !EDITABLE.contains(c.getStatus())) {
             throw new UniCampaignException(ErrorCode.CAMPAIGN_LOCKED, "Chỉ sửa được chiến dịch Nháp hoặc Bị từ chối");
         }
-        apply(c, cmd, workspaceId);
+        if (phase == Phase.PENDING && cmd.parentCampaignId() != null
+                && !cmd.parentCampaignId().equals(c.getParentCampaignId())) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("parentCampaignId",
+                    "error.validation.chainSource", "Chiến dịch nguồn không còn hợp lệ. Vui lòng chọn lại.")));
+        }
+        Campaign source = apply(c, cmd, workspaceId);
         touch(c, actor);
+        if (source != null) {
+            chains.attach(c, source);
+        }
+        chains.revalidate(c, cmd.confirmAffected(), Instant.now());
+        if (phase == Phase.PENDING && !submit) {
+            withdrawChain(c.getRootCampaignId(), actor);
+        }
         if (submit) {
-            doSubmit(c, actor);
+            submitAny(c, actor);
+            if (phase == Phase.PENDING) {
+                c.setPackageUpdated(true);
+            }
         }
         return c;
     }
 
     // ───────────── chuyển trạng thái ─────────────
 
+    /** Chiến dịch thuộc chuỗi: gửi duyệt cả chuỗi (mục 11.1, P-01). */
     @Transactional
     public Campaign submit(long workspaceId, long id, String actor) {
         Campaign c = get(workspaceId, id);
+        if (c.inChain()) {
+            if (chains.phase(c.getRootCampaignId()) != Phase.EDITABLE) {
+                throw new UniCampaignException(ErrorCode.INVALID_TRANSITION,
+                        "Không thể thực hiện thao tác ở trạng thái " + c.getStatus(), c.getStatus().name());
+            }
+            submitChain(c.getRootCampaignId(), actor);
+            return c;
+        }
         requireStatus(c, EDITABLE);
         doSubmit(c, actor);
         touch(c, actor);
@@ -226,6 +282,7 @@ public class CampaignService {
     @Transactional(noRollbackFor = UniCampaignException.class)
     public Campaign approve(long workspaceId, long id, String actor, boolean superAdmin) {
         Campaign c = get(workspaceId, id);
+        requirePackageReview(c);
         requireNotSelfReview(c, actor, superAdmin);
         requireStatus(c, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
         Instant now = Instant.now();
@@ -255,6 +312,7 @@ public class CampaignService {
                     "Vui lòng nhập lý do từ chối")));
         }
         Campaign c = get(workspaceId, id);
+        requirePackageReview(c);
         requireNotSelfReview(c, actor, superAdmin);
         requireStatus(c, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
         c.setStatus(CampaignStatus.REJECTED);
@@ -266,14 +324,26 @@ public class CampaignService {
         return c;
     }
 
+    /** Gốc của chuỗi → tạm dừng cả chuỗi (P-02); chiến dịch kế thừa → 409 CHAIN_LOCKED.rootOnly (MSG-30). */
     @Transactional
     public Campaign pause(long workspaceId, long id, String actor, boolean ownOnly) {
+        Campaign c = get(workspaceId, id);
+        if (c.inChain()) {
+            requireChainRoot(c);
+            requireOwner(c, actor, ownOnly);
+            return pauseChain(c, actor);
+        }
         return move(workspaceId, id, EnumSet.of(CampaignStatus.RUNNING), CampaignStatus.PAUSED, "PAUSE", actor, ownOnly);
     }
 
     @Transactional(noRollbackFor = UniCampaignException.class) // như approve: commit việc chuyển Hoàn thành
     public Campaign resume(long workspaceId, long id, String actor, boolean ownOnly) {
         Campaign c = get(workspaceId, id);
+        if (c.inChain()) {
+            requireChainRoot(c);
+            requireOwner(c, actor, ownOnly);
+            return resumeChain(c, actor);
+        }
         requireOwner(c, actor, ownOnly);
         requireStatus(c, EnumSet.of(CampaignStatus.PAUSED));
         if (isExpired(c, Instant.now())) {
@@ -285,14 +355,43 @@ public class CampaignService {
         return move(workspaceId, id, EnumSet.of(CampaignStatus.PAUSED), CampaignStatus.RUNNING, "RESUME", actor, ownOnly);
     }
 
+    /** Gốc của chuỗi → dừng cả chuỗi (P-03, không hoàn tác); chiến dịch kế thừa → 409 CHAIN_LOCKED.rootOnly. */
     @Transactional
     public Campaign cancel(long workspaceId, long id, String actor, boolean ownOnly) {
+        Campaign c = get(workspaceId, id);
+        if (c.inChain()) {
+            requireChainRoot(c);
+            requireOwner(c, actor, ownOnly);
+            return stopChain(c, actor);
+        }
         return move(workspaceId, id, CANCELLABLE, CampaignStatus.CANCELLED, "CANCEL", actor, ownOnly);
     }
 
+    /**
+     * Nhân bản (mục 4.5, 11.3): gốc của chuỗi → nhân bản cả chuỗi (P-04); chiến dịch kế thừa của chuỗi chưa gửi duyệt →
+     * bản sao cùng nguồn; chiến dịch kế thừa của chuỗi đã gửi duyệt → 409 CHAIN_LOCKED.cloneRoot.
+     */
     @Transactional
     public Campaign duplicate(long workspaceId, long id, String actor) {
         Campaign src = get(workspaceId, id);
+        if (src.isChainRoot()) {
+            return cloneChain(src, actor);
+        }
+        if (src.isInherited() && chains.phase(src.getRootCampaignId()) != Phase.EDITABLE) {
+            throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.cloneRoot",
+                    "Chuỗi đã gửi duyệt: dùng Nhân bản chuỗi ở chiến dịch gốc.");
+        }
+        Campaign saved = repo.save(copyOf(src, workspaceId, actor, "Nhân bản từ " + src.getCode()));
+        if (src.isInherited()) {
+            saved.setParentCampaignId(src.getParentCampaignId());
+            saved.setRootCampaignId(src.getRootCampaignId());
+        }
+        log.info("[CAMPAIGN] {} nhân bản {} → {}", actor, src.getCode(), saved.getCode());
+        return saved;
+    }
+
+    /** Bản sao Nháp của {@code src} (chưa lưu, chưa gắn chuỗi): tên "(bản sao)", tính lại số KH, chi phí. */
+    private Campaign copyOf(Campaign src, long workspaceId, String actor, String note) {
         Campaign c = new Campaign();
         c.setWorkspaceId(workspaceId);
         c.setCode(String.format("CP%05d", repo.nextCodeNumber()));
@@ -303,7 +402,7 @@ public class CampaignService {
         c.setTestLimit(src.getTestLimit());
         c.setEventTemplate(src.getEventTemplate());
         c.setStatus(CampaignStatus.DRAFT);
-        c.setGroup(src.getGroup());
+        c.setGroup(src.getGroup() != null && src.getGroup().isActive() ? src.getGroup() : null);
         c.setSegment(src.getSegment());
         c.setChannels(new ArrayList<>(src.getChannels()));
         c.setLanguage(src.getLanguage());
@@ -318,11 +417,12 @@ public class CampaignService {
         c.setBudgetMax(src.getBudgetMax());
         c.setCreatedAt(Instant.now());
         c.setCreatedBy(actor);
+        c.setInheritType(src.getInheritType());
+        c.setNeedsReview(src.isNeedsReview());
+        c.setNeedsReviewReasons(src.getNeedsReviewReasons() == null ? null : new ArrayList<>(src.getNeedsReviewReasons()));
         recompute(c);                                         // tệp có thể đã đổi số lượng, bảng giá có thể đã đổi
-        c.addHistory(actor, "CREATE", "Nhân bản từ " + src.getCode());
-        Campaign saved = repo.save(c);
-        log.info("[CAMPAIGN] {} nhân bản {} → {}", actor, src.getCode(), saved.getCode());
-        return saved;
+        c.addHistory(actor, "CREATE", note);
+        return c;
     }
 
     /**
@@ -333,14 +433,33 @@ public class CampaignService {
         return DELETABLE.contains(c.getStatus()) && !CampaignRunState.hasEverRun(c);
     }
 
+    /**
+     * Chiến dịch thuộc chuỗi (mục 5.6, 11.2): chỉ xoá chiến dịch không có chiến dịch kế thừa phía sau (409
+     * CHAIN_LOCKED.hasChildren — MSG-32), khi chuỗi chưa gửi duyệt hoặc đã kết thúc. Xoá con cuối cùng thì gốc về độc lập.
+     */
     @Transactional
     public Campaign delete(long workspaceId, long id, String actor) {
         Campaign c = get(workspaceId, id);
+        if (c.inChain()) {
+            if (repo.existsByParentCampaignId(c.getId())) {
+                throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.hasChildren",
+                        "Không thể xoá chiến dịch đang có chiến dịch kế thừa. Vui lòng xoá các chiến dịch kế thừa trước.");
+            }
+            Phase phase = chains.phase(c.getRootCampaignId());
+            if (phase == Phase.PENDING) {
+                throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.pending",
+                        "Chuỗi đang chờ duyệt, không thể xoá chiến dịch.");
+            }
+            if (phase == Phase.ACTIVE) {
+                throw chainApproved();
+            }
+        }
         if (!deletable(c)) {
             throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.delete",
                     "Chỉ xoá được chiến dịch chưa từng chạy");
         }
         repo.delete(c);
+        chains.afterDelete(c);
         log.info("[CAMPAIGN] {} xoá {}", actor, c.getCode());
         return c;
     }
@@ -377,6 +496,16 @@ public class CampaignService {
             completeEnded(c);
             changed++;
         }
+        // Chiến dịch kế thừa Chờ lịch chạy tới ngày kết thúc của gốc: bộ máy chạy chuỗi chưa có (P11) nên chưa chạy lần
+        // nào — chuyển Hoàn thành như ST-07 / ST-11 để chuỗi kết thúc và nhóm xoá được.
+        for (Campaign c : repo.findDueToEnd(EnumSet.of(CampaignStatus.SCHEDULED), now)) {
+            if (c.isInherited()) {
+                c.setStatus(CampaignStatus.COMPLETED);
+                c.addHistory(SYSTEM_ACTOR, "COMPLETE", CHAIN_ENGINE_NOTE);
+                touch(c, SYSTEM_ACTOR);
+                changed++;
+            }
+        }
         if (changed > 0) {
             log.info("[CAMPAIGN] vòng đời theo giờ: {} chiến dịch đổi trạng thái", changed);
         }
@@ -396,38 +525,317 @@ public class CampaignService {
         c.setStatus(CampaignStatus.COMPLETED);
         c.addHistory(SYSTEM_ACTOR, "COMPLETE", null);
         touch(c, SYSTEM_ACTOR);
-        notice(c, NotificationType.CAMPAIGN_COMPLETED, SYSTEM_ACTOR, null);
+        if (!c.isInherited()) {                 // chuỗi chỉ báo chuông ở gốc
+            notice(c, NotificationType.CAMPAIGN_COMPLETED, SYSTEM_ACTOR, null);
+        }
     }
 
-    // ───────────── nhóm ─────────────
+    // ───────────── chuỗi kế thừa ─────────────
 
-    @Transactional(readOnly = true)
-    public List<GroupView> groups(long workspaceId) {
-        List<CampaignGroup> gs = groupRepo.findByWorkspaceIdOrderByCreatedAtAscIdAsc(workspaceId);
-        Map<Long, long[]> counts = new HashMap<>();
-        if (!gs.isEmpty()) {
-            for (Object[] row : repo.countByGroups(gs.stream().map(CampaignGroup::getId).toList(), CampaignStatus.RUNNING)) {
-                counts.put((Long) row[0], new long[]{((Number) row[1]).longValue(), row[2] == null ? 0 : ((Number) row[2]).longValue()});
+    static UniCampaignException chainApproved() {
+        return UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.approved",
+                "Chuỗi đã duyệt, không thể chỉnh sửa. Dùng Nhân bản chuỗi để tạo bản mới.");
+    }
+
+    private static void requireChainRoot(Campaign c) {
+        if (!c.isChainRoot()) {
+            throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.rootOnly",
+                    "Chiến dịch thuộc chuỗi kế thừa. Tạm dừng / Tiếp tục / Dừng thực hiện ở chiến dịch gốc.");
+        }
+    }
+
+    /** Duyệt / từ chối lẻ một chiến dịch thuộc gói duyệt chuỗi → 409 (MSG-33). */
+    private static void requirePackageReview(Campaign c) {
+        if (c.inChain()) {
+            throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.package",
+                    "Chiến dịch thuộc gói duyệt chuỗi. Vui lòng duyệt hoặc từ chối cả gói.");
+        }
+    }
+
+    /** Gửi duyệt: chiến dịch thuộc chuỗi → cả chuỗi, ngược lại như cũ. */
+    private void submitAny(Campaign c, String actor) {
+        if (c.inChain()) {
+            submitChain(c.getRootCampaignId(), actor);
+        } else {
+            doSubmit(c, actor);
+        }
+    }
+
+    /**
+     * Gửi duyệt cả chuỗi (mục 11.1): kiểm tra nhất quán quan hệ (mục 5.8), mọi chiến dịch đủ dữ liệu như gửi duyệt thường
+     * cộng quy tắc chuỗi ({@link CampaignChainService#submitErrors}). Có chiến dịch lỗi → 400 CHAIN_INVALID nêu tên
+     * (MSG-25), không chiến dịch nào đổi trạng thái. Hợp lệ → mọi chiến dịch Chờ duyệt, cùng một mã gói mới. Chỉ gốc báo
+     * chuông.
+     */
+    void submitChain(long rootId, String actor) {
+        List<Campaign> members = chains.chain(rootId);
+        Campaign root = members.stream().filter(m -> m.getId() == rootId).findFirst().orElseThrow();
+        if (!CampaignChainService.consistent(members, root)) {
+            log.error("[CHAIN] quan hệ chuỗi gốc {} không nhất quán: {}", root.getCode(), members.stream()
+                    .map(m -> m.getCode() + "(" + m.getParentCampaignId() + "/" + m.getRootCampaignId() + ")").toList());
+            throw UniCampaignException.withKey(ErrorCode.CHAIN_INVALID, "error.CHAIN_INVALID.consistency",
+                    "Quan hệ chuỗi kế thừa không nhất quán. Vui lòng liên hệ quản trị hệ thống.");
+        }
+        Map<Long, Campaign> byId = new HashMap<>();
+        members.forEach(m -> byId.put(m.getId(), m));
+        ChainSchedule.Plan plan = ChainSchedule.plan(root, Instant.now());
+        SenderCheck senders = senderCheck(root.getWorkspaceId());
+        List<String> bad = new ArrayList<>();
+        List<FieldViolation> errors = new ArrayList<>();
+        for (Campaign m : members) {
+            List<FieldViolation> own = new ArrayList<>();
+            try {
+                validateForSubmit(m, senders);
+            } catch (UniCampaignException e) {
+                own.addAll(e.getErrors());
+            }
+            own.addAll(CampaignChainService.submitErrors(m, byId, plan));
+            if (!own.isEmpty()) {
+                bad.add(m.getName());
+                own.forEach(v -> errors.add(new FieldViolation(m.getCode() + ":" + v.field(), v.messageKey(),
+                        v.defaultMessage(), v.args())));
             }
         }
-        return gs.stream().map(g -> {
-            long[] n = counts.getOrDefault(g.getId(), new long[]{0, 0});
-            return new GroupView(g, n[0], n[1]);
-        }).toList();
+        if (!bad.isEmpty()) {
+            String names = String.join(", ", bad);
+            throw UniCampaignException.withErrors(ErrorCode.CHAIN_INVALID, ErrorCode.CHAIN_INVALID.messageKey(),
+                    "Chưa gửi duyệt được. Vui lòng hoàn thiện: " + names + ".", errors, names);
+        }
+        String pkg = UUID.randomUUID().toString();
+        for (Campaign m : members) {
+            m.setStatus(CampaignStatus.PENDING_APPROVAL);
+            m.setRejectReason(null);
+            m.setApprovalPackageId(pkg);
+            m.setPackageUpdated(false);
+            m.addHistory(actor, "SUBMIT", m == root ? "Gửi duyệt cả chuỗi" : "Theo chuỗi");
+            touch(m, actor);
+        }
+        notice(root, NotificationType.CAMPAIGN_PENDING_APPROVAL, actor, null);
+        log.info("[CHAIN] {} gửi duyệt chuỗi {} ({} chiến dịch, gói {})", actor, root.getCode(), members.size(), pkg);
     }
 
-    @Transactional
-    public CampaignGroup createGroup(long workspaceId, String name, String actor) {
-        String n = name == null ? "" : name.trim();
-        if (groupRepo.existsName(workspaceId, n)) {
-            throw new UniCampaignException(ErrorCode.GROUP_NAME_DUPLICATE, "Nhóm chiến dịch '" + n + "' đã tồn tại", n);
+    /** Lưu nháp khi chuỗi đang chờ duyệt (P-05): cả chuỗi về Nháp. */
+    private void withdrawChain(long rootId, String actor) {
+        for (Campaign m : chains.chain(rootId)) {
+            if (m.getStatus() == CampaignStatus.PENDING_APPROVAL) {
+                m.setStatus(CampaignStatus.DRAFT);
+                m.addHistory(actor, "WITHDRAW", "Rút chuỗi khỏi hàng chờ duyệt");
+                touch(m, actor);
+            }
+            m.setApprovalPackageId(null);
+            m.setPackageUpdated(false);
         }
-        CampaignGroup g = new CampaignGroup();
-        g.setWorkspaceId(workspaceId);
-        g.setName(n);
-        g.setCreatedAt(Instant.now());
-        g.setCreatedBy(actor);
-        return groupRepo.save(g);
+        log.info("[CHAIN] {} rút chuỗi gốc id={} về Nháp", actor, rootId);
+    }
+
+    /**
+     * Gói duyệt chuỗi: gốc, mọi chiến dịch (thứ tự cây), lần chạy dự kiến đầu tiên và các chiến dịch không còn lần chạy
+     * khả thi tính theo thời điểm hiện tại (mục 11.1, TC-33).
+     */
+    public record ChainPackage(Campaign root, List<Campaign> members, Map<Long, Instant> firstRuns,
+                               List<Campaign> infeasible) {
+    }
+
+    @Transactional(readOnly = true)
+    public ChainPackage chainPackage(long workspaceId, long rootId) {
+        Campaign root = get(workspaceId, rootId);
+        requireChainRoot(root);
+        List<Campaign> members = chains.chain(rootId);
+        Instant now = Instant.now();
+        return new ChainPackage(root, members, CampaignChainService.firstRuns(members, root, now),
+                CampaignChainService.infeasible(members, root, now));
+    }
+
+    /**
+     * Duyệt cả gói (mục 11.1): gói đổi so với bản đang xem → 409 CHAIN_CHANGED; người tạo của bất kỳ chiến dịch nào trong
+     * gói không tự duyệt (trừ SUPER_ADMIN); quá ngày kết thúc của gốc → cả chuỗi Đã huỷ rồi 409. Gốc chạy như chiến dịch
+     * thường (Đang chạy / Lên lịch), chiến dịch kế thừa vào Chờ lịch chạy; chuỗi bị khoá.
+     */
+    @Transactional(noRollbackFor = UniCampaignException.class)
+    public Campaign approveChain(long workspaceId, long rootId, String packageId, String actor, boolean superAdmin) {
+        Campaign root = get(workspaceId, rootId);
+        requireChainRoot(root);
+        List<Campaign> members = chains.chain(rootId);
+        for (Campaign m : members) {
+            requireNotSelfReview(m, actor, superAdmin);
+        }
+        requireStatus(root, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
+        requireSamePackage(root, packageId);
+        Instant now = Instant.now();
+        if (isExpired(root, now)) {
+            members.stream().filter(m -> m.getStatus() == CampaignStatus.PENDING_APPROVAL).forEach(this::cancelExpiredPending);
+            throw UniCampaignException.withKey(ErrorCode.CAMPAIGN_LOCKED, "error.CAMPAIGN_LOCKED.expired",
+                    "Chiến dịch đã quá thời gian kết thúc nên không thể duyệt; hệ thống đã chuyển sang Đã huỷ");
+        }
+        boolean startsNow = root.getSchedule() == null || root.getSchedule().type() == ScheduleType.NOW
+                || root.getStartAt() == null || !root.getStartAt().isAfter(now);
+        for (Campaign m : members) {
+            m.setStatus(m == root ? (startsNow ? CampaignStatus.RUNNING : CampaignStatus.SCHEDULED) : CampaignStatus.SCHEDULED);
+            m.setRejectReason(null);
+            m.setPackageUpdated(false);
+            m.addHistory(actor, "APPROVE", m == root ? "Duyệt cả chuỗi" : "Theo chuỗi");
+            touch(m, actor);
+        }
+        root.setChainControl(ChainControl.NORMAL);
+        notice(root, NotificationType.CAMPAIGN_APPROVED, actor, null);
+        log.info("[CHAIN] {} duyệt chuỗi {} ({} chiến dịch)", actor, root.getCode(), members.size());
+        return root;
+    }
+
+    /** Từ chối cả gói kèm lý do: mọi chiến dịch Bị từ chối, người tạo sửa rồi gửi lại. */
+    @Transactional
+    public Campaign rejectChain(long workspaceId, long rootId, String packageId, String reason, String actor,
+                                boolean superAdmin) {
+        String r = Texts.trimToNull(reason);
+        if (r == null) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("reason", "error.validation.rejectReason",
+                    "Vui lòng nhập lý do từ chối")));
+        }
+        Campaign root = get(workspaceId, rootId);
+        requireChainRoot(root);
+        List<Campaign> members = chains.chain(rootId);
+        for (Campaign m : members) {
+            requireNotSelfReview(m, actor, superAdmin);
+        }
+        requireStatus(root, EnumSet.of(CampaignStatus.PENDING_APPROVAL));
+        requireSamePackage(root, packageId);
+        String why = r.length() > 1000 ? r.substring(0, 1000) : r;
+        for (Campaign m : members) {
+            m.setStatus(CampaignStatus.REJECTED);
+            m.setRejectReason(why);
+            m.setPackageUpdated(false);
+            m.addHistory(actor, "REJECT", why);
+            touch(m, actor);
+        }
+        notice(root, NotificationType.CAMPAIGN_REJECTED, actor, why);
+        log.info("[CHAIN] {} từ chối chuỗi {}", actor, root.getCode());
+        return root;
+    }
+
+    private static void requireSamePackage(Campaign root, String packageId) {
+        if (packageId != null && !packageId.equals(root.getApprovalPackageId())) {
+            throw new UniCampaignException(ErrorCode.CHAIN_CHANGED, "Chuỗi vừa được cập nhật. Vui lòng tải lại nội dung.");
+        }
+    }
+
+    /** Chuỗi đã duyệt, còn chiến dịch chưa xong ({@link CampaignChainService.Phase#ACTIVE}). */
+    private List<Campaign> activeChain(Campaign root) {
+        List<Campaign> members = chains.chain(root.getId());
+        if (CampaignChainService.phaseOf(members, root) != Phase.ACTIVE) {
+            throw new UniCampaignException(ErrorCode.INVALID_TRANSITION,
+                    "Không thể thực hiện thao tác ở trạng thái " + root.getStatus(), root.getStatus().name());
+        }
+        return members;
+    }
+
+    /**
+     * Tạm dừng chuỗi (mục 11.3, P-02): điều khiển chuỗi = Tạm dừng; gốc (nếu chưa Hoàn thành) và các chiến dịch chưa xong
+     * → Tạm dừng. Dùng được cả khi gốc đã Hoàn thành mà chuỗi còn con chưa xong.
+     */
+    private Campaign pauseChain(Campaign root, String actor) {
+        List<Campaign> members = activeChain(root);
+        if (root.getChainControl() == ChainControl.PAUSED || root.getChainControl() == ChainControl.STOPPED) {
+            throw new UniCampaignException(ErrorCode.INVALID_TRANSITION,
+                    "Không thể thực hiện thao tác ở trạng thái " + root.getStatus(), root.getStatus().name());
+        }
+        root.setChainControl(ChainControl.PAUSED);
+        for (Campaign m : members) {
+            if (m.getStatus() == CampaignStatus.SCHEDULED || m.getStatus() == CampaignStatus.RUNNING) {
+                m.setStatus(CampaignStatus.PAUSED);
+                m.addHistory(actor, "PAUSE", m == root ? "Tạm dừng chuỗi" : "Theo chuỗi");
+                touch(m, actor);
+            }
+        }
+        touch(root, actor);
+        log.info("[CHAIN] {} tạm dừng chuỗi {}", actor, root.getCode());
+        return root;
+    }
+
+    /**
+     * Tiếp tục chuỗi (P-08): chiến dịch Tạm dừng về trạng thái theo mục 10.2 — đã chạy thì Đang chạy, chưa thì Chờ lịch
+     * chạy; đã quá ngày kết thúc thì Hoàn thành. Lần chạy đã bị bỏ qua không gửi bù.
+     */
+    private Campaign resumeChain(Campaign root, String actor) {
+        List<Campaign> members = chains.chain(root.getId());
+        if (root.getChainControl() != ChainControl.PAUSED) {
+            throw new UniCampaignException(ErrorCode.INVALID_TRANSITION,
+                    "Không thể thực hiện thao tác ở trạng thái " + root.getStatus(), root.getStatus().name());
+        }
+        Instant now = Instant.now();
+        root.setChainControl(ChainControl.NORMAL);
+        for (Campaign m : members) {
+            if (m.getStatus() != CampaignStatus.PAUSED) {
+                continue;
+            }
+            if (isExpired(m, now)) {
+                completeEnded(m);
+                continue;
+            }
+            m.setStatus(startedBefore(m, now) ? CampaignStatus.RUNNING : CampaignStatus.SCHEDULED);
+            m.addHistory(actor, "RESUME", m == root ? "Tiếp tục chuỗi" : "Theo chuỗi");
+            touch(m, actor);
+        }
+        touch(root, actor);
+        log.info("[CHAIN] {} tiếp tục chuỗi {}", actor, root.getCode());
+        return root;
+    }
+
+    /** Đã chạy trước khi tạm dừng: gốc tới giờ bắt đầu (hoặc chạy ngay); chiến dịch kế thừa có START trong lịch sử. */
+    private static boolean startedBefore(Campaign m, Instant now) {
+        if (m.getHistory().stream().anyMatch(h -> h != null && "START".equals(h.action()))) {
+            return true;
+        }
+        if (m.isInherited()) {
+            return false;
+        }
+        return m.getSchedule() == null || m.getSchedule().type() == ScheduleType.NOW
+                || (m.getStartAt() != null && !m.getStartAt().isAfter(now));
+    }
+
+    /** Dừng chuỗi (P-03, không hoàn tác): gốc (nếu chưa Hoàn thành) và các chiến dịch chưa xong → Đã huỷ. */
+    private Campaign stopChain(Campaign root, String actor) {
+        List<Campaign> members = activeChain(root);
+        root.setChainControl(ChainControl.STOPPED);
+        for (Campaign m : members) {
+            if (CampaignChainService.ACTIVE_STATUSES.contains(m.getStatus())) {
+                m.setStatus(CampaignStatus.CANCELLED);
+                m.addHistory(actor, "CANCEL", m == root ? "Dừng chuỗi" : "Theo chuỗi");
+                touch(m, actor);
+            }
+        }
+        touch(root, actor);
+        log.info("[CHAIN] {} dừng chuỗi {}", actor, root.getCode());
+        return root;
+    }
+
+    /**
+     * Nhân bản chuỗi (P-04, mục 5.8): mọi chiến dịch thành bản sao Nháp cùng nhóm, tên thêm "(bản sao)", quan hệ trỏ nội
+     * bộ chuỗi mới; chuỗi cũ không đổi. Nhóm đã bị xoá → 404 (chuỗi không tồn tại ngoài nhóm).
+     */
+    private Campaign cloneChain(Campaign root, String actor) {
+        if (root.getGroup() == null || !root.getGroup().isActive()) {
+            throw UniCampaignException.notFound("error.notFound.campaignGroupCreate",
+                    "Nhóm chiến dịch không tồn tại hoặc đã được xoá. Không thể tạo chiến dịch trong nhóm này.");
+        }
+        List<Campaign> members = chains.chain(root.getId());
+        Map<Long, Campaign> copies = new HashMap<>();
+        String note = "Nhân bản chuỗi từ " + root.getCode();
+        Campaign newRoot = repo.save(copyOf(root, root.getWorkspaceId(), actor, note));
+        newRoot.setRootCampaignId(newRoot.getId());
+        newRoot.setChainControl(ChainControl.NORMAL);
+        copies.put(root.getId(), newRoot);
+        for (Campaign m : members) {
+            if (m == root) {
+                continue;
+            }
+            Campaign copy = repo.save(copyOf(m, m.getWorkspaceId(), actor, note));
+            Campaign parent = copies.get(m.getParentCampaignId());
+            copy.setParentCampaignId(parent == null ? newRoot.getId() : parent.getId());
+            copy.setRootCampaignId(newRoot.getId());
+            copies.put(m.getId(), copy);
+        }
+        log.info("[CHAIN] {} nhân bản chuỗi {} → {} ({} chiến dịch)", actor, root.getCode(), newRoot.getCode(), copies.size());
+        return newRoot;
     }
 
     // ───────────── bắn tin thử ─────────────
@@ -607,7 +1015,9 @@ public class CampaignService {
     static void validateForSubmit(Campaign c, SenderCheck senders) {
         List<FieldViolation> errors = new ArrayList<>();
         Segment s = c.getSegment();
-        if (s == null) {
+        if (c.isInherited()) {
+            // tệp kế thừa chốt lúc chạy; nguồn, đối tượng và lịch tương đối do CampaignChainService.submitErrors kiểm
+        } else if (s == null) {
             errors.add(new FieldViolation("segmentId", "error.validation.campaignSegment", "Chưa chọn tệp khách hàng"));
         } else if (!s.isReady()) {
             errors.add(new FieldViolation("segmentId", "error.validation.segmentNotReady", "Tệp khách hàng chưa sẵn sàng"));
@@ -632,15 +1042,20 @@ public class CampaignService {
                     "Chiến dịch chính thức chỉ có một nhóm khách hàng, không chia nhóm A/B hay nhóm đối chứng"));
         }
         CampaignSchedule sch = c.getSchedule();
-        if (sch != null && sch.type() != ScheduleType.NOW && c.getStartAt() == null) {
-            errors.add(new FieldViolation("schedule.startAt", "error.validation.startRequired", "Chưa chọn thời gian bắt đầu"));
-        }
-        if (c.getStartAt() != null && c.getEndAt() != null && !c.getEndAt().isAfter(c.getStartAt())) {
-            errors.add(new FieldViolation("schedule.endAt", "error.validation.endBeforeStart",
-                    "Thời gian kết thúc phải sau thời gian bắt đầu"));
-        }
-        if (sch != null && sch.type() == ScheduleType.RECURRING) {
-            validateRecurring(sch, c.getEndAt(), errors);
+        if (!c.isInherited()) {
+            if (isRelative(sch)) {
+                errors.add(new FieldViolation("schedule.type", "error.validation.scheduleRelative",
+                        "Chỉ chiến dịch kế thừa dùng được lịch Sau khoảng thời gian / Ngày cố định trong kỳ"));
+            } else if (sch != null && sch.type() != ScheduleType.NOW && c.getStartAt() == null) {
+                errors.add(new FieldViolation("schedule.startAt", "error.validation.startRequired", "Chưa chọn thời gian bắt đầu"));
+            }
+            if (c.getStartAt() != null && c.getEndAt() != null && !c.getEndAt().isAfter(c.getStartAt())) {
+                errors.add(new FieldViolation("schedule.endAt", "error.validation.endBeforeStart",
+                        "Thời gian kết thúc phải sau thời gian bắt đầu"));
+            }
+            if (sch != null && sch.type() == ScheduleType.RECURRING) {
+                validateRecurring(sch, c.getEndAt(), errors);
+            }
         }
         validateSenders(groups, senders, errors);
         validateParams(groups, errors);
@@ -649,6 +1064,10 @@ public class CampaignService {
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
+    }
+
+    static boolean isRelative(CampaignSchedule sch) {
+        return sch != null && (sch.type() == ScheduleType.AFTER_INTERVAL || sch.type() == ScheduleType.FIXED_DAY_IN_PERIOD);
     }
 
     /**
@@ -930,14 +1349,44 @@ public class CampaignService {
         }
     }
 
-    private void apply(Campaign c, CampaignCommand cmd, long workspaceId) {
+    /**
+     * Áp dữ liệu nhập vào {@code c}. Chiến dịch kế thừa ({@code parentCampaignId} khi tạo, hoặc đã có nguồn): theo danh
+     * sách cố định, không tệp (chốt lúc chạy), nhóm = nhóm của nguồn, lịch tương đối, ngày kết thúc và định nghĩa mục tiêu
+     * lấy từ gốc (SC-04, GO-01). Nhóm của chiến dịch thuộc chuỗi không đổi được (MSG-36). Trả nguồn đã kiểm tra (null với
+     * chiến dịch thường) — quan hệ chuỗi gắn sau khi lưu ({@link CampaignChainService#attach}).
+     */
+    private Campaign apply(Campaign c, CampaignCommand cmd, long workspaceId) {
         List<FieldViolation> errors = new ArrayList<>();
+        boolean inherited = c.isInherited() || (c.getId() == null && cmd.parentCampaignId() != null);
+        Campaign source = null;
+        Campaign chainRoot = null;
+        if (inherited) {
+            if (c.getId() == null && cmd.groupId() != null
+                    && groupRepo.findByIdAndWorkspaceIdAndStatus(cmd.groupId(), workspaceId, GroupStatus.ACTIVE).isEmpty()) {
+                throw UniCampaignException.notFound("error.notFound.campaignGroupCreate",
+                        "Nhóm chiến dịch không tồn tại hoặc đã được xoá. Không thể tạo chiến dịch trong nhóm này.");
+            }
+            Long parentId = cmd.parentCampaignId() != null ? cmd.parentCampaignId() : c.getParentCampaignId();
+            source = chains.resolveSource(c, parentId, workspaceId, errors);
+            if (source != null && c.getId() == null && cmd.groupId() != null
+                    && !cmd.groupId().equals(source.getGroup().getId())) {
+                errors.add(new FieldViolation("parentCampaignId", "error.validation.chainSource",
+                        "Chiến dịch nguồn không còn hợp lệ. Vui lòng chọn lại."));
+                source = null;
+            }
+            if (source != null && cmd.inheritType() == InheritType.FAILED_DELIVERY && !CampaignChainService.hasWhatsapp(source)) {
+                errors.add(new FieldViolation("inheritType", "error.validation.inheritWhatsapp",
+                        "Chiến dịch nguồn không có hành động gửi WhatsApp. Vui lòng chọn đối tượng kế thừa khác."));
+            }
+            chainRoot = source == null ? null : chains.rootOf(source);
+        }
         String name = Texts.trimToNull(cmd.name());
         if (name == null) {
             errors.add(new FieldViolation("name", "error.validation.required", "Không được để trống"));
         }
         CampaignMode mode = cmd.mode() == null ? CampaignMode.OFFICIAL : cmd.mode();
-        CampaignType type = cmd.type() == null ? CampaignType.STATIC : cmd.type();
+        // chiến dịch kế thừa luôn cùng loại với nguồn — cả chuỗi theo danh sách cố định (IN-05)
+        CampaignType type = inherited || cmd.type() == null ? CampaignType.STATIC : cmd.type();
         // QA DEV-005 (SRS 3.2.1.4.5): TEST bắt buộc testLimit 1..trần cấu hình (V27, mặc định 1000); OFFICIAL bỏ qua
         Integer testLimit = mode == CampaignMode.TEST ? cmd.testLimit() : null;
         if (mode == CampaignMode.TEST) {
@@ -947,7 +1396,7 @@ public class CampaignService {
                         "Giới hạn số khách hàng chạy thử phải từ 1 đến " + max, max));
             }
         }
-        // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện bắt buộc chọn template; STATIC lưu null
+        // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện bắt buộc chọn template; STATIC (và kế thừa) lưu null
         if (type == CampaignType.EVENT && cmd.eventTemplate() == null) {
             errors.add(new FieldViolation("eventTemplate", "error.validation.eventTemplate", "Chưa chọn template sự kiện"));
         }
@@ -969,11 +1418,28 @@ public class CampaignService {
         }
         List<Long> excludes = excludesOf(c, cmd.excludeCampaignIds(), errors);
         CampaignGoal goal = normalizeGoal(cmd.goal());
-        checkGoalCategory(c, goal, errors);
-        CampaignSchedule schedule = cmd.schedule() == null
-                ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null) : cmd.schedule();
-        Instant startAt = parseTime(firstNonBlank(schedule.startAt(), cmd.startAt()), "schedule.startAt", errors);
-        Instant endAt = parseTime(firstNonBlank(schedule.endAt(), cmd.endAt()), "schedule.endAt", errors);
+        CampaignSchedule schedule;
+        Instant startAt;
+        Instant endAt;
+        if (inherited) {
+            Campaign root = chainRoot != null ? chainRoot : c.getRootCampaignId() == null ? null
+                    : repo.findById(c.getRootCampaignId()).orElse(null);
+            endAt = root == null ? c.getEndAt() : root.getEndAt();
+            startAt = null;
+            schedule = CampaignChainService.inheritedSchedule(cmd.schedule(), endAt);
+            goal = CampaignChainService.inheritGoal(root == null ? c.getGoal() : root.getGoal(), goal);
+        } else {
+            checkGoalCategory(c, goal, errors);
+            schedule = cmd.schedule() == null
+                    ? new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null) : cmd.schedule();
+            if (isRelative(schedule)) {
+                errors.add(new FieldViolation("schedule.type", "error.validation.scheduleRelative",
+                        "Chỉ chiến dịch kế thừa dùng được lịch Sau khoảng thời gian / Ngày cố định trong kỳ"));
+            }
+            startAt = parseTime(firstNonBlank(schedule.startAt(), cmd.startAt()), "schedule.startAt", errors);
+            endAt = parseTime(firstNonBlank(schedule.endAt(), cmd.endAt()), "schedule.endAt", errors);
+        }
+        CampaignGroup group = groupFor(c, cmd, workspaceId, inherited, source, errors);
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
         }
@@ -990,10 +1456,9 @@ public class CampaignService {
         c.setType(type);
         c.setTestLimit(testLimit);
         c.setEventTemplate(type == CampaignType.EVENT ? cmd.eventTemplate().name() : null);
-        c.setGroup(cmd.groupId() == null ? null : groupRepo.findByIdAndWorkspaceId(cmd.groupId(), workspaceId)
-                .orElseThrow(() -> UniCampaignException.notFound("error.notFound.campaignGroup",
-                        "Không tìm thấy nhóm chiến dịch id=" + cmd.groupId(), cmd.groupId())));
-        c.setSegment(cmd.segmentId() == null ? null : segmentRepo.findByIdAndWorkspaceId(cmd.segmentId(), workspaceId)
+        c.setGroup(group);
+        c.setInheritType(inherited ? cmd.inheritType() : null);
+        c.setSegment(inherited || cmd.segmentId() == null ? null : segmentRepo.findByIdAndWorkspaceId(cmd.segmentId(), workspaceId)
                 .orElseThrow(() -> UniCampaignException.notFound("error.notFound.segment",
                         "Không tìm thấy tệp khách hàng id=" + cmd.segmentId(), cmd.segmentId())));
         List<ActionGroup> groups = cmd.actionGroups() == null ? List.of()
@@ -1010,6 +1475,41 @@ public class CampaignService {
         c.setBudgetExpected(cmd.budgetExpected());
         c.setBudgetMax(cmd.budgetMax());
         recompute(c);
+        return source;
+    }
+
+    /**
+     * Nhóm khi lưu (đặc tả mục 3.8): chiến dịch kế thừa nhận nhóm của nguồn; chiến dịch thuộc chuỗi giữ nguyên nhóm (đổi /
+     * bỏ → 409 CHAIN_LOCKED.group, MSG-36); chiến dịch độc lập chọn nhóm đang hoạt động bất kỳ, nhóm đã xoá / không có →
+     * lỗi trường {@code groupId} (MSG-10).
+     */
+    private CampaignGroup groupFor(Campaign c, CampaignCommand cmd, long workspaceId, boolean inherited, Campaign source,
+                                   List<FieldViolation> errors) {
+        CampaignGroup current = c.getGroup();
+        Long currentId = current == null ? null : current.getId();
+        if (inherited) {
+            return source != null ? source.getGroup() : current;
+        }
+        if (c.inChain()) {
+            if (!Objects.equals(cmd.groupId(), currentId)) {
+                throw UniCampaignException.withKey(ErrorCode.CHAIN_LOCKED, "error.CHAIN_LOCKED.group",
+                        "Chiến dịch thuộc chuỗi kế thừa, không thể gán vào nhóm khác.");
+            }
+            return current;
+        }
+        if (cmd.groupId() == null) {
+            return null;
+        }
+        if (cmd.groupId().equals(currentId)) {
+            return current;
+        }
+        Optional<CampaignGroup> g = groupRepo.findByIdAndWorkspaceIdAndStatus(cmd.groupId(), workspaceId, GroupStatus.ACTIVE);
+        if (g.isEmpty()) {
+            errors.add(new FieldViolation("groupId", "error.validation.groupGone",
+                    "Nhóm chiến dịch không tồn tại hoặc đã được xoá. Vui lòng chọn nhóm khác."));
+            return current;
+        }
+        return g.get();
     }
 
     /**

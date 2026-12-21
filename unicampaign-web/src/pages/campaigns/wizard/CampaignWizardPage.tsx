@@ -1,11 +1,24 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, FlaskConical, Rocket, Lock, Send } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Check, FlaskConical, GitBranch, Rocket, Lock, Send } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { CampaignDetail, CampaignInput, CampaignRef, CampaignSchedule, CostEstimateInput } from '@/api/types'
+import { canSpawnInherited, describeRelative, relativeForSave, validateRelative } from '@/features/campaign/chain'
+import { InheritTag } from '@/features/campaign/chainUi'
+import { useDebounced } from '@/features/sync/api'
+import { ConfirmDialog, NoticeDialog } from '@/components/common/dialogs'
 import { describeFrame, loadSchedule, newFrame, scheduleForSave, validateSchedule, type ScheduleError } from '@/features/campaign/schedule'
-import { useAvailableGoalCategories, useAvailableSenderCodes, useCampaign, useNotificationSettings, useSaveCampaign, useSegment } from '@/features/campaign/api'
+import {
+  useAvailableGoalCategories,
+  useAvailableSenderCodes,
+  useCampaign,
+  useChainPreview,
+  useChainSources,
+  useNotificationSettings,
+  useSaveCampaign,
+  useSegment,
+} from '@/features/campaign/api'
 import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 import { useCostEstimate } from '@/features/campaign/cost'
 import { PageHeader } from '@/components/common/PageHeader'
@@ -29,6 +42,8 @@ import { SegmentPicker } from './SegmentPicker'
 import { GoalConditions } from './GoalConditions'
 import { ScheduleStep } from './ScheduleStep'
 import { TestSendPanel } from './TestSendPanel'
+import { AudienceModeCards, InheritAudience, type AudienceMode } from './InheritAudience'
+import { RelativeScheduleStep } from './RelativeScheduleStep'
 import { CostBreakdown } from './CostBreakdown'
 import { ExcludeCampaignsField } from './ExcludeCampaignsField'
 import { campaignRefLabel } from '@/features/campaign/exclusion'
@@ -43,38 +58,53 @@ const FALLBACK_TEST_MAX = 1000
 /** Dự phòng khi không tải được cấu hình gửi tin hệ thống (QA DEV-015 tiêu chí 5) */
 const FALLBACK_SILENT = { enabled: true, from: '21:00', to: '07:00' }
 
-function emptyDraft(mode: 'OFFICIAL' | 'TEST', t: (k: string) => string): CampaignInput {
+/** Lịch tương đối mặc định của chiến dịch kế thừa: 1 ngày sau lần chạy của nguồn, 09:00 */
+const RELATIVE_DEFAULT: CampaignSchedule = { type: 'AFTER_INTERVAL', startAt: null, endAt: null, relative: { offsetDays: 1, fixedDay: null, runTime: '09:00' } }
+
+function defaultSchedule(): CampaignSchedule {
   const start = new Date(Date.now() + 86400_000)
   start.setHours(9, 0, 0, 0)
   const end = new Date(start.getTime() + 14 * 86400_000)
+  return { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), advanced: false, frames: [newFrame()] }
+}
+
+function emptyDraft(
+  mode: 'OFFICIAL' | 'TEST',
+  t: (k: string) => string,
+  from: { groupId: number | null; inherit: boolean; parentId: number | null },
+): CampaignInput {
+  const schedule = from.inherit ? RELATIVE_DEFAULT : defaultSchedule()
   return {
     name: '',
     mode,
     type: 'STATIC',
-    groupId: null,
+    groupId: from.groupId,
     segmentId: null,
     excludeCampaignIds: [],
     targetCount: 0,
     channels: [],
-    startAt: start.toISOString(),
-    endAt: end.toISOString(),
+    startAt: schedule.startAt,
+    endAt: schedule.endAt,
     description: '',
     language: 'LO',
     testIsdns: [],
     actionGroups: [newGroup(`${t('campaign.wizard.group')} A`, 100)],
     // silentHours để trống: mặc định theo cấu hình hệ thống GET /settings/notification (QA DEV-015), xem `silent`
-    schedule: { type: 'ONCE', startAt: start.toISOString(), endAt: end.toISOString(), advanced: false, frames: [newFrame()] },
+    schedule,
     goal: { mode: 'AUTO_OCS', description: '', attributionWindowDays: 7, stopOnGoal: true, maxNoResponse: 3, conditions: [], categoryId: null },
     budget: { expected: 0, max: null },
     // R1 (SRS 3.2.1.4.1): người dùng tự nhập giới hạn chạy thử — không điền sẵn
     testLimit: null,
     eventTemplate: null,
+    // Chiến dịch kế thừa (tạo từ Chi tiết nhóm / "Lưu và tạo kế thừa tiếp"): nguồn đặt sẵn khi có ?parent=
+    parentCampaignId: from.inherit ? from.parentId : null,
+    inheritType: null,
   }
 }
 
 function fromDetail(c: CampaignDetail): CampaignInput {
-  const { id: _i, code: _c, status: _s, createdAt: _ca, createdBy: _cb, sentRate: _sr, openRate: _or, conversionRate: _cr, uplift: _u, rejectReason: _rr, history: _h, groupName: _gn, segmentName: _sn, expectedCost: _ec, excludeCampaigns: _ex, goalCategory: _gc, ...rest } = c
-  void [_i, _c, _s, _ca, _cb, _sr, _or, _cr, _u, _rr, _h, _gn, _sn, _ec, _ex, _gc]
+  const { id: _i, code: _c, status: _s, createdAt: _ca, createdBy: _cb, sentRate: _sr, openRate: _or, conversionRate: _cr, uplift: _u, rejectReason: _rr, history: _h, groupName: _gn, segmentName: _sn, expectedCost: _ec, excludeCampaigns: _ex, goalCategory: _gc, chain: _ch, parentCampaign: _pc, rootCampaign: _rc, deletable: _d, ...rest } = c
+  void [_i, _c, _s, _ca, _cb, _sr, _or, _cr, _u, _rr, _h, _gn, _sn, _ec, _ex, _gc, _ch, _pc, _rc, _d]
   return { ...rest, schedule: loadSchedule(rest.schedule) }
 }
 
@@ -114,14 +144,40 @@ function Stepper({ step, done, onGo }: { step: Step; done: Set<Step>; onGo: (s: 
   )
 }
 
+/** Đổi URL trong cùng route (vd. "Lưu và tạo kế thừa tiếp" từ /campaigns/new sang /campaigns/new?parent=…) → dựng lại wizard. */
 export default function CampaignWizardPage() {
+  const loc = useLocation()
+  return <CampaignWizard key={loc.pathname + loc.search} />
+}
+
+const posId = (v: string | null) => {
+  const n = Number(v)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+function CampaignWizard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { id } = useParams()
   const [sp] = useSearchParams()
   const editId = id ? Number(id) : null
   const existing = useCampaign(editId)
-  const [draft, setDraft] = React.useState<CampaignInput>(() => emptyDraft(sp.get('mode') === 'TEST' ? 'TEST' : 'OFFICIAL', t))
+  // Mở từ màn Chi tiết nhóm: tạo mới ?group= (kèm ?inherit=1&parent= khi tạo chiến dịch kế thừa), sửa ?fromGroup=
+  const urlGroup = editId ? null : posId(sp.get('group'))
+  const fromGroup = editId ? posId(sp.get('fromGroup')) : null
+  const urlInherit = urlGroup != null && sp.get('inherit') === '1'
+  const [draft, setDraft] = React.useState<CampaignInput>(() =>
+    emptyDraft(sp.get('mode') === 'TEST' ? 'TEST' : 'OFFICIAL', t, { groupId: urlGroup, inherit: urlInherit, parentId: posId(sp.get('parent')) }),
+  )
+  /** Nguồn khách hàng của chiến dịch mới thuộc nhóm; chiến dịch đã lưu giữ nguyên (BE không tách / gắn chuỗi khi sửa). */
+  const [audienceMode, setAudienceMode] = React.useState<AudienceMode>(urlInherit ? 'INHERIT' : 'SEGMENT')
+  /** Hộp thoại chuỗi: P-01 gửi duyệt cả chuỗi, P-05 rút chuỗi đang chờ duyệt, P-06 chuỗi vừa được duyệt, P-09 ảnh hưởng phía sau */
+  const [chainDialog, setChainDialog] = React.useState<
+    | { kind: 'p01' | 'p05'; run: () => void }
+    | { kind: 'p06' }
+    | { kind: 'p09'; message: string; run: () => void }
+    | null
+  >(null)
   const [step, setStep] = React.useState<Step>('basics')
   const [done, setDone] = React.useState<Set<Step>>(new Set())
   const [error, setError] = React.useState<string | null>(null)
@@ -171,6 +227,38 @@ export default function CampaignWizardPage() {
   const setSchedule = (p: Partial<CampaignSchedule>) => setDraft((d) => ({ ...d, schedule: { ...d.schedule, ...p } }))
   const segment = selectedSegment.data
 
+  // ── Chuỗi kế thừa ──
+  const chain = existing.data?.chain ?? null
+  const inherited = editId ? draft.parentCampaignId != null : audienceMode === 'INHERIT' && draft.groupId != null
+  /** Đổi Nguồn khách hàng (chỉ chiến dịch mới): kế thừa thì theo danh sách cố định, mục tiêu tự động, lịch tương đối. */
+  const switchAudience = (m: AudienceMode) => {
+    setAudienceMode(m)
+    setDraft((d) =>
+      m === 'INHERIT'
+        ? { ...d, type: 'STATIC', eventTemplate: null, segmentId: null, goal: { ...d.goal, mode: 'AUTO_OCS' }, schedule: { ...RELATIVE_DEFAULT, silentHours: d.schedule.silentHours } }
+        : { ...d, parentCampaignId: null, inheritType: null, schedule: { ...defaultSchedule(), silentHours: d.schedule.silentHours } },
+    )
+  }
+  const sources = useChainSources(draft.groupId, editId, inherited)
+  const source = sources.data?.find((s) => s.id === draft.parentCampaignId) ?? null
+  const sourceName = source?.name ?? (existing.data?.parentCampaign?.id === draft.parentCampaignId ? existing.data?.parentCampaign?.name : null)
+  const rootName = source ? (source.role === 'INHERITED' ? source.rootName : source.name) : (existing.data?.rootCampaign?.name ?? null)
+  // Bản xem trước lịch tương đối (bước 4, chặn "Tiếp theo" khi mọi kỳ đều lỗi) — hỏi BE sau khi ngừng gõ
+  const relativeKey = useDebounced(inherited ? JSON.stringify(relativeForSave(draft.schedule)) : '', 350)
+  const relativeSchedule = React.useMemo(() => (relativeKey ? (JSON.parse(relativeKey) as CampaignSchedule) : null), [relativeKey])
+  const chainPreview = useChainPreview(draft.parentCampaignId, relativeSchedule, inherited && relativeSchedule != null)
+  const groupLocked = chain
+    ? t('group.field.lockedChain')
+    : fromGroup
+      ? t('group.field.lockedEditFromGroup')
+      : urlGroup
+        ? t('group.field.lockedFromGroup')
+        : null
+  const backTo = (cid?: number) => {
+    const g = urlGroup ?? fromGroup
+    return g ? `/campaigns/groups/${g}${cid ? `?highlight=${cid}` : ''}` : cid ? `/campaigns/${cid}` : editId ? `/campaigns/${editId}` : '/campaigns'
+  }
+
   // QA DEV-015: khung giờ không gửi mặc định = cấu hình hệ thống (không gán cứng). Chiến dịch mới chưa chỉnh → luôn
   // theo hệ thống (derive, không setState trong effect); chiến dịch đã lưu giữ giá trị của nó; đã lưu mà chưa có
   // khung giờ → tắt, bật lên thì lấy giờ hệ thống. Không tải được cấu hình → hằng dự phòng.
@@ -181,14 +269,14 @@ export default function CampaignWizardPage() {
   const target = draft.mode === 'TEST' ? Math.min(segment?.totalUsers ?? 0, Number(draft.testLimit) || 0) : (segment?.totalUsers ?? 0)
   // Chi phí dự kiến (SRS BR-06.6) do BE tính theo bảng giá đang khoá — chỉ hỏi ở bước Xem lại; lưu thì BE tính lại
   const costInput: CostEstimateInput = {
-    segmentId: draft.segmentId,
+    segmentId: inherited ? null : draft.segmentId,
     mode: draft.mode,
     testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) || null : null,
     type: draft.type,
     actionGroups,
-    schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
-    startAt: draft.schedule.startAt,
-    endAt: draft.schedule.endAt,
+    schedule: inherited ? relativeForSave({ ...draft.schedule, silentHours: silent }) : scheduleForSave({ ...draft.schedule, silentHours: silent }),
+    startAt: inherited ? null : draft.schedule.startAt,
+    endAt: inherited ? null : draft.schedule.endAt,
   }
   const cost = useCostEstimate(costInput, step === 'review')
   const expected = cost.data?.total ?? null
@@ -199,14 +287,27 @@ export default function CampaignWizardPage() {
       if (draft.type === 'EVENT' && !draft.eventTemplate) return 'campaign.wizard.err.eventTemplate'
     }
     if (s === 'audience') {
-      if (!draft.segmentId) return 'campaign.wizard.err.segment'
+      if (inherited) {
+        if (draft.parentCampaignId == null) return 'campaign.wizard.err.chainSource'
+        if (!draft.inheritType) return 'campaign.wizard.err.inheritType'
+      } else if (!draft.segmentId) return 'campaign.wizard.err.segment'
       const n = Number(draft.testLimit)
       if (draft.mode === 'TEST' && !(Number.isInteger(n) && n >= 1 && n <= testMax)) return { key: 'campaign.wizard.err.testLimit', values: { max: fmtNumber(testMax) } }
     }
     if (s === 'actions') return validateActions(actionGroups, availableSenders)
+    if (s === 'schedule' && inherited) {
+      const e = validateRelative(draft.schedule)
+      if (e) return e
+      // Lỗi theo kỳ chỉ tính khi bản xem trước ứng với đúng lịch đang nhập (BE kiểm lại lúc lưu)
+      const err = chainPreview.data?.error
+      if (err && err !== 'INCOMPLETE' && relativeKey === JSON.stringify(relativeForSave(draft.schedule))) {
+        return { key: 'campaign.wizard.err.relativeInvalid', values: { reason: t(`chain.runError.${err}`) } }
+      }
+      return null
+    }
     if (s === 'schedule') return validateSchedule(draft.schedule)
-    // Điều kiện đạt chỉ dùng ở chế độ tự động; BE cũng bỏ qua ở chế độ khác
-    if (s === 'goal' && draft.goal.mode === 'AUTO_OCS' && !(draft.goal.conditions ?? []).every(isComplete)) return 'campaign.wizard.err.goalCondition'
+    // Điều kiện đạt chỉ dùng ở chế độ tự động; BE cũng bỏ qua ở chế độ khác. Kế thừa: mục tiêu lấy theo gốc
+    if (s === 'goal' && !inherited && draft.goal.mode === 'AUTO_OCS' && !(draft.goal.conditions ?? []).every(isComplete)) return 'campaign.wizard.err.goalCondition'
     if (s === 'review' && expected != null && draft.budget.max != null && draft.budget.max > 0 && draft.budget.max < expected) return 'campaign.wizard.err.budget'
     return null
   }
@@ -224,7 +325,11 @@ export default function CampaignWizardPage() {
     go(STEPS[STEPS.indexOf(step) + 1])
   }
 
-  const submit = (submitForApproval: boolean) => {
+  /**
+   * Lưu (nháp / gửi duyệt). `spawn` = "Lưu và tạo chiến dịch kế thừa (tiếp)": lưu nháp rồi mở wizard kế thừa từ chiến dịch
+   * vừa lưu. Chiến dịch thuộc chuỗi: gửi duyệt hỏi P-01 (cả chuỗi), lưu nháp khi chuỗi đang chờ duyệt hỏi P-05.
+   */
+  const submit = (submitForApproval: boolean, opts: { spawn?: boolean } = {}) => {
     const action = submitForApproval
       ? t('notify.action.campaignSubmit')
       : editId
@@ -242,40 +347,64 @@ export default function CampaignWizardPage() {
     const payload: CampaignInput = {
       ...draft,
       actionGroups,
-      schedule: scheduleForSave({ ...draft.schedule, silentHours: silent }),
+      type: inherited ? 'STATIC' : draft.type,
+      segmentId: inherited ? null : draft.segmentId,
+      parentCampaignId: inherited ? draft.parentCampaignId : null,
+      inheritType: inherited ? draft.inheritType : null,
+      schedule: inherited ? relativeForSave({ ...draft.schedule, silentHours: silent }) : scheduleForSave({ ...draft.schedule, silentHours: silent }),
       testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
-      eventTemplate: draft.type === 'EVENT' ? draft.eventTemplate : null,
+      eventTemplate: !inherited && draft.type === 'EVENT' ? draft.eventTemplate : null,
       channels: actionChannels,
-      targetCount: target,
-      startAt: draft.schedule.type === 'NOW' ? new Date().toISOString() : draft.schedule.startAt,
-      endAt: draft.schedule.endAt,
+      targetCount: inherited ? 0 : target,
+      startAt: inherited ? null : draft.schedule.type === 'NOW' ? new Date().toISOString() : draft.schedule.startAt,
+      endAt: inherited ? null : draft.schedule.endAt,
       budget: { ...draft.budget, expected: expected ?? draft.budget.expected },
     }
-    save.mutate(
-      { ...payload, id: editId ?? undefined, submit: submitForApproval },
-      {
-        onSuccess: (c) => {
-          notifyOk(action, c.name)
-          navigate(`/campaigns/${c.id}`, { replace: true })
+    const run = (confirmAffected: boolean) =>
+      save.mutate(
+        { ...payload, id: editId ?? undefined, submit: submitForApproval, confirmAffected },
+        {
+          onSuccess: (c) => {
+            notifyOk(action, c.name)
+            if (opts.spawn && c.groupId != null) {
+              navigate(`/campaigns/new?group=${c.groupId}&inherit=1&parent=${c.id}`, { replace: true })
+            } else {
+              navigate(backTo(c.id), { replace: true })
+            }
+          },
+          onError: (e) => {
+            // 409 tên trùng → về bước Thông tin chung, báo thêm ngay ở trường Tên; bản nháp giữ nguyên
+            if (e instanceof ApiError && e.statusCode === 'CAMPAIGN_NAME_DUPLICATE') {
+              setNameError(e.message)
+              setStep('basics')
+            }
+            // P-09: thay đổi làm chiến dịch phía sau không còn hợp lệ → hỏi "Vẫn lưu" (BE gắn nhãn Cần sửa)
+            if (e instanceof ApiError && e.statusCode === 'CHAIN_AFFECTED') {
+              return setChainDialog({ kind: 'p09', message: e.message, run: () => run(true) })
+            }
+            // P-06: chuỗi vừa được duyệt trong lúc sửa → tải lại để biết, báo thay đổi chưa được lưu
+            if (e instanceof ApiError && e.statusCode === 'CHAIN_LOCKED' && editId) {
+              existing.refetch().then((r) => {
+                const phase = r.data?.chain?.phase
+                if (phase === 'ACTIVE' || phase === 'FINISHED') setChainDialog({ kind: 'p06' })
+              })
+            }
+            // 400 kèm errors (vd đầu số tắt, testLimit): errorReason nối chi tiết từng lỗi sau "Dữ liệu nhập không hợp lệ"
+            notifyFail(action, e)
+          },
         },
-        onError: (e) => {
-          // 409 tên trùng → về bước Thông tin chung, báo thêm ngay ở trường Tên; bản nháp giữ nguyên
-          if (e instanceof ApiError && e.statusCode === 'CAMPAIGN_NAME_DUPLICATE') {
-            setNameError(e.message)
-            setStep('basics')
-          }
-          // 400 kèm errors (vd đầu số tắt, testLimit): errorReason nối chi tiết từng lỗi sau "Dữ liệu nhập không hợp lệ"
-          notifyFail(action, e)
-        },
-      },
-    )
+      )
+    if (submitForApproval && (inherited || chain)) return setChainDialog({ kind: 'p01', run: () => run(false) })
+    if (!submitForApproval && chain?.phase === 'PENDING') return setChainDialog({ kind: 'p05', run: () => run(false) })
+    run(false)
   }
 
   const sch = draft.schedule
   const scheduleSummary = (
     <>
       {t(`campaign.wizard.schedule.${sch.type}`)}
-      {sch.type !== 'NOW' && sch.startAt && ` · ${fmtDateTime(sch.startAt)}${sch.endAt ? ` → ${fmtDateTime(sch.endAt)}` : ''}`}
+      {inherited && ` · ${describeRelative(sch, t)}`}
+      {!inherited && sch.type !== 'NOW' && sch.startAt && ` · ${fmtDateTime(sch.startAt)}${sch.endAt ? ` → ${fmtDateTime(sch.endAt)}` : ''}`}
       {silent.enabled && ` · ${t('campaign.wizard.silent')} ${silent.from}–${silent.to}`}
       {sch.type === 'RECURRING' &&
         (sch.frames ?? []).map((f, i) => (
@@ -285,6 +414,9 @@ export default function CampaignWizardPage() {
         ))}
     </>
   )
+
+  const newTitle = inherited ? t('chain.wizard.newInheritTitle') : t('campaign.wizard.newTitle')
+  const canSpawn = can('CAMPAIGN_CREATE') && canSpawnInherited({ ...draft, parentCampaignId: inherited ? draft.parentCampaignId : null })
 
   if (editId && existing.isLoading) return <Skeleton className="h-96 w-full rounded-xl" />
   // SRS BR-08.9: Thành viên mở thẳng URL sửa chiến dịch của người khác → báo luôn, không để điền xong mới bị 403
@@ -301,9 +433,9 @@ export default function CampaignWizardPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: t('nav.campaigns'), to: '/campaigns' }, { label: editId ? t('campaign.wizard.editTitle') : t('campaign.wizard.newTitle') }]}
-        icon={draft.mode === 'TEST' ? <FlaskConical /> : <Rocket />}
-        title={editId ? draft.name || t('campaign.wizard.editTitle') : t('campaign.wizard.newTitle')}
+        crumbs={[{ label: t('nav.campaigns'), to: '/campaigns' }, { label: editId ? t('campaign.wizard.editTitle') : newTitle }]}
+        icon={inherited ? <GitBranch /> : draft.mode === 'TEST' ? <FlaskConical /> : <Rocket />}
+        title={editId ? draft.name || t('campaign.wizard.editTitle') : newTitle}
         description={
           <span className="flex items-center gap-2">
             <Badge variant={draft.mode === 'TEST' ? 'info' : 'brand'}>{t(`campaign.mode.${draft.mode}`)}</Badge>
@@ -312,7 +444,7 @@ export default function CampaignWizardPage() {
         }
         actions={
           <Button variant="ghost" asChild>
-            <Link to={editId ? `/campaigns/${editId}` : '/campaigns'}>{t('common.cancel')}</Link>
+            <Link to={backTo()}>{t('common.cancel')}</Link>
           </Button>
         }
       />
@@ -337,6 +469,8 @@ export default function CampaignWizardPage() {
                   draft={draft}
                   set={set}
                   nameError={nameError}
+                  inherited={inherited}
+                  groupLocked={groupLocked}
                   onNameChange={(v) => {
                     set('name', v)
                     setNameError(null)
@@ -345,16 +479,35 @@ export default function CampaignWizardPage() {
               )}
 
               {step === 'audience' && (
-                <div className="grid gap-5">
-                  <SegmentPicker value={draft.segmentId} onChange={(id) => set('segmentId', id)} />
-                  <p className="text-sm text-muted-foreground">
-                    {t('campaign.wizard.noSegment')}{' '}
-                    {can('SEGMENT_VIEW') && can('SEGMENT_MANAGE') && (
-                      <Link to="/segments?create=1" className="font-medium text-link hover:underline">
-                        {t('segment.create')}
-                      </Link>
-                    )}
-                  </p>
+                <div className="@container grid gap-5">
+                  {!editId && draft.groupId != null && <AudienceModeCards value={audienceMode} onChange={switchAudience} inheritAllowed={urlGroup != null} />}
+                  {inherited ? (
+                    <InheritAudience
+                      groupId={draft.groupId}
+                      campaignId={editId}
+                      name={draft.name}
+                      parentId={draft.parentCampaignId}
+                      inheritType={draft.inheritType}
+                      sourceLocked={chain?.phase === 'PENDING'}
+                      initialSource={existing.data?.parentCampaign}
+                      onSource={(s) =>
+                        setDraft((d) => ({ ...d, parentCampaignId: s.id, inheritType: d.inheritType === 'FAILED_DELIVERY' && !s.hasWhatsapp ? null : d.inheritType }))
+                      }
+                      onInheritType={(v) => set('inheritType', v)}
+                    />
+                  ) : (
+                    <>
+                      <SegmentPicker value={draft.segmentId} onChange={(id) => set('segmentId', id)} />
+                      <p className="text-sm text-muted-foreground">
+                        {t('campaign.wizard.noSegment')}{' '}
+                        {can('SEGMENT_VIEW') && can('SEGMENT_MANAGE') && (
+                          <Link to="/segments?create=1" className="font-medium text-link hover:underline">
+                            {t('segment.create')}
+                          </Link>
+                        )}
+                      </p>
+                    </>
+                  )}
                   {draft.mode === 'TEST' && (
                     <Field label={t('campaign.wizard.testLimit')} required hint={t('campaign.wizard.testLimitHint', { max: fmtNumber(testMax) })} className="max-w-sm">
                       <Input type="number" min={1} max={testMax} step={1} value={draft.testLimit ?? ''} onChange={(e) => set('testLimit', e.target.value === '' ? null : Number(e.target.value))} />
@@ -377,7 +530,11 @@ export default function CampaignWizardPage() {
 
               {step === 'schedule' && (
                 <div className="grid gap-6">
-                  <ScheduleStep schedule={draft.schedule} onChange={setSchedule} />
+                  {inherited ? (
+                    <RelativeScheduleStep parentId={draft.parentCampaignId} schedule={draft.schedule} onChange={setSchedule} preview={chainPreview.data} loading={chainPreview.isLoading} />
+                  ) : (
+                    <ScheduleStep schedule={draft.schedule} onChange={setSchedule} />
+                  )}
                   <div className="flex flex-wrap items-center gap-4 rounded-xl border p-4">
                     <Switch
                       checked={silent.enabled}
@@ -401,7 +558,31 @@ export default function CampaignWizardPage() {
                 </div>
               )}
 
-              {step === 'goal' && (
+              {step === 'goal' && inherited && (
+                <div className="grid gap-6">
+                  <div className="flex items-start gap-3 rounded-xl border bg-muted/40 p-4">
+                    <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <div className="grid gap-1 text-sm">
+                      <span className="font-medium">{t('chain.goal.inherited')}</span>
+                      <span className="text-muted-foreground">{t('chain.goal.inheritedDesc', { root: rootName ?? '…' })}</span>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Field label={t('campaign.wizard.attribution')} hint={t('campaign.wizard.attributionHint')}>
+                      <Input type="number" min={1} step="any" value={draft.goal.attributionWindowDays} onChange={(e) => set('goal', { ...draft.goal, attributionWindowDays: Math.max(1, Number(e.target.value) || 1) })} />
+                    </Field>
+                    <Field label={t('campaign.wizard.maxNoResponse')} hint={t('campaign.wizard.maxNoResponseHint')}>
+                      <Input type="number" min={0} step="any" value={draft.goal.maxNoResponse ?? ''} onChange={(e) => set('goal', { ...draft.goal, maxNoResponse: e.target.value ? Number(e.target.value) : null })} />
+                    </Field>
+                    <label className="flex items-center gap-3 text-sm md:col-span-2">
+                      <Switch checked={draft.goal.stopOnGoal} onCheckedChange={(v) => set('goal', { ...draft.goal, stopOnGoal: v })} />
+                      {t('campaign.wizard.stopOnGoal')}
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {step === 'goal' && !inherited && (
                 <div className="grid gap-6">
                   <Field label={t('campaign.goalCategory.label')} hint={t('campaign.goalCategory.hint')} className="max-w-md">
                     <Select
@@ -447,8 +628,17 @@ export default function CampaignWizardPage() {
                   <div className="grid gap-4 md:grid-cols-3">
                     <div className="rounded-xl border bg-muted/40 p-4">
                       <div className="text-xs text-muted-foreground">{t('metric.target')}</div>
-                      <div className="mt-1 text-xl font-semibold tabular">{fmtNumber(target)}</div>
-                      <div className="mt-0.5 truncate text-xs text-muted-foreground">{segment?.name}</div>
+                      {inherited ? (
+                        <>
+                          <div className="mt-1 text-xl font-semibold">{t('chain.lockedAtRun')}</div>
+                          <div className="mt-0.5 truncate text-xs text-muted-foreground">{sourceName ? t('chain.wizard.inheritFrom', { name: sourceName }) : '—'}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="mt-1 text-xl font-semibold tabular">{fmtNumber(target)}</div>
+                          <div className="mt-0.5 truncate text-xs text-muted-foreground">{segment?.name}</div>
+                        </>
+                      )}
                     </div>
                     <div className="rounded-xl border bg-muted/40 p-4">
                       <div className="text-xs text-muted-foreground">{t('campaign.wizard.expectedCost')}</div>
@@ -476,8 +666,19 @@ export default function CampaignWizardPage() {
                       [
                         [t('campaign.wizard.name'), draft.name],
                         [t('campaign.wizard.steps.basics'), `${t(`campaign.mode.${draft.mode}`)} · ${t(`campaign.type.${draft.type}`)}`],
+                        ...(inherited
+                          ? [
+                              [
+                                t('chain.col.source'),
+                                <span key="src" className="inline-flex flex-wrap items-center gap-2">
+                                  {sourceName ?? '—'}
+                                  <InheritTag type={draft.inheritType} />
+                                </span>,
+                              ],
+                            ]
+                          : []),
                         [t('campaign.wizard.steps.schedule'), scheduleSummary],
-                        [t('campaign.wizard.steps.goal'), t(`campaign.wizard.goal.${draft.goal.mode}`)],
+                        [t('campaign.wizard.steps.goal'), inherited ? t('chain.goal.inherited') : t(`campaign.wizard.goal.${draft.goal.mode}`)],
                         [t('campaign.goalCategory.label'), goalCategoryName ?? t('campaign.goalCategory.none')],
                         [t('campaign.exclude.title'), excluded.length ? excluded.map(campaignRefLabel).join(', ') : t('campaign.exclude.empty')],
                       ] as [string, React.ReactNode][]
@@ -523,11 +724,17 @@ export default function CampaignWizardPage() {
                 {t('common.back')}
               </Button>
               <div className="ml-auto flex gap-2">
-                <Button variant="outline" onClick={() => submit(false)} loading={save.isPending && !save.variables?.submit}>
+                <Button variant="outline" onClick={() => submit(false)} loading={save.isPending && !save.variables?.submit} disabled={save.isPending}>
                   {t('campaign.wizard.saveDraft')}
                 </Button>
+                {step === 'review' && canSpawn && (
+                  <Button variant="outline" onClick={() => submit(false, { spawn: true })} disabled={save.isPending}>
+                    <GitBranch />
+                    {inherited ? t('chain.wizard.saveAndInheritNext') : t('chain.wizard.saveAndInherit')}
+                  </Button>
+                )}
                 {step === 'review' ? (
-                  <Button onClick={() => submit(true)} loading={save.isPending && !!save.variables?.submit}>
+                  <Button onClick={() => submit(true)} loading={save.isPending && !!save.variables?.submit} disabled={save.isPending}>
                     <Send />
                     {t('campaign.wizard.submit')}
                   </Button>
@@ -542,6 +749,45 @@ export default function CampaignWizardPage() {
           </Card>
         </div>
       </div>
+
+      {chainDialog && (chainDialog.kind === 'p01' || chainDialog.kind === 'p05') && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setChainDialog(null)}
+          title={t(`chain.${chainDialog.kind}.title`)}
+          description={t(`chain.${chainDialog.kind}.desc`)}
+          confirmLabel={t(`chain.${chainDialog.kind}.confirm`)}
+          onConfirm={() => {
+            chainDialog.run()
+            setChainDialog(null)
+          }}
+        />
+      )}
+      {chainDialog?.kind === 'p09' && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setChainDialog(null)}
+          title={t('chain.p09.title')}
+          description={chainDialog.message}
+          cancelLabel={t('chain.p09.cancel')}
+          confirmLabel={t('chain.p09.confirm')}
+          onConfirm={() => {
+            chainDialog.run()
+            setChainDialog(null)
+          }}
+        />
+      )}
+      <NoticeDialog
+        open={chainDialog?.kind === 'p06'}
+        onOpenChange={(o) => {
+          if (!o) {
+            setChainDialog(null)
+            navigate(backTo(editId ?? undefined), { replace: true })
+          }
+        }}
+        title={t('chain.p06.title')}
+        description={t('chain.p06.desc')}
+      />
     </>
   )
 }

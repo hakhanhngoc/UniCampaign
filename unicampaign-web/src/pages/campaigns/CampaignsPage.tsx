@@ -1,47 +1,53 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronDown, FlaskConical, FolderKanban, Megaphone, Plus, Rocket } from 'lucide-react'
-import type { CampaignStatus, CampaignSummary } from '@/api/types'
-import { useCampaignGroups, useCampaigns } from '@/features/campaign/api'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronDown, FlaskConical, FolderKanban, Megaphone, Plus, Rocket, UserRound } from 'lucide-react'
+import type { CampaignSummary } from '@/api/types'
+import { useCampaignGroup, useCampaigns } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { CampaignStatusBadge, CampaignTile, ChannelChips } from '@/components/common/status'
 import { EmptyState } from '@/components/common/EmptyState'
+import { SortHeader, type SortDir } from '@/components/common/SortHeader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Select } from '@/components/ui/select'
-import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtTime } from '@/lib/format'
+import { notifyFail } from '@/lib/notify'
 import { CampaignMenu } from './campaignActions'
-import { NewGroupButton } from './wizard/NewGroupButton'
+import { parseStatuses } from '@/features/campaign/chain'
+import { GroupFilter, StatusMultiFilter, UNGROUPED } from './filters'
+import { CreateGroupButton, GroupsTab } from './groups/GroupsTab'
 
-const STATUSES: CampaignStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED']
-
-export function CreateCampaignButton() {
+/**
+ * "Tạo chiến dịch mới ⌄" (Chính thức / Thử nghiệm). `groupId`: tạo từ Chi tiết nhóm — wizard điền sẵn và khoá trường
+ * Nhóm (đặc tả mục 3.8).
+ */
+export function CreateCampaignButton({ groupId, variant }: { groupId?: number; variant?: 'default' | 'outline' } = {}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const g = groupId != null ? `&group=${groupId}` : ''
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button>
+        <Button variant={variant}>
           <Plus />
           {t('campaign.create')}
           <ChevronDown className="opacity-80" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuItem onSelect={() => navigate('/campaigns/new?mode=OFFICIAL')} className="items-start py-2.5">
+        <DropdownMenuItem onSelect={() => navigate(`/campaigns/new?mode=OFFICIAL${g}`)} className="items-start py-2.5">
           <Rocket className="mt-0.5 text-brand-600!" />
           <span>
             <span className="block font-medium">{t('campaign.mode.OFFICIAL')}</span>
             <span className="block text-xs text-muted-foreground">{t('campaign.mode.OFFICIAL_desc')}</span>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate('/campaigns/new?mode=TEST')} className="items-start py-2.5">
+        <DropdownMenuItem onSelect={() => navigate(`/campaigns/new?mode=TEST${g}`)} className="items-start py-2.5">
           <FlaskConical className="mt-0.5 text-info!" />
           <span>
             <span className="block font-medium">{t('campaign.mode.TEST')}</span>
@@ -58,33 +64,62 @@ export default function CampaignsPage() {
   const navigate = useNavigate()
   const can = useCan()
   const [sp, setSp] = useSearchParams()
-  const [page, setPage] = React.useState(0)
-  const [size, setSize] = React.useState(10)
+  // Trang, bộ lọc, sắp xếp, số dòng giữ trên URL: vào chi tiết rồi quay lại không mất (đặc tả mục 3.9)
+  const page = Number(sp.get('page') ?? 0) || 0
+  const size = Number(sp.get('size') ?? 10) || 10
   const query = sp.get('q') ?? ''
-  const status = sp.get('status') ?? ''
-  const groupId = sp.get('group') ?? ''
+  const statuses = parseStatuses(sp.get('status'))
+  const groupParam = sp.get('group') ?? ''
+  const sort = sp.get('sort') ?? 'createdAt'
+  const dir: SortDir = sp.get('dir') === 'asc' ? 'asc' : 'desc'
   const tab = sp.get('tab') ?? 'campaigns'
 
-  const setParam = (k: string, v: string) => {
+  /** Đổi điều kiện → về trang 1; đổi trang thì giữ. */
+  const setParams = (p: Record<string, string | number | null>, resetPage = true) => {
     const next = new URLSearchParams(sp)
-    if (v) next.set(k, v)
-    else next.delete(k)
+    for (const [k, v] of Object.entries(p)) {
+      if (v === null || v === '') next.delete(k)
+      else next.set(k, String(v))
+    }
+    if (resetPage) next.delete('page')
     setSp(next, { replace: true })
-    setPage(0)
   }
+  const setParam = (k: string, v: string) => setParams({ [k]: v })
 
-  const list = useCampaigns({ page, size, query, status, groupId: groupId ? Number(groupId) : '' })
-  const groups = useCampaignGroups()
+  const groupId = groupParam && groupParam !== UNGROUPED ? Number(groupParam) : null
+  const list = useCampaigns({
+    page,
+    size,
+    query,
+    status: statuses.join(','),
+    groupId: groupId ?? '',
+    ungrouped: groupParam === UNGROUPED || undefined,
+    sort: sort === 'createdAt' ? undefined : sort,
+    dir: dir === 'desc' ? undefined : dir,
+  })
+  // Nhóm đang lọc bị xoá ở nơi khác: bỏ lọc nhóm, về "Tất cả nhóm" và báo MSG-08
+  const filterGroup = useCampaignGroup(groupId)
+  const groupGone = filterGroup.error != null && (filterGroup.error as { status?: number }).status === 404
+  React.useEffect(() => {
+    if (!groupGone) return
+    notifyFail(t('group.filter.placeholder'), t('group.gone'))
+    setParams({ group: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupGone])
+  const onSort = (f: string, d: SortDir) => setParams({ sort: f === 'createdAt' ? null : f, dir: d === 'desc' ? null : d })
+  const filtered = !!(query || statuses.length || groupParam)
 
   // Không cuộn ngang ở mọi mức zoom: bảng table-fixed, cột tên lấy phần còn lại (cắt "…"), cột khác rộng cố định (STT 56px của DataTable).
   // Khung bảng (@container) hẹp dần thì ẩn lần lượt Ngày tạo → Người tạo → Kênh → Tệp KH → Hiệu quả → Từ/Đến ngày →
   // Trạng thái (khi đó trạng thái hiện dưới tên). Ngưỡng = tổng độ rộng các cột cố định còn hiện + 222px tối thiểu cho cột tên.
-  // Đủ mọi cột cần 1358px, vừa khung bảng lớn nhất 1374px (main max-w-[1440px]) — vì vậy Ngày tạo xếp ngày / giờ hai dòng.
+  // Khung bảng lớn nhất 1374px (main max-w-[1440px]): từ khi có cột Nhóm chiến dịch (đặc tả nhóm mục 3.2), Người tạo cần
+  // 1498px nên ở màn rộng nhất nó hiện ở dòng phụ dưới tên; Nhóm cũng hiện ở dòng phụ khi cột Nhóm bị ẩn.
   const SHOW = {
-    createdAt: 'hidden @min-[1358px]:table-cell',
-    createdBy: 'hidden @min-[1246px]:table-cell',
-    channels: 'hidden @min-[1118px]:table-cell',
-    segment: 'hidden @min-[998px]:table-cell',
+    createdBy: 'hidden @min-[1498px]:table-cell',
+    createdAt: 'hidden @min-[1370px]:table-cell',
+    channels: 'hidden @min-[1258px]:table-cell',
+    segment: 'hidden @min-[1138px]:table-cell',
+    group: 'hidden @min-[978px]:table-cell',
     perf: 'hidden @min-[838px]:table-cell',
     dates: 'hidden @min-[710px]:table-cell',
     status: 'hidden @min-[486px]:table-cell',
@@ -104,11 +139,15 @@ export default function CampaignsPage() {
               <span className="shrink-0 font-mono">{c.code}</span>
               <CampaignStatusBadge status={c.status} className="shrink-0 @min-[486px]:hidden" />
               {c.groupName && (
-                <span className="inline-flex min-w-0 items-center gap-1" title={c.groupName}>
+                <span className="inline-flex min-w-0 items-center gap-1 @min-[978px]:hidden" title={c.groupName}>
                   <FolderKanban className="size-3 shrink-0" />
                   <span className="truncate">{c.groupName}</span>
                 </span>
               )}
+              <span className="hidden min-w-0 items-center gap-1 @min-[1370px]:inline-flex @min-[1498px]:hidden" title={c.createdBy}>
+                <UserRound className="size-3 shrink-0" />
+                <span className="truncate">{c.createdBy}</span>
+              </span>
               {c.mode === 'TEST' && c.type === 'EVENT' && (
                 <Badge variant="info" className="shrink-0">
                   {t('campaign.mode.TEST')}
@@ -120,6 +159,26 @@ export default function CampaignsPage() {
       ),
     },
     {
+      key: 'group',
+      header: t('campaign.col.group'),
+      width: '140px',
+      headerClassName: SHOW.group,
+      className: SHOW.group,
+      cell: (c) =>
+        c.groupId && c.groupName ? (
+          <Link
+            to={`/campaigns/groups/${c.groupId}`}
+            onClick={(e) => e.stopPropagation()}
+            title={c.groupName}
+            className="line-clamp-2 text-[13px] font-medium text-link hover:underline"
+          >
+            {c.groupName}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
       key: 'segment',
       header: t('campaign.col.segment'),
       width: '160px',
@@ -128,9 +187,9 @@ export default function CampaignsPage() {
       cell: (c) => (
         <div className="min-w-0">
           <div className="truncate text-[13px]" title={c.segmentName ?? undefined}>
-            {c.segmentName ?? '—'}
+            {c.chain?.role === 'INHERITED' ? t('chain.lockedAtRun') : (c.segmentName ?? '—')}
           </div>
-          <div className="truncate text-xs text-muted-foreground tabular">{t('campaign.customers', { n: fmtNumber(c.targetCount) })}</div>
+          {c.chain?.role !== 'INHERITED' && <div className="truncate text-xs text-muted-foreground tabular">{t('campaign.customers', { n: fmtNumber(c.targetCount) })}</div>}
         </div>
       ),
     },
@@ -153,7 +212,7 @@ export default function CampaignsPage() {
     },
     {
       key: 'from',
-      header: t('campaign.col.from'),
+      header: <SortHeader label={t('campaign.col.from')} field="startAt" sort={sort} dir={dir} onSort={onSort} />,
       width: '112px',
       headerClassName: SHOW.dates,
       className: SHOW.dates,
@@ -161,7 +220,7 @@ export default function CampaignsPage() {
     },
     {
       key: 'to',
-      header: t('campaign.col.to'),
+      header: <SortHeader label={t('campaign.col.to')} field="endAt" sort={sort} dir={dir} onSort={onSort} />,
       width: '112px',
       headerClassName: SHOW.dates,
       className: SHOW.dates,
@@ -182,7 +241,7 @@ export default function CampaignsPage() {
     {
       // SRS 3.2.7.1.5 (QA DEV-020); ẩn khi khung bảng hẹp để không cuộn ngang
       key: 'createdAt',
-      header: t('campaign.col.createdAt'),
+      header: <SortHeader label={t('campaign.col.createdAt')} field="createdAt" sort={sort} dir={dir} onSort={onSort} />,
       width: '112px',
       headerClassName: SHOW.createdAt,
       className: SHOW.createdAt,
@@ -219,9 +278,16 @@ export default function CampaignsPage() {
         icon={<Megaphone />}
         title={t('nav.campaigns')}
         description={t('campaign.listDesc')}
-        actions={can('CAMPAIGN_CREATE') && <CreateCampaignButton />}
+        actions={
+          can('CAMPAIGN_CREATE') && (
+            <div className="flex flex-wrap gap-2">
+              {tab === 'groups' && <CreateGroupButton />}
+              <CreateCampaignButton />
+            </div>
+          )
+        }
       />
-      <Tabs value={tab} onValueChange={(v) => setParam('tab', v === 'campaigns' ? '' : v)}>
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === 'campaigns' ? null : v }, false)}>
         <TabsList className="mb-4">
           <TabsTrigger value="campaigns">
             <Megaphone />
@@ -239,22 +305,10 @@ export default function CampaignsPage() {
             fixed
             toolbar={
               <>
-                <SearchInput value={query} onChange={(v) => setParam('q', v)} placeholder={t('campaign.searchPh')} />
+                <SearchInput value={query} onChange={(v) => setParam('q', v)} placeholder={t('campaign.searchCodePh')} />
                 <div className="ml-auto flex flex-wrap gap-2">
-                  <Select
-                    className="w-48"
-                    value={groupId}
-                    onValueChange={(v) => setParam('group', v)}
-                    allLabel={t('campaign.allGroups')}
-                    options={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}
-                  />
-                  <Select
-                    className="w-44"
-                    value={status}
-                    onValueChange={(v) => setParam('status', v)}
-                    allLabel={t('common.allStatus')}
-                    options={STATUSES.map((s) => ({ value: s, label: t(`campaignStatus.${s}`) }))}
-                  />
+                  <GroupFilter className="w-56" value={groupParam} label={filterGroup.data?.name} onChange={(v) => setParam('group', v)} />
+                  <StatusMultiFilter className="w-48" value={statuses} onChange={(v) => setParam('status', v.join(','))} />
                 </div>
               </>
             }
@@ -263,82 +317,22 @@ export default function CampaignsPage() {
             rowKey={(c) => c.id}
             loading={list.isLoading}
             meta={list.data?.meta}
-            onPageChange={setPage}
-            onPageSizeChange={(s) => {
-              setSize(s)
-              setPage(0)
-            }}
+            onPageChange={(p) => setParams({ page: p || null }, false)}
+            onPageSizeChange={(s) => setParams({ size: s === 10 ? null : s })}
             onRowClick={(c) => navigate(`/campaigns/${c.id}`)}
             empty={
               <EmptyState
                 icon={<Megaphone />}
-                title={query || status || groupId ? t('common.noResult') : t('campaign.emptyTitle')}
-                description={query || status || groupId ? t('common.noResultDesc') : t('campaign.emptyDesc')}
-                action={!query && !status && !groupId && can('CAMPAIGN_CREATE') ? <CreateCampaignButton /> : undefined}
+                title={filtered ? t('campaign.noMatch') : t('campaign.emptyTitle')}
+                description={filtered ? t('common.noResultDesc') : t('campaign.emptyDesc')}
+                action={!filtered && can('CAMPAIGN_CREATE') ? <CreateCampaignButton /> : undefined}
               />
             }
           />
         </TabsContent>
 
         <TabsContent value="groups">
-          {/* Tạo nhóm ngay tại tab (quyền CAMPAIGN_CREATE như BE): hàng công cụ phía trên lưới, màn trống cũng có nút */}
-          {!!groups.data?.length && (
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-              <p className="text-sm text-muted-foreground">{t('campaign.groupCount', { n: fmtNumber(groups.data.length) })}</p>
-              {can('CAMPAIGN_CREATE') && <NewGroupButton label={t('campaign.createGroup')} className="ml-auto" />}
-            </div>
-          )}
-          {groups.isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-36 rounded-xl" />
-              ))}
-            </div>
-          ) : !groups.data?.length ? (
-            <EmptyState
-              icon={<FolderKanban />}
-              title={t('campaign.groupEmptyTitle')}
-              description={t('campaign.groupEmptyDesc')}
-              action={can('CAMPAIGN_CREATE') ? <NewGroupButton label={t('campaign.createGroup')} /> : undefined}
-              className="rounded-xl border bg-card"
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {groups.data.map((g) => (
-                <button
-                  key={g.id}
-                  onClick={() => {
-                    const next = new URLSearchParams()
-                    next.set('group', String(g.id))
-                    setSp(next)
-                  }}
-                  className="group cursor-pointer rounded-xl border bg-card p-5 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-300"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-accent text-brand-600">
-                      <FolderKanban className="size-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold">{g.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {t('common.createdAt')} {fmtDate(g.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
-                    <div>
-                      <div className="text-xl font-semibold tabular">{g.campaignCount}</div>
-                      <div className="text-xs text-muted-foreground">{t('campaign.groupTotal')}</div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-semibold tabular text-success">{g.runningCount}</div>
-                      <div className="text-xs text-muted-foreground">{t('campaignStatus.RUNNING')}</div>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
+          <GroupsTab />
         </TabsContent>
       </Tabs>
     </>
