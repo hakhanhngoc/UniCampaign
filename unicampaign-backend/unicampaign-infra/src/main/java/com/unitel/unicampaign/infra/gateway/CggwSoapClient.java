@@ -1,9 +1,13 @@
 package com.unitel.unicampaign.infra.gateway;
 
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.charging.ChargingGateway;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -49,6 +53,14 @@ public class CggwSoapClient implements ChargingGateway {
     private static final Pattern FAULT_11 = Pattern.compile("<(?:\\w+:)?faultstring[^>]*>(.*?)</(?:\\w+:)?faultstring>", Pattern.DOTALL);
     private static final Pattern FAULT_12 = Pattern.compile(
             "<(?:\\w+:)?Reason\\b[^>]*>.*?<(?:\\w+:)?Text\\b[^>]*>(.*?)</(?:\\w+:)?Text>", Pattern.DOTALL);
+
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
 
     @Override
     public Result authenticate(Target t, String cmd) {
@@ -114,6 +126,7 @@ public class CggwSoapClient implements ChargingGateway {
      */
     private Result call(Target t, String action, String envelope, boolean charging) {
         long start = System.nanoTime();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.CGGW, charging ? action : "ProcessAuthen");
         try (HttpClient client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(t.connectTimeout())
@@ -125,11 +138,9 @@ public class CggwSoapClient implements ChargingGateway {
                     .header("SOAPAction", charging ? action : "\"" + action + "\"")
                     .POST(HttpRequest.BodyPublishers.ofString(envelope, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String text;
-            try (InputStream in = res.body()) {
-                text = new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
-            }
+            call.request(req, envelope);
+            HttpResponse<InputStream> res = call.send(client, req, HttpResponse.BodyHandlers.ofInputStream());
+            String text = call.readText(res, MAX_RESPONSE_BYTES);
             return interpret(res.statusCode(), text, elapsed(start), charging);
         } catch (HttpConnectTimeoutException e) {
             return fail(ConnectionTestCode.TIMEOUT, "Quá " + t.connectTimeout().toSeconds() + " giây không kết nối được", start);
@@ -146,7 +157,10 @@ public class CggwSoapClient implements ChargingGateway {
             Thread.currentThread().interrupt();
             return fail(ConnectionTestCode.ERROR, "Bị ngắt", start);
         } catch (IllegalArgumentException e) {
+            call.failed(e);
             return fail(ConnectionTestCode.ERROR, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        } finally {
+            call.finish();
         }
     }
 

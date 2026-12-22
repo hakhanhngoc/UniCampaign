@@ -4,6 +4,9 @@ import com.unitel.unicampaign.domain.mail.MailSecurity;
 import com.unitel.unicampaign.domain.mail.MailTransport;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import org.junit.jupiter.api.AfterEach;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -128,6 +131,11 @@ class SmtpMailTransportTest {
     }
 
     final SmtpMailTransport transport = new SmtpMailTransport();
+    final RecordingSink sink = new RecordingSink();
+
+    {
+        transport.setExternalCallSink(sink);
+    }
     FakeSmtp smtp;
 
     @AfterEach
@@ -175,6 +183,15 @@ class SmtpMailTransportTest {
         }
         String decoded = jakarta.mail.internet.MimeUtility.decodeText(jakarta.mail.internet.MimeUtility.unfold(subject.toString()));
         assertThat(decoded).isEqualTo("[UniCampaign] CP00024 – Test 3: 12 tin gửi lỗi");
+
+        // nhật ký gọi ngoài: thư MIME đúng như gửi + toàn bộ hội thoại SMTP (kể cả AUTH) làm response
+        ExternalCallRecord rec = sink.only();
+        assertThat(rec.system()).isEqualTo(ExternalSystem.SMTP);
+        assertThat(rec.operation()).isEqualTo("send");
+        assertThat(rec.requestBody()).contains("Subject: =?UTF-8?").contains("To: a@unitel.la, b@unitel.la");
+        assertThat(rec.responseBody()).contains("MAIL FROM:<noreply@unitel.com.la>").contains("RCPT TO:<b@unitel.la>")
+                .contains("AUTH PLAIN").contains("250");
+        assertThat(rec.error()).isNull();
     }
 
     @Test

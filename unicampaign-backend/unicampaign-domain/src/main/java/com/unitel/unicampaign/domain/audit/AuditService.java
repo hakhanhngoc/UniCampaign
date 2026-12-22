@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.domain.audit;
 
+import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.Texts;
+import com.unitel.unicampaign.domain.common.UniCampaignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,5 +35,11 @@ public class AuditService {
                 f.from() == null ? NO_LOWER_BOUND : f.from(),
                 f.to() == null ? NO_UPPER_BOUND : f.to(),
                 pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public AuditLog get(Long id) {
+        return repo.findById(id).orElseThrow(() -> new UniCampaignException(ErrorCode.NOT_FOUND,
+                "Không tìm thấy dòng nhật ký #" + id));
     }
 }

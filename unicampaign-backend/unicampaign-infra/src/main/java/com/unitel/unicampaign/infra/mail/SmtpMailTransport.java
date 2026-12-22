@@ -1,13 +1,18 @@
 package com.unitel.unicampaign.infra.mail;
 
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.mail.MailSecurity;
 import com.unitel.unicampaign.domain.mail.MailTransport;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
+import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -15,6 +20,8 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
 import javax.net.ssl.SSLException;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
@@ -33,17 +40,34 @@ public class SmtpMailTransport implements MailTransport {
     /** Giới hạn đi theo chuỗi nguyên nhân (phòng vòng lặp). */
     private static final int MAX_DEPTH = 10;
 
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
+
     @Override
     public Result test(Server server) {
         long t0 = System.nanoTime();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMTP, "testConnection");
+        ByteArrayOutputStream transcript = new ByteArrayOutputStream();
         try {
-            sender(server).testConnection();
+            JavaMailSenderImpl sender = sender(server);
+            call.request("SMTP", url(server), null, null);
+            debugTo(sender, transcript);
+            sender.testConnection();
             return new Result(ConnectionTestCode.OK, "Kết nối " + server.host() + ":" + server.port()
                     + (server.username() == null ? "" : " và đăng nhập") + " thành công", ms(t0));
         } catch (MessagingException e) {
+            call.failed(e);
             return classify(e, t0);
         } catch (RuntimeException e) {
+            call.failed(e);
             return classify(e, t0);
+        } finally {
+            call.responseBody(transcript.toString(StandardCharsets.UTF_8)).finish();
         }
     }
 
@@ -53,8 +77,11 @@ public class SmtpMailTransport implements MailTransport {
         if (message.to() == null || message.to().isEmpty()) {
             return new Result(ConnectionTestCode.ERROR, "Không có người nhận", null);
         }
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMTP, "send");
+        ByteArrayOutputStream transcript = new ByteArrayOutputStream();
         try {
             JavaMailSenderImpl sender = sender(server);
+            debugTo(sender, transcript);
             MimeMessage mime = sender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(mime, false, StandardCharsets.UTF_8.name());
             if (message.fromName() == null) {
@@ -65,13 +92,45 @@ public class SmtpMailTransport implements MailTransport {
             h.setTo(message.to().toArray(String[]::new));
             h.setSubject(message.subject());
             h.setText(message.text(), false);
+            mime.saveChanges();
+            call.request("SMTP", url(server), null, raw(mime));
             sender.send(mime);
             return new Result(ConnectionTestCode.OK, "Đã gửi tới " + String.join(", ", message.to()), ms(t0));
         } catch (MessagingException | UnsupportedEncodingException e) {
+            call.failed(e);
             return classify(e, t0);
         } catch (RuntimeException e) {
+            call.failed(e);
             return classify(e, t0);
+        } finally {
+            call.responseBody(transcript.toString(StandardCharsets.UTF_8)).finish();
         }
+    }
+
+    /**
+     * Bật debug của Jakarta Mail vào {@code out}: đó là toàn bộ hội thoại SMTP nguyên văn (lệnh client gửi + dòng
+     * server trả, kể cả AUTH và DATA) — ghi làm "response" của nhật ký gọi ngoài.
+     */
+    private static void debugTo(JavaMailSenderImpl sender, ByteArrayOutputStream out) {
+        Session session = sender.getSession();
+        session.setDebugOut(new PrintStream(out, true, StandardCharsets.UTF_8));
+        session.setDebug(true);
+    }
+
+    /** Thư MIME đúng như gửi đi (header + thân đã mã hoá). */
+    private static String raw(MimeMessage mime) {
+        try {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            mime.writeTo(b);
+            return b.toString(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String url(Server s) {
+        return (s.security() == MailSecurity.SSL ? "smtps://" : "smtp://") + s.host() + ":" + s.port()
+                + (s.security() == MailSecurity.STARTTLS ? " (STARTTLS)" : "");
     }
 
     static JavaMailSenderImpl sender(Server s) {

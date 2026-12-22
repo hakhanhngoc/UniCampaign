@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.audit;
 
+import com.unitel.unicampaign.domain.audit.external.AuditSettings;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.common.Times;
@@ -32,6 +33,7 @@ import java.util.Locale;
 /**
  * Export Excel nhật ký (adapt từ BOC AuditExcelService). Giới hạn {@link #MAX_ROWS} dòng/lần để tránh OOM;
  * vượt → 400 EXPORT_TOO_LARGE (yêu cầu thu hẹp bộ lọc). Tiêu đề cột dịch theo Accept-Language.
+ * Cột "Chi tiết" (JSON tham số / kết quả) chỉ có khi chạy chế độ DEV ({@link AuditSettings}).
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +61,7 @@ public class AuditExcelService {
 
     private final AuditService auditService;
     private final MessageSource messages;
+    private final AuditSettings settings;
 
     @Transactional(readOnly = true)
     public byte[] export(AuditFilter filter) {
@@ -74,7 +77,8 @@ public class AuditExcelService {
 
         try (SXSSFWorkbook wb = new SXSSFWorkbook(100)) {
             Sheet sheet = wb.createSheet(messages.getMessage("audit.export.sheet", null, "Nhật ký", locale));
-            writeHeader(wb, sheet, locale);
+            boolean detail = settings.isDev();
+            writeHeader(wb, sheet, locale, detail ? HEADERS.length : HEADERS.length - 1);
             int r = 1;
             for (AuditLog a : rows) {
                 Row out = sheet.createRow(r++);
@@ -89,9 +93,10 @@ public class AuditExcelService {
                 out.createCell(c++).setCellValue(nullSafe(a.getErrorCode()));
                 out.createCell(c++).setCellValue(nullSafe(a.getSummary()));
                 out.createCell(c++).setCellValue(nullSafe(a.getClientIp()));
-                String detail = nullSafe(a.getDetailJson());
-                out.createCell(c).setCellValue(detail.length() > EXCEL_CELL_MAX
-                        ? detail.substring(0, EXCEL_CELL_MAX) : detail);
+                if (detail) {
+                    String json = nullSafe(a.getDetailJson());
+                    out.createCell(c).setCellValue(json.length() > EXCEL_CELL_MAX ? json.substring(0, EXCEL_CELL_MAX) : json);
+                }
             }
             try (ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
                 wb.write(bos);
@@ -102,7 +107,7 @@ public class AuditExcelService {
         }
     }
 
-    private void writeHeader(Workbook wb, Sheet sheet, Locale locale) {
+    private void writeHeader(Workbook wb, Sheet sheet, Locale locale, int columns) {
         CellStyle style = wb.createCellStyle();
         Font font = wb.createFont();
         font.setBold(true);
@@ -110,7 +115,7 @@ public class AuditExcelService {
         style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         Row row = sheet.createRow(0);
-        for (int i = 0; i < HEADERS.length; i++) {
+        for (int i = 0; i < columns; i++) {
             Cell c = row.createCell(i);
             c.setCellValue(messages.getMessage(HEADERS[i][0], null, HEADERS[i][1], locale));
             c.setCellStyle(style);

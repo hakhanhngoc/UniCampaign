@@ -40,6 +40,9 @@ spring:
     clean-disabled: true
 
 unicampaign:
+  # Dev mặc định DEV: thấy chi tiết JSON và request / response với hệ thống ngoài (xem application.yml)
+  audit:
+    mode: ${UNICAMPAIGN_AUDIT_MODE:DEV}
   # Read-only pool — truy vấn báo cáo/analytical (copy BOC, đủ A+++ resilience)
   read-only-datasource:
     jdbc-url: ${UNICAMPAIGN_DB_URL:jdbc:postgresql://localhost:5432/unicampaign}

@@ -1,8 +1,12 @@
 package com.unitel.unicampaign.infra.gateway;
 
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -42,32 +46,39 @@ public class SoapSendMtClient implements MtGateway {
     private static final Pattern RESULT = Pattern.compile("<(?:\\w+:)?sendMTResult[^>]*?(?:/>|>(.*?)</(?:\\w+:)?sendMTResult>)", Pattern.DOTALL);
 
     private final Duration timeout;
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
 
     public SoapSendMtClient(@Value("${unicampaign.gateway.send-timeout:PT15S}") Duration timeout) {
         this.timeout = timeout;
     }
 
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
+
     @Override
     public SendResult sendMt(SoapTarget t, String sender, String receiver, String content) {
         long start = System.nanoTime();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMS_SOAP, "sendMT");
         try {
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(timeout)
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
-            byte[] body = envelope(t.username(), t.password(), t.serviceId(), t.sessionId(), t.status(), sender,
-                    receiver, content).getBytes(StandardCharsets.UTF_8);
+            String envelope = envelope(t.username(), t.password(), t.serviceId(), t.sessionId(), t.status(), sender,
+                    receiver, content);
+            byte[] body = envelope.getBytes(StandardCharsets.UTF_8);
             HttpRequest req = HttpRequest.newBuilder(URI.create(t.url()))
                     .timeout(timeout)
                     .header("Content-Type", "text/xml; charset=utf-8")
                     .header("SOAPAction", "\"" + SOAP_ACTION + "\"")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                     .build();
-            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String text;
-            try (InputStream in = res.body()) {
-                text = new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
-            }
+            call.request(req, envelope);
+            HttpResponse<InputStream> res = call.send(client, req, HttpResponse.BodyHandlers.ofInputStream());
+            String text = call.readText(res, MAX_RESPONSE_BYTES);
             SendResult r = interpret(res.statusCode(), text, elapsed(start));
             log.info("[SOAP-MT] {} → {}: {} {}", t, maskIsdn(receiver), r.code(), r.detail());
             return r;
@@ -86,7 +97,10 @@ public class SoapSendMtClient implements MtGateway {
             Thread.currentThread().interrupt();
             return fail(ConnectionTestCode.ERROR, "Bị ngắt", start);
         } catch (IllegalArgumentException e) {
+            call.failed(e);
             return fail(ConnectionTestCode.ERROR, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        } finally {
+            call.finish();
         }
     }
 

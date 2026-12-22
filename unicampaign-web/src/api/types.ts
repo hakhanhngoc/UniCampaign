@@ -231,6 +231,49 @@ export interface AuditLog {
   /** QA DEV-001: kết quả thao tác; errorCode = statusCode client nhận khi FAILED */
   status: AuditStatus
   errorCode: string | null
+  /** V30: số lần gọi hệ thống ngoài trong thao tác này; null ở chế độ PROD */
+  externalCallCount?: number | null
+}
+
+/** V30: chế độ nhật ký (UNICAMPAIGN_AUDIT_MODE) — PROD không trả detailJson / nội dung gọi ngoài */
+export type AuditMode = 'PROD' | 'DEV'
+export type ExternalSystem = 'SMS_SOAP' | 'SMPP' | 'SMS_HTTP' | 'CGGW' | 'UMONEY' | 'ADA_WHATSAPP' | 'BCCS3' | 'SMTP' | 'VSA'
+/** USER = trong request của người dùng (nối với dòng audit); ENGINE = bộ máy chạy nền */
+export type ExternalCallSource = 'USER' | 'ENGINE'
+export interface ExternalCallSummary {
+  id: number
+  system: ExternalSystem
+  operation: string
+  method: string | null
+  url: string | null
+  /** mã HTTP; null khi không phải HTTP hoặc không nhận được phản hồi */
+  responseStatus: number | null
+  /** lỗi mạng / ngoại lệ (null = có phản hồi) */
+  error: string | null
+  durationMs: number | null
+  startedAt: string
+  source: ExternalCallSource
+  requestId: string | null
+  actorId: number | null
+  workspaceId: number | null
+}
+/** Request / response NGUYÊN VĂN (kể cả mật khẩu, token). *Length lớn hơn độ dài chuỗi = đã bị cắt khi lưu. */
+export interface ExternalCall extends ExternalCallSummary {
+  requestHeaders: string | null
+  requestBody: string | null
+  requestLength: number | null
+  responseHeaders: string | null
+  responseBody: string | null
+  responseLength: number | null
+}
+export interface ExternalCallQuery extends PageQuery {
+  system?: string
+  source?: string
+  /** 'true' | 'false' */
+  failed?: string
+  q?: string
+  from?: string
+  to?: string
 }
 
 // ───────────── Đợt 2 (BE đã có từ 2026-11-28) ─────────────

@@ -7,6 +7,9 @@ import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditResult;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditStatus;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.Result;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.Target;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +30,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UMoneyRestClientTest {
 
     private final UMoneyRestClient client = new UMoneyRestClient();
+    private final RecordingSink sink = new RecordingSink();
+
+    {
+        client.setExternalCallSink(sink);
+    }
 
     private static Target target(String baseUrl) {
         return new Target(baseUrl, "/ewallet/token", "uc-client", "s3c:r&t", "uc_partner", "p@ss w=1&x",
@@ -242,6 +250,21 @@ class UMoneyRestClientTest {
             assertThat(c.body()).isEqualTo("{\"phoneNumber\":\"8562092483696\",\"merchantService\":\"PROMOTION_MYUNITEL\","
                     + "\"amount\":10000,\"merchantTransId\":\"3f6c1a52-8b1e-4c7a-9d0e-2a4b6c8d0e1f\","
                     + "\"merchantTransDate\":\"20261222103000\",\"content\":\"Thử cộng tiền\"}");
+
+            // nhật ký: 2 lần gọi (token, creditAccount), nguyên văn — kể cả client secret, mật khẩu, Bearer token
+            assertThat(sink.records).extracting(ExternalCallRecord::operation).containsExactly("token", "creditAccount");
+            ExternalCallRecord token = sink.records.get(0);
+            assertThat(token.system()).isEqualTo(ExternalSystem.UMONEY);
+            assertThat(token.requestHeaders()).contains("Authorization: Basic "
+                    + java.util.Base64.getEncoder().encodeToString("uc-client:s3c:r&t".getBytes(StandardCharsets.UTF_8)));
+            assertThat(token.requestBody()).contains("password=p%40ss+w%3D1%26x");
+            assertThat(token.responseBody()).contains("\"access_token\":\"tok-1\"");
+            ExternalCallRecord credit = sink.records.get(1);
+            assertThat(credit.requestHeaders()).contains("Authorization: Bearer tok-1").contains("Accept-Language: lo");
+            assertThat(credit.requestBody()).isEqualTo(c.body());
+            assertThat(credit.responseStatus()).isEqualTo(200);
+            assertThat(credit.responseBody()).isEqualTo(OK_BODY);
+            assertThat(credit.responseHeaders()).contains("application/json;charset=UTF-8");
         }
     }
 

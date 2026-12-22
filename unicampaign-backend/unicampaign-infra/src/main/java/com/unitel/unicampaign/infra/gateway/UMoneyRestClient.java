@@ -2,9 +2,13 @@ package com.unitel.unicampaign.infra.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -45,6 +49,14 @@ public class UMoneyRestClient implements UMoneyGateway {
     private static final Set<String> AUTH_ERRORS = Set.of("invalid_client", "invalid_grant", "unauthorized_client",
             "unauthorized", "access_denied");
 
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
+
     @Override
     public Result authenticate(Target t) {
         Result r = fetchToken(t).result();
@@ -63,28 +75,28 @@ public class UMoneyRestClient implements UMoneyGateway {
                 .build();
     }
 
-    private static String read(HttpResponse<InputStream> res) throws IOException {
-        try (InputStream in = res.body()) {
-            return new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
-        }
-    }
-
     TokenFetch fetchToken(Target t) {
         long start = System.nanoTime();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.UMONEY, "token");
         try {
+            String form = tokenForm(t.username(), t.password());
             HttpRequest req = HttpRequest.newBuilder(URI.create(t.baseUrl() + t.tokenPath()))
                     .timeout(t.readTimeout())
                     .header("Authorization", basic(t.clientId(), t.clientSecret()))
                     .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                     .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(tokenForm(t.username(), t.password()), StandardCharsets.UTF_8))
+                    .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<InputStream> res = http(t).send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String text = read(res);
+            call.request(req, form);
+            HttpResponse<InputStream> res = call.send(http(t), req, HttpResponse.BodyHandlers.ofInputStream());
+            String text = call.readText(res, MAX_RESPONSE_BYTES);
             Result r = interpret(res.statusCode(), text, elapsed(start));
             return new TokenFetch(r.ok() ? accessToken(text) : null, r);
         } catch (Exception e) {
+            call.failed(e);
             return new TokenFetch(null, failure(e, t, start));
+        } finally {
+            call.finish();
         }
     }
 
@@ -165,17 +177,20 @@ public class UMoneyRestClient implements UMoneyGateway {
 
     private CreditResult postCredit(Target t, String creditPath, String language, CreditRequest req, String token,
                                     long start) {
+        CallRecording call = CallRecording.start(calls, ExternalSystem.UMONEY, "creditAccount");
         try {
+            String json = creditBody(req);
             HttpRequest httpReq = HttpRequest.newBuilder(URI.create(t.baseUrl() + creditPath))
                     .timeout(t.readTimeout())
                     .header("Authorization", "Bearer " + token)
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .header("Accept", "application/json")
                     .header("Accept-Language", language)
-                    .POST(HttpRequest.BodyPublishers.ofString(creditBody(req), StandardCharsets.UTF_8))
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<InputStream> res = http(t).send(httpReq, HttpResponse.BodyHandlers.ofInputStream());
-            return interpretCredit(res.statusCode(), read(res), elapsed(start));
+            call.request(httpReq, json);
+            HttpResponse<InputStream> res = call.send(http(t), httpReq, HttpResponse.BodyHandlers.ofInputStream());
+            return interpretCredit(res.statusCode(), call.readText(res, MAX_RESPONSE_BYTES), elapsed(start));
         } catch (HttpConnectTimeoutException e) {
             return creditFail(CreditStatus.FAILED, "Quá " + t.connectTimeout().toSeconds() + " giây không kết nối được", start);
         } catch (HttpTimeoutException e) {
@@ -191,7 +206,10 @@ public class UMoneyRestClient implements UMoneyGateway {
             Thread.currentThread().interrupt();
             return creditFail(CreditStatus.UNKNOWN, "Bị ngắt khi chờ U-Money — đối soát bằng merchantTransId", start);
         } catch (IllegalArgumentException e) {
+            call.failed(e);
             return creditFail(CreditStatus.FAILED, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        } finally {
+            call.finish();
         }
     }
 

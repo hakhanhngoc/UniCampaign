@@ -4,6 +4,10 @@ import com.sun.net.httpserver.HttpServer;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway.SendResult;
 import com.unitel.unicampaign.domain.settings.MtGateway.SoapTarget;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSource;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SoapSendMtClientTest {
 
     private final SoapSendMtClient client = new SoapSendMtClient(Duration.ofSeconds(3));
+    private final RecordingSink sink = new RecordingSink();
+
+    {
+        client.setExternalCallSink(sink);
+    }
 
     @Test
     @DisplayName("nội dung ContentType = 1: hex UTF-16 thường, 4 chữ số mỗi ký tự (như mẫu gateway)")
@@ -80,6 +89,21 @@ class SoapSendMtClientTest {
             assertThat(body.get()).contains("<Username>unicamp</Username>").contains("<Sender>Unitel</Sender>")
                     .contains("<SessionId>0</SessionId>").contains("<ServiceId>myvtg</ServiceId>").contains("<Status>1</Status>")
                     .contains("<Content>00580069006e00200063006800e0006f</Content>");
+
+            // nhật ký gọi ngoài: request / response nguyên văn, kể cả mật khẩu; ngoài request người dùng → ENGINE
+            ExternalCallRecord rec = sink.only();
+            assertThat(rec.system()).isEqualTo(ExternalSystem.SMS_SOAP);
+            assertThat(rec.operation()).isEqualTo("sendMT");
+            assertThat(rec.method()).isEqualTo("POST");
+            assertThat(rec.url()).isEqualTo(url);
+            assertThat(rec.requestHeaders()).contains("SOAPAction: \"http://tempuri.org/sendMT\"")
+                    .contains("Content-Type: text/xml; charset=utf-8");
+            assertThat(rec.requestBody()).isEqualTo(body.get()).contains("<Password>pw</Password>");
+            assertThat(rec.responseStatus()).isEqualTo(200);
+            assertThat(rec.responseBody()).endsWith("<sendMTResult>1</sendMTResult></sendMTResponse></soap:Body></soap:Envelope>");
+            assertThat(rec.error()).isNull();
+            assertThat(rec.source()).isEqualTo(ExternalCallSource.ENGINE);
+            assertThat(rec.requestId()).isNull();
         } finally {
             server.stop(0);
         }

@@ -2434,6 +2434,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/audit-logs/{id}/external-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Request / response nguyên văn với hệ thống ngoài của một thao tác (chỉ chế độ DEV)
+         * @description Các lần gọi SMS gateway / CGGW / U-Money / ADA / BCCS3 / SMTP / VSA trong cùng request với dòng nhật ký, theo thứ tự gọi. Nội dung không che (kể cả mật khẩu, token). PROD → 403 FORBIDDEN. Người không phải SUPER_ADMIN chỉ xem được dòng của workspace đang chọn.
+         */
+        get: operations["externalCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit-logs/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chế độ nhật ký đang chạy
+         * @description PROD: không trả chi tiết JSON và nhật ký gọi hệ thống ngoài; DEV: trả cả hai. Đặt bằng biến môi trường UNICAMPAIGN_AUDIT_MODE (đổi phải deploy lại).
+         */
+        get: operations["mode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit-logs/external-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tra cứu lần gọi hệ thống ngoài (chỉ chế độ DEV)
+         * @description from/to: yyyy-MM-dd (giờ Lào) hoặc ISO-8601, tối đa 90 ngày. failed=true: lỗi mạng hoặc HTTP ≥ 400. q: tìm 'chứa' (phân biệt hoa thường) trong URL, request, response. Danh sách không kèm header / thân — xem /{id}.
+         */
+        get: operations["list_13"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit-logs/external-calls/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Một lần gọi hệ thống ngoài: request / response nguyên văn (chỉ chế độ DEV) */
+        get: operations["get_10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit-logs/export": {
         parameters: {
             query?: never;
@@ -5051,6 +5128,102 @@ export interface components {
             /** @enum {string} */
             status?: "SUCCESS" | "FAILED";
             errorCode?: string;
+            /** Format: int64 */
+            externalCallCount?: number;
+        };
+        ApiResponseListExternalCallDto: {
+            success?: boolean;
+            data?: components["schemas"]["ExternalCallDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ExternalCallDto: {
+            /** Format: int64 */
+            id?: number;
+            /** @enum {string} */
+            system?: "SMS_SOAP" | "SMPP" | "SMS_HTTP" | "CGGW" | "UMONEY" | "ADA_WHATSAPP" | "BCCS3" | "SMTP" | "VSA";
+            operation?: string;
+            method?: string;
+            url?: string;
+            requestHeaders?: string;
+            requestBody?: string;
+            /** Format: int64 */
+            requestLength?: number;
+            /** Format: int32 */
+            responseStatus?: number;
+            responseHeaders?: string;
+            responseBody?: string;
+            /** Format: int64 */
+            responseLength?: number;
+            error?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            startedAt?: string;
+            /** @enum {string} */
+            source?: "USER" | "ENGINE";
+            requestId?: string;
+            /** Format: int64 */
+            actorId?: number;
+            /** Format: int64 */
+            workspaceId?: number;
+        };
+        ApiResponseAuditModeDto: {
+            success?: boolean;
+            data?: components["schemas"]["AuditModeDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        AuditModeDto: {
+            /** @enum {string} */
+            mode?: "PROD" | "DEV";
+        };
+        ApiResponseListExternalCallSummaryDto: {
+            success?: boolean;
+            data?: components["schemas"]["ExternalCallSummaryDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ExternalCallSummaryDto: {
+            /** Format: int64 */
+            id?: number;
+            /** @enum {string} */
+            system?: "SMS_SOAP" | "SMPP" | "SMS_HTTP" | "CGGW" | "UMONEY" | "ADA_WHATSAPP" | "BCCS3" | "SMTP" | "VSA";
+            operation?: string;
+            method?: string;
+            url?: string;
+            /** Format: int32 */
+            responseStatus?: number;
+            error?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            /** Format: date-time */
+            startedAt?: string;
+            /** @enum {string} */
+            source?: "USER" | "ENGINE";
+            requestId?: string;
+            /** Format: int64 */
+            actorId?: number;
+            /** Format: int64 */
+            workspaceId?: number;
+        };
+        ApiResponseExternalCallDto: {
+            success?: boolean;
+            data?: components["schemas"]["ExternalCallDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
         };
         ApiResponseListWorkspaceDto: {
             success?: boolean;
@@ -9335,6 +9508,111 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListAuditLogDto"];
+                };
+            };
+        };
+    };
+    externalCalls: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Workspace hiện hành (bắt buộc với user không phải SUPER_ADMIN) */
+                "X-Workspace-Id"?: number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExternalCallDto"];
+                };
+            };
+        };
+    };
+    mode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Workspace hiện hành (bắt buộc với user không phải SUPER_ADMIN) */
+                "X-Workspace-Id"?: number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAuditModeDto"];
+                };
+            };
+        };
+    };
+    list_13: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                system?: "SMS_SOAP" | "SMPP" | "SMS_HTTP" | "CGGW" | "UMONEY" | "ADA_WHATSAPP" | "BCCS3" | "SMTP" | "VSA";
+                source?: "USER" | "ENGINE";
+                failed?: boolean;
+                q?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListExternalCallSummaryDto"];
+                };
+            };
+        };
+    };
+    get_10: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExternalCallDto"];
                 };
             };
         };

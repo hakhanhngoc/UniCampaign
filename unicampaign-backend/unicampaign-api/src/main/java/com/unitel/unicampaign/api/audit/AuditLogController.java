@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.api.audit;
 
 import com.unitel.unicampaign.api.audit.dto.AuditLogDto;
+import com.unitel.unicampaign.api.audit.dto.AuditModeDto;
+import com.unitel.unicampaign.api.audit.dto.ExternalCallDto;
 import com.unitel.unicampaign.api.common.ApiPaths;
 import com.unitel.unicampaign.api.common.ApiResponse;
 import com.unitel.unicampaign.api.common.CurrentUser;
@@ -10,9 +12,12 @@ import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.domain.audit.AuditExcelService;
 import com.unitel.unicampaign.domain.audit.AuditFilter;
+import com.unitel.unicampaign.domain.audit.AuditLog;
 import com.unitel.unicampaign.domain.audit.AuditService;
 import com.unitel.unicampaign.domain.audit.AuditStatus;
 import com.unitel.unicampaign.domain.audit.Auditable;
+import com.unitel.unicampaign.domain.audit.external.AuditSettings;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallService;
 import com.unitel.unicampaign.domain.auth.AuthUser;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.Times;
@@ -21,11 +26,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,11 +42,15 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Contract §8 — nhật ký hệ thống.
  * SUPER_ADMIN: xem tất cả (tuỳ chọn lọc {@code workspaceId}); user khác: cần AUDIT_VIEW (tách khỏi REPORT_VIEW từ V14, SRS BR-20.3) + X-Workspace-Id,
  * chỉ thấy log của workspace đó.
+ * <p>
+ * Chế độ nhật ký (UNICAMPAIGN_AUDIT_MODE, V30): PROD không trả {@code detailJson} và nội dung gọi hệ thống ngoài; DEV
+ * trả cả hai. Hai chế độ đều ghi đầy đủ.
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/audit-logs")
@@ -55,6 +66,8 @@ public class AuditLogController {
     private final AuditService auditService;
     private final AuditExcelService excelService;
     private final WorkspaceContext workspaceContext;
+    private final AuditSettings settings;
+    private final ExternalCallService externalCalls;
 
     @GetMapping
     @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('AUDIT_VIEW')")
@@ -71,7 +84,45 @@ public class AuditLogController {
                                                @Parameter(description = "Chỉ SUPER_ADMIN")
                                                @RequestParam(required = false) Long workspaceId) {
         AuditFilter f = filter(actor, actionType, entityType, from, to, status, workspaceId);
-        return ApiResponse.page(auditService.search(f, PageParams.of(page, size)), AuditLogDto::from);
+        Page<AuditLog> result = auditService.search(f, PageParams.of(page, size));
+        boolean dev = settings.isDev();
+        Map<String, Long> counts = dev
+                ? externalCalls.countByRequestIds(result.getContent().stream().map(AuditLog::getRequestId).toList())
+                : Map.of();
+        return ApiResponse.page(result, a -> AuditLogDto.from(a, dev, counts));
+    }
+
+    @GetMapping("/mode")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('AUDIT_VIEW')")
+    @Operation(summary = "Chế độ nhật ký đang chạy",
+            description = "PROD: không trả chi tiết JSON và nhật ký gọi hệ thống ngoài; DEV: trả cả hai. "
+                    + "Đặt bằng biến môi trường UNICAMPAIGN_AUDIT_MODE (đổi phải deploy lại).")
+    public ApiResponse<AuditModeDto> mode() {
+        return ApiResponse.ok(new AuditModeDto(settings.mode()));
+    }
+
+    @GetMapping("/{id}/external-calls")
+    @PreAuthorize("hasRole('SUPER_ADMIN') or @perm.has('AUDIT_VIEW')")
+    @Operation(summary = "Request / response nguyên văn với hệ thống ngoài của một thao tác (chỉ chế độ DEV)",
+            description = "Các lần gọi SMS gateway / CGGW / U-Money / ADA / BCCS3 / SMTP / VSA trong cùng request với "
+                    + "dòng nhật ký, theo thứ tự gọi. Nội dung không che (kể cả mật khẩu, token). PROD → 403 FORBIDDEN. "
+                    + "Người không phải SUPER_ADMIN chỉ xem được dòng của workspace đang chọn.")
+    public ApiResponse<List<ExternalCallDto>> externalCalls(@PathVariable Long id) {
+        requireDev(settings);
+        AuditLog a = auditService.get(id);
+        AuthUser user = CurrentUser.require();
+        if (!user.isSuperAdmin() && !Long.valueOf(workspaceContext.requireWorkspaceId()).equals(a.getWorkspaceId())) {
+            throw new UniCampaignException(ErrorCode.NOT_FOUND, "Không tìm thấy dòng nhật ký #" + id);
+        }
+        return ApiResponse.ok(externalCalls.byRequestId(a.getRequestId()).stream().map(ExternalCallDto::from).toList());
+    }
+
+    /** Chế độ PROD: không trả nội dung trao đổi với hệ thống ngoài. */
+    static void requireDev(AuditSettings settings) {
+        if (!settings.isDev()) {
+            throw UniCampaignException.withKey(ErrorCode.FORBIDDEN, "error.FORBIDDEN.auditProdMode",
+                    "Hệ thống đang chạy chế độ nhật ký PROD: không hiển thị request / response với hệ thống ngoài");
+        }
     }
 
     @GetMapping("/export")

@@ -12,6 +12,9 @@ import com.unitel.unicampaign.domain.audience.AudienceException;
 import com.unitel.unicampaign.domain.audience.AudienceException.Kind;
 import com.unitel.unicampaign.domain.audience.Bccs3Gateway.RawColumn;
 import com.unitel.unicampaign.domain.audience.Bccs3Gateway.Target;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +40,11 @@ class Bccs3HttpClientTest {
     private static final String KEY = "test-key-123";
 
     private final Bccs3HttpClient client = new Bccs3HttpClient(Duration.ofMillis(50));
+    private final RecordingSink sink = new RecordingSink();
+
+    {
+        client.setExternalCallSink(sink);
+    }
 
     @FunctionalInterface
     private interface Handler {
@@ -220,6 +228,15 @@ class Bccs3HttpClientTest {
             assertThat(f.path().get()).isEqualTo(PREFIX + "/audiences/stream");
             assertThat(f.accept().get()).isEqualTo("application/x-ndjson");
             assertThat(f.apiKey().get()).isEqualTo(KEY);
+
+            // nhật ký: stream nguyên văn từng byte (giữ cả \r\n và dòng trống), x-api-key không che
+            ExternalCallRecord rec = sink.only();
+            assertThat(rec.system()).isEqualTo(ExternalSystem.BCCS3);
+            assertThat(rec.operation()).isEqualTo("audiences/stream");
+            assertThat(rec.requestHeaders()).contains("x-api-key: " + KEY);
+            assertThat(rec.requestBody()).isEqualTo(f.body().get());
+            assertThat(rec.responseBody()).isEqualTo(ndjson);
+            assertThat(rec.responseLength()).isEqualTo((long) ndjson.getBytes(StandardCharsets.UTF_8).length);
         }
     }
 

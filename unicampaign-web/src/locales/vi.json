@@ -1093,7 +1093,35 @@
     "detailTitle": "Chi tiết nhật ký hệ thống",
     "workspaceId": "Workspace ID",
     "errorCode": "Mã lỗi",
-    "detail": "Nội dung thay đổi"
+    "detail": "Nội dung thay đổi",
+    "prodNoDetail": "Chế độ nhật ký PROD: không hiển thị chi tiết JSON và nội dung trao đổi với hệ thống ngoài.",
+    "tabActions": "Thao tác",
+    "tabExternal": "Gọi hệ thống ngoài",
+    "ext": {
+      "title": "Trao đổi với hệ thống ngoài ({{n}} lần gọi)",
+      "column": "Gọi ngoài",
+      "request": "Request gửi đi",
+      "response": "Response nhận về",
+      "headers": "Header",
+      "body": "Nội dung",
+      "empty": "(trống)",
+      "copy": "Chép nguyên văn",
+      "truncated": "Đã cắt: hiện {{shown}} / {{total}} ký tự",
+      "noResponse": "Không có phản hồi",
+      "responded": "Có phản hồi",
+      "callTitle": "Chi tiết lần gọi hệ thống ngoài",
+      "system": "Hệ thống",
+      "operation": "Lệnh",
+      "source": "Nguồn",
+      "result": "Kết quả",
+      "duration": "Thời gian xử lý",
+      "searchPh": "Tìm trong URL, request, response…",
+      "allSystems": "Tất cả hệ thống",
+      "allSources": "Tất cả nguồn",
+      "allResults": "Tất cả kết quả",
+      "ok": "Thành công",
+      "failed": "Lỗi"
+    }
   },
   "auditAction": {
     "LOGIN": "Đăng nhập",
@@ -2437,5 +2465,27 @@
     "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra kết nối.",
     "testHintDirty": "Lưu thay đổi trước rồi mới kiểm tra kết nối.",
     "testDesc": "Đọc danh sách bảng (GET catalog/tables) bằng cấu hình đã lưu — không đọc dữ liệu thuê bao."
+  },
+  "auditMode": {
+    "label": "Chế độ {{mode}}",
+    "hint": {
+      "PROD": "Chế độ PROD: không hiển thị chi tiết JSON và request / response với hệ thống ngoài (vẫn ghi đầy đủ). Đổi bằng biến môi trường UNICAMPAIGN_AUDIT_MODE khi deploy.",
+      "DEV": "Chế độ DEV: hiển thị chi tiết JSON và request / response nguyên văn với SMS gateway, CGGW, U-Money… — kể cả mật khẩu, token. Đổi bằng biến môi trường UNICAMPAIGN_AUDIT_MODE khi deploy."
+    }
+  },
+  "extSystem": {
+    "SMS_SOAP": "SMS gateway (SOAP)",
+    "SMPP": "SMS gateway (SMPP)",
+    "SMS_HTTP": "SMS gateway (HTTP)",
+    "CGGW": "CGGW",
+    "UMONEY": "U-Money",
+    "ADA_WHATSAPP": "ADA WhatsApp",
+    "BCCS3": "BCCS3",
+    "SMTP": "Máy chủ email (SMTP)",
+    "VSA": "VSA (SSO)"
+  },
+  "extSource": {
+    "USER": "Thao tác người dùng",
+    "ENGINE": "Bộ máy chạy nền"
   }
 }

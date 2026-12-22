@@ -1097,7 +1097,35 @@
     "detailTitle": "System log details",
     "workspaceId": "Workspace ID",
     "errorCode": "Error code",
-    "detail": "Change details"
+    "detail": "Change details",
+    "prodNoDetail": "PROD audit mode: the JSON detail and the exchanges with external systems are not shown.",
+    "tabActions": "Actions",
+    "tabExternal": "External calls",
+    "ext": {
+      "title": "Exchanges with external systems ({{n}} calls)",
+      "column": "External",
+      "request": "Request sent",
+      "response": "Response received",
+      "headers": "Headers",
+      "body": "Body",
+      "empty": "(empty)",
+      "copy": "Copy verbatim",
+      "truncated": "Truncated: showing {{shown}} / {{total}} characters",
+      "noResponse": "No response",
+      "responded": "Responded",
+      "callTitle": "External call detail",
+      "system": "System",
+      "operation": "Operation",
+      "source": "Source",
+      "result": "Result",
+      "duration": "Duration",
+      "searchPh": "Search URL, request, response…",
+      "allSystems": "All systems",
+      "allSources": "All sources",
+      "allResults": "All results",
+      "ok": "Succeeded",
+      "failed": "Failed"
+    }
   },
   "auditAction": {
     "LOGIN": "Sign in",
@@ -2443,5 +2471,27 @@
     "testHintNotConfigured": "Save the configuration before testing the connection.",
     "testHintDirty": "Save your changes before testing the connection.",
     "testDesc": "Reads the table list (GET catalog/tables) with the saved configuration — no subscriber data is read."
+  },
+  "auditMode": {
+    "label": "{{mode}} mode",
+    "hint": {
+      "PROD": "PROD mode: the JSON detail and requests / responses with external systems are hidden (still fully recorded). Set with the UNICAMPAIGN_AUDIT_MODE environment variable at deployment.",
+      "DEV": "DEV mode: shows the JSON detail and verbatim requests / responses with the SMS gateway, CGGW, U-Money… including passwords and tokens. Set with the UNICAMPAIGN_AUDIT_MODE environment variable at deployment."
+    }
+  },
+  "extSystem": {
+    "SMS_SOAP": "SMS gateway (SOAP)",
+    "SMPP": "SMS gateway (SMPP)",
+    "SMS_HTTP": "SMS gateway (HTTP)",
+    "CGGW": "CGGW",
+    "UMONEY": "U-Money",
+    "ADA_WHATSAPP": "ADA WhatsApp",
+    "BCCS3": "BCCS3",
+    "SMTP": "Mail server (SMTP)",
+    "VSA": "VSA (SSO)"
+  },
+  "extSource": {
+    "USER": "User action",
+    "ENGINE": "Background engine"
   }
 }

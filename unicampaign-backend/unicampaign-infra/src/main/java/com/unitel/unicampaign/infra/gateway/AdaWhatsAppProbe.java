@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.settings.ConnectionProbe.Result;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.WhatsAppProbe;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -42,6 +46,14 @@ public class AdaWhatsAppProbe implements WhatsAppProbe {
 
     private final Duration timeout;
 
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
+
     public AdaWhatsAppProbe(@Value("${unicampaign.gateway.probe-timeout:PT5S}") Duration timeout) {
         this.timeout = timeout;
     }
@@ -49,6 +61,7 @@ public class AdaWhatsAppProbe implements WhatsAppProbe {
     @Override
     public Result probe(Target t) {
         long start = System.nanoTime();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.ADA_WHATSAPP, "user/login");
         try (HttpClient client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(timeout)
@@ -57,17 +70,16 @@ public class AdaWhatsAppProbe implements WhatsAppProbe {
             ObjectNode body = JsonNodeFactory.instance.objectNode();
             body.put("email", t.email());
             body.put("password", t.password());
+            String json = JSON.writeValueAsString(body);
             HttpRequest req = HttpRequest.newBuilder(URI.create(loginUrl(t.apiUrl())))
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body), StandardCharsets.UTF_8))
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String text;
-            try (InputStream in = res.body()) {
-                text = new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
-            }
+            call.request(req, json);
+            HttpResponse<InputStream> res = call.send(client, req, HttpResponse.BodyHandlers.ofInputStream());
+            String text = call.readText(res, MAX_RESPONSE_BYTES);
             Result r = interpret(res.statusCode(), text, elapsed(start));
             log.info("[WA-ADA] đăng nhập {} → {} {}", t, r.code(), r.detail());
             return r;
@@ -86,7 +98,10 @@ public class AdaWhatsAppProbe implements WhatsAppProbe {
             Thread.currentThread().interrupt();
             return fail(ConnectionTestCode.ERROR, "Bị ngắt", start);
         } catch (IllegalArgumentException e) {
+            call.failed(e);
             return fail(ConnectionTestCode.ERROR, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        } finally {
+            call.finish();
         }
     }
 

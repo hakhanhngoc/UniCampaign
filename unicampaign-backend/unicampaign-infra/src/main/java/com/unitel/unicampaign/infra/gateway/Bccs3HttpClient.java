@@ -8,9 +8,15 @@ import com.unitel.unicampaign.domain.audience.Audience;
 import com.unitel.unicampaign.domain.audience.AudienceException;
 import com.unitel.unicampaign.domain.audience.AudienceException.Kind;
 import com.unitel.unicampaign.domain.audience.Bccs3Gateway;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.CallRecording;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -53,6 +59,8 @@ public class Bccs3HttpClient implements Bccs3Gateway {
     private static final TypeReference<Map<String, Object>> ROW = new TypeReference<>() {
     };
     private static final int MAX_ERROR_BYTES = 4096;
+    /** Nhật ký gọi ngoài giữ tối đa chừng này byte đầu của stream NDJSON (stream có thể hàng trăm MB). */
+    static final int STREAM_LOG_BYTES = 1_000_000;
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "bccs3-stream-watchdog");
         t.setDaemon(true);
@@ -61,6 +69,14 @@ public class Bccs3HttpClient implements Bccs3Gateway {
 
     /** Chu kỳ watchdog kiểm stream đứng — tách ra để test chạy nhanh. */
     private final Duration watchdogTick;
+
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
 
     public Bccs3HttpClient() {
         this(Duration.ofSeconds(1));
@@ -106,8 +122,15 @@ public class Bccs3HttpClient implements Bccs3Gateway {
 
     @Override
     public Audience.VerifyResult verify(Target t, Audience.Request request) {
-        HttpResponse<String> res = send(t, post(t, "/audiences/verify", body(request), "application/json", t.readTimeout()),
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        String json = body(request);
+        CallRecording call = CallRecording.start(calls, ExternalSystem.BCCS3, "audiences/verify");
+        HttpResponse<String> res;
+        try {
+            res = send(t, call, post(t, "/audiences/verify", json, "application/json", t.readTimeout()), json,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } finally {
+            call.finish();
+        }
         JsonNode root = parse(res.body());
         if (res.statusCode() == 400 || res.statusCode() == 422) {
             // service từ chối request (bảng / cột / giá trị sai) → không hợp lệ, không phải mất kết nối
@@ -124,8 +147,18 @@ public class Bccs3HttpClient implements Bccs3Gateway {
     @Override
     public long stream(Target t, Audience.Request request, RowHandler handler) {
         // thời gian chờ header của stream = thời gian chờ dòng: BCCS3 có thể chạy truy vấn xong mới trả header
-        HttpRequest req = post(t, "/audiences/stream", body(request), "application/x-ndjson", t.streamIdleTimeout());
-        HttpResponse<InputStream> res = send(t, req, HttpResponse.BodyHandlers.ofInputStream());
+        String json = body(request);
+        HttpRequest req = post(t, "/audiences/stream", json, "application/x-ndjson", t.streamIdleTimeout());
+        CallRecording call = CallRecording.start(calls, ExternalSystem.BCCS3, "audiences/stream");
+        try {
+            return stream(t, req, json, handler, call);
+        } finally {
+            call.finish();
+        }
+    }
+
+    private long stream(Target t, HttpRequest req, String json, RowHandler handler, CallRecording call) {
+        HttpResponse<InputStream> res = send(t, call, req, json, HttpResponse.BodyHandlers.ofInputStream());
         if (res.statusCode() >= 300) {
             String text;
             try (InputStream in = res.body()) {
@@ -133,8 +166,10 @@ public class Bccs3HttpClient implements Bccs3Gateway {
             } catch (IOException e) {
                 text = "";
             }
+            call.responseBody(text);
             check(res.statusCode(), parse(text));
         }
+        TeeInputStream tee = new TeeInputStream(res.body(), STREAM_LOG_BYTES);
         AtomicLong lastLine = new AtomicLong(System.nanoTime());
         AtomicBoolean idleClosed = new AtomicBoolean(false);
         long idleNanos = t.streamIdleTimeout().toNanos();
@@ -150,7 +185,7 @@ public class Bccs3HttpClient implements Bccs3Gateway {
             }
         }, tick, tick, TimeUnit.MILLISECONDS);
         long count = 0;
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(tee, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 lastLine.set(System.nanoTime());
@@ -170,13 +205,18 @@ public class Bccs3HttpClient implements Bccs3Gateway {
                 count++;
             }
         } catch (IOException e) {
+            call.failed(e);
             if (idleClosed.get()) {
                 throw new AudienceException(Kind.TIMEOUT, "Stream quá " + t.streamIdleTimeout().toSeconds()
                         + " giây không có dữ liệu (đã đọc " + count + " dòng)", e);
             }
             throw new AudienceException(Kind.UNAVAILABLE, "Stream bị ngắt sau " + count + " dòng: " + e.getMessage(), e);
+        } catch (AudienceException e) {
+            call.failed(e);
+            throw e;
         } finally {
             guard.cancel(false);
+            call.responseBody(tee.captured()).responseLength(tee.total());
         }
         return count;
     }
@@ -185,7 +225,13 @@ public class Bccs3HttpClient implements Bccs3Gateway {
 
     private JsonNode getJson(Target t, String path) {
         HttpRequest req = base(t, path, t.readTimeout()).header("Accept", "application/json").GET().build();
-        HttpResponse<String> res = send(t, req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        CallRecording call = CallRecording.start(calls, ExternalSystem.BCCS3, path.startsWith("/") ? path.substring(1) : path);
+        HttpResponse<String> res;
+        try {
+            res = send(t, call, req, null, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } finally {
+            call.finish();
+        }
         check(res.statusCode(), parse(res.body()));
         JsonNode root;
         try {
@@ -220,13 +266,15 @@ public class Bccs3HttpClient implements Bccs3Gateway {
         return HttpRequest.newBuilder(uri).timeout(timeout).header(API_KEY_HEADER, t.apiKey());
     }
 
-    private static <T> HttpResponse<T> send(Target t, HttpRequest req, HttpResponse.BodyHandler<T> handler) {
+    private static <T> HttpResponse<T> send(Target t, CallRecording call, HttpRequest req, String body,
+                                            HttpResponse.BodyHandler<T> handler) {
         HttpClient http = HttpClient.newBuilder()
                 .connectTimeout(t.connectTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
+        call.request(req, body);
         try {
-            return http.send(req, handler);
+            return call.send(http, req, handler);
         } catch (HttpConnectTimeoutException e) {
             throw new AudienceException(Kind.TIMEOUT, "Quá " + t.connectTimeout().toSeconds() + " giây không kết nối được", e);
         } catch (HttpTimeoutException e) {
@@ -297,5 +345,51 @@ public class Bccs3HttpClient implements Bccs3Gateway {
             }
         }
         return null;
+    }
+
+    /** Đọc xuyên qua, giữ lại nguyên văn tối đa {@code cap} byte đầu và đếm tổng số byte — cho nhật ký gọi ngoài. */
+    static final class TeeInputStream extends FilterInputStream {
+
+        private final ByteArrayOutputStream copy = new ByteArrayOutputStream();
+        private final int cap;
+        private long total;
+
+        TeeInputStream(InputStream in, int cap) {
+            super(in);
+            this.cap = cap;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) {
+                total++;
+                if (copy.size() < cap) {
+                    copy.write(b);
+                }
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) {
+                total += n;
+                int keep = Math.min(n, cap - copy.size());
+                if (keep > 0) {
+                    copy.write(b, off, keep);
+                }
+            }
+            return n;
+        }
+
+        String captured() {
+            return copy.toString(StandardCharsets.UTF_8);
+        }
+
+        long total() {
+            return total;
+        }
     }
 }

@@ -5,6 +5,10 @@ import com.unitel.unicampaign.domain.settings.ConnectionProbe.Result;
 import com.unitel.unicampaign.domain.settings.ConnectionProbe.Target;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.GatewayProtocol;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.CallRecording;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +29,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GatewayConnectionProbeTest {
 
     private final GatewayConnectionProbe probe = new GatewayConnectionProbe(Duration.ofSeconds(3));
+    private final RecordingSink sink = new RecordingSink();
+
+    {
+        probe.setExternalCallSink(sink);
+    }
 
     @Test
     @DisplayName("PDU bind_transceiver đúng định dạng SMPP 3.4")
@@ -50,6 +59,18 @@ class GatewayConnectionProbeTest {
             assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
             assertThat(r.latencyMs()).isNotNull();
             assertThat(seen.get()).isEqualTo("unicamp/pw");
+
+            // nhật ký: PDU gửi / nhận dạng hex nguyên văn (có cả password), rồi unbind
+            assertThat(sink.records).extracting(ExternalCallRecord::operation).containsExactly("bind_transceiver", "unbind");
+            ExternalCallRecord bind = sink.records.get(0);
+            assertThat(bind.system()).isEqualTo(ExternalSystem.SMPP);
+            assertThat(bind.url()).isEqualTo("smpp://127.0.0.1:" + ok.port());
+            assertThat(bind.requestBody()).isEqualTo(CallRecording.hexDump(
+                    GatewayConnectionProbe.bindTransceiver("unicamp", "pw", null, 1)));
+            assertThat(bind.requestBody()).contains("70 77 00"); // "pw\0"
+            // bind_transceiver_resp: length 21, command 0x80000009, status 0, seq 1, "SMSC\0"
+            assertThat(bind.responseBody()).isEqualTo("0000  00 00 00 15 80 00 00 09 00 00 00 00 00 00 00 01\n0010  53 4D 53 43 00");
+            assertThat(sink.records.get(1).responseBody()).isEqualTo("0000  00 00 00 10 80 00 00 06 00 00 00 00 00 00 00 02");
         }
         try (FakeSmsc bad = new FakeSmsc(0x0000000E, seen)) {
             Result r = probe.probe(new Target(GatewayProtocol.SMPP, "127.0.0.1", bad.port(), null, null, "unicamp", "x"));

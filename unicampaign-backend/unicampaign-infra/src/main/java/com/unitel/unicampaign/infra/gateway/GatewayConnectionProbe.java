@@ -1,9 +1,13 @@
 package com.unitel.unicampaign.infra.gateway;
 
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.settings.ConnectionProbe;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.GatewayProtocol;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -54,11 +58,21 @@ public class GatewayConnectionProbe implements ConnectionProbe {
     private static final byte INTERFACE_VERSION_34 = 0x34;
     /** WSDL của ASMX vài chục KB — đọc tối đa 2 MB là đủ để tìm sendMT. */
     private static final int MAX_WSDL_BYTES = 2 * 1024 * 1024;
+    /** Kiểm tra kết nối HTTP chỉ xét mã trạng thái; thân chỉ đọc (để ghi nhật ký) khi có Content-Length ≤ 64 KB. */
+    private static final int MAX_HTTP_BYTES = 64 * 1024;
     private static final Pattern SEND_MT_ACTION = Pattern.compile("soapAction=\"([^\"]*sendMT)\"");
     /** Gốc tài liệu WSDL: {@code <wsdl:definitions …>} hoặc {@code <definitions …>}. */
     private static final Pattern WSDL_ROOT = Pattern.compile("<(?:\\w+:)?definitions[\\s>]");
 
     private final Duration timeout;
+
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
+
+    /** Nhật ký request / response nguyên văn (V30); test dựng bằng {@code new} thì không ghi. */
+    @Autowired(required = false)
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
+    }
 
     public GatewayConnectionProbe(@Value("${unicampaign.gateway.probe-timeout:PT5S}") Duration timeout) {
         this.timeout = timeout;
@@ -101,26 +115,43 @@ public class GatewayConnectionProbe implements ConnectionProbe {
 
     private Result smpp(Target t, long start) throws IOException {
         int ms = (int) timeout.toMillis();
+        String where = "smpp://" + t.host() + ":" + t.port();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMPP, "bind_transceiver");
         try (Socket s = new Socket()) {
+            byte[] bind = bindTransceiver(t.username(), t.password(), t.systemType(), 1);
+            call.request("PDU", where, null, CallRecording.hexDump(bind));
             s.connect(new InetSocketAddress(t.host(), t.port()), ms);
             s.setSoTimeout(ms);
             OutputStream out = s.getOutputStream();
             DataInputStream in = new DataInputStream(s.getInputStream());
-            out.write(bindTransceiver(t.username(), t.password(), t.systemType(), 1));
+            out.write(bind);
             out.flush();
-            int[] header = readPdu(in);
+            byte[] resp = readPdu(in);
+            call.responseBody(CallRecording.hexDump(resp)).finish(); // ghi trước unbind cho đúng thứ tự
+            ByteBuffer h = ByteBuffer.wrap(resp);
             long latency = elapsed(start);
-            Result r = interpretBindResponse(header[0], header[1], latency);
+            Result r = interpretBindResponse(h.getInt(4), h.getInt(8), latency);
             if (r.ok()) {
+                CallRecording unbind = CallRecording.start(calls, ExternalSystem.SMPP, "unbind");
+                byte[] req = header(16, UNBIND, 0, 2);
+                unbind.request("PDU", where, null, CallRecording.hexDump(req));
                 try {
-                    out.write(header(16, UNBIND, 0, 2));
+                    out.write(req);
                     out.flush();
-                    readPdu(in);
+                    unbind.responseBody(CallRecording.hexDump(readPdu(in)));
                 } catch (IOException ignored) {
+                    unbind.failed(ignored);
                     // unbind chỉ là dọn dẹp
+                } finally {
+                    unbind.finish();
                 }
             }
             return r;
+        } catch (IOException | RuntimeException e) {
+            call.failed(e);
+            throw e;
+        } finally {
+            call.finish();
         }
     }
 
@@ -156,17 +187,16 @@ public class GatewayConnectionProbe implements ConnectionProbe {
         return new Result(ConnectionTestCode.REJECTED, "bind_transceiver_resp status=" + hex, latencyMs);
     }
 
-    /** Đọc 1 PDU, trả [command_id, command_status]; bỏ qua phần thân. */
-    private static int[] readPdu(DataInputStream in) throws IOException {
+    /** Đọc nguyên 1 PDU (header 16 byte + thân), trả đúng các byte nhận được. */
+    private static byte[] readPdu(DataInputStream in) throws IOException {
         int length = in.readInt();
-        int commandId = in.readInt();
-        int status = in.readInt();
-        in.readInt(); // sequence_number
         if (length < 16 || length > 64 * 1024) {
             throw new EOFException("command_length bất thường: " + length);
         }
-        in.skipNBytes(length - 16L);
-        return new int[]{commandId, status};
+        byte[] pdu = new byte[length];
+        ByteBuffer.wrap(pdu).putInt(length);
+        in.readFully(pdu, 4, length - 4);
+        return pdu;
     }
 
     private static byte[] header(int length, int commandId, int status, int sequence) {
@@ -194,11 +224,24 @@ public class GatewayConnectionProbe implements ConnectionProbe {
         } else if (t.password() != null && !t.password().isBlank()) {
             req.header("Authorization", "Bearer " + t.password());
         }
+        HttpRequest built = req.build();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMS_HTTP, "GET").request(built, null);
         try {
-            HttpResponse<Void> res = client.send(req.build(), HttpResponse.BodyHandlers.discarding());
-            return interpretHttpStatus(res.statusCode(), elapsed(start));
+            HttpResponse<InputStream> res = call.send(client, built, HttpResponse.BodyHandlers.ofInputStream());
+            int status = res.statusCode();
+            long length = res.headers().firstValueAsLong("content-length").orElse(-1);
+            if (length >= 0 && length <= MAX_HTTP_BYTES) {
+                call.readText(res, MAX_HTTP_BYTES);
+            } else {
+                // không biết trước độ dài (chunked / stream): không đọc để khỏi treo — chỉ cần mã trạng thái
+                res.body().close();
+                call.responseBody(null);
+            }
+            return interpretHttpStatus(status, elapsed(start));
         } catch (HttpConnectTimeoutException e) {
             return fail(ConnectionTestCode.TIMEOUT, "Quá " + timeout.toSeconds() + " giây không kết nối được", start);
+        } finally {
+            call.finish();
         }
     }
 
@@ -220,11 +263,19 @@ public class GatewayConnectionProbe implements ConnectionProbe {
         }
         int port = uri.getPort() > 0 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
         String where = uri.getHost() + ":" + port;
+        CallRecording tcp = CallRecording.start(calls, ExternalSystem.SMS_SOAP, "tcp-connect")
+                .request("TCP", "tcp://" + where, null, null);
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress(uri.getHost(), port), (int) timeout.toMillis());
         } catch (SocketTimeoutException e) {
+            tcp.failed(e);
             return fail(ConnectionTestCode.TIMEOUT, "Quá " + timeout.toSeconds() + " giây không kết nối được tới " + where,
                     start);
+        } catch (IOException | RuntimeException e) {
+            tcp.failed(e);
+            throw e;
+        } finally {
+            tcp.finish();
         }
         long latency = elapsed(start);
         HttpClient client = HttpClient.newBuilder()
@@ -232,18 +283,18 @@ public class GatewayConnectionProbe implements ConnectionProbe {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         HttpRequest req = HttpRequest.newBuilder(URI.create(wsdlUrl(t.url()))).timeout(timeout).GET().build();
+        CallRecording call = CallRecording.start(calls, ExternalSystem.SMS_SOAP, "GET ?WSDL").request(req, null);
         try {
-            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String body;
-            try (InputStream in = res.body()) {
-                body = new String(in.readNBytes(MAX_WSDL_BYTES), StandardCharsets.UTF_8);
-            }
+            HttpResponse<InputStream> res = call.send(client, req, HttpResponse.BodyHandlers.ofInputStream());
+            String body = call.readText(res, MAX_WSDL_BYTES);
             return interpretSoap(where, res.statusCode(), body, null, latency);
         } catch (HttpTimeoutException e) {
             return interpretSoap(where, null, null, "quá " + timeout.toSeconds() + " giây không trả lời GET", latency);
         } catch (IOException e) {
             // gateway Unitel: "HTTP/1.1 header parser received no bytes" — đóng kết nối ngay khi nhận GET
             return interpretSoap(where, null, null, "đóng kết nối khi nhận GET", latency);
+        } finally {
+            call.finish();
         }
     }
 

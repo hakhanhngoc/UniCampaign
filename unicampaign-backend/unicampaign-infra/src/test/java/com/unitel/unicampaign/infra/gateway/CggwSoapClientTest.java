@@ -5,6 +5,9 @@ import com.unitel.unicampaign.domain.charging.ChargingGateway.Charge;
 import com.unitel.unicampaign.domain.charging.ChargingGateway.Result;
 import com.unitel.unicampaign.domain.charging.ChargingGateway.Target;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.audit.external.ExternalCallRecord;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
+import com.unitel.unicampaign.infra.audit.RecordingSink;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CggwSoapClientTest {
 
     private final CggwSoapClient client = new CggwSoapClient();
+    private final RecordingSink sink = new RecordingSink();
+
+    {
+        client.setExternalCallSink(sink);
+    }
 
     /** Phản hồi giống CGGW thật: SOAP 1.2, phần tử gói tên methodResponse. */
     /** Phản hồi processCharging của CGGW thật (11/12/2026): ErrorCode / Description lồng trong return. */
@@ -117,6 +125,15 @@ class CggwSoapClientTest {
             assertThat(r.errorCode()).isEqualTo("0");
             assertThat(r.description()).isEqualTo("SUCCESS");
             assertThat(r.detail()).isEqualTo("CGGW chấp nhận: ErrorCode=0, Description=SUCCESS");
+
+            ExternalCallRecord rec = sink.only();
+            assertThat(rec.system()).isEqualTo(ExternalSystem.CGGW);
+            assertThat(rec.operation()).isEqualTo("processCharging");
+            assertThat(rec.url()).endsWith("/vcgw");
+            assertThat(rec.requestHeaders()).contains("SOAPAction: processCharging");
+            assertThat(rec.requestBody()).isEqualTo(f.body().get()).contains("<password>p&amp;&quot;&apos;</password>");
+            assertThat(rec.responseStatus()).isEqualTo(200);
+            assertThat(rec.responseBody()).isEqualTo(nestedResponse("0", "SUCCESS"));
         }
     }
 

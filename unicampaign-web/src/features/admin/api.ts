@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
-import type { AdminDashboardSummary, AuditLog, PageQuery, Permission, PermissionDef, RoleDef, SystemRole, TopWorkspace, UserDto, WorkspaceRole } from '@/api/types'
+import type { AdminDashboardSummary, AuditLog, AuditMode, ExternalCall, ExternalCallQuery, ExternalCallSummary, PageQuery, Permission, PermissionDef, RoleDef, SystemRole, TopWorkspace, UserDto, WorkspaceRole } from '@/api/types'
 import { meKey } from '@/features/auth/api'
 
 // ───── Người dùng ─────
@@ -90,6 +90,39 @@ export function useAuditLogs(q: AuditQuery) {
 }
 export function exportAuditLogs(q: AuditQuery) {
   return download('/audit-logs/export', cleanParams({ ...q, page: undefined, size: undefined }), `nhat-ky-${Date.now()}.xlsx`)
+}
+
+/** V30: chế độ nhật ký — cố định trong một lần chạy BE (đổi phải deploy lại) */
+export function useAuditMode() {
+  return useQuery({
+    queryKey: ['audit', 'mode'],
+    queryFn: () => request<{ mode: AuditMode }>({ url: '/audit-logs/mode' }),
+    staleTime: Infinity,
+  })
+}
+/** Request / response nguyên văn với hệ thống ngoài của một dòng nhật ký (chỉ DEV) */
+export function useAuditExternalCalls(auditId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['audit', 'external-calls', 'of', auditId],
+    queryFn: () => request<ExternalCall[]>({ url: `/audit-logs/${auditId}/external-calls` }),
+    enabled: enabled && auditId != null,
+  })
+}
+/** Mọi lần gọi hệ thống ngoài — cả bộ máy chạy nền (chỉ SUPER_ADMIN, chỉ DEV) */
+export function useExternalCalls(q: ExternalCallQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: ['audit', 'external-calls', q],
+    queryFn: () => requestPage<ExternalCallSummary>({ url: '/audit-logs/external-calls', params: cleanParams({ ...q }) }),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+export function useExternalCall(id: number | null) {
+  return useQuery({
+    queryKey: ['audit', 'external-calls', 'one', id],
+    queryFn: () => request<ExternalCall>({ url: `/audit-logs/external-calls/${id}` }),
+    enabled: id != null,
+  })
 }
 
 // ───── Dashboard Super Admin — dữ liệu toàn hệ thống, query key không chứa workspace id (QA DEV-022) ─────

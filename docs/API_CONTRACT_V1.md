@@ -177,15 +177,29 @@ PriceQuote = { id: number; name: string; note: string | null; status: 'DRAFT' | 
 | Method | Path | Quyền |
 |---|---|---|
 | GET | `/audit-logs?page&size&actor&actionType&entityType&status&from&to` | SUPER_ADMIN: tất cả; còn lại cần `AUDIT_VIEW` (trước V14 là `REPORT_VIEW`) + 🏢 (chỉ log của workspace đó) |
-| GET | `/audit-logs/export?…cùng filter` | như trên; trả file `.xlsx` (không bọc envelope), có cột Trạng thái và Mã lỗi |
+| GET | `/audit-logs/export?…cùng filter` | như trên; trả file `.xlsx` (không bọc envelope), có cột Trạng thái và Mã lỗi; cột Chi tiết (JSON) chỉ có ở chế độ DEV |
+| GET | `/audit-logs/mode` | như trên → `{ mode: 'PROD' \| 'DEV' }` (từ 2026-12-22, V30) |
+| GET | `/audit-logs/{id}/external-calls` | như trên, **chỉ chế độ DEV** (PROD → 403 `FORBIDDEN`, key `error.FORBIDDEN.auditProdMode`) → `ExternalCall[]` theo thứ tự gọi; người không phải SUPER_ADMIN chỉ mở được dòng của workspace đang chọn (dòng khác → 404) |
+| GET | `/audit-logs/external-calls?page&size&system&source&failed&q&from&to` | SUPER_ADMIN, **chỉ DEV** → trang `ExternalCallSummary` (không kèm header / thân); `failed=true` = lỗi mạng hoặc HTTP ≥ 400; `q` tìm "chứa" (phân biệt hoa thường) trong URL / request / response; `from`/`to` như danh sách nhật ký (≤ 90 ngày) |
+| GET | `/audit-logs/external-calls/{id}` | SUPER_ADMIN, **chỉ DEV** → `ExternalCall` |
 
 `from`, `to` (cả danh sách và export, từ 2026-12-18 theo SRS UniCampaign BR-17.6): để trống một hoặc cả hai mốc thì không giới hạn; nhập cả hai thì `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`) và **Đến − Từ > 90 ngày** → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`). FE chặn sớm hơn một ngày: lịch chỉ cho chọn tối đa 90 ngày tính cả hai đầu.
 
 ```ts
 AuditLog = { id: number; actor: string; actionType: string; entityType: string; entityId: string | null;
              summary: string | null; detailJson: string | null; workspaceId: number | null; ip: string | null; createdAt: string;
-             status: 'SUCCESS' | 'FAILED'; errorCode: string | null /* statusCode client nhận khi FAILED */ }
+             status: 'SUCCESS' | 'FAILED'; errorCode: string | null /* statusCode client nhận khi FAILED */;
+             externalCallCount: number | null /* V30: số lần gọi hệ thống ngoài trong thao tác; null ở PROD */ }
+
+ExternalSystem = 'SMS_SOAP' | 'SMPP' | 'SMS_HTTP' | 'CGGW' | 'UMONEY' | 'ADA_WHATSAPP' | 'BCCS3' | 'SMTP' | 'VSA'
+ExternalCallSummary = { id: number; system: ExternalSystem; operation: string; method: string | null; url: string | null;
+             responseStatus: number | null; error: string | null; durationMs: number | null; startedAt: string;
+             source: 'USER' | 'ENGINE'; requestId: string | null; actorId: number | null; workspaceId: number | null }
+ExternalCall = ExternalCallSummary & { requestHeaders: string | null; requestBody: string | null; requestLength: number | null;
+             responseHeaders: string | null; responseBody: string | null; responseLength: number | null }
 ```
+- **Chế độ nhật ký** (từ 2026-12-22, migration V30): biến môi trường `UNICAMPAIGN_AUDIT_MODE` = `PROD` (mặc định; profile dev mặc định `DEV`) hoặc `DEV`, đổi phải deploy lại. Cả hai chế độ **ghi** như nhau; PROD chỉ ẩn: `detailJson` và `externalCallCount` trả `null`, Excel không có cột Chi tiết, các endpoint `external-calls` trả 403. Chuyển sang DEV thì thấy cả bản ghi cũ.
+- **Nhật ký gọi hệ thống ngoài** (`LADS_EXTERNAL_CALL`): mỗi lần BE gọi SMS gateway (SOAP sendMT, kiểm tra kết nối SMPP / HTTP / SOAP), CGGW, U-Money, ADA, BCCS3, SMTP, VSA ghi request gửi đi và response nhận về **nguyên văn, không che** (kể cả mật khẩu CGGW, client secret / mật khẩu U-Money, Bearer token, mật khẩu ADA, `x-api-key` BCCS3, AUTH SMTP — quyết định của người dùng 22/12/2026). `source = USER` khi gọi trong một request người dùng: `requestId` trùng `requestId` của dòng audit nên `/audit-logs/{id}/external-calls` tìm ra; `ENGINE` cho bộ máy chạy nền (gửi tin chiến dịch, cảnh báo email, nạp tệp BCCS3…), chỉ xem ở danh sách SUPER_ADMIN. Header request là header BE tự đặt (Host / Content-Length / User-Agent do JDK thêm không có). SMPP ghi PDU dạng hex; SMTP ghi thư MIME làm request và toàn bộ hội thoại SMTP làm response; stream BCCS3 giữ tối đa 1.000.000 byte đầu (`responseLength` = tổng byte). Thân dài hơn `UNICAMPAIGN_EXTERNAL_LOG_MAX_BODY` (mặc định 1.000.000 ký tự) bị cắt, `requestLength` / `responseLength` giữ độ dài thật. Tự xoá sau `UNICAMPAIGN_EXTERNAL_LOG_RETENTION_DAYS` ngày (mặc định 7, 03:40 hằng ngày).
 - `status` (QA DEV-001, migration V4): thao tác `@Auditable` thất bại vẫn được ghi một bản `FAILED` kèm `errorCode` = `statusCode` client nhận — gồm lỗi nghiệp vụ, bị từ chối quyền (`FORBIDDEN`), `@perm` trả 400 (`WORKSPACE_REQUIRED`, `INVALID_PARAM`), đăng nhập sai (`UNAUTHORIZED`, actor = username đã nhập) / tài khoản khoá (`USER_LOCKED`); VSA thất bại actor = `vsa`. Lỗi `@Valid` (400 trước khi vào method) không ghi. Bản ghi cũ trước V4 = `SUCCESS`. `status` sai giá trị → 400 `INVALID_PARAM`.
 - `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT | TEST | TEST_SEND` (`TEST` = kiểm tra kết nối gateway của đầu số; `TEST_SEND` = gửi tin thử qua đầu số §11 **và**, từ 2026-12-18, bắn thử chiến dịch `POST /campaigns/test-send` với entityType `CAMPAIGN`). Nhân bản chiến dịch ghi `CREATE` kèm summary "Nhân bản chiến dịch id=… → mã bản sao" (SRS UniCampaign BR-17.5: nhân bản thuộc nhóm Tạo mới).
 - `workspaceId` của bản ghi: chỉ thao tác trong workspace (thành viên, chiến dịch, tệp…) gắn workspace. Thao tác quản trị hệ thống lên workspace (tạo, khoá / mở khoá qua `/admin/workspaces`) **không** gắn `workspaceId` từ 2026-12-18, nên OWNER không thấy chúng trong nhật ký workspace (SRS UniCampaign BR-17.1).

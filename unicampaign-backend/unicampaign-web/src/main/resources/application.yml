@@ -117,6 +117,17 @@ unicampaign:
   # Ảnh chụp thuê bao hằng ngày (V20): số ngày mới nhất được giữ, ngày cũ hơn bị gỡ partition sau mỗi lần nạp
   subscriber-snapshot:
     retention-days: ${UNICAMPAIGN_SUBSCRIBER_RETENTION_DAYS:7}
+  # Nhật ký (V30). mode: PROD = API không trả chi tiết JSON của thao tác và nội dung gọi hệ thống ngoài; DEV = trả cả
+  # hai. Cả hai chế độ đều GHI đầy đủ — đổi PROD → DEV thì thấy cả lần gọi cũ. Đổi phải deploy lại (--update-env).
+  # external-log: request / response NGUYÊN VĂN (không che mật khẩu / token) mỗi lần gọi SMS gateway, CGGW, U-Money,
+  # ADA, BCCS3, SMTP, VSA. engine=false: bỏ lần gọi của bộ máy chạy nền (gửi tin chiến dịch…) nếu bảng phình quá nhanh.
+  audit:
+    mode: ${UNICAMPAIGN_AUDIT_MODE:PROD}
+    external-log:
+      enabled: ${UNICAMPAIGN_EXTERNAL_LOG_ENABLED:true}
+      engine: ${UNICAMPAIGN_EXTERNAL_LOG_ENGINE:true}
+      retention-days: ${UNICAMPAIGN_EXTERNAL_LOG_RETENTION_DAYS:7}
+      max-body-chars: ${UNICAMPAIGN_EXTERNAL_LOG_MAX_BODY:1000000}
   # SSO VSA (CAS 2.0) — tắt mặc định
   vsa:
     enabled: ${UNICAMPAIGN_VSA_ENABLED:false}

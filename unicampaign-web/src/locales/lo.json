@@ -1093,7 +1093,35 @@
     "detailTitle": "ລາຍລະອຽດບັນທຶກລະບົບ",
     "workspaceId": "ID workspace",
     "errorCode": "ລະຫັດຂໍ້ຜິດພາດ",
-    "detail": "ລາຍລະອຽດການປ່ຽນແປງ"
+    "detail": "ລາຍລະອຽດການປ່ຽນແປງ",
+    "prodNoDetail": "ໂໝດບັນທຶກ PROD: ບໍ່ສະແດງລາຍລະອຽດ JSON ແລະ ເນື້ອໃນການແລກປ່ຽນກັບລະບົບພາຍນອກ.",
+    "tabActions": "ການດຳເນີນການ",
+    "tabExternal": "ການເອີ້ນລະບົບພາຍນອກ",
+    "ext": {
+      "title": "ການແລກປ່ຽນກັບລະບົບພາຍນອກ ({{n}} ຄັ້ງ)",
+      "column": "ພາຍນອກ",
+      "request": "Request ທີ່ສົ່ງ",
+      "response": "Response ທີ່ໄດ້ຮັບ",
+      "headers": "Header",
+      "body": "ເນື້ອໃນ",
+      "empty": "(ຫວ່າງ)",
+      "copy": "ສຳເນົາຕົ້ນສະບັບ",
+      "truncated": "ຖືກຕັດ: ສະແດງ {{shown}} / {{total}} ຕົວອັກສອນ",
+      "noResponse": "ບໍ່ມີການຕອບກັບ",
+      "responded": "ມີການຕອບກັບ",
+      "callTitle": "ລາຍລະອຽດການເອີ້ນລະບົບພາຍນອກ",
+      "system": "ລະບົບ",
+      "operation": "ຄຳສັ່ງ",
+      "source": "ແຫຼ່ງ",
+      "result": "ຜົນ",
+      "duration": "ເວລາປະມວນຜົນ",
+      "searchPh": "ຄົ້ນຫາໃນ URL, request, response…",
+      "allSystems": "ທຸກລະບົບ",
+      "allSources": "ທຸກແຫຼ່ງ",
+      "allResults": "ທຸກຜົນ",
+      "ok": "ສຳເລັດ",
+      "failed": "ຜິດພາດ"
+    }
   },
   "auditAction": {
     "LOGIN": "ເຂົ້າສູ່ລະບົບ",
@@ -2437,5 +2465,27 @@
     "testHintNotConfigured": "ບັນທຶກການຕັ້ງຄ່າກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
     "testHintDirty": "ບັນທຶກການປ່ຽນແປງກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
     "testDesc": "ອ່ານລາຍການຕາຕະລາງ (GET catalog/tables) ດ້ວຍການຕັ້ງຄ່າທີ່ບັນທຶກ — ບໍ່ອ່ານຂໍ້ມູນຜູ້ໃຊ້."
+  },
+  "auditMode": {
+    "label": "ໂໝດ {{mode}}",
+    "hint": {
+      "PROD": "ໂໝດ PROD: ບໍ່ສະແດງລາຍລະອຽດ JSON ແລະ request / response ກັບລະບົບພາຍນອກ (ຍັງບັນທຶກຄົບ). ປ່ຽນດ້ວຍຕົວແປສະພາບແວດລ້ອມ UNICAMPAIGN_AUDIT_MODE ຕອນ deploy.",
+      "DEV": "ໂໝດ DEV: ສະແດງລາຍລະອຽດ JSON ແລະ request / response ຕົ້ນສະບັບກັບ SMS gateway, CGGW, U-Money… ລວມທັງລະຫັດຜ່ານ ແລະ token. ປ່ຽນດ້ວຍຕົວແປສະພາບແວດລ້ອມ UNICAMPAIGN_AUDIT_MODE ຕອນ deploy."
+    }
+  },
+  "extSystem": {
+    "SMS_SOAP": "SMS gateway (SOAP)",
+    "SMPP": "SMS gateway (SMPP)",
+    "SMS_HTTP": "SMS gateway (HTTP)",
+    "CGGW": "CGGW",
+    "UMONEY": "U-Money",
+    "ADA_WHATSAPP": "ADA WhatsApp",
+    "BCCS3": "BCCS3",
+    "SMTP": "ເຊີເວີອີເມວ (SMTP)",
+    "VSA": "VSA (SSO)"
+  },
+  "extSource": {
+    "USER": "ການດຳເນີນການຂອງຜູ້ໃຊ້",
+    "ENGINE": "ລະບົບເຮັດວຽກເບື້ອງຫຼັງ"
   }
 }

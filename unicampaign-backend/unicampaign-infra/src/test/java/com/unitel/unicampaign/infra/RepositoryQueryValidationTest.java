@@ -60,6 +60,7 @@ class RepositoryQueryValidationTest {
             RolePermissionRepository.class,
             PriceQuoteRepository.class,
             AuditLogRepository.class,
+            com.unitel.unicampaign.domain.audit.external.ExternalCallRepository.class,
             com.unitel.unicampaign.domain.settings.SenderNumberRepository.class,
             com.unitel.unicampaign.domain.settings.TestWhitelistRepository.class,
             com.unitel.unicampaign.domain.settings.GoalCategoryRepository.class,

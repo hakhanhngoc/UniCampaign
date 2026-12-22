@@ -1,9 +1,10 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, Eye, ScrollText } from 'lucide-react'
+import { ArrowLeftRight, Download, Eye, ScrollText } from 'lucide-react'
 import { errorMessage } from '@/api/client'
-import type { AuditLog, AuditStatus } from '@/api/types'
-import { exportAuditLogs, useAuditLogs } from '@/features/admin/api'
+import type { AuditLog, AuditMode, AuditStatus } from '@/api/types'
+import { exportAuditLogs, useAuditExternalCalls, useAuditLogs, useAuditMode } from '@/features/admin/api'
+import { useIsSuperAdmin } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
@@ -12,8 +13,10 @@ import { Button } from '@/components/ui/button'
 import { Badge, StatusDot, type BadgeVariant } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from '@/components/ui/misc'
 import { fmtDateTime } from '@/lib/format'
 import { notifyFail } from '@/lib/notify'
+import { ExternalCallItem, ExternalCallsTab } from './ExternalCallViews'
 
 // Đúng các mã BE đang ghi (QA DEV-009) — giữ đồng bộ với DYNAMIC.auditAction / auditEntity của check-i18n.mjs và CT §8
 const ACTIONS = ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN', 'SUBMIT_CHAIN', 'APPROVE_CHAIN', 'REJECT_CHAIN', 'PAUSE_CHAIN', 'RESUME_CHAIN', 'STOP_CHAIN', 'CLONE_CHAIN', 'ADD_TO_GROUP', 'REMOVE_FROM_GROUP']
@@ -63,8 +66,28 @@ function prettyJson(raw: string | null) {
   }
 }
 
-/** Popup chỉ đọc — dữ liệu lấy từ dòng đã tải, không gọi thêm API (SRS 3.1.9, QA DEV-008). */
-function AuditDetailDialog({ log, onClose }: { log: AuditLog | null; onClose: () => void }) {
+/** Request / response nguyên văn với hệ thống ngoài của thao tác (chế độ DEV, V30). */
+function AuditExternalCalls({ log }: { log: AuditLog }) {
+  const { t } = useTranslation()
+  const q = useAuditExternalCalls(log.id, (log.externalCallCount ?? 0) > 0)
+  if (!log.externalCallCount) return null
+  return (
+    <div data-testid="audit-external-calls">
+      <div className="mb-1.5 text-xs text-muted-foreground">{t('audit.ext.title', { n: log.externalCallCount })}</div>
+      {q.isLoading && <Skeleton className="h-24" />}
+      {q.isError && <div className="text-sm text-danger">{errorMessage(q.error)}</div>}
+      <div className="grid gap-2">
+        {q.data?.map((c, i) => <ExternalCallItem key={c.id} call={c} index={i} defaultOpen={q.data.length === 1} />)}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Popup chỉ đọc — thông tin dòng lấy từ dòng đã tải (SRS 3.1.9, QA DEV-008). Chế độ DEV: thêm chi tiết JSON và tải
+ * request / response với hệ thống ngoài; PROD: không có cả hai (BE cũng không trả).
+ */
+function AuditDetailDialog({ log, mode, onClose }: { log: AuditLog | null; mode: AuditMode | undefined; onClose: () => void }) {
   const { t } = useTranslation()
   const rows: [string, React.ReactNode][] = log
     ? [
@@ -80,12 +103,12 @@ function AuditDetailDialog({ log, onClose }: { log: AuditLog | null; onClose: ()
     : []
   return (
     <Dialog open={!!log} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl" aria-describedby={undefined}>
+      <DialogContent className={mode === 'DEV' ? 'max-w-4xl' : 'max-w-2xl'} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t('audit.detailTitle')}</DialogTitle>
         </DialogHeader>
         {log && (
-          <div className="grid gap-4 text-sm">
+          <div className="grid max-h-[70vh] gap-4 overflow-auto text-sm scrollbar-thin">
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
               {rows.map(([k, v]) => (
                 <div key={k} className="min-w-0">
@@ -98,10 +121,17 @@ function AuditDetailDialog({ log, onClose }: { log: AuditLog | null; onClose: ()
                 <dd className="mt-0.5">{log.summary ?? '—'}</dd>
               </div>
             </dl>
-            <div>
-              <div className="mb-1.5 text-xs text-muted-foreground">{t('audit.detail')}</div>
-              <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap break-all scrollbar-thin">{prettyJson(log.detailJson)}</pre>
-            </div>
+            {mode === 'DEV' ? (
+              <>
+                <div>
+                  <div className="mb-1.5 text-xs text-muted-foreground">{t('audit.detail')}</div>
+                  <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap break-all scrollbar-thin">{prettyJson(log.detailJson)}</pre>
+                </div>
+                <AuditExternalCalls log={log} />
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">{t('audit.prodNoDetail')}</div>
+            )}
           </div>
         )}
         <DialogFooter>
@@ -125,6 +155,8 @@ export default function AuditLogPage() {
   const list = useAuditLogs({ page, size: 20, ...f })
   const [exporting, setExporting] = React.useState(false)
   const [viewing, setViewing] = React.useState<AuditLog | null>(null)
+  const mode = useAuditMode().data?.mode
+  const superAdmin = useIsSuperAdmin()
 
   const columns: Column<AuditLog>[] = [
     { key: 'time', header: t('audit.time'), cell: (a) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDateTime(a.createdAt)}</span> },
@@ -134,6 +166,22 @@ export default function AuditLogPage() {
     { key: 'status', header: t('common.status'), cell: (a) => <AuditStatusBadge status={a.status} /> },
     { key: 'summary', header: t('audit.summary'), cell: (a) => <span className="text-[13px]">{a.summary}</span> },
     { key: 'ip', header: 'IP', cell: (a) => <span className="font-mono text-xs text-muted-foreground">{a.ip}</span> },
+    ...(mode === 'DEV'
+      ? [
+          {
+            key: 'ext',
+            header: t('audit.ext.column'),
+            align: 'center' as const,
+            cell: (a: AuditLog) =>
+              a.externalCallCount ? (
+                <Badge variant="info" title={t('audit.ext.title', { n: a.externalCallCount })}>
+                  <ArrowLeftRight className="size-3" />
+                  {a.externalCallCount}
+                </Badge>
+              ) : null,
+          },
+        ]
+      : []),
     {
       key: 'view',
       header: '',
@@ -146,6 +194,39 @@ export default function AuditLogPage() {
     },
   ]
 
+  /* bảng thao tác — đặt trong tab khi chế độ DEV và là SUPER_ADMIN */
+  const actionTable = (
+    <DataTable
+      dense
+      toolbar={
+        <>
+          <SearchInput value={f.actor} onChange={(v) => set('actor', v)} placeholder={t('audit.actorPh')} className="sm:w-56" />
+          <Select className="w-40" value={f.actionType} onValueChange={(v) => set('actionType', v)} allLabel={t('audit.allActions')} options={ACTIONS.map((a) => ({ value: a, label: t(`auditAction.${a}`) }))} />
+          <Select className="w-44" value={f.entityType} onValueChange={(v) => set('entityType', v)} allLabel={t('audit.allEntities')} options={ENTITIES.map((a) => ({ value: a, label: t(`auditEntity.${a}`) }))} />
+          <Select className="w-40" value={f.status} onValueChange={(v) => set('status', v)} allLabel={t('common.allStatus')} options={STATUSES.map((s) => ({ value: s, label: t(`auditStatus.${s}`) }))} aria-label={t('common.status')} />
+          {/* SRS UniCampaign BR-17.6: một lần tra cứu / xuất tối đa 90 ngày (BE cũng chặn) */}
+          <DateRangeFilter
+            clearable
+            maxDays={90}
+            className="ml-auto"
+            value={{ from: f.from, to: f.to }}
+            onChange={(r) => {
+              setF((x) => ({ ...x, ...r }))
+              setPage(0)
+            }}
+          />
+        </>
+      }
+      columns={columns}
+      rows={list.data?.items}
+      rowKey={(a) => a.id}
+      loading={list.isLoading}
+      error={list.isError ? errorMessage(list.error) : undefined}
+      meta={list.data?.meta}
+      onPageChange={setPage}
+    />
+  )
+
   return (
     <>
       <PageHeader
@@ -153,55 +234,52 @@ export default function AuditLogPage() {
         title={t('nav.auditLogs')}
         description={t('audit.desc')}
         actions={
-          <Button
-            variant="outline"
-            loading={exporting}
-            onClick={async () => {
-              setExporting(true)
-              try {
-                await exportAuditLogs(f)
-              } catch (e) {
-                notifyFail(t('notify.action.export'), e)
-              } finally {
-                setExporting(false)
-              }
-            }}
-          >
-            <Download />
-            {t('common.exportExcel')}
-          </Button>
-        }
-      />
-      <DataTable
-        dense
-        toolbar={
           <>
-            <SearchInput value={f.actor} onChange={(v) => set('actor', v)} placeholder={t('audit.actorPh')} className="sm:w-56" />
-            <Select className="w-40" value={f.actionType} onValueChange={(v) => set('actionType', v)} allLabel={t('audit.allActions')} options={ACTIONS.map((a) => ({ value: a, label: t(`auditAction.${a}`) }))} />
-            <Select className="w-44" value={f.entityType} onValueChange={(v) => set('entityType', v)} allLabel={t('audit.allEntities')} options={ENTITIES.map((a) => ({ value: a, label: t(`auditEntity.${a}`) }))} />
-            <Select className="w-40" value={f.status} onValueChange={(v) => set('status', v)} allLabel={t('common.allStatus')} options={STATUSES.map((s) => ({ value: s, label: t(`auditStatus.${s}`) }))} aria-label={t('common.status')} />
-            {/* SRS UniCampaign BR-17.6: một lần tra cứu / xuất tối đa 90 ngày (BE cũng chặn) */}
-            <DateRangeFilter
-              clearable
-              maxDays={90}
-              className="ml-auto"
-              value={{ from: f.from, to: f.to }}
-              onChange={(r) => {
-                setF((x) => ({ ...x, ...r }))
-                setPage(0)
+            {mode && (
+              <Tooltip content={t(`auditMode.hint.${mode}`)}>
+                <Badge variant={mode === 'DEV' ? 'warning' : 'neutral'} data-testid="audit-mode">
+                  {t('auditMode.label', { mode })}
+                </Badge>
+              </Tooltip>
+            )}
+            <Button
+              variant="outline"
+              loading={exporting}
+              onClick={async () => {
+                setExporting(true)
+                try {
+                  await exportAuditLogs(f)
+                } catch (e) {
+                  notifyFail(t('notify.action.export'), e)
+                } finally {
+                  setExporting(false)
+                }
               }}
-            />
+            >
+              <Download />
+              {t('common.exportExcel')}
+            </Button>
           </>
         }
-        columns={columns}
-        rows={list.data?.items}
-        rowKey={(a) => a.id}
-        loading={list.isLoading}
-        error={list.isError ? errorMessage(list.error) : undefined}
-        meta={list.data?.meta}
-        onPageChange={setPage}
       />
-      <AuditDetailDialog log={viewing} onClose={() => setViewing(null)} />
+      {mode === 'DEV' && superAdmin ? (
+        <Tabs defaultValue="actions">
+          <TabsList className="mb-4">
+            <TabsTrigger value="actions">{t('audit.tabActions')}</TabsTrigger>
+            <TabsTrigger value="external">
+              <ArrowLeftRight />
+              {t('audit.tabExternal')}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="actions">{actionTable}</TabsContent>
+          <TabsContent value="external">
+            <ExternalCallsTab />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        actionTable
+      )}
+      <AuditDetailDialog log={viewing} mode={mode} onClose={() => setViewing(null)} />
     </>
   )
 }

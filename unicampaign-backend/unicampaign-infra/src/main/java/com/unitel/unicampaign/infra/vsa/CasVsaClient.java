@@ -1,9 +1,12 @@
 package com.unitel.unicampaign.infra.vsa;
 
+import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.auth.vsa.VsaClient;
 import com.unitel.unicampaign.domain.common.ErrorCode;
-import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.common.Texts;
+import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.infra.audit.CallRecording;
 import lombok.extern.slf4j.Slf4j;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -29,6 +32,7 @@ public class CasVsaClient implements VsaClient {
 
     private final VsaProperties props;
     private final HttpClient http;
+    private ExternalCallSink calls = ExternalCallSink.NOOP;
 
     public CasVsaClient(VsaProperties props) {
         this.props = props;
@@ -36,6 +40,11 @@ public class CasVsaClient implements VsaClient {
                 .connectTimeout(props.connectTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
+    }
+
+    /** Nhật ký request / response nguyên văn (V30) — VsaConfig gắn vào. */
+    public void setExternalCallSink(ExternalCallSink calls) {
+        this.calls = calls == null ? ExternalCallSink.NOOP : calls;
     }
 
     @Override
@@ -71,13 +80,16 @@ public class CasVsaClient implements VsaClient {
                 .GET()
                 .build();
         HttpResponse<byte[]> resp;
+        CallRecording call = CallRecording.start(calls, ExternalSystem.VSA, "serviceValidate").request(req, null);
         try {
-            resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            resp = call.send(http, req, HttpResponse.BodyHandlers.ofByteArray());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw unavailable(e);
         } catch (Exception e) {
             throw unavailable(e);
+        } finally {
+            call.finish();
         }
         if (resp.statusCode() != 200) {
             log.warn("[VSA] serviceValidate trả HTTP {}", resp.statusCode());
