@@ -2,6 +2,9 @@ package com.unitel.unicampaign.infra.gateway;
 
 import com.sun.net.httpserver.HttpServer;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditRequest;
+import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditResult;
+import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditStatus;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.Result;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.Target;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +16,9 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,5 +157,171 @@ class UMoneyRestClientTest {
         Result r = client.authenticate(target("http://bad host"));
         assertThat(r.code()).isEqualTo(ConnectionTestCode.ERROR);
         assertThat(r.detail()).startsWith("Cấu hình không hợp lệ");
+    }
+
+    // ───────────── Cộng tiền (creditAccount) ─────────────
+
+    /** Một request creditAccount máy chủ giả nhận được. */
+    private record CreditCall(String auth, String language, String body) {
+    }
+
+    /**
+     * U-Money giả: /ewallet/token trả token "tok-1", "tok-2"… (hoặc tokenStatus lỗi), creditAccount trả lần lượt các
+     * phản hồi trong {@code credits} ({status, body}); delayMs > 0 = chờ trước khi trả lời (giả hết thời gian chờ).
+     */
+    private record CreditFake(HttpServer server, AtomicInteger tokens, List<CreditCall> calls) implements AutoCloseable {
+
+        String baseUrl() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+
+    private static CreditFake creditFake(int tokenStatus, long delayMs, Object[]... credits) throws Exception {
+        AtomicInteger tokens = new AtomicInteger();
+        List<CreditCall> calls = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/ewallet/token", ex -> {
+            ex.getRequestBody().readAllBytes();
+            String res = tokenStatus == 200 ? "{\"access_token\":\"tok-" + tokens.incrementAndGet()
+                    + "\",\"token_type\":\"bearer\",\"expires_in\":3599}" : "{\"error\":\"invalid_client\"}";
+            reply(ex, tokenStatus, res);
+        });
+        server.createContext("/api/v1.0/partner/creditAccount", ex -> {
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            int i = calls.size();
+            calls.add(new CreditCall(ex.getRequestHeaders().getFirst("Authorization"),
+                    ex.getRequestHeaders().getFirst("Accept-Language"), body));
+            if (delayMs > 0) {
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            Object[] r = credits[Math.min(i, credits.length - 1)];
+            reply(ex, (Integer) r[0], (String) r[1]);
+        });
+        server.start();
+        return new CreditFake(server, tokens, calls);
+    }
+
+    private static void reply(com.sun.net.httpserver.HttpExchange ex, int status, String body) throws java.io.IOException {
+        byte[] res = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json;charset=UTF-8");
+        ex.sendResponseHeaders(status, res.length);
+        ex.getResponseBody().write(res);
+        ex.close();
+    }
+
+    private static final CreditRequest REQ = new CreditRequest("8562092483696", "PROMOTION_MYUNITEL", 10000,
+            "3f6c1a52-8b1e-4c7a-9d0e-2a4b6c8d0e1f", "20261222103000", "Thử cộng tiền");
+    private static final String OK_BODY = "{\"responseCode\":\"00\",\"message\":\"Success\",\"timestamp\":\"t\","
+            + "\"transId\":\"UM-889\",\"transDate\":\"20261222103001\"}";
+
+    @Test
+    @DisplayName("cộng tiền: lấy token rồi POST JSON creditAccount với Bearer + Accept-Language; mã 00 → SUCCESS")
+    void creditOk() throws Exception {
+        try (CreditFake f = creditFake(200, 0, new Object[]{200, OK_BODY})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "lo", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.SUCCESS);
+            assertThat(r.httpStatus()).isEqualTo(200);
+            assertThat(r.responseCode()).isEqualTo("00");
+            assertThat(r.transId()).isEqualTo("UM-889");
+            assertThat(r.transDate()).isEqualTo("20261222103001");
+            assertThat(r.detail()).isEqualTo("Cộng tiền thành công: Success").doesNotContain("tok-");
+            assertThat(f.calls()).hasSize(1);
+            CreditCall c = f.calls().get(0);
+            assertThat(c.auth()).isEqualTo("Bearer tok-1");
+            assertThat(c.language()).isEqualTo("lo");
+            assertThat(c.body()).isEqualTo("{\"phoneNumber\":\"8562092483696\",\"merchantService\":\"PROMOTION_MYUNITEL\","
+                    + "\"amount\":10000,\"merchantTransId\":\"3f6c1a52-8b1e-4c7a-9d0e-2a4b6c8d0e1f\","
+                    + "\"merchantTransDate\":\"20261222103000\",\"content\":\"Thử cộng tiền\"}");
+        }
+    }
+
+    @Test
+    @DisplayName("token hết hạn (99998) → lấy token mới, gọi lại đúng 1 lần với cùng merchantTransId")
+    void creditTokenExpiredRetriesOnce() throws Exception {
+        try (CreditFake f = creditFake(200, 0,
+                new Object[]{401, "{\"responseCode\":\"99998\",\"message\":\"Invalid access token\"}"},
+                new Object[]{200, OK_BODY})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "en", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.SUCCESS);
+            assertThat(f.tokens().get()).isEqualTo(2);
+            assertThat(f.calls()).extracting(CreditCall::auth).containsExactly("Bearer tok-1", "Bearer tok-2");
+            assertThat(f.calls().get(0).body()).isEqualTo(f.calls().get(1).body());
+        }
+    }
+
+    @Test
+    @DisplayName("token vẫn hết hạn sau lần gọi lại → FAILED, không gọi lần thứ ba")
+    void creditTokenExpiredTwice() throws Exception {
+        try (CreditFake f = creditFake(200, 0, new Object[]{401, "{\"error\":\"unauthorized\"}"})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "lo", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.FAILED);
+            assertThat(r.httpStatus()).isEqualTo(401);
+            assertThat(f.calls()).hasSize(2);
+        }
+    }
+
+    @Test
+    @DisplayName("U-Money trả mã lỗi khác → FAILED kèm mã và message, không gọi lại")
+    void creditRejected() throws Exception {
+        try (CreditFake f = creditFake(200, 0,
+                new Object[]{200, "{\"responseCode\":\"E0102\",\"message\":\"Insufficient merchant balance\"}"})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "lo", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.FAILED);
+            assertThat(r.responseCode()).isEqualTo("E0102");
+            assertThat(r.detail()).isEqualTo("U-Money trả mã E0102: Insufficient merchant balance");
+            assertThat(f.calls()).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("không lấy được token → FAILED, không gọi creditAccount")
+    void creditNoToken() throws Exception {
+        try (CreditFake f = creditFake(401, 0, new Object[]{200, OK_BODY})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "lo", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.FAILED);
+            assertThat(r.detail()).startsWith("Không lấy được token: HTTP 401");
+            assertThat(f.calls()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("U-Money không trả lời kịp → UNKNOWN (có thể đã cộng), không gọi lại")
+    void creditTimeoutIsUnknown() throws Exception {
+        try (CreditFake f = creditFake(200, 2500, new Object[]{200, OK_BODY})) {
+            Target t = new Target(f.baseUrl(), "/ewallet/token", "uc-client", "s", "u", "p",
+                    Duration.ofSeconds(3), Duration.ofSeconds(1));
+            CreditResult r = client.credit(t, "/api/v1.0/partner/creditAccount", "lo", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.UNKNOWN);
+            assertThat(r.detail()).contains("merchantTransId");
+            assertThat(f.calls()).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("diễn giải phản hồi creditAccount không có responseCode: 4xx → FAILED, 2xx / 5xx / không phải JSON → UNKNOWN")
+    void interpretCreditWithoutCode() {
+        assertThat(UMoneyRestClient.interpretCredit(400, "{\"message\":\"Bad request\"}", 1).status())
+                .isEqualTo(CreditStatus.FAILED);
+        assertThat(UMoneyRestClient.interpretCredit(500, "", 1).status()).isEqualTo(CreditStatus.UNKNOWN);
+        assertThat(UMoneyRestClient.interpretCredit(200, "<html>ok</html>", 1).status()).isEqualTo(CreditStatus.UNKNOWN);
+        assertThat(UMoneyRestClient.interpretCredit(200, "{\"responseCode\":\"0\"}", 1).status())
+                .isEqualTo(CreditStatus.SUCCESS);
+        assertThat(UMoneyRestClient.interpretCredit(200, "{\"responseCode\":\"00000\"}", 1).status())
+                .isEqualTo(CreditStatus.SUCCESS);
     }
 }

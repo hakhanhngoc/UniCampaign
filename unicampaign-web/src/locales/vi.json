@@ -1504,15 +1504,37 @@
     "tokenPath": "Lấy token (get-token)",
     "tokenPathHint": "Mặc định /ewallet/token.",
     "creditPath": "Cộng tiền vào ví (transfer-money)",
-    "creditPathHint": "Mặc định /api/v1.0/partner/creditAccount. Lưu sẵn — chưa gọi.",
+    "creditPathHint": "Mặc định /api/v1.0/partner/creditAccount.",
     "merchantService": "merchantService",
     "merchantServiceHint": "Gửi kèm khi cộng tiền — giá trị merchantService của khối param.",
     "enabled": "Cho phép chiến dịch cộng tiền qua U-Money",
-    "enabledHint": "Chưa có hành động chiến dịch nào dùng U-Money; công tắc có tác dụng khi có hành động đó. Kiểm tra kết nối vẫn dùng được khi tắt.",
+    "enabledHint": "Hành động chiến dịch chưa gọi U-Money; công tắc có tác dụng khi hành động đó được làm. Kiểm tra kết nối và cộng thử vẫn dùng được khi tắt.",
     "testDesc": "Kiểm tra kết nối lấy token OAuth2 theo cấu hình đã lưu — chỉ đăng nhập, không chuyển tiền.",
     "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra.",
     "testHintDirty": "Lưu thay đổi trước — kiểm tra dùng cấu hình đã lưu.",
-    "creditNote": "Chưa cộng tiền vào ví: cần tài liệu API creditAccount của U-Money, và hành động chiến dịch “Cộng tiền ví U-Money” cần PO chốt (SRS BR-06.14, Mục 6)."
+    "creditNote": "Hành động chiến dịch “Cộng tiền U-Money” chưa gọi U-Money: cần PO chốt (SRS BR-06.14, Mục 6). Hiện chỉ cộng thử được ở đây.",
+    "credit": {
+      "title": "Cộng thử tiền",
+      "desc": "Gọi creditAccount thật để xác nhận merchantService, số dư ví merchant và định dạng phản hồi — những thứ kiểm tra kết nối không xác nhận được.",
+      "phone": "Số thuê bao",
+      "phoneHint": "Phải có trong whitelist bắn thử (đang bật). Ví dụ 020 9248 3696 hoặc 8562092483696.",
+      "amount": "Số tiền (Kip)",
+      "amountHint": "Số nguyên, từ 1 đến {{max}} Kip.",
+      "content": "Nội dung (content)",
+      "contentHint": "Hiện cho khách trong lịch sử giao dịch ví.",
+      "warn": "Cộng thử chuyển TIỀN THẬT từ ví merchant {{merchant}} sang ví thuê bao, không tự hoàn lại, và được ghi vào nhật ký thao tác kèm merchantTransId.",
+      "run": "Cộng thử",
+      "confirmTitle": "Cộng thử tiền U-Money?",
+      "confirmDesc": "Chuyển {{amount}} Kip từ ví merchant {{merchant}} vào ví U-Money của số {{phone}}. Đây là tiền thật.",
+      "confirm": "Cộng thật",
+      "done": "Đã cộng {{amount}} Kip vào ví {{phone}}",
+      "at": "Thời điểm",
+      "status": {
+        "SUCCESS": "Đã cộng tiền",
+        "FAILED": "Không cộng được",
+        "UNKNOWN": "Không rõ kết quả — đối soát với U-Money bằng merchantTransId trước khi thử lại"
+      }
+    }
   },
   "auditStatus": {
     "SUCCESS": "Thành công",
@@ -1993,7 +2015,8 @@
       "chainClone": "Nhân bản chuỗi",
       "chainApprove": "Duyệt gói chuỗi",
       "chainReject": "Từ chối gói chuỗi",
-      "bccs3Save": "Lưu kết nối BCCS3"
+      "bccs3Save": "Lưu kết nối BCCS3",
+      "umoneyTestCredit": "Cộng thử tiền U-Money"
     }
   },
   "validation": {

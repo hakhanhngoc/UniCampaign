@@ -6,13 +6,16 @@ import com.unitel.unicampaign.api.common.CurrentUser;
 import com.unitel.unicampaign.api.settings.SenderNumberController.TestResultDto;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.wallet.UMoneyGateway;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService;
+import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.CreditOutcome;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.GatewayInput;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.TestOutcome;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewaySetting;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,8 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.OffsetDateTime;
 
 /**
- * Kết nối ví điện tử U-Money (REST, OAuth2). Một cấu hình cho cả hệ thống; chỉ SUPER_ADMIN. Hiện chỉ cấu hình và kiểm
- * tra kết nối (lấy token) — chưa cộng tiền vào ví.
+ * Kết nối ví điện tử U-Money (REST, OAuth2). Một cấu hình cho cả hệ thống; chỉ SUPER_ADMIN. Cấu hình, kiểm tra kết nối
+ * (lấy token) và cộng thử tiền vào ví một số trong whitelist bắn thử (creditAccount, tiền thật).
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/settings/umoney-gateway")
@@ -82,6 +85,42 @@ public class UMoneyGatewayController {
     public ApiResponse<TestResultDto> testConnection() {
         TestOutcome r = service.testConnection(user());
         return ApiResponse.ok(new TestResultDto(r.ok(), r.code(), r.detail(), r.latencyMs(), Times.toOffset(r.testedAt())));
+    }
+
+    /** phoneNumber: số trong whitelist bắn thử (mọi dạng IsdnNormalizer nhận); amount: Kip, 1–100.000; content ≤ 200 ký tự. */
+    public record TestCreditRequest(String phoneNumber, Long amount, String content) {
+    }
+
+    /**
+     * status SUCCESS / FAILED / UNKNOWN (UNKNOWN = đã gửi nhưng không rõ kết quả — đối soát với U-Money bằng
+     * merchantTransId). responseCode / message / transId / transDate là của U-Money (null khi không có).
+     */
+    public record TestCreditDto(UMoneyGateway.CreditStatus status, Integer httpStatus, String responseCode,
+                                String message, String transId, String transDate, String detail, Long latencyMs,
+                                String phoneNumber, long amount, String merchantService, String merchantTransId,
+                                String merchantTransDate, OffsetDateTime at) {
+    }
+
+    @PostMapping("/test-credit")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(operationId = "umoneyTestCredit", summary = "Cộng thử tiền vào ví U-Money (tiền thật)",
+            description = "Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví merchant merchantService. Chỉ số "
+                    + "trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / "
+                    + "dữ liệu sai → 400 VALIDATION_ERROR.")
+    @Auditable(actionType = "TEST", entityType = "UMONEY_GATEWAY", entityId = "'1'",
+            summary = "'Cộng thử ' + #req.amount() + ' Kip vào ví U-Money ' + (#result == null ? #req.phoneNumber()"
+                    + " : #result.phoneNumber + ': ' + #result.status + ' (merchantTransId ' + #result.merchantTransId"
+                    + " + (#result.transId == null ? '' : ', transId ' + #result.transId) + ')')")
+    public ApiResponse<TestCreditDto> testCredit(@RequestBody TestCreditRequest req) {
+        CreditOutcome r = service.testCredit(req.phoneNumber(), req.amount(), req.content(), umoneyLanguage(), user());
+        return ApiResponse.ok(new TestCreditDto(r.status(), r.httpStatus(), r.responseCode(), r.message(), r.transId(),
+                r.transDate(), r.detail(), r.latencyMs(), r.phoneNumber(), r.amount(), r.merchantService(),
+                r.merchantTransId(), r.merchantTransDate(), Times.toOffset(r.at())));
+    }
+
+    /** U-Money nhận lo / en: người dùng chọn tiếng Lào → lo, còn lại → en (đọc được message lỗi). */
+    private static String umoneyLanguage() {
+        return "lo".equals(LocaleContextHolder.getLocale().getLanguage()) ? "lo" : "en";
     }
 
     private static UMoneyGatewayDto dto(UMoneyGatewaySetting s) {

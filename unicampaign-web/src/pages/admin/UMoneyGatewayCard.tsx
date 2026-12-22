@@ -1,18 +1,21 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { CheckCircle2, CircleDashed, Info, PlugZap, Save, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDashed, Info, PlugZap, Save, Wallet, XCircle } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import type { UMoneyGateway, UMoneyGatewayInput } from '@/api/types'
-import { useSaveUMoneyGateway, useTestUMoneyConnection, useUMoneyGateway } from '@/features/campaign/api'
-import { Field } from '@/components/common/dialogs'
+import type { UMoneyGateway, UMoneyGatewayInput, UMoneyTestCreditResult } from '@/api/types'
+import { useSaveUMoneyGateway, useTestUMoneyConnection, useUMoneyGateway, useUMoneyTestCredit } from '@/features/campaign/api'
+import { ConfirmDialog, Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton, Switch } from '@/components/ui/misc'
-import { fmtDateTime } from '@/lib/format'
+import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { notifyFail, notifyOk } from '@/lib/notify'
+import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
+
+/** Cộng thử tối đa 100.000 Kip một lần (trùng giới hạn phía BE). */
+const TEST_CREDIT_MAX = 100_000
 
 /** Form giữ số dạng chuỗi để ô nhập trống được. */
 interface Form {
@@ -61,7 +64,7 @@ const toInput = (f: Form): UMoneyGatewayInput => ({
 
 const fieldErrors = (e: unknown) => (e instanceof ApiError && e.errors.length ? Object.fromEntries(e.errors.map((x) => [x.field, x.message])) : {})
 
-/** Tab "Ví U-Money": kết nối API ví U-Money (REST, OAuth2) — cấu hình và kiểm tra kết nối (lấy token). Chưa cộng tiền vào ví. */
+/** Tab "Ví U-Money": kết nối API ví U-Money (REST, OAuth2) — cấu hình, kiểm tra kết nối (lấy token) và cộng thử tiền vào ví. */
 export function UMoneyGatewayCard() {
   const { t } = useTranslation()
   const query = useUMoneyGateway()
@@ -248,10 +251,136 @@ export function UMoneyGatewayCard() {
         </CardContent>
       </Card>
 
+      <TestCreditCard canCredit={canTest} hint={testHint} merchantService={data.merchantService} />
+
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         {t('umoney.creditNote')}
       </p>
+    </div>
+  )
+}
+
+/** "Cộng thử tiền": gọi creditAccount thật cho một số trong whitelist bắn thử — trừ ví merchant, cộng ví thuê bao. */
+function TestCreditCard({ canCredit, hint, merchantService }: { canCredit: boolean; hint: string | null; merchantService: string | null }) {
+  const { t } = useTranslation()
+  const credit = useUMoneyTestCredit()
+  const [phone, setPhone] = React.useState('')
+  const [amount, setAmount] = React.useState('')
+  const [content, setContent] = React.useState('UniCampaign test')
+  const [confirming, setConfirming] = React.useState(false)
+  const [errors, setErrors] = React.useState<Record<string, string>>({})
+  const [result, setResult] = React.useState<UMoneyTestCreditResult | null>(null)
+
+  const ready = canCredit && phone.trim() !== '' && amount.trim() !== '' && content.trim() !== ''
+  const action = t('notify.action.umoneyTestCredit')
+
+  const run = () => {
+    setErrors({})
+    credit.mutate(
+      { phoneNumber: phone.trim(), amount: Number(amount), content: content.trim() },
+      {
+        onSuccess: (r) => {
+          setResult(r)
+          setConfirming(false)
+          const reason = r.detail ?? r.message ?? r.status
+          if (r.status === 'SUCCESS') notifyOk(action, t('umoney.credit.done', { amount: fmtNumber(r.amount), phone: r.phoneNumber }))
+          else if (r.status === 'UNKNOWN') notifyPartial(action, reason)
+          else notifyFail(action, reason)
+        },
+        onError: (e) => {
+          setConfirming(false)
+          setErrors(fieldErrors(e))
+          notifyFail(action, e)
+        },
+      },
+    )
+  }
+
+  return (
+    <Card data-testid="umoney-test-credit">
+      <CardContent className="grid gap-4 pt-6">
+        <div>
+          <h4 className="flex items-center gap-2 text-sm font-semibold">
+            <Wallet className="size-4 text-brand-600" />
+            {t('umoney.credit.title')}
+          </h4>
+          <p className="mt-1 text-xs text-muted-foreground">{t('umoney.credit.desc')}</p>
+        </div>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <Field label={t('umoney.credit.phone')} required error={errors.phoneNumber ?? null} hint={t('umoney.credit.phoneHint')}>
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className="font-mono" maxLength={32} autoComplete="off" disabled={!canCredit} />
+          </Field>
+          <Field label={t('umoney.credit.amount')} required error={errors.amount ?? null} hint={t('umoney.credit.amountHint', { max: fmtNumber(TEST_CREDIT_MAX) })}>
+            <Input type="number" inputMode="numeric" min={1} max={TEST_CREDIT_MAX} value={amount} onChange={(e) => setAmount(e.target.value)} className="tabular" disabled={!canCredit} />
+          </Field>
+        </div>
+        <Field label={t('umoney.credit.content')} required error={errors.content ?? null} hint={t('umoney.credit.contentHint')}>
+          <Input value={content} onChange={(e) => setContent(e.target.value)} maxLength={200} disabled={!canCredit} />
+        </Field>
+        <p className="flex items-start gap-2 rounded-lg bg-warning-soft p-3 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          {t('umoney.credit.warn', { merchant: merchantService ?? '—' })}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)} disabled={!ready}>
+            <Wallet />
+            {t('umoney.credit.run')}
+          </Button>
+          {!canCredit && hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+        </div>
+        {result && <CreditResultLine r={result} />}
+      </CardContent>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={(o) => !credit.isPending && setConfirming(o)}
+        title={t('umoney.credit.confirmTitle')}
+        description={t('umoney.credit.confirmDesc', { amount: amount ? fmtNumber(Number(amount)) : '', phone: phone.trim(), merchant: merchantService ?? '—' })}
+        confirmLabel={t('umoney.credit.confirm')}
+        destructive
+        loading={credit.isPending}
+        onConfirm={run}
+      />
+    </Card>
+  )
+}
+
+function CreditResultLine({ r }: { r: UMoneyTestCreditResult }) {
+  const { t } = useTranslation()
+  const tone = r.status === 'SUCCESS' ? 'text-success' : r.status === 'UNKNOWN' ? 'text-warning' : 'text-danger'
+  const Icon = r.status === 'SUCCESS' ? CheckCircle2 : r.status === 'UNKNOWN' ? AlertTriangle : XCircle
+  return (
+    <div className={cn('flex items-start gap-1.5 text-sm', tone)} data-testid="umoney-credit-result">
+      <Icon className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0">
+        {t(`umoney.credit.status.${r.status}`)}
+        {r.detail && <span className="text-muted-foreground"> — {r.detail}</span>}
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+          <dt>{t('umoney.credit.at')}</dt>
+          <dd className="tabular">
+            {fmtDateTime(r.at)}
+            {r.latencyMs != null && ` · ${t('sending.conn.latency', { ms: r.latencyMs })}`}
+          </dd>
+          <dt>{t('umoney.credit.phone')}</dt>
+          <dd className="font-mono">{r.phoneNumber}</dd>
+          <dt>{t('umoney.credit.amount')}</dt>
+          <dd className="tabular">{fmtNumber(r.amount)} Kip</dd>
+          <dt>merchantTransId</dt>
+          <dd className="font-mono break-all">{r.merchantTransId}</dd>
+          {r.responseCode && (
+            <>
+              <dt>responseCode</dt>
+              <dd className="font-mono">{r.responseCode}</dd>
+            </>
+          )}
+          {r.transId && (
+            <>
+              <dt>transId</dt>
+              <dd className="font-mono break-all">{r.transId}</dd>
+            </>
+          )}
+        </dl>
+      </div>
     </div>
   )
 }

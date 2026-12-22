@@ -783,21 +783,27 @@ Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động l
 
 ## 24. Kết nối ví U-Money (BE có từ 2026-12-21 — migration V24)
 
-U-Money là ví điện tử của Unitel, gọi qua REST, xác thực OAuth2 `grant_type=password`. Một cấu hình cho cả hệ thống, bảng `LADS_UMONEY_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Hiện chỉ lưu cấu hình và kiểm tra kết nối (lấy token, không chuyển tiền). Chưa cộng tiền vào ví (`creditAccount`): chưa có tài liệu định dạng request / phản hồi, và hành động chiến dịch "Cộng tiền ví U-Money" cần PO chốt (SRS BR-06.14, Mục 6 dòng 5).
+U-Money là ví điện tử của Unitel, gọi qua REST, xác thực OAuth2 `grant_type=password`. Một cấu hình cho cả hệ thống, bảng `LADS_UMONEY_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Lưu cấu hình, kiểm tra kết nối (lấy token, không chuyển tiền) và cộng thử tiền vào ví (`creditAccount`, tiền thật, từ 2026-12-22 theo `UMoney_CreditAccount_Guide.docx` v1.0 ngày 04/12/2026). Hành động chiến dịch "Cộng tiền U-Money" chưa gọi U-Money: cần PO chốt (SRS BR-06.14, Mục 6 dòng 5).
 
 | Method + path | Quyền | Ghi chú |
 |---|---|---|
 | GET `/settings/umoney-gateway` | SUPER_ADMIN | `UMoneyGatewayDto`; `configured = false` khi chưa lưu lần nào (các trường còn lại là mặc định) |
 | PUT `/settings/umoney-gateway` | SUPER_ADMIN | `UMoneyGatewayRequest` → `UMoneyGatewayDto`; audit `UPDATE` / `UMONEY_GATEWAY` |
 | POST `/settings/umoney-gateway/test-connection` | SUPER_ADMIN | lấy token theo cấu hình **đã lưu** → `TestResultDto` (như §11), lưu vào `lastTest`; chưa cấu hình → 400 `VALIDATION_ERROR` field `baseUrl` (`umoneyNotConfigured`); audit `TEST` |
+| POST `/settings/umoney-gateway/test-credit` | SUPER_ADMIN | **tiền thật**: `TestCreditRequest` → `TestCreditDto` theo cấu hình **đã lưu** (bật hay tắt đều được); không lưu kết quả vào cấu hình; audit `TEST` / `UMONEY_GATEWAY`, summary kèm số, số tiền, `status`, `merchantTransId`, `transId` |
 
 ```ts
-UMoneyGatewayDto = { configured: boolean; baseUrl; tokenPath /* mặc định '/ewallet/token' */; creditPath /* mặc định '/api/v1.0/partner/creditAccount', chưa gọi */;
+UMoneyGatewayDto = { configured: boolean; baseUrl; tokenPath /* mặc định '/ewallet/token' */; creditPath /* mặc định '/api/v1.0/partner/creditAccount' */;
                      clientId; hasClientSecret: boolean; username; hasPassword: boolean /* không bao giờ trả bí mật */; merchantService;
                      connectTimeoutSeconds; readTimeoutSeconds; enabled: boolean; lastTest: TestResultDto | null; updatedAt; updatedBy }
 UMoneyGatewayRequest = { baseUrl; tokenPath /* rỗng = mặc định */; creditPath /* rỗng = mặc định */; clientId;
                          clientSecret /* rỗng = giữ; lần đầu bắt buộc */; username; password /* rỗng = giữ; lần đầu bắt buộc */;
                          merchantService; connectTimeoutSeconds /* null = 10 */; readTimeoutSeconds /* null = 10 */; enabled: boolean }
+TestCreditRequest = { phoneNumber /* mọi dạng IsdnNormalizer nhận, phải có trong whitelist bắn thử đang bật */;
+                      amount: number /* Kip, 1–100000 */; content /* bắt buộc, ≤ 200, hiện cho khách */ }
+TestCreditDto = { status: 'SUCCESS' | 'FAILED' | 'UNKNOWN'; httpStatus: number | null; responseCode; message; transId; transDate /* nguyên văn U-Money, null khi không có */;
+                  detail; latencyMs; phoneNumber /* đã chuẩn hoá 856… */; amount; merchantService; merchantTransId /* UUID mới mỗi lần */;
+                  merchantTransDate /* yyyyMMddHHmmss giờ Lào */; at }
 ```
 
 Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `baseUrl` http/https ≤ 1000 (bỏ `/` ở cuối); `tokenPath` / `creditPath` bắt đầu bằng `/`, ASCII in được, không khoảng trắng, ≤ 200 (key `umoneyPath`); `clientId` / `username` ≤ 128, `merchantService` ≤ 64 — bắt buộc, chỉ ASCII in được; `clientId` không chứa `:`; client secret / mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi `baseUrl` / `tokenPath` / `clientId` / `username` / một bí mật → xoá `lastTest`; đổi `creditPath` / `merchantService` / timeout / bật-tắt thì giữ.
@@ -808,7 +814,15 @@ Phản hồi: `OK` khi HTTP 200 có `access_token` (tìm cả trong đối tư�
 
 Không lưu `merchant-service` ở cấp gốc, `request-otp` và các tham số pool kết nối của cấu hình mẫu: UniCampaign chỉ cộng tiền khuyến mại, chưa rõ hai giá trị đầu dùng cho luồng nào.
 
-Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.umoneyNotConfigured` / `umoneyPath`). Audit mới: entity `UMONEY_GATEWAY`.
+Cộng thử (`creditAccount`): lấy token như trên (không cache), rồi `POST <baseUrl><creditPath>`, `Authorization: Bearer <access_token>`, `Content-Type: application/json`, `Accept-Language: lo` khi người dùng chọn tiếng Lào, còn lại `en`. Thân `{ phoneNumber, merchantService, amount, merchantTransId, merchantTransDate, content }`; U-Money trừ ví merchant `merchantService`, cộng ví thuê bao. Kết quả:
+- `SUCCESS`: HTTP 2xx và `responseCode` là `00`, `0` hoặc `00000` (tài liệu chưa chốt mã chuẩn).
+- `FAILED`, chắc chắn chưa cộng: không lấy được token, không kết nối được, U-Money trả `responseCode` khác, hoặc HTTP 4xx không có `responseCode`.
+- `UNKNOWN`, đã gửi nhưng không rõ kết quả: hết thời gian chờ phản hồi, đứt kết nối, HTTP 2xx / 5xx không có `responseCode`, hoặc phản hồi không phải JSON. Phải đối soát với U-Money bằng `merchantTransId` trước khi thử lại, vì lần thử lại dùng mã mới.
+- Token hết hạn (HTTP 401, `responseCode` `99998`, hoặc `message` chứa "Invalid access token"): lấy token mới và gọi lại đúng 1 lần với cùng `merchantTransId`.
+
+Kiểm tra cộng thử (400 `VALIDATION_ERROR`): `phoneNumber` sai định dạng → key `isdn`, ngoài whitelist → `umoneyNotWhitelisted`; `amount` thiếu hoặc ngoài 1–100.000 → `required` / `range`; `content` trống / > 200 → `required` / `maxLength`; chưa cấu hình → `umoneyNotConfigured`.
+
+Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.umoneyNotConfigured` / `umoneyPath` / `umoneyNotWhitelisted`). Audit mới: entity `UMONEY_GATEWAY`.
 
 ## 25. Nhóm chiến dịch & chuỗi chiến dịch kế thừa (BE có từ 2026-12-21 — migration V23)
 

@@ -1508,15 +1508,37 @@
     "tokenPath": "Get token (get-token)",
     "tokenPathHint": "Default /ewallet/token.",
     "creditPath": "Credit wallet (transfer-money)",
-    "creditPathHint": "Default /api/v1.0/partner/creditAccount. Stored for later — not called yet.",
+    "creditPathHint": "Default /api/v1.0/partner/creditAccount.",
     "merchantService": "merchantService",
     "merchantServiceHint": "Sent with each credit — the merchantService value of the param block.",
     "enabled": "Allow campaigns to credit money via U-Money",
-    "enabledHint": "No campaign action uses U-Money yet; this switch takes effect once one exists. Connection tests still work when off.",
+    "enabledHint": "Campaign actions do not call U-Money yet; this switch takes effect once they do. Connection tests and test credits still work when off.",
     "testDesc": "The connection test requests an OAuth2 token with the saved configuration — it only signs in and moves no money.",
     "testHintNotConfigured": "Save the configuration before testing.",
     "testHintDirty": "Save your changes first — the test uses the saved configuration.",
-    "creditNote": "Wallet credits are not implemented yet: this needs U-Money’s creditAccount API documentation, and the PO must approve a “Credit U-Money wallet” campaign action (SRS BR-06.14, section 6)."
+    "creditNote": "The “Credit U-Money” campaign action does not call U-Money yet: the PO must approve it (SRS BR-06.14, section 6). For now credits can only be tested here.",
+    "credit": {
+      "title": "Test credit",
+      "desc": "Calls the real creditAccount to confirm merchantService, the merchant wallet balance and the response format — things a connection test cannot confirm.",
+      "phone": "Subscriber number",
+      "phoneHint": "Must be in the enabled test whitelist. E.g. 020 9248 3696 or 8562092483696.",
+      "amount": "Amount (Kip)",
+      "amountHint": "Whole number from 1 to {{max}} Kip.",
+      "content": "Content",
+      "contentHint": "Shown to the customer in their wallet history.",
+      "warn": "A test credit moves REAL money from merchant wallet {{merchant}} to the subscriber’s wallet, is not reversed automatically, and is recorded in the audit log with its merchantTransId.",
+      "run": "Test credit",
+      "confirmTitle": "Credit U-Money for real?",
+      "confirmDesc": "Move {{amount}} Kip from merchant wallet {{merchant}} into the U-Money wallet of {{phone}}. This is real money.",
+      "confirm": "Credit for real",
+      "done": "Credited {{amount}} Kip to {{phone}}",
+      "at": "Time",
+      "status": {
+        "SUCCESS": "Credited",
+        "FAILED": "Not credited",
+        "UNKNOWN": "Result unknown — reconcile with U-Money by merchantTransId before retrying"
+      }
+    }
   },
   "auditStatus": {
     "SUCCESS": "Success",
@@ -1999,7 +2021,8 @@
       "chainClone": "Clone chain",
       "chainApprove": "Approve chain package",
       "chainReject": "Reject chain package",
-      "bccs3Save": "Save BCCS3 connection"
+      "bccs3Save": "Save BCCS3 connection",
+      "umoneyTestCredit": "U-Money test credit"
     }
   },
   "validation": {

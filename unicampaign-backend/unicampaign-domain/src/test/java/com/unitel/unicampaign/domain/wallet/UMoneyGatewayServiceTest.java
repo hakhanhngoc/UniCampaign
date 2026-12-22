@@ -4,6 +4,8 @@ import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.SecretCipher;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.settings.TestWhitelistService;
+import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.CreditOutcome;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.GatewayInput;
 import com.unitel.unicampaign.domain.wallet.UMoneyGatewayService.TestOutcome;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +41,8 @@ class UMoneyGatewayServiceTest {
     UMoneyGatewaySettingRepository repo;
     @Mock
     UMoneyGateway gateway;
+    @Mock
+    TestWhitelistService whitelist;
 
     final SecretCipher cipher = new SecretCipher("test-secrets-key-0123456789abcdef", "");
     UMoneyGatewayService service;
@@ -45,7 +51,7 @@ class UMoneyGatewayServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UMoneyGatewayService(repo, cipher, gateway);
+        service = new UMoneyGatewayService(repo, cipher, gateway, whitelist);
         stored = null;
         when(repo.findById(UMoneyGatewaySetting.SINGLETON_ID)).thenAnswer(inv -> Optional.ofNullable(stored));
         when(repo.save(any())).thenAnswer(inv -> {
@@ -228,6 +234,61 @@ class UMoneyGatewayServiceTest {
 
             assertThat(r.code()).isEqualTo(ConnectionTestCode.AUTH_FAILED);
             assertThat(stored.getTestCode()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Cộng thử tiền")
+    class TestCredit {
+
+        private static UMoneyGateway.CreditResult ok() {
+            return new UMoneyGateway.CreditResult(UMoneyGateway.CreditStatus.SUCCESS, 200, "00", "Success", "UM123",
+                    "20261222150000", "Cộng tiền thành công: Success", 80L);
+        }
+
+        @Test
+        @DisplayName("số trong whitelist: chuẩn hoá 856…, merchantService đã lưu, merchantTransId UUID, ngày yyyyMMddHHmmss")
+        void credits() {
+            service.save(input("s3cr3t", "p@ss"), "sa");
+            when(whitelist.notAllowed(anyList())).thenReturn(List.of());
+            when(gateway.credit(any(), any(), any(), any())).thenReturn(ok());
+
+            CreditOutcome r = service.testCredit("020 9248 3696", 5000L, "  Thử cộng tiền  ", "lo", "sa");
+
+            ArgumentCaptor<UMoneyGateway.CreditRequest> req = ArgumentCaptor.forClass(UMoneyGateway.CreditRequest.class);
+            verify(gateway).credit(any(), eq("/api/v1.0/partner/creditAccount"), eq("lo"), req.capture());
+            assertThat(req.getValue().phoneNumber()).isEqualTo("8562092483696");
+            assertThat(req.getValue().merchantService()).isEqualTo("PROMO_TEST");
+            assertThat(req.getValue().amount()).isEqualTo(5000L);
+            assertThat(req.getValue().content()).isEqualTo("Thử cộng tiền");
+            assertThat(req.getValue().merchantTransId()).matches("[0-9a-f-]{36}");
+            assertThat(req.getValue().merchantTransDate()).matches("\\d{14}");
+            assertThat(r.status()).isEqualTo(UMoneyGateway.CreditStatus.SUCCESS);
+            assertThat(r.transId()).isEqualTo("UM123");
+            assertThat(r.merchantTransId()).isEqualTo(req.getValue().merchantTransId());
+            assertThat(r.phoneNumber()).isEqualTo("8562092483696");
+        }
+
+        @Test
+        @DisplayName("số ngoài whitelist, số tiền quá 100.000, thiếu nội dung → 400, không gọi U-Money")
+        void rejects() {
+            service.save(input("s3cr3t", "p@ss"), "sa");
+            when(whitelist.notAllowed(anyList())).thenReturn(List.of("8562092483696"));
+
+            assertThatThrownBy(() -> service.testCredit("8562092483696", 100_001L, " ", "lo", "sa"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.umoneyNotWhitelisted",
+                            "error.validation.range", "error.validation.required"));
+            assertThatThrownBy(() -> service.testCredit("abc", 0L, "x", "lo", "sa"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("phoneNumber", "amount"));
+            verify(gateway, never()).credit(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("chưa cấu hình → 400 umoneyNotConfigured, không gọi U-Money")
+        void notConfigured() {
+            assertThatThrownBy(() -> service.testCredit("8562092483696", 1000L, "x", "lo", "sa"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.umoneyNotConfigured"));
+            verify(gateway, never()).credit(any(), any(), any(), any());
         }
     }
 }

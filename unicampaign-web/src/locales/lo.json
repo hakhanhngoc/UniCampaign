@@ -1504,15 +1504,37 @@
     "tokenPath": "ຂໍ token (get-token)",
     "tokenPathHint": "ຄ່າເລີ່ມຕົ້ນ /ewallet/token.",
     "creditPath": "ເຕີມເງິນເຂົ້າກະເປົາ (transfer-money)",
-    "creditPathHint": "ຄ່າເລີ່ມຕົ້ນ /api/v1.0/partner/creditAccount. ບັນທຶກໄວ້ກ່ອນ — ຍັງບໍ່ໄດ້ເອີ້ນໃຊ້.",
+    "creditPathHint": "ຄ່າເລີ່ມຕົ້ນ /api/v1.0/partner/creditAccount.",
     "merchantService": "merchantService",
     "merchantServiceHint": "ສົ່ງໄປພ້ອມເມື່ອເຕີມເງິນ — ຄ່າ merchantService ຂອງບລັອກ param.",
     "enabled": "ອະນຸຍາດໃຫ້ແຄມເປນເຕີມເງິນຜ່ານ U-Money",
-    "enabledHint": "ຍັງບໍ່ມີການກະທຳຂອງແຄມເປນທີ່ໃຊ້ U-Money; ສະວິດນີ້ຈະມີຜົນເມື່ອມີການກະທຳນັ້ນ. ການກວດສອບການເຊື່ອມຕໍ່ຍັງໃຊ້ໄດ້ເມື່ອປິດ.",
+    "enabledHint": "ການກະທຳແຄມເປນຍັງບໍ່ເອີ້ນ U-Money; ສະວິດນີ້ຈະມີຜົນເມື່ອມີການກະທຳນັ້ນ. ການກວດສອບການເຊື່ອມຕໍ່ ແລະ ການທົດລອງເຕີມເງິນຍັງໃຊ້ໄດ້ເມື່ອປິດ.",
     "testDesc": "ການກວດສອບການເຊື່ອມຕໍ່ຂໍ token OAuth2 ຕາມການຕັ້ງຄ່າທີ່ບັນທຶກແລ້ວ — ພຽງແຕ່ເຂົ້າສູ່ລະບົບ, ບໍ່ໂອນເງິນ.",
     "testHintNotConfigured": "ບັນທຶກການຕັ້ງຄ່າກ່ອນແລ້ວຈຶ່ງກວດສອບ.",
     "testHintDirty": "ບັນທຶກການປ່ຽນແປງກ່ອນ — ການກວດສອບໃຊ້ການຕັ້ງຄ່າທີ່ບັນທຶກແລ້ວ.",
-    "creditNote": "ຍັງບໍ່ເຕີມເງິນເຂົ້າກະເປົາ: ຕ້ອງການເອກະສານ API creditAccount ຈາກ U-Money, ແລະ ການກະທຳແຄມເປນ “ເຕີມເງິນກະເປົາ U-Money” ຕ້ອງໃຫ້ PO ຢືນຢັນ (SRS BR-06.14, ຂໍ້ 6)."
+    "creditNote": "ການກະທຳແຄມເປນ “ເຕີມເງິນ U-Money” ຍັງບໍ່ເອີ້ນ U-Money: ຕ້ອງໃຫ້ PO ຢືນຢັນ (SRS BR-06.14, ຂໍ້ 6). ຕອນນີ້ທົດລອງເຕີມເງິນໄດ້ສະເພາະຢູ່ບ່ອນນີ້.",
+    "credit": {
+      "title": "ທົດລອງເຕີມເງິນ",
+      "desc": "ເອີ້ນ creditAccount ແທ້ເພື່ອຢືນຢັນ merchantService, ຍອດເງິນກະເປົາ merchant ແລະ ຮູບແບບການຕອບກັບ — ສິ່ງທີ່ການກວດສອບການເຊື່ອມຕໍ່ຢືນຢັນບໍ່ໄດ້.",
+      "phone": "ເບີໂທ",
+      "phoneHint": "ຕ້ອງຢູ່ໃນລາຍຊື່ທົດສອບ (ເປີດໃຊ້ຢູ່). ເຊັ່ນ 020 9248 3696 ຫຼື 8562092483696.",
+      "amount": "ຈຳນວນເງິນ (ກີບ)",
+      "amountHint": "ຈຳນວນເຕັມ, ແຕ່ 1 ຫາ {{max}} ກີບ.",
+      "content": "ເນື້ອໃນ (content)",
+      "contentHint": "ສະແດງໃຫ້ລູກຄ້າເຫັນໃນປະຫວັດທຸລະກຳກະເປົາ.",
+      "warn": "ການທົດລອງເຕີມເງິນໂອນເງິນແທ້ຈາກກະເປົາ merchant {{merchant}} ໄປກະເປົາຜູ້ໃຊ້, ບໍ່ຄືນເງິນອັດຕະໂນມັດ, ແລະ ຖືກບັນທຶກໃນບັນທຶກການດຳເນີນການພ້ອມ merchantTransId.",
+      "run": "ທົດລອງເຕີມເງິນ",
+      "confirmTitle": "ທົດລອງເຕີມເງິນ U-Money ແທ້ບໍ?",
+      "confirmDesc": "ໂອນ {{amount}} ກີບ ຈາກກະເປົາ merchant {{merchant}} ເຂົ້າກະເປົາ U-Money ຂອງເບີ {{phone}}. ນີ້ແມ່ນເງິນແທ້.",
+      "confirm": "ເຕີມແທ້",
+      "done": "ເຕີມ {{amount}} ກີບ ເຂົ້າ {{phone}} ແລ້ວ",
+      "at": "ເວລາ",
+      "status": {
+        "SUCCESS": "ເຕີມເງິນແລ້ວ",
+        "FAILED": "ເຕີມເງິນບໍ່ໄດ້",
+        "UNKNOWN": "ບໍ່ຮູ້ຜົນ — ກວດສອບກັບ U-Money ດ້ວຍ merchantTransId ກ່ອນລອງໃໝ່"
+      }
+    }
   },
   "auditStatus": {
     "SUCCESS": "ສຳເລັດ",
@@ -1993,7 +2015,8 @@
       "chainClone": "ສຳເນົາລະບົບ",
       "chainApprove": "ອະນຸມັດຊຸດລະບົບ",
       "chainReject": "ປະຕິເສດຊຸດລະບົບ",
-      "bccs3Save": "ບັນທຶກການເຊື່ອມຕໍ່ BCCS3"
+      "bccs3Save": "ບັນທຶກການເຊື່ອມຕໍ່ BCCS3",
+      "umoneyTestCredit": "ທົດລອງເຕີມເງິນ U-Money"
     }
   },
   "validation": {

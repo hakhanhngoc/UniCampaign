@@ -26,7 +26,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Gọi API ví U-Money. Hiện chỉ lấy token OAuth2 ({@code POST {baseUrl}{tokenPath}}): client id / secret gửi bằng HTTP
+ * Gọi API ví U-Money: cộng tiền ({@code creditAccount}, xem {@link #credit}) và lấy token OAuth2
+ * ({@code POST {baseUrl}{tokenPath}}): client id / secret gửi bằng HTTP
  * Basic, thân {@code application/x-www-form-urlencoded} gồm {@code grant_type=password}, {@code username},
  * {@code password} — theo cấu hình mẫu của hệ thống Unitel khác (khối {@code u-money.auth} / {@code u-money.param}).
  * <p>
@@ -46,13 +47,31 @@ public class UMoneyRestClient implements UMoneyGateway {
 
     @Override
     public Result authenticate(Target t) {
+        Result r = fetchToken(t).result();
+        log.info("[UMONEY] lấy token {} → {} {}", t, r.code(), r.detail());
+        return r;
+    }
+
+    /** token = null khi không lấy được (lý do trong result). */
+    record TokenFetch(String token, Result result) {
+    }
+
+    private static HttpClient http(Target t) {
+        return HttpClient.newBuilder()
+                .connectTimeout(t.connectTimeout())
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+    }
+
+    private static String read(HttpResponse<InputStream> res) throws IOException {
+        try (InputStream in = res.body()) {
+            return new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
+        }
+    }
+
+    TokenFetch fetchToken(Target t) {
         long start = System.nanoTime();
-        Result r;
         try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(t.connectTimeout())
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .build();
             HttpRequest req = HttpRequest.newBuilder(URI.create(t.baseUrl() + t.tokenPath()))
                     .timeout(t.readTimeout())
                     .header("Authorization", basic(t.clientId(), t.clientSecret()))
@@ -60,12 +79,20 @@ public class UMoneyRestClient implements UMoneyGateway {
                     .header("Accept", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(tokenForm(t.username(), t.password()), StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
-            String text;
-            try (InputStream in = res.body()) {
-                text = new String(in.readNBytes(MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
-            }
-            r = interpret(res.statusCode(), text, elapsed(start));
+            HttpResponse<InputStream> res = http(t).send(req, HttpResponse.BodyHandlers.ofInputStream());
+            String text = read(res);
+            Result r = interpret(res.statusCode(), text, elapsed(start));
+            return new TokenFetch(r.ok() ? accessToken(text) : null, r);
+        } catch (Exception e) {
+            return new TokenFetch(null, failure(e, t, start));
+        }
+    }
+
+    /** Lỗi khi gọi U-Money → kết quả kiểm tra kết nối. */
+    private static Result failure(Exception ex, Target t, long start) {
+        Result r;
+        try {
+            throw ex;
         } catch (HttpConnectTimeoutException e) {
             r = fail(ConnectionTestCode.TIMEOUT, "Quá " + t.connectTimeout().toSeconds() + " giây không kết nối được", start);
         } catch (HttpTimeoutException e) {
@@ -80,9 +107,149 @@ public class UMoneyRestClient implements UMoneyGateway {
             r = fail(ConnectionTestCode.ERROR, "Bị ngắt", start);
         } catch (IllegalArgumentException e) {
             r = fail(ConnectionTestCode.ERROR, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        } catch (Exception e) {
+            r = fail(ConnectionTestCode.ERROR, e.getClass().getSimpleName() + ": " + e.getMessage(), start);
         }
-        log.info("[UMONEY] lấy token {} → {} {}", t, r.code(), r.detail());
         return r;
+    }
+
+    private static String accessToken(String body) {
+        try {
+            JsonNode root = JSON.readTree(body);
+            JsonNode token = root.findValue("access_token");
+            if (token == null) {
+                token = root.findValue("accessToken");
+            }
+            return token == null ? null : token.asText();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    // ───────────── Cộng tiền (creditAccount) ─────────────
+
+    /** Mã thành công U-Money đang trả (tài liệu chưa chốt mã chuẩn). */
+    static final Set<String> CREDIT_SUCCESS = Set.of("00", "0", "00000");
+    /** Mã U-Money báo token hết hạn. */
+    static final String TOKEN_EXPIRED = "99998";
+
+    @Override
+    public CreditResult credit(Target t, String creditPath, String language, CreditRequest req) {
+        long start = System.nanoTime();
+        CreditResult r;
+        TokenFetch tf = fetchToken(t);
+        if (tf.token() == null) {
+            r = new CreditResult(CreditStatus.FAILED, null, null, null, null, null,
+                    "Không lấy được token: " + tf.result().detail(), elapsed(start));
+        } else {
+            r = postCredit(t, creditPath, language, req, tf.token(), start);
+            if (r.status() == CreditStatus.FAILED && tokenExpired(r)) {
+                // Token bị U-Money coi là hết hạn → chưa cộng tiền; lấy token mới, gọi lại 1 lần với cùng merchantTransId
+                TokenFetch again = fetchToken(t);
+                r = again.token() == null
+                        ? new CreditResult(CreditStatus.FAILED, r.httpStatus(), r.responseCode(), r.message(), null, null,
+                        "Token hết hạn, lấy token mới không được: " + again.result().detail(), elapsed(start))
+                        : postCredit(t, creditPath, language, req, again.token(), start);
+            }
+        }
+        log.info("[UMONEY] cộng tiền {} Kip vào {} (merchantService={}, merchantTransId={}) → {} code={} transId={} {}",
+                req.amount(), req.phoneNumber(), req.merchantService(), req.merchantTransId(), r.status(),
+                r.responseCode(), r.transId(), r.detail());
+        return r;
+    }
+
+    private static boolean tokenExpired(CreditResult r) {
+        return TOKEN_EXPIRED.equals(r.responseCode()) || Integer.valueOf(401).equals(r.httpStatus())
+                || (r.message() != null && r.message().toLowerCase().contains("invalid access token"));
+    }
+
+    private CreditResult postCredit(Target t, String creditPath, String language, CreditRequest req, String token,
+                                    long start) {
+        try {
+            HttpRequest httpReq = HttpRequest.newBuilder(URI.create(t.baseUrl() + creditPath))
+                    .timeout(t.readTimeout())
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .header("Accept", "application/json")
+                    .header("Accept-Language", language)
+                    .POST(HttpRequest.BodyPublishers.ofString(creditBody(req), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<InputStream> res = http(t).send(httpReq, HttpResponse.BodyHandlers.ofInputStream());
+            return interpretCredit(res.statusCode(), read(res), elapsed(start));
+        } catch (HttpConnectTimeoutException e) {
+            return creditFail(CreditStatus.FAILED, "Quá " + t.connectTimeout().toSeconds() + " giây không kết nối được", start);
+        } catch (HttpTimeoutException e) {
+            return creditFail(CreditStatus.UNKNOWN, "Quá " + t.readTimeout().toSeconds()
+                    + " giây U-Money không phản hồi — có thể đã cộng tiền, đối soát bằng merchantTransId", start);
+        } catch (ConnectException e) {
+            return creditFail(CreditStatus.FAILED, unresolved(e) ? "Không phân giải được host"
+                    : "Không kết nối được: " + (e.getMessage() == null ? "Connection refused" : e.getMessage()), start);
+        } catch (IOException e) {
+            return creditFail(CreditStatus.UNKNOWN, e.getClass().getSimpleName() + ": " + e.getMessage()
+                    + " — có thể đã cộng tiền, đối soát bằng merchantTransId", start);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return creditFail(CreditStatus.UNKNOWN, "Bị ngắt khi chờ U-Money — đối soát bằng merchantTransId", start);
+        } catch (IllegalArgumentException e) {
+            return creditFail(CreditStatus.FAILED, "Cấu hình không hợp lệ: " + e.getMessage(), start);
+        }
+    }
+
+    static String creditBody(CreditRequest req) {
+        var node = JSON.createObjectNode();
+        node.put("phoneNumber", req.phoneNumber());
+        node.put("merchantService", req.merchantService());
+        node.put("amount", req.amount());
+        node.put("merchantTransId", req.merchantTransId());
+        node.put("merchantTransDate", req.merchantTransDate());
+        node.put("content", req.content());
+        return node.toString();
+    }
+
+    /**
+     * Có responseCode: 00 / 0 / 00000 với HTTP 2xx → SUCCESS, mã khác → FAILED. Không có responseCode: HTTP 401 / 4xx →
+     * FAILED (request bị từ chối), HTTP 2xx / 5xx hoặc thân không phải JSON → UNKNOWN (không biết U-Money đã cộng hay chưa).
+     */
+    static CreditResult interpretCredit(int status, String body, long latencyMs) {
+        JsonNode root;
+        try {
+            root = body == null || body.isBlank() ? null : JSON.readTree(body);
+        } catch (IOException e) {
+            root = null;
+        }
+        boolean json = root != null && root.isObject();
+        String code = json ? text(root.findValue("responseCode")) : "";
+        String message = json ? text(root.findValue("message")) : "";
+        String transId = json ? text(root.findValue("transId")) : "";
+        String transDate = json ? text(root.findValue("transDate")) : "";
+        boolean http2xx = status >= 200 && status < 300;
+        if (!code.isEmpty()) {
+            boolean ok = http2xx && CREDIT_SUCCESS.contains(code);
+            String detail = (ok ? "Cộng tiền thành công" : "U-Money trả mã " + code) + (message.isEmpty() ? "" : ": " + message)
+                    + (http2xx ? "" : " (HTTP " + status + ")");
+            return new CreditResult(ok ? CreditStatus.SUCCESS : CreditStatus.FAILED, status, code, nz(message), nz(transId),
+                    nz(transDate), truncate(detail, 300), latencyMs);
+        }
+        String error = json ? errorText(root) : "";
+        if (status >= 400 && status < 500) {
+            return new CreditResult(CreditStatus.FAILED, status, null, nz(error), null, null,
+                    "HTTP " + status + (error.isEmpty() ? "" : ": " + error), latencyMs);
+        }
+        return new CreditResult(CreditStatus.UNKNOWN, status, null, nz(error), nz(transId), nz(transDate),
+                "HTTP " + status + (json ? " không có responseCode" : " — phản hồi không phải JSON")
+                        + " — không rõ đã cộng tiền chưa, đối soát bằng merchantTransId", latencyMs);
+    }
+
+    private static CreditResult creditFail(CreditStatus status, String detail, long start) {
+        return new CreditResult(status, null, null, null, null, null, detail, elapsed(start));
+    }
+
+    private static String nz(String s) {
+        return s == null || s.isEmpty() ? null : s;
+    }
+
+    private static String truncate(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     static String basic(String clientId, String clientSecret) {

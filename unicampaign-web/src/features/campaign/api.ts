@@ -55,6 +55,8 @@ import type {
   TimePoint,
   UMoneyGateway,
   UMoneyGatewayInput,
+  UMoneyTestCreditInput,
+  UMoneyTestCreditResult,
   NotConvertedSummary,
 } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
@@ -744,6 +746,13 @@ export function useTestUMoneyConnection() {
   return useMutation({
     mutationFn: () => request<ConnectionTestResult>({ url: '/settings/umoney-gateway/test-connection', method: 'POST', timeout: 150_000 }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'umoney'] }),
+  })
+}
+/** Cộng thử tiền THẬT vào ví U-Money của một số trong whitelist bắn thử (creditAccount, trừ ví merchant). */
+export function useUMoneyTestCredit() {
+  return useMutation({
+    mutationFn: (body: UMoneyTestCreditInput) =>
+      request<UMoneyTestCreditResult>({ url: '/settings/umoney-gateway/test-credit', method: 'POST', data: body, timeout: 300_000 }),
   })
 }
 

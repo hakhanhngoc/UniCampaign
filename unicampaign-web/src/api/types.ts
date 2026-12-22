@@ -923,7 +923,7 @@ export interface UMoneyGateway {
   baseUrl: string | null
   /** mặc định /ewallet/token */
   tokenPath: string
-  /** mặc định /api/v1.0/partner/creditAccount — lưu sẵn, chưa gọi */
+  /** mặc định /api/v1.0/partner/creditAccount — dùng khi cộng thử tiền */
   creditPath: string
   clientId: string | null
   /** Client secret không bao giờ trả về */
@@ -952,6 +952,31 @@ export interface UMoneyGatewayInput {
   connectTimeoutSeconds: number | null
   readTimeoutSeconds: number | null
   enabled: boolean
+}
+/** TestCreditRequest — cộng thử tiền U-Money: số trong whitelist bắn thử, amount Kip 1–100.000, content ≤ 200 ký tự. */
+export interface UMoneyTestCreditInput {
+  phoneNumber: string
+  amount: number
+  content: string
+}
+/** SUCCESS: đã cộng; FAILED: chắc chắn chưa cộng; UNKNOWN: đã gửi nhưng không rõ kết quả — đối soát bằng merchantTransId. */
+export type UMoneyCreditStatus = 'SUCCESS' | 'FAILED' | 'UNKNOWN'
+/** TestCreditDto — kết quả cộng thử; responseCode / message / transId / transDate nguyên văn U-Money (null khi không có). */
+export interface UMoneyTestCreditResult {
+  status: UMoneyCreditStatus
+  httpStatus: number | null
+  responseCode: string | null
+  message: string | null
+  transId: string | null
+  transDate: string | null
+  detail: string | null
+  latencyMs: number | null
+  phoneNumber: string
+  amount: number
+  merchantService: string
+  merchantTransId: string
+  merchantTransDate: string
+  at: string
 }
 /** Bccs3SourceDto — kết nối BCCS3 Audience API (nguồn tệp AUDIENCE), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
 export interface Bccs3Source {

@@ -435,6 +435,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/umoney-gateway/test-credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cộng thử tiền vào ví U-Money (tiền thật)
+         * @description Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví merchant merchantService. Chỉ số trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / dữ liệu sai → 400 VALIDATION_ERROR.
+         */
+        post: operations["umoneyTestCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/umoney-gateway/test-connection": {
         parameters: {
             query?: never;
@@ -3679,6 +3699,42 @@ export interface components {
             /** @enum {string} */
             role: "OWNER" | "ADMIN" | "MEMBER";
         };
+        TestCreditRequest: {
+            phoneNumber?: string;
+            /** Format: int64 */
+            amount?: number;
+            content?: string;
+        };
+        ApiResponseTestCreditDto: {
+            success?: boolean;
+            data?: components["schemas"]["TestCreditDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        TestCreditDto: {
+            /** @enum {string} */
+            status?: "SUCCESS" | "FAILED" | "UNKNOWN";
+            /** Format: int32 */
+            httpStatus?: number;
+            responseCode?: string;
+            message?: string;
+            transId?: string;
+            transDate?: string;
+            detail?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            phoneNumber?: string;
+            /** Format: int64 */
+            amount?: number;
+            merchantService?: string;
+            merchantTransId?: string;
+            merchantTransDate?: string;
+            /** Format: date-time */
+            at?: string;
+        };
         ApiResponseTestResultDto: {
             success?: boolean;
             data?: components["schemas"]["TestResultDto"];
@@ -6261,6 +6317,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMemberDto"];
+                };
+            };
+        };
+    };
+    umoneyTestCredit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestCreditRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTestCreditDto"];
                 };
             };
         };

@@ -1435,6 +1435,39 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/settings/umoney-gateway/test-credit:
+    post:
+      tags:
+      - umoney-gateway
+      summary: Cộng thử tiền vào ví U-Money (tiền thật)
+      description: "Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví\
+        \ merchant merchantService. Chỉ số trong whitelist bắn thử, tối đa 100.000\
+        \ Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / dữ liệu sai → 400\
+        \ VALIDATION_ERROR."
+      operationId: umoneyTestCredit
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestCreditRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestCreditDto"
   /v1/settings/umoney-gateway/test-connection:
     post:
       tags:
@@ -8468,6 +8501,74 @@ components:
       required:
       - identifier
       - role
+    TestCreditRequest:
+      type: object
+      properties:
+        phoneNumber:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        content:
+          type: string
+    ApiResponseTestCreditDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/TestCreditDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    TestCreditDto:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - SUCCESS
+          - FAILED
+          - UNKNOWN
+        httpStatus:
+          type: integer
+          format: int32
+        responseCode:
+          type: string
+        message:
+          type: string
+        transId:
+          type: string
+        transDate:
+          type: string
+        detail:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        phoneNumber:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        merchantService:
+          type: string
+        merchantTransId:
+          type: string
+        merchantTransDate:
+          type: string
+        at:
+          type: string
+          format: date-time
     ApiResponseTestResultDto:
       type: object
       properties:
