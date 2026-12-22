@@ -151,12 +151,12 @@ class SegmentSubtractTest {
     }
 
     @Test
-    @DisplayName("Khôi phục khi BE khởi động lại: dựng lại tệp QUERY và SUBTRACT còn BUILDING")
+    @DisplayName("Khôi phục khi BE khởi động lại: dựng lại tệp QUERY, SUBTRACT và AUDIENCE còn BUILDING")
     void pendingBuilds() {
         when(repo.findIdsByTypeInAndStatus(any(), eq(SegmentStatus.BUILDING))).thenReturn(List.of(1L, 2L));
         assertThat(service.pendingBuilds()).containsExactly(1L, 2L);
-        verify(repo).findIdsByTypeInAndStatus(argThat(t -> t.size() == 2 && t.contains(SegmentType.QUERY)
-                && t.contains(SegmentType.SUBTRACT)), eq(SegmentStatus.BUILDING));
+        verify(repo).findIdsByTypeInAndStatus(argThat(t -> t.size() == 3 && t.contains(SegmentType.QUERY)
+                && t.contains(SegmentType.SUBTRACT) && t.contains(SegmentType.AUDIENCE)), eq(SegmentStatus.BUILDING));
     }
 
     private Segment segment(long id, SegmentStatus status) {

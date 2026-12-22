@@ -694,13 +694,13 @@ export interface TopWorkspace {
   campaignCount: number
 }
 
-/** SUBTRACT: phép trừ tệp A − B (SRS UC-11, BR-11.4) */
-export type SegmentType = 'FILE' | 'QUERY' | 'SUBTRACT' | 'EVENT' | 'CAMPAIGN_OUTCOME'
+/** SUBTRACT: phép trừ tệp A − B (SRS UC-11, BR-11.4); AUDIENCE: lấy danh sách từ BCCS3 Audience API */
+export type SegmentType = 'FILE' | 'QUERY' | 'SUBTRACT' | 'AUDIENCE' | 'EVENT' | 'CAMPAIGN_OUTCOME'
 /**
  * Lựa chọn của bộ lọc Loại (danh sách tệp, Bước 2 wizard): chỉ các loại tạo được từ UI. EVENT / CAMPAIGN_OUTCOME (SRS UC-10)
  * do engine đợt 3 sinh, hiện chưa có tệp nào nên bị ẩn khỏi bộ lọc (quyết định 2026-12-19); cột Loại vẫn hiển thị được.
  */
-export const SEGMENT_FILTER_TYPES: SegmentType[] = ['QUERY', 'FILE', 'SUBTRACT']
+export const SEGMENT_FILTER_TYPES: SegmentType[] = ['QUERY', 'FILE', 'SUBTRACT', 'AUDIENCE']
 export type SegmentStatus = 'BUILDING' | 'READY' | 'FAILED' | 'ARCHIVED'
 export interface SegmentCondition {
   field: string
@@ -714,7 +714,7 @@ export interface Segment {
   name: string
   description: string | null
   type: SegmentType
-  source: 'OCS' | 'DWH' | 'FILE' | 'SEGMENT' | 'CAMPAIGN' | 'EVENT'
+  source: 'OCS' | 'DWH' | 'FILE' | 'SEGMENT' | 'CAMPAIGN' | 'EVENT' | 'BCCS3'
   status: SegmentStatus
   totalUsers: number
   fileName: string | null
@@ -726,14 +726,54 @@ export interface Segment {
   createdAt: string
   createdBy: string
   updatedAt: string | null
-  /** Lý do khi status = FAILED (dựng tệp QUERY thất bại). */
+  /** Lý do khi status = FAILED (dựng tệp QUERY / SUBTRACT / nạp tệp AUDIENCE thất bại). */
   errorMessage?: string
-  /** Kết quả import tệp FILE (vắng với tệp QUERY / tệp import trước V13): totalRows = valid + duplicate + invalid. */
+  /** Kết quả import tệp FILE / nạp tệp AUDIENCE (vắng với tệp QUERY, tệp import trước V13, tệp AUDIENCE chưa nạp xong): totalRows = valid + duplicate + invalid. */
   importStats?: SegmentImportStats
   /** Tệp SUBTRACT: tệp gốc A và các tệp loại trừ B (id + tên lúc tạo) */
   subtract?: SegmentSubtractSource
   /** Tệp QUERY: ngày ảnh chụp thuê bao dùng khi dựng (yyyy-MM-dd); vắng = chưa có dữ liệu thuê bao lúc dựng */
   snapshotDay?: string
+  /** Tệp AUDIENCE: request BCCS3 đã lưu (bảng, cột lấy về, điều kiện) */
+  audience?: AudienceRequest
+}
+/** Kiểu dữ liệu Audience API (tài liệu mục 4.1) — BE chuẩn hoá kiểu cột catalog về các giá trị này. */
+export type AudienceDataType = 'BOOLEAN' | 'INT' | 'LONG' | 'DOUBLE' | 'DATE' | 'STRING'
+/** Toán tử Audience API (tài liệu mục 4.2). */
+export type AudienceOperator = 'IS' | 'NOT' | 'LIKE' | 'NOT_LIKE' | 'GREATER_THAN' | 'GREATER_EQUAL_THAN' | 'LESS_THAN' | 'LESS_EQUAL_THAN'
+export interface AudienceColumn {
+  name: string
+  dataType: AudienceDataType
+}
+export interface AudienceSelectedColumn {
+  columnName: string
+  dataType: AudienceDataType
+  /** Đúng một cột 'PHONE' (cột số thuê bao); cột khác: tên cột viết HOA */
+  targetField: string
+}
+export interface AudienceCondition {
+  columnName: string
+  operator: AudienceOperator
+  dataType: AudienceDataType
+  /** Nối với điều kiện kế tiếp; điều kiện cuối = null */
+  logicalOperator?: 'AND' | 'OR' | null
+  value: string
+}
+/** Body của verify / tạo tệp AUDIENCE (đúng định dạng BCCS3); conditions luôn là mảng */
+export interface AudienceRequest {
+  tableName: string
+  selectedColumns: AudienceSelectedColumn[]
+  conditions: AudienceCondition[]
+}
+/** POST /segments/audience/bccs3/verify — BCCS3 không trả số lượng thuê bao */
+export interface AudienceVerifyResult {
+  valid: boolean
+  message: string | null
+}
+/** GET /segments/audience/bccs3/availability — tạo tệp được khi configured && enabled */
+export interface AudienceAvailability {
+  configured: boolean
+  enabled: boolean
 }
 export interface SegmentSubtractSource {
   baseId: number
@@ -772,7 +812,7 @@ export interface SegmentMember {
 export type SenderKind = 'SHORTCODE' | 'BRANDNAME'
 /**
  * Từ V19 mỗi bản ghi đầu số đúng một kênh, cố định sau khi tạo. SMS: đầu số ngắn hoặc brandname, kết nối gateway;
- * USSD: luôn SHORTCODE, chưa có kết nối; WHATSAPP: luôn BRANDNAME, kết nối WhatsApp Cloud API.
+ * USSD: luôn SHORTCODE, chưa có kết nối; WHATSAPP: luôn BRANDNAME, kết nối ADA WhatsApp Business API (V28).
  */
 export type SenderChannel = 'SMS' | 'USSD' | 'WHATSAPP'
 export const SENDER_CHANNELS: SenderChannel[] = ['SMS', 'USSD', 'WHATSAPP']
@@ -810,13 +850,15 @@ export interface SenderGateway {
   mtStatus: string | null
   lastTest: ConnectionTestResult | null
 }
-/** WhatsAppDto — WhatsApp Cloud API của Meta. Access token không bao giờ trả về — chỉ hasAccessToken. */
+/** WhatsAppDto — ADA WhatsApp Business API (V28). Mật khẩu không bao giờ trả về — chỉ hasPassword. */
 export interface SenderWhatsApp {
-  phoneNumberId: string | null
+  /** null = chưa cấu hình */
+  apiUrl: string | null
+  email: string | null
+  hasPassword: boolean
+  /** số WhatsApp doanh nghiệp đã đăng ký ở ADA (tham số from) */
+  fromNumber: string | null
   businessAccountId: string | null
-  /** vd v23.0; null = chưa cấu hình */
-  apiVersion: string | null
-  hasAccessToken: boolean
   lastTest: ConnectionTestResult | null
 }
 /** TestSendResultDto — "Gửi tin thử" (chỉ SOAP). ok = gateway đã nhận yêu cầu; detail kèm sendMTResult. */
@@ -911,6 +953,31 @@ export interface UMoneyGatewayInput {
   readTimeoutSeconds: number | null
   enabled: boolean
 }
+/** Bccs3SourceDto — kết nối BCCS3 Audience API (nguồn tệp AUDIENCE), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
+export interface Bccs3Source {
+  configured: boolean
+  /** gồm cả prefix, vd http://host:8082/api/v1/internal/bbcs3 */
+  baseUrl: string | null
+  /** API key không bao giờ trả về */
+  hasApiKey: boolean
+  connectTimeoutSeconds: number
+  readTimeoutSeconds: number
+  /** stream quá số giây này không có dòng mới → nạp tệp thất bại */
+  streamIdleSeconds: number
+  enabled: boolean
+  lastTest: ConnectionTestResult | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** Bccs3SourceRequest — apiKey rỗng = giữ giá trị đã lưu (lần đầu bắt buộc); timeout null = mặc định. */
+export interface Bccs3SourceInput {
+  baseUrl: string
+  apiKey: string
+  connectTimeoutSeconds: number | null
+  readTimeoutSeconds: number | null
+  streamIdleSeconds: number | null
+  enabled: boolean
+}
 /** PolicyDto — mọi trường null = theo chính sách chung (/settings/notification). */
 export interface SenderPolicy {
   retryMaxAttempts: number | null
@@ -961,14 +1028,15 @@ export interface SenderGatewayInput {
   sessionId: string | null
   mtStatus: string | null
 }
-/** WhatsAppRequest — mọi trường trống = chưa cấu hình kết nối; accessToken trống = giữ token đã lưu. */
+/** WhatsAppRequest — mọi trường trống = chưa cấu hình kết nối; password trống = giữ mật khẩu đã lưu. */
 export interface SenderWhatsAppInput {
-  phoneNumberId: string | null
+  /** null = https://bizmsgapi.ada-asia.com/prod */
+  apiUrl: string | null
+  email: string | null
+  password?: string | null
+  clearPassword?: boolean
+  fromNumber: string | null
   businessAccountId: string | null
-  /** null = v23.0 */
-  apiVersion: string | null
-  accessToken?: string | null
-  clearAccessToken?: boolean
 }
 /** SenderRequest — POST / PUT gửi đầy đủ. channel chỉ đọc khi thêm; kind chỉ SMS cần. */
 export interface SenderNumberInput {

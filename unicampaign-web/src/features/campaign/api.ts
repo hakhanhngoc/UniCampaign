@@ -6,6 +6,12 @@ import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
+  AudienceAvailability,
+  AudienceColumn,
+  AudienceRequest,
+  AudienceVerifyResult,
+  Bccs3Source,
+  Bccs3SourceInput,
   Channel,
   AddCampaignsResult,
   AvailableSender,
@@ -468,6 +474,49 @@ export function useEstimateSubtract() {
       request<{ estimatedCount: number }>({ url: '/segments/subtract/estimate', method: 'POST', data: body }),
   })
 }
+// ───── Tệp AUDIENCE — nguồn BCCS3 Audience API: ['audience', ws, …] ─────
+/** Nguồn BCCS3 dùng được không (SUPER_ADMIN đã cấu hình và đang bật). */
+export function useAudienceAvailability(enabled = true) {
+  return useQuery({
+    queryKey: ['audience', useWs(), 'availability'],
+    queryFn: () => request<AudienceAvailability>({ url: '/segments/audience/bccs3/availability' }),
+    enabled,
+  })
+}
+export function useAudienceTables(enabled: boolean) {
+  return useQuery({
+    queryKey: ['audience', useWs(), 'tables'],
+    queryFn: () => request<string[]>({ url: '/segments/audience/bccs3/tables', timeout: 150_000 }),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+}
+export function useAudienceColumns(table: string | null) {
+  return useQuery({
+    queryKey: ['audience', useWs(), 'columns', table],
+    queryFn: () => request<AudienceColumn[]>({ url: `/segments/audience/bccs3/tables/${encodeURIComponent(table ?? '')}/columns`, timeout: 150_000 }),
+    enabled: !!table,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+}
+/** Hỏi BCCS3 điều kiện có hợp lệ không — BCCS3 không trả số lượng thuê bao. */
+export function useVerifyAudience() {
+  return useMutation({
+    mutationFn: (body: AudienceRequest) =>
+      request<AudienceVerifyResult>({ url: '/segments/audience/bccs3/verify', method: 'POST', data: body, timeout: 150_000 }),
+  })
+}
+/** Tạo tệp AUDIENCE: BE verify với BCCS3 rồi lưu BUILDING, danh sách nạp nền. */
+export function useCreateAudienceSegment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; description?: string; request: AudienceRequest }) =>
+      request<Segment>({ url: '/segments/audience', method: 'POST', data: body, timeout: 150_000 }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
+  })
+}
 /** Tệp FILE: tải file thật (multipart) — BE đọc .xlsx/.xls/.csv, chuẩn hoá số, bỏ trùng. */
 export function useImportSegment() {
   const qc = useQueryClient()
@@ -695,5 +744,28 @@ export function useTestUMoneyConnection() {
   return useMutation({
     mutationFn: () => request<ConnectionTestResult>({ url: '/settings/umoney-gateway/test-connection', method: 'POST', timeout: 150_000 }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'umoney'] }),
+  })
+}
+
+// ───── Kết nối BCCS3 Audience API (Super Admin): ['settings','bccs3'] ─────
+export function useBccs3Source() {
+  return useQuery({ queryKey: ['settings', 'bccs3'], queryFn: () => request<Bccs3Source>({ url: '/settings/bccs3-source' }) })
+}
+export function useSaveBccs3Source() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Bccs3SourceInput) => request<Bccs3Source>({ url: '/settings/bccs3-source', method: 'PUT', data: body }),
+    onSuccess: (data) => {
+      qc.setQueryData(['settings', 'bccs3'], data)
+      return qc.invalidateQueries({ queryKey: ['audience'] })
+    },
+  })
+}
+/** Đọc danh sách bảng (GET catalog/tables) theo cấu hình đã lưu. */
+export function useTestBccs3Connection() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => request<ConnectionTestResult>({ url: '/settings/bccs3-source/test-connection', method: 'POST', timeout: 150_000 }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['settings', 'bccs3'] }),
   })
 }

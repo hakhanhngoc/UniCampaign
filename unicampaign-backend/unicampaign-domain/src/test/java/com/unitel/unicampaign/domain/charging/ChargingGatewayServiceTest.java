@@ -229,6 +229,20 @@ class ChargingGatewayServiceTest {
         }
 
         @Test
+        @DisplayName("bỏ trống AddDays → 7 ngày (mặc định theo tài liệu tích hợp CGGW)")
+        void defaultAddDays() {
+            service.save(input("p@ss"), "sa");
+            when(gateway.charge(any(), any())).thenReturn(new ChargingGateway.Result(ConnectionTestCode.OK,
+                    "CGGW chấp nhận: ErrorCode=0", 30L, null, "0", "ok"));
+
+            service.testCharge(new ChargeInput("2055551234", 13, 500L, null, null), "sa");
+
+            ArgumentCaptor<ChargingGateway.Charge> charge = ArgumentCaptor.forClass(ChargingGateway.Charge.class);
+            verify(gateway).charge(any(), charge.capture());
+            assertThat(charge.getValue().addDays()).isEqualTo(7);
+        }
+
+        @Test
         @DisplayName("số sai, thiếu BalTypeID / số lượng, AddDays ngoài khoảng → 400, không gọi CGGW")
         void validates() {
             service.save(input("p@ss"), "sa");

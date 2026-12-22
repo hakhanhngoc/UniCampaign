@@ -326,17 +326,17 @@ function SendersTab() {
   )
 }
 
-/** SMS: giao thức + địa chỉ gateway; WhatsApp: Cloud API + Phone Number ID; kèm chấm trạng thái lần kiểm tra cuối. */
+/** SMS: giao thức + địa chỉ gateway; WhatsApp: ADA + số gửi đi; kèm chấm trạng thái lần kiểm tra cuối. */
 function ConnectionCell({ sender }: { sender: SenderNumber }) {
   const { t } = useTranslation()
   const g = sender.gateway
   const wa = sender.whatsapp
-  const configured = sender.channel === 'WHATSAPP' ? !!wa?.phoneNumberId : !!g && g.protocol !== 'NONE'
+  const configured = sender.channel === 'WHATSAPP' ? !!wa?.email : !!g && g.protocol !== 'NONE'
   if (!configured) return <span className="text-sm text-muted-foreground">{t('sending.notConfigured')}</span>
   const last = (sender.channel === 'WHATSAPP' ? wa?.lastTest : g?.lastTest) ?? null
   const tip = last ? `${t(`sending.test.${last.code}`)}${last.detail ? ` — ${last.detail}` : ''} · ${fmtDateTime(last.testedAt)}` : t('sending.conn.neverTested')
-  const label = sender.channel === 'WHATSAPP' ? t('sending.wa.cloudApi') : t(`sending.protocol.${g?.protocol ?? 'NONE'}`)
-  const target = sender.channel === 'WHATSAPP' ? wa?.phoneNumberId : g?.protocol === 'SMPP' ? `${g.host ?? ''}:${g.port ?? ''}` : g?.url
+  const label = sender.channel === 'WHATSAPP' ? t('sending.wa.provider') : t(`sending.protocol.${g?.protocol ?? 'NONE'}`)
+  const target = sender.channel === 'WHATSAPP' ? wa?.fromNumber : g?.protocol === 'SMPP' ? `${g.host ?? ''}:${g.port ?? ''}` : g?.url
   return (
     <Tooltip content={tip}>
       <span className="inline-flex items-center gap-2 text-sm">

@@ -16,13 +16,13 @@ import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
-import { formFromSender, formToInput, hasConnection, PROTOCOLS, SILENT_MODES, tabOfField, WA_API_VERSION_DEFAULT, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
+import { formFromSender, formToInput, hasConnection, PROTOCOLS, SILENT_MODES, tabOfField, WA_API_URL_DEFAULT, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
 
 const TABS: SenderTab[] = ['info', 'connection', 'scope', 'policy']
 
 /**
  * Drawer thêm / sửa một đầu số: Thông tin · Kết nối · Phạm vi · Chính sách. Mỗi bản ghi một kênh (V19): SMS có kết nối
- * gateway, WhatsApp có kết nối Cloud API, USSD không có tab Kết nối.
+ * gateway, WhatsApp có kết nối ADA WhatsApp Business API, USSD không có tab Kết nối.
  * `target` = 'new' khi tạo mới (kênh = `channel`, tab con đang mở). Nội dung chỉ mount khi có target; `seq` đổi mỗi lần
  * mở để form khởi tạo lại.
  */
@@ -91,7 +91,7 @@ function SenderEditor({
   const tabHasError = (tb: SenderTab) => Object.keys(errors).some((f) => tabOfField(f) === tb)
   const tabs = hasConnection(form.channel) ? TABS : TABS.filter((tb) => tb !== 'connection')
   const wa = live?.whatsapp
-  const configured = form.channel === 'WHATSAPP' ? !!wa?.phoneNumberId && wa.hasAccessToken : !!live?.gateway && live.gateway.protocol !== 'NONE'
+  const configured = form.channel === 'WHATSAPP' ? !!wa?.email && wa.hasPassword : !!live?.gateway && live.gateway.protocol !== 'NONE'
   const newTitle = { SMS: t('sending.sheet.newTitleSms'), USSD: t('sending.sheet.newTitleUssd'), WHATSAPP: t('sending.sheet.newTitleWhatsapp') }[form.channel]
 
   const submit = () =>
@@ -400,7 +400,7 @@ function ConnectionTab({
   )
 }
 
-/** Kết quả kiểm tra kết nối gần nhất + nút kiểm tra (SMS gateway và WhatsApp Cloud API dùng chung). */
+/** Kết quả kiểm tra kết nối gần nhất + nút kiểm tra (SMS gateway và WhatsApp ADA dùng chung). */
 function LastTestSection({
   last,
   canTest,
@@ -449,7 +449,7 @@ function LastTestSection({
   )
 }
 
-/** WhatsApp Cloud API của Meta: Phone Number ID, WABA ID, phiên bản Graph API, access token (lưu mã hoá). */
+/** ADA WhatsApp Business API: địa chỉ API, email + mật khẩu đăng nhập ADA (lưu mã hoá), số gửi đi, WABA ID. */
 function WhatsAppConnection({
   form,
   set,
@@ -469,27 +469,30 @@ function WhatsAppConnection({
         {t('sending.wa.intro')}
       </p>
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Field label={t('sending.wa.phoneNumberId')} error={err('whatsapp.phoneNumberId')} hint={t('sending.wa.phoneNumberIdHint')}>
-          <Input value={form.waPhoneNumberId} onChange={(e) => set({ waPhoneNumberId: e.target.value })} inputMode="numeric" className="font-mono tabular" maxLength={32} autoComplete="off" />
+        <Field label={t('sending.wa.apiUrl')} error={err('whatsapp.apiUrl')} hint={t('sending.wa.apiUrlHint')} className="sm:col-span-2">
+          <Input value={form.waApiUrl} onChange={(e) => set({ waApiUrl: e.target.value })} placeholder={WA_API_URL_DEFAULT} className="font-mono" maxLength={500} autoComplete="off" />
+        </Field>
+        <Field label={t('sending.wa.email')} error={err('whatsapp.email')}>
+          <Input type="email" value={form.waEmail} onChange={(e) => set({ waEmail: e.target.value })} maxLength={254} autoComplete="off" />
+        </Field>
+        <SecretField
+          label={t('sending.wa.password')}
+          hint={t('sending.wa.passwordHint')}
+          error={err('whatsapp.password')}
+          value={form.waPassword}
+          onChange={(v) => set({ waPassword: v })}
+          saved={!!wa?.hasPassword}
+          clearing={form.waClearPassword}
+          onClearing={(v) => set({ waClearPassword: v, waPassword: v ? '' : form.waPassword })}
+          clearLabel={t('sending.wa.clearPassword')}
+          willClearLabel={t('sending.wa.passwordWillClear')}
+          maxLength={256}
+        />
+        <Field label={t('sending.wa.fromNumber')} error={err('whatsapp.fromNumber')} hint={t('sending.wa.fromNumberHint')}>
+          <Input value={form.waFromNumber} onChange={(e) => set({ waFromNumber: e.target.value })} inputMode="numeric" className="font-mono tabular" maxLength={15} autoComplete="off" />
         </Field>
         <Field label={t('sending.wa.businessAccountId')} error={err('whatsapp.businessAccountId')} hint={t('sending.wa.businessAccountIdHint')}>
           <Input value={form.waBusinessAccountId} onChange={(e) => set({ waBusinessAccountId: e.target.value })} inputMode="numeric" className="font-mono tabular" maxLength={32} autoComplete="off" />
-        </Field>
-        <SecretField
-          label={t('sending.wa.accessToken')}
-          hint={t('sending.wa.accessTokenHint')}
-          error={err('whatsapp.accessToken')}
-          value={form.waAccessToken}
-          onChange={(v) => set({ waAccessToken: v })}
-          saved={!!wa?.hasAccessToken}
-          clearing={form.waClearAccessToken}
-          onClearing={(v) => set({ waClearAccessToken: v, waAccessToken: v ? '' : form.waAccessToken })}
-          clearLabel={t('sending.wa.clearToken')}
-          willClearLabel={t('sending.wa.tokenWillClear')}
-          maxLength={1000}
-        />
-        <Field label={t('sending.wa.apiVersion')} error={err('whatsapp.apiVersion')} hint={t('sending.wa.apiVersionHint')}>
-          <Input value={form.waApiVersion} onChange={(e) => set({ waApiVersion: e.target.value })} placeholder={WA_API_VERSION_DEFAULT} className="font-mono sm:max-w-40" maxLength={10} autoComplete="off" />
         </Field>
       </div>
       <p className="text-xs text-muted-foreground">{t('sending.wa.notConfiguredNote')}</p>

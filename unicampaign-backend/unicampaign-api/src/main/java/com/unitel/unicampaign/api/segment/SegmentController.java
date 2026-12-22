@@ -7,6 +7,10 @@ import com.unitel.unicampaign.api.common.CurrentUser;
 import com.unitel.unicampaign.api.common.PageParams;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.AudienceAvailabilityDto;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.AudienceColumnDto;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.AudienceSegmentRequest;
+import com.unitel.unicampaign.api.segment.dto.SegmentDtos.AudienceVerifyDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.BulkDeleteRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.CreateSegmentRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.EstimateRequest;
@@ -19,6 +23,9 @@ import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SqlPreviewResponse;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubscriberSnapshotDto;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractEstimateRequest;
 import com.unitel.unicampaign.api.segment.dto.SegmentDtos.SubtractSegmentRequest;
+import com.unitel.unicampaign.domain.audience.Audience;
+import com.unitel.unicampaign.domain.audience.AudienceRequests;
+import com.unitel.unicampaign.domain.audience.Bccs3SourceService;
 import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
@@ -73,6 +80,7 @@ public class SegmentController {
     private final SegmentService service;
     private final WorkspaceContext workspace;
     private final SubscriberSnapshotService snapshots;
+    private final Bccs3SourceService bccs3;
 
     @GetMapping("/segment-attributes")
     @Operation(summary = "Danh sách thuộc tính lọc tệp QUERY",
@@ -236,6 +244,62 @@ public class SegmentController {
         return ApiResponse.ok(new SqlPreviewResponse(service.previewSql(req.conditions())));
     }
 
+    // ───── Nguồn BCCS3 Audience API (tệp AUDIENCE) ─────
+
+    @GetMapping("/segments/audience/bccs3/availability")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Nguồn BCCS3 có dùng được để tạo tệp không",
+            description = "configured: SUPER_ADMIN đã lưu cấu hình (Dữ liệu thuê bao → Kết nối BCCS3); enabled: đang bật.")
+    public ApiResponse<AudienceAvailabilityDto> audienceAvailability() {
+        workspace.requireWorkspaceId();
+        Bccs3SourceService.Availability a = bccs3.availability();
+        return ApiResponse.ok(new AudienceAvailabilityDto(a.configured(), a.enabled()));
+    }
+
+    @GetMapping("/segments/audience/bccs3/tables")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Danh sách bảng BCCS3 (GET /catalog/tables)",
+            description = "Chưa cấu hình / đang tắt → 400 BCCS3_NOT_CONFIGURED; BCCS3 lỗi / từ chối API key → 503 BCCS3_UNAVAILABLE.")
+    public ApiResponse<List<String>> audienceTables() {
+        workspace.requireWorkspaceId();
+        return ApiResponse.ok(bccs3.tables());
+    }
+
+    @GetMapping("/segments/audience/bccs3/tables/{table}/columns")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Cột của một bảng BCCS3 (GET /catalog/tables/{table}/columns)",
+            description = "dataType đã chuẩn hoá về BOOLEAN / INT / LONG / DOUBLE / DATE / STRING. Tên bảng sai định dạng → 400.")
+    public ApiResponse<List<AudienceColumnDto>> audienceColumns(@PathVariable String table) {
+        workspace.requireWorkspaceId();
+        return ApiResponse.ok(bccs3.columns(table).stream().map(c -> new AudienceColumnDto(c.name(), c.dataType())).toList());
+    }
+
+    @PostMapping("/segments/audience/bccs3/verify")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Kiểm tra điều kiện với BCCS3 (POST /audiences/verify)",
+            description = "Kiểm cục bộ trước (sai → 400 VALIDATION_ERROR kèm trường request.*), rồi hỏi BCCS3: valid = false kèm "
+                    + "lý do khi BCCS3 từ chối. BCCS3 không trả số lượng thuê bao.")
+    public ApiResponse<AudienceVerifyDto> audienceVerify(@Valid @RequestBody AudienceRequests.RawRequest req) {
+        workspace.requireWorkspaceId();
+        Audience.VerifyResult r = bccs3.verify(req);
+        return ApiResponse.ok(new AudienceVerifyDto(r.valid(), r.message()));
+    }
+
+    @PostMapping("/segments/audience")
+    @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
+    @Operation(summary = "Tạo tệp từ BCCS3 Audience API",
+            description = "Kiểm cục bộ + verify với BCCS3 (BCCS3 từ chối → 400 VALIDATION_ERROR trường request) rồi lưu tệp "
+                    + "AUDIENCE BUILDING; danh sách stream từ BCCS3 nạp nền → READY / FAILED. Tên trùng → 409.")
+    @Auditable(actionType = "CREATE", entityType = "SEGMENT", workspaceId = "#workspaceHeader",
+            summary = "'Tạo tệp KH \"' + #result.name + '\" (BCCS3)'")
+    public ApiResponse<SegmentDto> createAudience(@Valid @RequestBody AudienceSegmentRequest req) {
+        long ws = workspace.requireWorkspaceId();
+        // gọi BCCS3 ngoài transaction; SegmentService kiểm tên trùng lúc lưu
+        Audience.Request request = bccs3.requireValid(req.request());
+        return ApiResponse.ok(dto(service.createAudience(ws, req.name(), req.description(), request,
+                CurrentUser.require().username())));
+    }
+
     @PostMapping("/segments/bulk-delete")
     @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
     @Operation(summary = "Xoá nhiều tệp", description = "Tệp không tồn tại hoặc đang được chiến dịch dùng → nằm trong failed.")
@@ -267,10 +331,11 @@ public class SegmentController {
 
     @PostMapping("/segments/{id}/rebuild")
     @PreAuthorize("@perm.has('SEGMENT_MANAGE')")
-    @Operation(summary = "Tạo lại tệp QUERY / SUBTRACT thất bại",
+    @Operation(summary = "Tạo lại tệp QUERY / SUBTRACT / AUDIENCE thất bại",
             description = "SRS BR-12.2: dựng lại tại chỗ (cùng tệp, không tạo bản ghi mới) → BUILDING rồi READY / FAILED. "
                     + "QUERY: body tuỳ chọn {conditions} thay điều kiện trước khi dựng; vắng mặt = điều kiện đã lưu. SUBTRACT: "
-                    + "bỏ qua body, tệp A / B phải còn và READY (404 / 409 như khi tạo). Tệp khác hoặc không FAILED → 409 "
+                    + "bỏ qua body, tệp A / B phải còn và READY (404 / 409 như khi tạo). AUDIENCE: bỏ qua body, nạp lại từ BCCS3 "
+                    + "với request đã lưu. Tệp khác hoặc không FAILED → 409 "
                     + "INVALID_TRANSITION.")
     @Auditable(actionType = "UPDATE", entityType = "SEGMENT", entityId = "#id", workspaceId = "#workspaceHeader",
             summary = "'Tạo lại tệp KH \"' + #result.name + '\"'")

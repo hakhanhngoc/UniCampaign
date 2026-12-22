@@ -1,18 +1,18 @@
 package com.unitel.unicampaign.domain.settings;
 
 /**
- * Port kiểm tra kết nối WhatsApp Cloud API của một brand WhatsApp (V19; cài đặt ở unicampaign-infra: GET Graph API
- * {@code /{apiVersion}/{phoneNumberId}} với access token). Chỉ đọc thông tin số, không gửi tin. Gọi ra mạng, có thể mất
- * vài giây — không gọi trong transaction.
+ * Port kiểm tra kết nối ADA WhatsApp Business API của một brand WhatsApp (V28; cài đặt ở unicampaign-infra: đăng nhập
+ * {@code POST {apiUrl}/user/login} bằng email / mật khẩu, nhận token). Không gửi tin. Gọi ra mạng, có thể mất vài giây
+ * — không gọi trong transaction.
  */
 public interface WhatsAppProbe {
 
-    record Target(String apiVersion, String phoneNumberId, String accessToken) {
+    record Target(String apiUrl, String email, String password) {
 
         @Override
         public String toString() {
-            // không để lộ access token vào log
-            return "Target[" + apiVersion + "/" + phoneNumberId + "]";
+            // không để lộ mật khẩu vào log
+            return "Target[" + apiUrl + ", " + email + "]";
         }
     }
 

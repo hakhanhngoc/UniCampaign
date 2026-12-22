@@ -15,7 +15,7 @@ const SRC = path.join(root, 'src')
 const DYNAMIC = {
   campaignStatus: ['DRAFT', 'PENDING_APPROVAL', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'REJECTED', 'CANCELLED'],
   segmentStatus: ['BUILDING', 'READY', 'FAILED', 'ARCHIVED'],
-  segmentType: ['FILE', 'QUERY', 'SUBTRACT', 'EVENT', 'CAMPAIGN_OUTCOME'],
+  segmentType: ['FILE', 'QUERY', 'SUBTRACT', 'AUDIENCE', 'EVENT', 'CAMPAIGN_OUTCOME'],
   priceStatus: ['DRAFT', 'LOCKED', 'ENDED'],
   activeStatus: ['ACTIVE', 'LOCKED', 'REVOKED'],
   role: ['SUPER_ADMIN', 'USER', 'OWNER', 'ADMIN', 'MEMBER'],
@@ -56,7 +56,7 @@ const DYNAMIC = {
   attrGroup: ['PROFILE', 'LOCATION', 'PACKAGE', 'USAGE', 'RECHARGE', 'BALANCE', 'DEVICE', 'SERVICE', 'EVENT'],
   // = mã BE thực ghi (QA DEV-009, CT §8) — giữ khớp ACTIONS / ENTITIES của AuditLogPage
   auditAction: ['LOGIN', 'CREATE', 'UPDATE', 'DELETE', 'SUBMIT', 'APPROVE', 'REJECT', 'PAUSE', 'RESUME', 'CANCEL', 'LOCK', 'UNLOCK', 'CHANGE_ROLE', 'CHANGE_PASSWORD', 'RESET_PASSWORD', 'IMPORT', 'EXPORT', 'TEST', 'TEST_SEND', 'TEST_CHARGE', 'ARCHIVE', 'UNARCHIVE', 'RUN', 'SUBMIT_CHAIN', 'APPROVE_CHAIN', 'REJECT_CHAIN', 'PAUSE_CHAIN', 'RESUME_CHAIN', 'STOP_CHAIN', 'CLONE_CHAIN', 'ADD_TO_GROUP', 'REMOVE_FROM_GROUP'],
-  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'MAIL_SETTING', 'CHARGING_GATEWAY', 'UMONEY_GATEWAY', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT'],
+  auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'MAIL_SETTING', 'CHARGING_GATEWAY', 'UMONEY_GATEWAY', 'BCCS3_SOURCE', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT'],
   auditStatus: ['SUCCESS', 'FAILED'],
   // Nhóm chiến dịch & chuỗi kế thừa (V23, contract §25)
   'chain.role': ['ROOT', 'INHERITED', 'INDEPENDENT'],
@@ -94,14 +94,17 @@ const DYNAMIC = {
   'campaign.wizard': ['noBrand', 'noSender', 'brandDefault', 'senderNone'],
   adminWs: ['lockDesc', 'unlockDesc'],
   sync: ['on', 'off'],
-  'charging.balType': ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '24', '28'],
+  'charging.balType': ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '20', '24', '28'],
   'sync.db': ['testOk', 'testFailed', 'testOkShort', 'testFailedShort'],
   'mail.kind': ['CAMPAIGN_SEND_FAILED', 'CAMPAIGN_COMPLETED'],
   'mail.status': ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],
   'mail.securityOpt': ['STARTTLS', 'SSL', 'NONE'],
   'campaign.nextSend.state': ['SENT_ALL', 'EVENT_UNSUPPORTED', 'NO_SEGMENT', 'NO_SMS', 'DISPATCH_OFF'],
   'campaign.nextSend': ['planned', 'estimate', 'sourcePlanned', 'sourceEstimate'],
-  'segment.sourceDesc': ['QUERY', 'FILE', 'SUBTRACT'],
+  'segment.sourceDesc': ['QUERY', 'FILE', 'SUBTRACT', 'AUDIENCE'],
+  // tệp AUDIENCE — nguồn BCCS3 Audience API
+  audienceOp: ['IS', 'NOT', 'LIKE', 'NOT_LIKE', 'GREATER_THAN', 'GREATER_EQUAL_THAN', 'LESS_THAN', 'LESS_EQUAL_THAN'],
+  'segment.aud.err': ['table', 'phone', 'column', 'operator', 'value'],
   'campaign.wizard.delayUnit': ['DAY', 'HOUR', 'MINUTE'],
 }
 

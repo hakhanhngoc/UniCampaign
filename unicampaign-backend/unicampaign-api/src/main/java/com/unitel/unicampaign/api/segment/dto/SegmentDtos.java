@@ -1,6 +1,8 @@
 package com.unitel.unicampaign.api.segment.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.unitel.unicampaign.domain.audience.Audience;
+import com.unitel.unicampaign.domain.audience.AudienceRequests;
 import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.segment.EventAttribute;
 import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
@@ -50,19 +52,22 @@ public final class SegmentDtos {
                              @JsonInclude(JsonInclude.Include.NON_NULL) String errorMessage,
                              @JsonInclude(JsonInclude.Include.NON_NULL) ImportStatsDto importStats,
                              @JsonInclude(JsonInclude.Include.NON_NULL) SubtractSource subtract,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate snapshotDay) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate snapshotDay,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) Audience.Request audience) {
 
         public static SegmentDto from(Segment s, long referencedBy, long activeReferencedBy) {
             return new SegmentDto(s.getId(), s.getName(), s.getDescription(), s.getType(), s.getSource(), s.getStatus(),
                     s.getTotalUsers(), s.getFileName(), s.getConditions() == null ? List.of() : s.getConditions(),
                     referencedBy, s.getStatus() == SegmentStatus.READY && activeReferencedBy == 0,
                     Times.toOffset(s.getCreatedAt()), s.getCreatedBy(), Times.toOffset(s.getUpdatedAt()),
-                    s.getErrorMessage(), ImportStatsDto.of(s), s.getSubtractSource(), s.getSnapshotDay());
+                    s.getErrorMessage(), ImportStatsDto.of(s), s.getSubtractSource(), s.getSnapshotDay(),
+                    s.getAudienceRequest());
         }
     }
 
     /**
-     * Kết quả import tệp FILE: totalRows = valid + duplicate + invalid. Vắng mặt với tệp QUERY và tệp import trước V13.
+     * Kết quả import tệp FILE / nạp tệp AUDIENCE (BCCS3): totalRows = valid + duplicate + invalid. Vắng mặt với tệp QUERY,
+     * tệp import trước V13 và tệp AUDIENCE chưa nạp xong.
      */
     public record ImportStatsDto(int totalRows, long valid, int duplicate, int invalid) {
 
@@ -128,6 +133,26 @@ public final class SegmentDtos {
     }
 
     /** Phép trừ tệp A − B (SRS UC-11, BR-11.4): tạo tệp SUBTRACT. */
+    /**
+     * Tạo tệp từ BCCS3 Audience API: {@code request} = bảng, các cột chọn (đúng 1 cột targetField PHONE) và điều kiện —
+     * kiểm cục bộ rồi verify với BCCS3 trước khi lưu.
+     */
+    public record AudienceSegmentRequest(
+            @NotBlank @Size(max = SegmentService.NAME_MAX) String name,
+            @Size(max = 1000) String description,
+            @NotNull AudienceRequests.RawRequest request) {
+    }
+
+    /** Nguồn BCCS3 có dùng được để tạo tệp không (đã cấu hình và đang bật). */
+    public record AudienceAvailabilityDto(boolean configured, boolean enabled) {
+    }
+
+    public record AudienceColumnDto(String name, Audience.DataType dataType) {
+    }
+
+    public record AudienceVerifyDto(boolean valid, String message) {
+    }
+
     public record SubtractSegmentRequest(
             @NotBlank @Size(max = SegmentService.NAME_MAX) String name,
             @Size(max = 1000) String description,

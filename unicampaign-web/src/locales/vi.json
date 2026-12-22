@@ -177,7 +177,8 @@
     "QUERY": "Từ thuộc tính",
     "SUBTRACT": "Phép trừ tệp",
     "EVENT": "Theo sự kiện",
-    "CAMPAIGN_OUTCOME": "Từ kết quả chiến dịch"
+    "CAMPAIGN_OUTCOME": "Từ kết quả chiến dịch",
+    "AUDIENCE": "Từ BCCS3"
   },
   "priceStatus": {
     "DRAFT": "Nháp",
@@ -781,8 +782,8 @@
       "brandDefault": "Brand mặc định",
       "noBrand": "Chưa có brand WhatsApp nào cho workspace này, tin sẽ gửi bằng brand mặc định.",
       "validityDays": "Hạn dùng (ngày)",
-      "validityDaysHint": "Để trống để dùng hạn mặc định của gói.",
-      "validityDaysPh": "Mặc định",
+      "validityDaysHint": "Để trống = cộng thêm 7 ngày (mặc định theo tài liệu CGGW).",
+      "validityDaysPh": "7",
       "sendCondition": "Điều kiện gửi",
       "sendConditionNone": "Gửi cho mọi thuê bao của nhóm",
       "sendConditionHint": "Bước này chỉ gửi cho khách hàng thoả điều kiện vào lúc tới lượt gửi (vd. vòng 2 chỉ gửi cho người chưa dùng data). Không thêm điều kiện thì gửi cho mọi khách hàng còn trong chiến dịch.",
@@ -933,7 +934,8 @@
     "sourceDesc": {
       "QUERY": "Lọc thuê bao theo các điều kiện trên dữ liệu thuê bao Unitel ngày mới nhất.",
       "FILE": "Tải lên file .xlsx, .xls hoặc .csv chứa danh sách số thuê bao.",
-      "SUBTRACT": "Lấy khách hàng của tệp A, bỏ những người thuộc các tệp B."
+      "SUBTRACT": "Lấy khách hàng của tệp A, bỏ những người thuộc các tệp B.",
+      "AUDIENCE": "Chọn bảng và điều kiện trên hệ thống BCCS3; danh sách thuê bao được lấy về qua Audience API."
     },
     "removeFile": "Bỏ file đã chọn",
     "file": "File",
@@ -971,7 +973,44 @@
     "archivedDesc": "Tệp không chọn được khi tạo chiến dịch mới nhưng vẫn giữ liên kết với báo cáo của các chiến dịch cũ.",
     "sourceNoteDay": "Nguồn: dữ liệu thuê bao ngày {{day}} ({{count}} thuê bao) — ước tính và dựng tệp theo ngày này",
     "noSnapshot": "Chưa có dữ liệu thuê bao — mọi ước tính sẽ ra 0. SUPER_ADMIN cần đồng bộ hoặc tải lên ở mục Dữ liệu thuê bao.",
-    "snapshotDay": "Dữ liệu ngày"
+    "snapshotDay": "Dữ liệu ngày",
+    "fromAudience": "Từ BCCS3 (Audience API)",
+    "aud": {
+      "notConfigured": "Nguồn BCCS3 chưa được cấu hình. Super Admin cấu hình tại Dữ liệu thuê bao → Kết nối BCCS3 Audience API.",
+      "disabled": "Nguồn BCCS3 đang tắt. Super Admin bật lại tại Dữ liệu thuê bao → Kết nối BCCS3 Audience API.",
+      "loading": "Đang tải…",
+      "step": {
+        "table": "Bảng dữ liệu",
+        "columns": "Cột lấy về",
+        "conditions": "Điều kiện lọc"
+      },
+      "tablePh": "Chọn bảng BCCS3",
+      "noTables": "BCCS3 không trả bảng nào.",
+      "columnsHint": "Chọn đúng một cột số thuê bao; các cột khác lấy kèm nếu cần.",
+      "colTake": "Lấy",
+      "colName": "Cột",
+      "colType": "Kiểu",
+      "colPhone": "Cột số thuê bao",
+      "conditionsHint": "Không có điều kiện = lấy toàn bộ bảng.",
+      "noConditions": "Chưa có điều kiện — tệp sẽ gồm mọi thuê bao của bảng.",
+      "join": "Nối điều kiện",
+      "operator": "Toán tử",
+      "value": "Giá trị",
+      "valuePh": "Giá trị",
+      "verify": "Kiểm tra với BCCS3",
+      "valid": "BCCS3 xác nhận điều kiện hợp lệ.",
+      "invalid": "BCCS3 từ chối điều kiện.",
+      "noCount": "BCCS3 không trả số lượng trước — số thuê bao có sau khi tạo tệp và nạp xong.",
+      "fix": "Kiểm tra lại bảng, cột số thuê bao và điều kiện BCCS3.",
+      "request": "Truy vấn BCCS3",
+      "err": {
+        "table": "Chưa chọn bảng",
+        "phone": "Chọn đúng một cột số thuê bao",
+        "column": "Chưa chọn cột",
+        "operator": "Toán tử không áp dụng cho kiểu dữ liệu này",
+        "value": "Giá trị không đúng kiểu dữ liệu"
+      }
+    }
   },
   "workspace": {
     "name": "Tên workspace",
@@ -1111,7 +1150,8 @@
     "SYNC_TARGET_TABLE": "Bảng đích đồng bộ",
     "SYNC_RUN": "Lịch sử đồng bộ",
     "SUBSCRIBER_SNAPSHOT": "Dữ liệu thuê bao",
-    "MAIL_SETTING": "Máy chủ email"
+    "MAIL_SETTING": "Máy chủ email",
+    "BCCS3_SOURCE": "Kết nối BCCS3"
   },
   "adminWs": {
     "desc": "Tạo workspace cho từng phòng ban và gán chủ sở hữu.",
@@ -1313,7 +1353,7 @@
     "sub": {
       "smsDesc": "Đầu số ngắn và brandname gửi SMS. Mỗi đầu số có kết nối gateway riêng (SMPP, HTTP API hoặc SOAP sendMT).",
       "ussdDesc": "Đầu số ngắn dùng cho tin USSD. USSD chưa có kết nối gateway riêng: chỉ lưu thông tin, phạm vi workspace và chính sách gửi.",
-      "whatsappDesc": "Brand WhatsApp (tài khoản WhatsApp Business đã xác minh), kết nối qua WhatsApp Cloud API của Meta."
+      "whatsappDesc": "Brand WhatsApp (tài khoản WhatsApp Business đã xác minh), gửi tin qua ADA WhatsApp Business API."
     },
     "addSms": "Thêm đầu số SMS",
     "addUssd": "Thêm đầu số USSD",
@@ -1324,21 +1364,22 @@
     "kindFixedWhatsapp": "WhatsApp luôn dùng brand (tài khoản WhatsApp Business đã xác minh).",
     "ussdNoConn": "USSD chưa hỗ trợ cấu hình kết nối riêng. Bản ghi này chỉ lưu đầu số, phạm vi workspace và chính sách gửi.",
     "wa": {
-      "intro": "Kết nối WhatsApp Cloud API của Meta. Lấy Phone Number ID và WhatsApp Business Account ID trong Meta for Developers → WhatsApp → API Setup. Nên dùng access token vĩnh viễn của System User.",
-      "phoneNumberId": "Phone Number ID",
-      "phoneNumberIdHint": "Dãy số Meta cấp cho số điện thoại doanh nghiệp, không phải số điện thoại.",
-      "businessAccountId": "WhatsApp Business Account ID",
-      "businessAccountIdHint": "Không bắt buộc.",
-      "apiVersion": "Phiên bản Graph API",
-      "apiVersionHint": "Dạng vNN.N. Để trống = v23.0.",
-      "accessToken": "Access token",
-      "accessTokenHint": "Lưu mã hoá, không hiển thị lại. Để trống để giữ token đã lưu.",
-      "clearToken": "Xoá access token đã lưu",
-      "tokenWillClear": "Access token đã lưu sẽ bị xoá khi lưu.",
-      "notConfiguredNote": "Bỏ trống mọi trường = chưa cấu hình kết nối. Đã nhập thì Phone Number ID và access token là bắt buộc.",
-      "testNote": "Kiểm tra kết nối chỉ đọc thông tin số qua Graph API (tên đã xác minh, số hiển thị), không gửi tin nào. Chưa có engine gửi tin chiến dịch (đợt 3).",
-      "testNeedConfig": "Nhập Phone Number ID và access token, lưu lại rồi mới kiểm tra kết nối.",
-      "cloudApi": "Cloud API"
+      "intro": "Kết nối ADA WhatsApp Business API. Tài khoản đăng nhập ADA BMP (email + mật khẩu) dùng để lấy token gửi tin (token hết hạn sau 24 giờ).",
+      "apiUrl": "Địa chỉ API ADA",
+      "apiUrlHint": "Để trống = https://bizmsgapi.ada-asia.com/prod.",
+      "email": "Email đăng nhập ADA",
+      "password": "Mật khẩu ADA",
+      "passwordHint": "Lưu mã hoá, không hiển thị lại. Để trống để giữ mật khẩu đã lưu.",
+      "clearPassword": "Xoá mật khẩu đã lưu",
+      "passwordWillClear": "Mật khẩu ADA đã lưu sẽ bị xoá khi lưu.",
+      "fromNumber": "Số WhatsApp gửi đi",
+      "fromNumberHint": "Số WhatsApp doanh nghiệp đã đăng ký ở ADA, có mã quốc gia (vd 856…).",
+      "businessAccountId": "WABA ID",
+      "businessAccountIdHint": "Không bắt buộc. Dùng cho API media / mẫu tin của ADA.",
+      "notConfiguredNote": "Bỏ trống mọi trường = chưa cấu hình kết nối. Đã nhập thì email, mật khẩu và số gửi đi là bắt buộc.",
+      "testNote": "Kiểm tra kết nối chỉ đăng nhập ADA để lấy token, không gửi tin nào. Chưa có engine gửi tin WhatsApp của chiến dịch.",
+      "testNeedConfig": "Nhập email, mật khẩu và số gửi đi, lưu lại rồi mới kiểm tra kết nối.",
+      "provider": "ADA"
     }
   },
   "whitelist": {
@@ -1420,6 +1461,7 @@
       "15": "TK phút gọi quốc tế",
       "17": "TK phút gọi trong nước",
       "19": "TK data KM",
+      "20": "UPOINT",
       "24": "TK khuyến mại",
       "28": "TK data roaming"
     },
@@ -1950,7 +1992,8 @@
       "chainStop": "Dừng chuỗi",
       "chainClone": "Nhân bản chuỗi",
       "chainApprove": "Duyệt gói chuỗi",
-      "chainReject": "Từ chối gói chuỗi"
+      "chainReject": "Từ chối gói chuỗi",
+      "bccs3Save": "Lưu kết nối BCCS3"
     }
   },
   "validation": {
@@ -2343,5 +2386,33 @@
       "changed": "Chuỗi vừa được cập nhật. Nội dung gói đã được tải lại.",
       "self": "Bạn là người tạo một chiến dịch trong gói nên không thể duyệt gói này."
     }
+  },
+  "audienceOp": {
+    "IS": "bằng (=)",
+    "NOT": "khác (≠)",
+    "LIKE": "chứa",
+    "NOT_LIKE": "không chứa",
+    "GREATER_THAN": "lớn hơn (>)",
+    "GREATER_EQUAL_THAN": "lớn hơn hoặc bằng (≥)",
+    "LESS_THAN": "nhỏ hơn (<)",
+    "LESS_EQUAL_THAN": "nhỏ hơn hoặc bằng (≤)"
+  },
+  "bccs3": {
+    "title": "Kết nối BCCS3 Audience API",
+    "desc": "Nguồn dữ liệu của tệp khách hàng \"Từ BCCS3\": đọc danh mục bảng / cột, kiểm tra điều kiện và lấy danh sách thuê bao.",
+    "on": "Đang bật",
+    "off": "Đang tắt",
+    "baseUrl": "Địa chỉ API",
+    "baseUrlHint": "Gồm cả prefix của service, vd http://host:8082/api/v1/internal/bbcs3.",
+    "apiKey": "API key (x-api-key)",
+    "apiKeyHint": "Do nhà cung cấp BCCS3 cấp; mã hoá khi lưu và không hiển thị lại.",
+    "apiKeyKeep": "Để trống để giữ API key đã lưu.",
+    "streamIdle": "Chờ dữ liệu khi lấy danh sách (giây)",
+    "streamIdleHint": "Quá số giây này không nhận thêm dòng nào thì dừng, tệp chuyển Thất bại (1–3600).",
+    "enabled": "Cho phép tạo tệp khách hàng từ BCCS3",
+    "enabledHint": "Tắt chỉ chặn tạo tệp mới; tệp đang lấy danh sách vẫn chạy tiếp.",
+    "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra kết nối.",
+    "testHintDirty": "Lưu thay đổi trước rồi mới kiểm tra kết nối.",
+    "testDesc": "Đọc danh sách bảng (GET catalog/tables) bằng cấu hình đã lưu — không đọc dữ liệu thuê bao."
   }
 }

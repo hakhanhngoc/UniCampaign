@@ -151,6 +151,27 @@ export default function SegmentDetailPage() {
                 <p className="mt-1.5 text-xs text-muted-foreground">{t('segment.subtract.snapshotNote')}</p>
               </div>
             )}
+            {s.audience && (
+              <div data-testid="segment-audience">
+                <div className="mb-2 text-xs text-muted-foreground">{t('segment.aud.request')}</div>
+                <div className="grid gap-1.5 rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">
+                  <div>
+                    <span className="mr-1.5 font-sans text-muted-foreground">{t('segment.aud.step.table')}:</span>
+                    {s.audience.tableName}
+                  </div>
+                  <div>
+                    <span className="mr-1.5 font-sans text-muted-foreground">{t('segment.aud.colPhone')}:</span>
+                    {s.audience.selectedColumns.find((c) => c.targetField === 'PHONE')?.columnName ?? '—'}
+                  </div>
+                  {s.audience.conditions.map((c, i) => (
+                    <div key={i}>
+                      {i > 0 && <span className="mr-1.5 font-semibold text-brand-600">{s.audience!.conditions[i - 1].logicalOperator ?? 'AND'}</span>}
+                      {c.columnName} <span className="text-muted-foreground">{t(`audienceOp.${c.operator}`)}</span> {c.value}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {s.conditions.length > 0 && (
               <div>
                 <div className="mb-2 text-xs text-muted-foreground">{t('segment.conditions')}</div>

@@ -15,8 +15,14 @@ import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 
-/** Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên). */
-const BAL_TYPES = ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '24', '28']
+/**
+ * Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên);
+ * 20 = UPOINT theo tài liệu tích hợp CGGW (13 = DATA đang dùng production).
+ */
+/** AddDays mặc định theo tài liệu tích hợp CGGW (trùng mặc định phía BE). */
+const DEFAULT_ADD_DAYS = 7
+
+const BAL_TYPES = ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '20', '24', '28']
 
 /** Form giữ số dạng chuỗi để ô nhập trống được. */
 interface Form {
@@ -241,7 +247,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
   const [balType, setBalType] = React.useState('')
   const [customBal, setCustomBal] = React.useState('')
   const [amount, setAmount] = React.useState('')
-  const [addDays, setAddDays] = React.useState('0')
+  const [addDays, setAddDays] = React.useState(String(DEFAULT_ADD_DAYS))
   const [contents, setContents] = React.useState('')
   const [confirming, setConfirming] = React.useState(false)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -258,7 +264,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
   const run = () => {
     setErrors({})
     charge.mutate(
-      { isdn: isdn.trim(), balTypeId: Number(balTypeId), amount: Number(amount), addDays: Number(addDays || 0), contents: contents.trim() },
+      { isdn: isdn.trim(), balTypeId: Number(balTypeId), amount: Number(amount), addDays: Number(addDays || DEFAULT_ADD_DAYS), contents: contents.trim() },
       {
         onSuccess: (r) => {
           setResult(r)
@@ -343,7 +349,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
           amount: amount ? fmtNumber(Number(amount)) : '',
           bal: balLabel,
           isdn: isdn.trim(),
-          days: Number(addDays || 0),
+          days: Number(addDays || DEFAULT_ADD_DAYS),
         })}
         confirmLabel={t('charging.test.confirm')}
         destructive

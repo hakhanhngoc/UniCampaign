@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.segment;
 
+import com.unitel.unicampaign.domain.audience.Audience;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentSource;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentType;
@@ -76,11 +77,19 @@ public class Segment {
     @Column(name = "SUBTRACT_SOURCE", columnDefinition = "jsonb")
     private SubtractSource subtractSource;
 
+    /** Request Audience API đã chuẩn hoá của tệp AUDIENCE (null với loại khác). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "AUDIENCE_REQUEST", columnDefinition = "jsonb")
+    private Audience.Request audienceRequest;
+
     /** Lý do FAILED (vd lỗi khi dựng tệp QUERY). */
     @Column(name = "ERROR_MESSAGE", length = 1000)
     private String errorMessage;
 
-    /** Thống kê import (chỉ tệp FILE import từ V13): tổng số dòng có dữ liệu / dòng không hợp lệ / dòng trùng. */
+    /**
+     * Thống kê import (tệp FILE import từ V13, tệp AUDIENCE từ V29): tổng số dòng có dữ liệu / dòng không hợp lệ / dòng
+     * trùng.
+     */
     @Column(name = "IMPORT_TOTAL_ROWS")
     private Integer importTotalRows;
 

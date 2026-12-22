@@ -18,13 +18,15 @@ import { Input } from '@/components/ui/input'
 import { fmtDate, fmtDateTime, fmtNumber } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { cn } from '@/lib/utils'
+import { Bccs3SourceCard } from './Bccs3SourceCard'
 
 /** Giới hạn multipart của BE (spring.servlet.multipart.max-file-size) — file lớn hơn nén .csv.gz. */
 const MAX_BYTES = 10 * 1024 * 1024
 
 /**
  * Dữ liệu thuê bao (SUPER_ADMIN): ảnh chụp thuê bao theo ngày mà tệp khách hàng Từ thuộc tính đọc. Nạp bằng tiến trình
- * đồng bộ (cách nạp DAY_PARTITION) hoặc tải file CSV ở đây; chỉ giữ số ngày gần nhất theo cấu hình máy chủ.
+ * đồng bộ (cách nạp DAY_PARTITION) hoặc tải file CSV ở đây; chỉ giữ số ngày gần nhất theo cấu hình máy chủ. Cùng trang: kết nối
+ * BCCS3 Audience API — nguồn dữ liệu thứ hai của tệp khách hàng (tệp "Từ BCCS3").
  */
 export default function SubscriberDataPage() {
   const { t } = useTranslation()
@@ -87,6 +89,8 @@ export default function SubscriberDataPage() {
         </div>
 
         <UploadCard />
+
+        <Bccs3SourceCard />
 
         <Card>
           <CardHeader>

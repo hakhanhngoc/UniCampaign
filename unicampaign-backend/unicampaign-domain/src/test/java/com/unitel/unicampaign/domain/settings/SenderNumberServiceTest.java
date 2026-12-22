@@ -278,21 +278,22 @@ class SenderNumberServiceTest {
     }
 
     @Nested
-    @DisplayName("WhatsApp Cloud API")
+    @DisplayName("WhatsApp — ADA WhatsApp Business API")
     class WhatsApp {
 
         @Test
-        @DisplayName("tạo: luôn brand, mã hoá access token, phiên bản mặc định v23.0, bỏ qua gateway SMS gửi kèm")
+        @DisplayName("tạo: luôn brand, mã hoá mật khẩu ADA, địa chỉ mặc định theo tài liệu ADA, bỏ qua gateway SMS gửi kèm")
         void create() {
             SenderNumber s = service.create(whatsapp("Unitel",
-                    new WhatsAppInput(" 1234567890 ", "987654321", null, " EAAtoken ", false)), "a");
+                    new WhatsAppInput(null, " ops@example.com ", "p@ss word", false, " 8562055551234 ", "987654321")), "a");
             assertThat(s.getChannel()).isEqualTo(Channel.WHATSAPP);
             assertThat(s.getKind()).isEqualTo(SenderKind.BRANDNAME);
-            assertThat(s.getWaPhoneNumberId()).isEqualTo("1234567890");
+            assertThat(s.getWaApiUrl()).isEqualTo("https://bizmsgapi.ada-asia.com/prod");
+            assertThat(s.getWaEmail()).isEqualTo("ops@example.com");
+            assertThat(s.getWaFromNumber()).isEqualTo("8562055551234");
             assertThat(s.getWaBusinessAccountId()).isEqualTo("987654321");
-            assertThat(s.getWaApiVersion()).isEqualTo("v23.0");
-            assertThat(s.getWaAccessTokenEnc()).startsWith("v1:").doesNotContain("EAAtoken");
-            assertThat(cipher.decrypt(s.getWaAccessTokenEnc())).isEqualTo("EAAtoken");
+            assertThat(s.getWaPasswordEnc()).startsWith("v1:").doesNotContain("p@ss");
+            assertThat(cipher.decrypt(s.getWaPasswordEnc())).as("mật khẩu giữ nguyên ký tự").isEqualTo("p@ss word");
             assertThat(s.getGwProtocol()).isNull();
             assertThat(s.getGwPasswordEnc()).isNull();
         }
@@ -301,57 +302,68 @@ class SenderNumberServiceTest {
         @DisplayName("bỏ trống mọi trường = chưa cấu hình kết nối (hợp lệ)")
         void blankIsNotConfigured() {
             SenderNumber s = service.create(whatsapp("Unitel", WhatsAppInput.NONE), "a");
-            assertThat(s.getWaPhoneNumberId()).isNull();
-            assertThat(s.getWaApiVersion()).isNull();
-            assertThat(s.getWaAccessTokenEnc()).isNull();
+            assertThat(s.getWaApiUrl()).isNull();
+            assertThat(s.getWaEmail()).isNull();
+            assertThat(s.getWaPasswordEnc()).isNull();
+            assertThat(s.getWaFromNumber()).isNull();
         }
 
         @Test
-        @DisplayName("Phone Number ID / WABA ID không phải số, thiếu token, phiên bản sai, token có khoảng trắng giữa → 400")
+        @DisplayName("email sai, thiếu mật khẩu, số gửi đi / WABA ID sai, URL sai → 400; chỉ có WABA ID → thiếu email / mật khẩu / số")
         void invalid() {
             assertThatThrownBy(() -> service.create(whatsapp("Unitel",
-                    new WhatsAppInput("12a", "x9", "23", null, false)), "a"))
-                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.phoneNumberId",
-                            "whatsapp.businessAccountId", "whatsapp.accessToken", "whatsapp.apiVersion"));
+                    new WhatsAppInput("ftp://ada", "not-an-email", null, false, "02055", "x9")), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.apiUrl", "whatsapp.email",
+                            "whatsapp.password", "whatsapp.fromNumber", "whatsapp.businessAccountId"));
             assertThatThrownBy(() -> service.create(whatsapp("Unitel",
-                    new WhatsAppInput(null, "99", null, "EAA tok", false)), "a"))
-                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.phoneNumberId",
-                            "whatsapp.accessToken"));
+                    new WhatsAppInput(null, null, null, false, null, "99")), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactlyInAnyOrder("whatsapp.email",
+                            "whatsapp.password", "whatsapp.fromNumber"));
+            assertThatThrownBy(() -> service.create(whatsapp("Unitel",
+                    new WhatsAppInput(null, "ops@example.com", "a\u0001b", false, "8562055551234", null)), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("whatsapp.password"));
         }
 
         @Test
-        @DisplayName("sửa: token trống = giữ; đổi Phone Number ID xoá kết quả kiểm tra; clearAccessToken mà còn ID → thiếu token")
-        void tokenSemantics() {
+        @DisplayName("sửa: mật khẩu trống = giữ; đổi email xoá kết quả kiểm tra, đổi số gửi / WABA ID thì giữ; clearPassword → thiếu mật khẩu")
+        void passwordSemantics() {
             SenderNumber s = existing(3, "Unitel");
             s.setChannel(Channel.WHATSAPP);
             s.setKind(SenderKind.BRANDNAME);
-            s.setWaPhoneNumberId("111");
-            s.setWaApiVersion("v23.0");
-            s.setWaAccessTokenEnc(cipher.encrypt("old"));
+            s.setWaApiUrl("https://bizmsgapi.ada-asia.com/prod");
+            s.setWaEmail("ops@example.com");
+            s.setWaFromNumber("8562055551234");
+            s.setWaPasswordEnc(cipher.encrypt("old"));
             s.setGwTestAt(Instant.now());
             s.setGwTestCode(ConnectionTestCode.OK);
             when(repo.findById(3L)).thenReturn(Optional.of(s));
 
-            service.update(3, whatsapp("Unitel", new WhatsAppInput("111", "555", "v23.0", "", false)), "a");
-            assertThat(cipher.decrypt(s.getWaAccessTokenEnc())).isEqualTo("old");
+            service.update(3, whatsapp("Unitel",
+                    new WhatsAppInput(null, "ops@example.com", "", false, "8562055559999", "555")), "a");
+            assertThat(cipher.decrypt(s.getWaPasswordEnc())).isEqualTo("old");
+            assertThat(s.getWaFromNumber()).isEqualTo("8562055559999");
             assertThat(s.getWaBusinessAccountId()).isEqualTo("555");
-            assertThat(s.getGwTestCode()).as("WABA ID không dùng khi kiểm tra → giữ kết quả").isEqualTo(ConnectionTestCode.OK);
+            assertThat(s.getGwTestCode()).as("số gửi / WABA ID không dùng khi đăng nhập → giữ kết quả")
+                    .isEqualTo(ConnectionTestCode.OK);
 
-            service.update(3, whatsapp("Unitel", new WhatsAppInput("222", null, "v24.0", null, false)), "a");
-            assertThat(s.getWaPhoneNumberId()).isEqualTo("222");
-            assertThat(s.getWaApiVersion()).isEqualTo("v24.0");
-            assertThat(s.getGwTestCode()).as("đổi số → kết quả cũ không còn đúng").isNull();
+            service.update(3, whatsapp("Unitel",
+                    new WhatsAppInput(null, "admin@example.com", null, false, "8562055559999", null)), "a");
+            assertThat(s.getWaEmail()).isEqualTo("admin@example.com");
+            assertThat(s.getGwTestCode()).as("đổi email → kết quả cũ không còn đúng").isNull();
 
-            assertThatThrownBy(() -> service.update(3, whatsapp("Unitel", new WhatsAppInput("222", null, null, null, true)), "a"))
-                    .satisfies(e -> assertThat(fields(e)).containsExactly("whatsapp.accessToken"));
+            assertThatThrownBy(() -> service.update(3, whatsapp("Unitel",
+                    new WhatsAppInput(null, "admin@example.com", null, true, "8562055559999", null)), "a"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("whatsapp.password"));
 
             service.update(3, whatsapp("Unitel", WhatsAppInput.NONE), "a");
-            assertThat(s.getWaPhoneNumberId()).as("bỏ trống hết → gỡ cấu hình").isNull();
-            assertThat(s.getWaAccessTokenEnc()).isNull();
+            assertThat(s.getWaEmail()).as("bỏ trống hết → gỡ cấu hình").isNull();
+            assertThat(s.getWaApiUrl()).isNull();
+            assertThat(s.getWaFromNumber()).isNull();
+            assertThat(s.getWaPasswordEnc()).isNull();
         }
 
         @Test
-        @DisplayName("kiểm tra kết nối: gọi Graph API probe với token đã giải mã, lưu kết quả; chưa cấu hình → 400")
+        @DisplayName("kiểm tra kết nối: đăng nhập ADA bằng mật khẩu đã giải mã, lưu kết quả; chưa cấu hình → 400")
         void testConnection() {
             SenderNumber s = existing(3, "Unitel");
             s.setChannel(Channel.WHATSAPP);
@@ -359,17 +371,19 @@ class SenderNumberServiceTest {
             assertThatThrownBy(() -> service.testConnection(3, "a"))
                     .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.whatsappNotConfigured"));
 
-            s.setWaPhoneNumberId("111");
-            s.setWaAccessTokenEnc(cipher.encrypt("EAAsecret"));
-            when(whatsAppProbe.probe(any())).thenReturn(new ConnectionProbe.Result(ConnectionTestCode.OK, "Unitel (+856 20)", 80L));
+            s.setWaEmail("ops@example.com");
+            s.setWaPasswordEnc(cipher.encrypt("secret"));
+            when(whatsAppProbe.probe(any())).thenReturn(new ConnectionProbe.Result(ConnectionTestCode.OK,
+                    "Đăng nhập ADA thành công", 80L));
 
             var out = service.testConnection(3, "a");
 
             ArgumentCaptor<WhatsAppProbe.Target> target = ArgumentCaptor.forClass(WhatsAppProbe.Target.class);
             verify(whatsAppProbe).probe(target.capture());
-            assertThat(target.getValue().accessToken()).isEqualTo("EAAsecret");
-            assertThat(target.getValue().apiVersion()).as("chưa lưu phiên bản → mặc định").isEqualTo("v23.0");
-            assertThat(target.getValue().phoneNumberId()).isEqualTo("111");
+            assertThat(target.getValue().password()).isEqualTo("secret");
+            assertThat(target.getValue().email()).isEqualTo("ops@example.com");
+            assertThat(target.getValue().apiUrl()).as("chưa lưu địa chỉ → mặc định").isEqualTo("https://bizmsgapi.ada-asia.com/prod");
+            assertThat(target.getValue().toString()).doesNotContain("secret");
             assertThat(out.ok()).isTrue();
             assertThat(s.getGwTestCode()).isEqualTo(ConnectionTestCode.OK);
             verify(probe, never()).probe(any());

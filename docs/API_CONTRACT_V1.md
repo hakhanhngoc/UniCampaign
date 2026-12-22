@@ -279,7 +279,7 @@ Mỗi đầu số / brandname có cấu hình riêng: **kênh** (`SMS | USSD | W
 **Mỗi bản ghi một kênh (V19, người dùng chốt 2026-12-18).** `channel` bắt buộc khi thêm và **cố định** sau khi tạo (PUT bỏ qua `channel` gửi lên). Cùng một mã được có ở nhiều kênh: mỗi kênh là một bản ghi riêng; trùng mã chỉ xét trong cùng kênh (không phân biệt hoa thường, chỉ mục `LADS_SENDER_CHANNEL_CODE_UX` trên `(CHANNEL, LOWER(CODE))`). Mỗi kênh một bộ thông tin:
 - **SMS**: `kind` `SHORTCODE | BRANDNAME` + kết nối gateway (SMPP 3.4, HTTP API hoặc SOAP `sendMT` — SOAP từ V9, 2026-12-08; kèm "kiểm tra kết nối"). `whatsapp` = `null`.
 - **USSD**: luôn `SHORTCODE`; chưa có tài liệu USSD gateway nên **không có kết nối** (`gateway` / `whatsapp` = `null`; kiểm tra kết nối → 400 `ussdNoConnection`).
-- **WHATSAPP**: luôn `BRANDNAME`; kết nối **WhatsApp Cloud API** của Meta (`whatsapp`: Phone Number ID, WABA ID, phiên bản Graph API, access token mã hoá). `gateway` = `null`.
+- **WHATSAPP**: luôn `BRANDNAME`; kết nối **ADA WhatsApp Business API** (V28, người dùng chốt 22/12/2026 theo "WABA API Collection Guide" v2.4 của ADA; thay WhatsApp Cloud API của Meta ở V19): `whatsapp` = địa chỉ API, email + mật khẩu đăng nhập ADA BMP (mật khẩu mã hoá), số WhatsApp gửi đi (`from`), WABA ID. `gateway` = `null`. V28 bỏ các cột Cloud API nên brand WhatsApp phải nhập lại kết nối.
 
 V19 tách bản ghi cũ nhiều kênh: bản ghi gốc giữ kênh đầu tiên theo thứ tự SMS → USSD → WHATSAPP, mỗi kênh còn lại thành một bản ghi mới cùng mã, loại, mô tả, trạng thái, phạm vi workspace và chính sách (`updatedBy = system`); kết nối gateway chỉ còn ở bản ghi SMS. Chiến dịch không đổi: hành động vẫn lưu `senderId` = mã, BE tra theo (kênh của hành động, mã).
 
@@ -288,10 +288,10 @@ V19 tách bản ghi cũ nhiều kênh: bản ghi gốc giữ kênh đầu tiên 
 | GET `/settings/sender-numbers` | SUPER_ADMIN | `SenderDto[]` (đổi từ "đăng nhập" — wizard dùng `/available`) |
 | GET `/settings/sender-numbers/{id}` | SUPER_ADMIN | `SenderDto` |
 | POST `/settings/sender-numbers` | SUPER_ADMIN | body `SenderRequest` → `SenderDto`; trùng mã trong cùng kênh (không phân biệt hoa thường) → 409 `SENDER_CODE_DUPLICATE` |
-| PUT `/settings/sender-numbers/{id}` | SUPER_ADMIN | body `SenderRequest` **đầy đủ**; kênh không đổi; `gateway.password` / `whatsapp.accessToken` rỗng = giữ giá trị đã lưu |
+| PUT `/settings/sender-numbers/{id}` | SUPER_ADMIN | body `SenderRequest` **đầy đủ**; kênh không đổi; `gateway.password` / `whatsapp.password` rỗng = giữ giá trị đã lưu |
 | PATCH `/settings/sender-numbers/{id}/enabled` | SUPER_ADMIN | `{enabled}` → `SenderDto` |
 | DELETE `/settings/sender-numbers/{id}` | SUPER_ADMIN | còn chiến dịch chưa kết thúc / huỷ (kể cả Nháp, Bị từ chối) có hành động **cùng kênh** dùng mã này → 409 `SENDER_IN_USE` (message nêu ≤ 5 mã chiến dịch) — khi đó tắt đầu số |
-| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**. **WhatsApp** (V19): `GET {graph-url}/{apiVersion}/{phoneNumberId}?fields=display_phone_number,verified_name` với `Authorization: Bearer <token>` (chỉ đọc, không gửi tin; `graph-url` = `unicampaign.gateway.whatsapp-graph-url`, env `UNICAMPAIGN_WHATSAPP_GRAPH_URL`, mặc định `https://graph.facebook.com`; timeout = `probe-timeout`): 200 → `OK` "tên đã xác minh (số hiển thị)"; 401, lỗi Graph `code` 190 (token sai / hết hạn), 10 hoặc 200–299 (thiếu quyền) → `AUTH_FAILED`; lỗi Graph khác (vd 100 = id sai) → `REJECTED` "HTTP n, code=…: message"; không phải JSON → `PROTOCOL_ERROR`; chưa có Phone Number ID / token → 400 `whatsappNotConfigured`; kết quả lưu vào `whatsapp.lastTest`. **USSD** → 400 `ussdNoConnection`. **SMS**: SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu), SOAP (từ V10, 2026-12-09): mở TCP tới host:port của `url` (mặc định 80 / 443; quá giờ → `TIMEOUT`, bị từ chối → `REFUSED`, sai host → `UNKNOWN_HOST`), rồi thử `GET <url>?WSDL` (≤ 2 MB, không gửi tài khoản) chỉ để báo thêm: trả WSDL không có `sendMT` → `PROTOCOL_ERROR`; có `sendMT` → `OK`; không có WSDL (gateway đóng kết nối khi nhận GET — gateway Unitel chỉ nhận POST —, HTTP lỗi, quá giờ, trang khác) vẫn `OK` kèm ghi chú; `latencyMs` = thời gian mở TCP; tài khoản / ServiceId chỉ được kiểm khi gửi tin thử; chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
+| POST `/settings/sender-numbers/{id}/test-connection` | SUPER_ADMIN | theo cấu hình **đã lưu**. **WhatsApp** (V28): đăng nhập ADA `POST {apiUrl}/user/login` body `{email, password}` (không gửi tin, không giữ token; timeout = `probe-timeout`). Tài liệu ADA không mô tả phản hồi đăng nhập: HTTP 200 và `errorCode` không có / 0 → `OK` (ghi chú có nhận được trường token không); 4xx, hoặc 200 kèm `errorCode` khác 0 → `AUTH_FAILED` "HTTP n, errorCode=…: message"; HTTP khác → `REJECTED`; 200 không phải JSON → `PROTOCOL_ERROR`; chưa có email / mật khẩu → 400 `whatsappNotConfigured`; kết quả lưu vào `whatsapp.lastTest`. **USSD** → 400 `ussdNoConnection`. **SMS**: SMPP: `bind_transceiver` rồi `unbind` (không gửi tin), HTTP: `GET` URL (Basic auth nếu có user, Bearer nếu chỉ có mật khẩu), SOAP (từ V10, 2026-12-09): mở TCP tới host:port của `url` (mặc định 80 / 443; quá giờ → `TIMEOUT`, bị từ chối → `REFUSED`, sai host → `UNKNOWN_HOST`), rồi thử `GET <url>?WSDL` (≤ 2 MB, không gửi tài khoản) chỉ để báo thêm: trả WSDL không có `sendMT` → `PROTOCOL_ERROR`; có `sendMT` → `OK`; không có WSDL (gateway đóng kết nối khi nhận GET — gateway Unitel chỉ nhận POST —, HTTP lỗi, quá giờ, trang khác) vẫn `OK` kèm ghi chú; `latencyMs` = thời gian mở TCP; tài khoản / ServiceId chỉ được kiểm khi gửi tin thử; chưa cấu hình → 400 `VALIDATION_ERROR` field `gateway.protocol`; kết quả lưu vào `gateway.lastTest`; audit `TEST` |
 | POST `/settings/sender-numbers/{id}/test-send` | SUPER_ADMIN | body `{isdn, content}` → `TestSendResultDto`; **gửi một tin thật** qua cấu hình đã lưu — hiện chỉ SOAP (khác → 400 field `gateway.protocol`, `testSendSoapOnly`). `isdn` chuẩn hoá như import tệp (`IsdnNormalizer`, sai → 400 field `isdn`), `content` bắt buộc, ≤ 459 ký tự sau khi bỏ khoảng trắng hai đầu (field `content`). Không cần đầu số đang bật; không ghi DB (không đổi `lastTest`); audit `TEST_SEND` (detail có số nhận + nội dung). Lỗi gateway vẫn trả 200 với `ok = false` |
 | GET `/settings/sender-numbers/available?channel=` | CAMPAIGN_VIEW + `X-Workspace-Id` | `AvailableSenderDto[]` — đầu số đang bật, trong phạm vi workspace, đúng kênh (bỏ `channel` = mọi kênh, khi đó một mã có thể xuất hiện nhiều lần với kênh khác nhau; kênh lạ → 400); thứ tự theo `id` (phần tử đầu = đầu số mặc định của wizard) |
 
@@ -303,8 +303,8 @@ TestSendResultDto = { ok: boolean; code: /* như TestResultDto */; detail: strin
 GatewayDto    = { protocol: 'NONE'|'SMPP'|'HTTP'|'SOAP'; host; port; systemType; url; username; hasPassword: boolean /* không bao giờ trả mật khẩu */;
                   tps: number | null; serviceId: string | null; sessionId: string | null; mtStatus: string | null /* 3 trường chỉ SOAP */;
                   lastTest: TestResultDto | null }
-WhatsAppDto   = { phoneNumberId: string | null; businessAccountId: string | null; apiVersion: string | null /* vd v23.0 */;
-                  hasAccessToken: boolean /* không bao giờ trả token */; lastTest: TestResultDto | null }
+WhatsAppDto   = { apiUrl: string | null; email: string | null; hasPassword: boolean /* không bao giờ trả mật khẩu */;
+                  fromNumber: string | null; businessAccountId: string | null; lastTest: TestResultDto | null }
 PolicyDto     = { retryMaxAttempts; retryIntervalMinutes; silentHoursEnabled: boolean | null; silentFrom; silentTo; dailyLimit }  // null = theo chung
 SenderDto     = { id; code; channel: 'SMS'|'USSD'|'WHATSAPP'; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; allWorkspaces: boolean;
                   workspaceIds: number[]; gateway: GatewayDto | null /* chỉ SMS */; whatsapp: WhatsAppDto | null /* chỉ WHATSAPP */;
@@ -315,15 +315,15 @@ SenderRequest = { code; channel /* bắt buộc khi thêm, bỏ qua khi sửa */
                   description; enabled; allWorkspaces: boolean; workspaceIds: number[];
                   gateway: { protocol; host; port; systemType; url; username; password /* rỗng = giữ */; clearPassword?: boolean; tps; serviceId;
                              sessionId /* rỗng = '0' */; mtStatus /* rỗng = '1' */ } | null /* chỉ đọc ở SMS */;
-                  whatsapp: { phoneNumberId; businessAccountId; apiVersion /* rỗng = v23.0 */; accessToken /* rỗng = giữ */;
-                              clearAccessToken?: boolean } | null /* chỉ đọc ở WHATSAPP */;
+                  whatsapp: { apiUrl /* rỗng = https://bizmsgapi.ada-asia.com/prod */; email; password /* rỗng = giữ */;
+                              clearPassword?: boolean; fromNumber; businessAccountId } | null /* chỉ đọc ở WHATSAPP */;
                   policy: PolicyDto | null }
 ```
 
 Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`):
 - `code`: `^[A-Za-z0-9_]{2,32}$`, lưu **đúng hoa thường như nhập** (là brandname / `source_addr`, SMSC phân biệt hoa thường — từ 2026-12-08; trước đó bị viết hoa). Kiểm tra trùng và đối chiếu `senderId` của chiến dịch vẫn không phân biệt hoa thường.
 - `channel`: `SMS | USSD | WHATSAPP`, thiếu hoặc lạ → `channelRequired` (V19; thay `channels` + `brandnameSmsOnly` / `whatsappBrandOnly` cũ). `kind` chỉ bắt buộc với SMS.
-- `whatsapp.*` (chỉ WHATSAPP): bỏ trống cả Phone Number ID, WABA ID và token = chưa cấu hình kết nối (hợp lệ, gỡ cấu hình đã lưu). Đã nhập thì `phoneNumberId` bắt buộc, chỉ chữ số ≤ 32 (`digitsOnly`); `businessAccountId` tuỳ chọn, chỉ chữ số ≤ 32; phải có token (mới gửi hoặc đã lưu và không `clearAccessToken`); token ASCII in được, không khoảng trắng, ≤ 1000. `apiVersion` dạng `vNN.N` (`whatsappApiVersion`). Đổi Phone Number ID / phiên bản / token → xoá `lastTest`; đổi WABA ID thì giữ. Token mã hoá như mật khẩu gateway (`WA_ACCESS_TOKEN_ENC`).
+- `whatsapp.*` (chỉ WHATSAPP): bỏ trống cả email, số gửi đi, WABA ID và mật khẩu mới = chưa cấu hình kết nối (hợp lệ, gỡ cấu hình đã lưu). Đã nhập thì `email` bắt buộc, đúng dạng email ≤ 254 (`email`); phải có mật khẩu (mới gửi hoặc đã lưu và không `clearPassword`), ≤ 256, không ký tự điều khiển, giữ nguyên ký tự (không trim); `fromNumber` bắt buộc, 8–15 chữ số có mã quốc gia (`whatsappFromNumber`); `businessAccountId` tuỳ chọn, chỉ chữ số ≤ 32 (`digitsOnly`); `apiUrl` http/https ≤ 500 (`urlInvalid`), rỗng = mặc định. Đổi địa chỉ / email / mật khẩu → xoá `lastTest`; đổi số gửi đi / WABA ID thì giữ. Mật khẩu mã hoá như mật khẩu gateway (`WA_PASSWORD_ENC`).
 - `workspaceIds`: bắt buộc khi `allWorkspaces = false`, mọi id phải tồn tại.
 - `gateway.*`:
   - SMPP: cần `host` + `port` 1–65535 + `username` ≤ 15; `systemType` ≤ 12; mật khẩu ≤ 64 (chuẩn SMPP 3.4 là 8, nhưng SMSC Unitel cấp mật khẩu dài hơn); chỉ ASCII.
@@ -418,11 +418,11 @@ ChargingTestChargeResultDto = { ok: boolean; code: /* như TestResultDto */; det
                                 receiver: string /* 856… */; requestId: string; returnValue: string | null; errorCode: string | null; description: string | null }
 ```
 
-Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `url` http/https ≤ 1000 (có thể kèm `?wsdl`); `username` ≤ 128, `providerId` / `serviceId` ≤ 64 — bắt buộc, chỉ ASCII in được; `cmd` `^[A-Za-z0-9_]{1,64}$`; mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá `lastTest`. Cộng thử: `isdn` chuẩn hoá như import tệp (sai → field `isdn`); `balTypeId` 1–9999; `amount` 1–10¹² (số nguyên, đơn vị theo loại tài khoản — CGGW / OCS quy định); `addDays` 0–3650 (bỏ trống = 0); `contents` ≤ 200 (bỏ trống = `UniCampaign test`).
+Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `url` http/https ≤ 1000 (có thể kèm `?wsdl`); `username` ≤ 128, `providerId` / `serviceId` ≤ 64 — bắt buộc, chỉ ASCII in được; `cmd` `^[A-Za-z0-9_]{1,64}$`; mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi URL / tài khoản / providerId / serviceId / lệnh / mật khẩu → xoá `lastTest`. Cộng thử: `isdn` chuẩn hoá như import tệp (sai → field `isdn`); `balTypeId` 1–9999; `amount` 1–10¹² (số nguyên, đơn vị theo loại tài khoản — CGGW / OCS quy định); `addDays` 0–3650 (bỏ trống = 7, mặc định theo tài liệu CGGW); `contents` ≤ 200 (bỏ trống = `UniCampaign test`).
 
-Request (theo mẫu đang chạy ở hệ thống khác của Unitel): `POST <url bỏ ?wsdl>`, SOAP 1.1, `Content-Type: text/xml; charset=utf-8`, `SOAPAction: "urn:processCharging"` (theo WSDL); phần tử hàm không gắn namespace, thứ tự `msisdn, charging, username, password, reqTime (yyyyMMddHHmmss giờ Lào), providerid, serviceId, requestId (<msisdn>_<yyyyMMddHHmmssSSS>), cmd, BalTypeID, AddDays, contents` — WSDL của CGGW không khai `BalTypeID` / `AddDays` nhưng mẫu có. `ProcessAuthen{username, password, cmd, providerid}`, `SOAPAction: "urn:ProcessAuthen"`.
+`processCharging` theo "Tài liệu tích hợp API CGGW — cộng data qua SOAP" v1.0 (luồng Super App đang chạy production): `POST <url bỏ ?wsdl>`, envelope SOAP 1.2 (`xmlns:env="http://www.w3.org/2003/05/soap-envelope"`), `Content-Type: text/xml; charset=utf-8`, `SOAPAction: processCharging`, HTTP/1.1, mỗi request một kết nối mới (CGGW không hỗ trợ keep-alive); phần tử hàm không gắn namespace, thứ tự `msisdn, username, password, reqTime (yyyyMMddHHmmss giờ Lào), providerid, serviceId, requestId (<msisdn>_<yyyyMMddHHmmssSSS>), cmd, contents, charging, BalTypeID, AddDays`. BalTypeID đã biết: `13` = DATA (đang dùng production), `20` = UPOINT. `ProcessAuthen{username, password, cmd, providerid}` không có trong tài liệu — giữ mẫu cũ SOAP 1.1, `SOAPAction: "urn:ProcessAuthen"`.
 
-Phản hồi: CGGW trả SOAP 1.2, phần tử gói tên `methodResponse` → đọc `return`, `ErrorCode`, `Description` theo tên. 401/403 → `AUTH_FAILED`; SOAP Fault → `REJECTED`; HTTP khác 200 → `REJECTED`; không có `return` → `PROTOCOL_ERROR`. `processCharging`: `OK` khi `return = 0` và `ErrorCode` rỗng / 0, còn lại `REJECTED` kèm nguyên văn. `ProcessAuthen`: có `return` là `OK` kèm nguyên văn — ý nghĩa mã chưa được đội CGGW xác nhận (tài khoản thử trả `return=202`, 2026-12-09), nên tài khoản chỉ chắc đúng khi cộng thử thành công.
+Phản hồi: CGGW trả SOAP 1.2, phần tử gói tên `methodResponse`; `ErrorCode` / `Description` lồng trong `return` → đọc theo tên, bỏ qua namespace. 401/403 → `AUTH_FAILED`; SOAP Fault → `REJECTED`; HTTP khác 200 → `REJECTED`. `processCharging` (theo tài liệu): thẻ `ErrorCode` **đầu tiên** = `0` → `OK`; khác 0 (kể cả rỗng) → `REJECTED` kèm nguyên văn; không có thẻ → `PROTOCOL_ERROR`; không xét `return`. `ProcessAuthen`: có `return` là `OK` kèm nguyên văn — ý nghĩa mã chưa được đội CGGW xác nhận (tài khoản thử trả `return=202`, 2026-12-09), nên tài khoản chỉ chắc đúng khi cộng thử thành công.
 
 Mã lỗi mới: không (dùng `VALIDATION_ERROR`, key `error.validation.chargingNotConfigured`). Audit mới: action `TEST_CHARGE`, entity `CHARGING_GATEWAY`.
 
@@ -443,7 +443,7 @@ CampaignGoal   += { conditions?: SegmentCondition[] }   // điều kiện đạt
 
 Bảng `LADS_STG_F013` (V12): `ISDN VARCHAR(20) NOT NULL, VAS_SERVICE VARCHAR(64) NOT NULL, DESCRIPTION VARCHAR(255), STA_DATETIME TIMESTAMPTZ, AMOUNT NUMERIC(14,2), RUN_ID BIGINT, SNAPSHOT_DATE DATE`, index `(ISDN, VAS_SERVICE, STA_DATETIME)` và `(SNAPSHOT_DATE)`. Nạp bằng tiến trình đồng bộ §12: nguồn BI `f013_vas_month_stream` → đích `lads_stg_f013`, `APPEND_SNAPSHOT` hằng ngày; câu SELECT đặt alias đúng tên cột (`isdn, vas_service, description, sta_datetime, amount`). `sta_datetime` dạng chuỗi `yyyyMMddHHmmss`, `yyyy-MM-dd HH:mm:ss` hoặc `yyyyMMdd` được đổi sang thời điểm theo múi giờ của BE (container prod `Asia/Vientiane`). Từ 18/12/2026, khi nạp vào mọi bảng `lads_stg_*`, cột `isdn` được chuẩn hoá về `856…` như ảnh chụp thuê bao (f013 trả 10 số `20…`, trước đây điều kiện không bao giờ khớp). Giá trị không nhận ra là số thuê bao được giữ nguyên, và câu SELECT không cần tự ghép `856`. Nghĩa từng trường f013 và các câu hỏi còn mở: `docs/datalake_mapping.md` §2.
 
-Giới hạn hiện tại: BE mới lưu, kiểm tra và cho xem SQL. Xét điều kiện gửi lúc tới lượt từng bước, ghi nhận chuyển đổi theo điều kiện đạt, dừng gửi khi đạt (`stopOnGoal`) / sau N lần không phản hồi (`maxNoResponse`) và truyền `validityDays` thành `AddDays` của CGGW thuộc engine đợt 3.
+Giới hạn hiện tại: BE mới lưu, kiểm tra và cho xem SQL. Xét điều kiện gửi lúc tới lượt từng bước, ghi nhận chuyển đổi theo điều kiện đạt, dừng gửi khi đạt (`stopOnGoal`) / sau N lần không phản hồi (`maxNoResponse`) và truyền `validityDays` thành `AddDays` của CGGW (bỏ trống = 7) thuộc engine đợt 3.
 
 ## 15. Lịch chạy theo khung thời gian (BE có từ 2026-12-17 — không đổi bảng)
 
@@ -999,3 +999,49 @@ NotConvertedSummaryDto = { measurable: boolean; reason: 'GOAL_NOT_AUTO' | 'GOAL_
   - các cột STT, Số thuê bao (**đầy đủ**, khác với API thành viên tệp vốn che số), Nhận tin đầu tiên (giờ Lào).
 
   Tối đa 200 000 dòng, vượt quá trả 400 `EXPORT_TOO_LARGE`. Tiêu đề và cột theo `Accept-Language`.
+
+## 29. Tệp khách hàng từ BCCS3 Audience API (BE có từ 2026-12-22 — migration V29)
+
+Nguồn thứ tư của tệp khách hàng (người dùng chọn "Thêm nguồn mới", 2026-12-22): danh sách thuê bao lấy từ **BCCS3 Audience API** theo "Tài liệu API tích hợp" — header `x-api-key`, phản hồi bọc `{ success, data }`, `GET /catalog/tables`, `GET /catalog/tables/{table}/columns`, `POST /audiences/verify`, `POST /audiences/stream` (`application/x-ndjson`, mỗi dòng một JSON). Tài liệu không ghi định dạng `data`; BE đọc theo bộ Postman của nhà phát triển (đã dùng ở LaoAds): bảng là mảng chuỗi hoặc `{tableName|name}`, cột là `{colName|columnName|name, dataType|type}`, verify là `{valid, message}`.
+
+### 29.1 Cấu hình kết nối (SUPER_ADMIN)
+
+Một cấu hình cho cả hệ thống, bảng `LADS_BCCS3_SOURCE` (đúng 1 dòng ID = 1; API key mã hoá bằng `SecretCipher`, không bao giờ trả về). FE: thẻ "Kết nối BCCS3 Audience API" trên trang Dữ liệu thuê bao (`/admin/subscriber-data`).
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/bccs3-source` | SUPER_ADMIN | `Bccs3SourceDto`; `configured = false` khi chưa lưu lần nào |
+| PUT `/settings/bccs3-source` | SUPER_ADMIN | `Bccs3SourceRequest` → `Bccs3SourceDto`; audit `UPDATE` / `BCCS3_SOURCE` |
+| POST `/settings/bccs3-source/test-connection` | SUPER_ADMIN | gọi `GET /catalog/tables` theo cấu hình **đã lưu** (bật hay tắt đều được) → `TestResultDto` (như §11), lưu vào `lastTest`; chưa cấu hình → 400 `BCCS3_NOT_CONFIGURED`; audit `TEST` |
+
+```ts
+Bccs3SourceDto = { configured: boolean; baseUrl /* gồm prefix, vd http://host:8082/api/v1/internal/bbcs3 */; hasApiKey: boolean;
+                   connectTimeoutSeconds; readTimeoutSeconds; streamIdleSeconds; enabled: boolean; lastTest: TestResultDto | null; updatedAt; updatedBy }
+Bccs3SourceRequest = { baseUrl; apiKey /* rỗng = giữ; lần đầu bắt buộc */; connectTimeoutSeconds /* null = 10 */;
+                       readTimeoutSeconds /* null = 10 */; streamIdleSeconds /* null = 120 */; enabled: boolean }
+```
+
+Kiểm tra (400 `VALIDATION_ERROR`): `baseUrl` http/https ≤ 1000 (bỏ `/` ở cuối); `apiKey` ≤ 256, ASCII in được, không khoảng trắng; timeout kết nối / phản hồi 1–120 giây; `streamIdleSeconds` 1–3600. Đổi `baseUrl` hoặc nhập API key mới → xoá `lastTest`. Kết quả kiểm tra: 401 / 403 → `AUTH_FAILED`; 400 / 404 / 422 hoặc `success = false` → `REJECTED`; quá giờ → `TIMEOUT`; không phải JSON → `PROTOCOL_ERROR`; lỗi khác → `ERROR`.
+
+### 29.2 Tạo tệp AUDIENCE (SEGMENT_MANAGE + workspace header)
+
+| Method + path | Ghi chú |
+|---|---|
+| GET `/segments/audience/bccs3/availability` | `{ configured, enabled }` — tạo tệp được khi cả hai `true` |
+| GET `/segments/audience/bccs3/tables` | `string[]` (sắp theo tên) |
+| GET `/segments/audience/bccs3/tables/{table}/columns` | `[{ name, dataType }]`, `dataType` chuẩn hoá về `BOOLEAN` / `INT` / `LONG` / `DOUBLE` / `DATE` / `STRING` (varchar → STRING, bigint → LONG, decimal → DOUBLE, datetime → DATE…); tên bảng ngoài `[A-Za-z0-9_.$]{1,128}` → 400 |
+| POST `/segments/audience/bccs3/verify` | body `AudienceRequest` → `{ valid, message }`. Kiểm cục bộ trước (400 kèm `errors[].field` = `request.…`), rồi hỏi BCCS3; BCCS3 trả 400 / 422 → `valid = false` kèm lý do. **BCCS3 không trả số lượng** |
+| POST `/segments/audience` | body `{ name (≤120), description? (≤1000), request: AudienceRequest }` → `SegmentDto` (type `AUDIENCE`, source `BCCS3`, `BUILDING`); BE kiểm cục bộ + verify với BCCS3 (từ chối → 400 `VALIDATION_ERROR` field `request`, key `audienceInvalid`), trùng tên → 409; audit CREATE SEGMENT |
+
+```ts
+AudienceRequest = { tableName; selectedColumns: [{ columnName; dataType; targetField }]; conditions: [{ columnName; operator; dataType; logicalOperator?; value }] }
+// SegmentDto thêm: audience?: AudienceRequest (chỉ tệp AUDIENCE — request đã chuẩn hoá BE lưu ở LADS_SEGMENT.AUDIENCE_REQUEST)
+```
+
+Quy tắc request (BE `AudienceRequests`, FE `features/segment/audience.ts`):
+- `selectedColumns`: 1–50 cột, tên `[A-Za-z0-9_$]`, không trùng; **đúng một** cột `targetField = 'PHONE'` (key `audiencePhoneColumn`); `targetField` trống = tên cột viết HOA.
+- `conditions`: 0–20, luôn là mảng (không điều kiện gửi `[]`). Toán tử theo bảng 4.2 của tài liệu: `IS` / `NOT` mọi kiểu; `LIKE` / `NOT_LIKE` chỉ `STRING`; `GREATER_THAN` / `GREATER_EQUAL_THAN` / `LESS_THAN` / `LESS_EQUAL_THAN` mọi kiểu trừ `BOOLEAN` (sai → key `audienceOperator`). Giá trị đúng kiểu (`INT` trong 32 bit, `LONG` 64 bit, `DOUBLE` số thập phân, `DATE` `yyyy-MM-dd`, `BOOLEAN` `true` / `false`), ≤ 500 ký tự. `logicalOperator` mặc định `AND` cho điều kiện giữa, bỏ ở điều kiện cuối.
+
+Nạp danh sách (`AudienceSegmentImporter`, nền sau commit như tệp QUERY): xoá thành viên cũ → `POST /audiences/stream` → mỗi dòng lấy key `PHONE` (không có thì tên cột gốc, không phân biệt hoa thường), chuẩn hoá về `856…` như import file, bỏ trùng, ghi theo lô 1 000 số (mỗi lô một transaction; `totalUsers` cập nhật sau mỗi 5 lô). Xong → `READY` kèm `importStats` như tệp FILE (`totalRows` = số dòng BCCS3 trả, `invalid` = dòng không có số hợp lệ, `duplicate` = phần còn lại, `valid` = `totalUsers`). Lỗi → xoá thành viên nạp dở, `FAILED` kèm `errorMessage`. Quá 1 000 000 dòng → `FAILED` (thu hẹp điều kiện). Stream không nhận dòng mới quá `streamIdleSeconds` → `FAILED`. Tạo lại (`POST /segments/{id}/rebuild`) chạy lại với request đã lưu, bỏ qua body. BE tắt giữa chừng → tệp còn `BUILDING` được nạp lại từ đầu khi DB sẵn sàng (BCCS3 không có offset). Tắt nguồn chỉ chặn tạo tệp mới; tệp đang nạp vẫn chạy tiếp.
+
+Mã lỗi mới: `BCCS3_NOT_CONFIGURED` (400 — chưa cấu hình, hoặc đang tắt với key `.disabled`), `BCCS3_UNAVAILABLE` (503 — không gọi được BCCS3 / BCCS3 lỗi; key `.unauthorized` khi BCCS3 từ chối API key, `.decrypt` khi không giải mã được API key đã lưu). Key kiểm tra mới: `error.validation.audiencePhoneColumn`, `audienceOperator`, `audienceInvalid`. Audit mới: entity `BCCS3_SOURCE`.

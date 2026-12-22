@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { Database, FileSpreadsheet, Lock, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
+import { Database, DatabaseZap, FileSpreadsheet, Lock, Plus, Sparkles, SquareMinus, Trash2, UsersRound, Zap } from 'lucide-react'
 import { SEGMENT_FILTER_TYPES, type Segment, type SegmentStatus, type SegmentType } from '@/api/types'
 import { useDeleteSegments, useSegments } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -18,7 +18,7 @@ import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
 import { SegmentMenu } from './segmentActions'
 
-export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, SUBTRACT: SquareMinus, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
+export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, SUBTRACT: SquareMinus, AUDIENCE: DatabaseZap, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
 
 export default function SegmentsPage() {
   const { t } = useTranslation()

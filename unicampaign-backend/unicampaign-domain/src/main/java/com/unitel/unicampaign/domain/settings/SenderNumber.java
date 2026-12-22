@@ -27,7 +27,7 @@ import java.util.Set;
  * LADS_SENDER_NUMBER — đầu số / brandname gửi tin cùng cấu hình riêng của nó (V7, chuyển từ LaoAds): kết nối, phạm vi
  * workspace, chính sách gửi. Các trường chính sách NULL = theo chính sách chung.
  * Từ V19 mỗi bản ghi thuộc đúng một kênh ({@link #channel}): SMS (kết nối gateway SMPP / HTTP / SOAP), USSD (chưa có
- * kết nối), WhatsApp (WhatsApp Cloud API). Mã duy nhất trong một kênh, không phân biệt hoa thường; giữ đúng hoa thường.
+ * kết nối), WhatsApp (ADA WhatsApp Business API, V28). Mã duy nhất trong một kênh, không phân biệt hoa thường; giữ đúng hoa thường.
  */
 @Entity
 @Table(name = "LADS_SENDER_NUMBER")
@@ -128,20 +128,26 @@ public class SenderNumber {
     @Column(name = "GW_TEST_LATENCY_MS")
     private Long gwTestLatencyMs;
 
-    // ───── WhatsApp Cloud API (chỉ kênh WHATSAPP; kết quả kiểm tra dùng chung GW_TEST_*) ─────
+    // ───── ADA WhatsApp Business API (V28; chỉ kênh WHATSAPP; kết quả kiểm tra dùng chung GW_TEST_*) ─────
 
-    @Column(name = "WA_PHONE_NUMBER_ID", length = 32)
-    private String waPhoneNumberId;
+    @Column(name = "WA_API_URL", length = 500)
+    private String waApiUrl;
 
+    /** Email tài khoản đăng nhập ADA BMP. */
+    @Column(name = "WA_EMAIL", length = 254)
+    private String waEmail;
+
+    /** Mật khẩu ADA đã mã hoá bằng {@link com.unitel.unicampaign.domain.common.SecretCipher}. */
+    @Column(name = "WA_PASSWORD_ENC", length = 1000)
+    private String waPasswordEnc;
+
+    /** Số WhatsApp doanh nghiệp đã đăng ký ở ADA (tham số {@code from} khi gửi), dạng mã quốc gia. */
+    @Column(name = "WA_FROM_NUMBER", length = 20)
+    private String waFromNumber;
+
+    /** WABA ID — API media / mẫu tin của ADA cần; không bắt buộc. */
     @Column(name = "WA_BUSINESS_ACCOUNT_ID", length = 32)
     private String waBusinessAccountId;
-
-    /** Access token đã mã hoá bằng {@link com.unitel.unicampaign.domain.common.SecretCipher}. */
-    @Column(name = "WA_ACCESS_TOKEN_ENC", length = 4000)
-    private String waAccessTokenEnc;
-
-    @Column(name = "WA_API_VERSION", length = 10)
-    private String waApiVersion;
 
     // ───── Chính sách gửi riêng (null = theo chính sách chung) ─────
 

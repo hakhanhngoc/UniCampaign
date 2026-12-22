@@ -7,23 +7,15 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8113/api
+- url: http://localhost:8098/api
   description: Generated server url
 security:
 - bearerAuth: []
 tags:
 - name: admin-user
   description: Quản trị tài khoản (SUPER_ADMIN)
-- name: campaign-approval
-  description: Phê duyệt chiến dịch
-- name: notifications
-  description: Thông báo trên chuông
-- name: dashboard
-  description: Tổng quan
 - name: member
   description: Thành viên workspace
-- name: umoney-gateway
-  description: Kết nối ví U-Money
 - name: charging-gateway
   description: "Kết nối CGGW: cộng / trừ tài khoản thuê bao"
 - name: price-quote
@@ -38,6 +30,26 @@ tags:
   description: Chiến dịch
 - name: admin-permission
   description: Ma trận quyền (SUPER_ADMIN)
+- name: audit-log
+  description: Nhật ký hệ thống
+- name: settings
+  description: "Chính sách gửi tin chung: retry, khung giờ không gửi"
+- name: goal-categories
+  description: Danh mục Mục tiêu chuẩn
+- name: subscriber-data
+  description: Ảnh chụp thuê bao hằng ngày (nguồn tệp khách hàng Từ thuộc tính)
+- name: mail-settings
+  description: "Email cảnh báo chiến dịch: máy chủ SMTP và nhật ký gửi"
+- name: campaign-approval
+  description: Phê duyệt chiến dịch
+- name: notifications
+  description: Thông báo trên chuông
+- name: dashboard
+  description: Tổng quan
+- name: umoney-gateway
+  description: Kết nối ví U-Money
+- name: bccs3-source
+  description: Kết nối BCCS3 Audience API
 - name: sync
   description: Đồng bộ dữ liệu từ CSDL nguồn (Oracle / Hive / PostgreSQL / MySQL /
     MariaDB)
@@ -47,20 +59,10 @@ tags:
   description: Nhóm chiến dịch
 - name: test-whitelist
   description: Whitelist số bắn tin thử
-- name: audit-log
-  description: Nhật ký hệ thống
-- name: settings
-  description: "Chính sách gửi tin chung: retry, khung giờ không gửi"
 - name: admin-dashboard
   description: Dashboard Super Admin (toàn hệ thống)
-- name: goal-categories
-  description: Danh mục Mục tiêu chuẩn
-- name: subscriber-data
-  description: Ảnh chụp thuê bao hằng ngày (nguồn tệp khách hàng Từ thuộc tính)
 - name: admin-workspace
   description: Quản trị workspace (SUPER_ADMIN)
-- name: mail-settings
-  description: "Email cảnh báo chiến dịch: máy chủ SMTP và nhật ký gửi"
 paths:
   /v1/workspaces/{id}:
     get:
@@ -325,7 +327,7 @@ paths:
       tags:
       - sender-number
       summary: Sửa đầu số và cấu hình
-      description: Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken
+      description: Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.password
         bỏ trống = giữ giá trị đã lưu.
       operationId: update_2
       parameters:
@@ -414,7 +416,8 @@ paths:
       tags:
       - settings
       summary: Lưu cấu hình gửi tin chung
-      description: "Giờ dạng HH:mm; retry 0–10 lần, cách 1–1440 phút."
+      description: "Giờ dạng HH:mm; retry 0–10 lần, cách 1–1440 phút; testModeMaxCustomers\
+        \ 1–1.000.000 (bỏ trống = giữ giá trị đang lưu)."
       operationId: saveNotificationSettings
       parameters:
       - name: Accept-Language
@@ -584,12 +587,67 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseChargingGatewayDto"
+  /v1/settings/bccs3-source:
+    get:
+      tags:
+      - bccs3-source
+      summary: Cấu hình kết nối BCCS3 Audience
+      description: configured = false khi chưa lưu lần nào.
+      operationId: get_5
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseBccs3SourceDto"
+    put:
+      tags:
+      - bccs3-source
+      summary: Lưu cấu hình kết nối BCCS3 Audience
+      description: apiKey bỏ trống = giữ giá trị đã lưu (lần đầu bắt buộc). Đổi địa
+        chỉ / API key → xoá kết quả kiểm tra cũ. Tắt nguồn chỉ chặn tạo tệp mới; tệp
+        đang nạp vẫn nạp tiếp.
+      operationId: save_3
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Bccs3SourceRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseBccs3SourceDto"
   /v1/price-quotes/{id}:
     get:
       tags:
       - price-quote
       summary: Chi tiết bảng giá
-      operationId: get_5
+      operationId: get_6
       parameters:
       - name: id
         in: path
@@ -682,7 +740,7 @@ paths:
       tags:
       - campaign
       summary: Chi tiết chiến dịch
-      operationId: get_6
+      operationId: get_7
       parameters:
       - name: id
         in: path
@@ -813,7 +871,7 @@ paths:
       - campaign-group
       summary: Chi tiết nhóm
       description: Không có / đã xoá → 404.
-      operationId: get_7
+      operationId: get_8
       parameters:
       - name: id
         in: path
@@ -1554,8 +1612,8 @@ paths:
       - sender-number
       summary: Kiểm tra kết nối theo cấu hình đã lưu
       description: "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP:\
-        \ TCP + WSDL. WhatsApp: GET Graph API /{version}/{phoneNumberId} bằng access\
-        \ token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR."
+        \ TCP + WSDL. WhatsApp: đăng nhập ADA POST {apiUrl}/user/login bằng email\
+        \ / mật khẩu (không gửi tin). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR."
       operationId: testConnection_1
       parameters:
       - name: id
@@ -1744,6 +1802,30 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseChargingTestChargeResultDto"
+  /v1/settings/bccs3-source/test-connection:
+    post:
+      tags:
+      - bccs3-source
+      summary: Kiểm tra kết nối BCCS3 theo cấu hình đã lưu
+      description: Gọi GET /catalog/tables (chỉ đọc). Chưa cấu hình → 400 BCCS3_NOT_CONFIGURED.
+      operationId: testConnection_4
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseTestResultDto"
   /v1/segments:
     get:
       tags:
@@ -1779,6 +1861,7 @@ paths:
           - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
+          - AUDIENCE
       - name: status
         in: query
         required: false
@@ -1890,12 +1973,12 @@ paths:
     post:
       tags:
       - segment
-      summary: Tạo lại tệp QUERY / SUBTRACT thất bại
+      summary: Tạo lại tệp QUERY / SUBTRACT / AUDIENCE thất bại
       description: "SRS BR-12.2: dựng lại tại chỗ (cùng tệp, không tạo bản ghi mớ\
         i) → BUILDING rồi READY / FAILED. QUERY: body tuỳ chọn {conditions} thay đ\
         iều kiện trước khi dựng; vắng mặt = điều kiện đã lưu. SUBTRACT: bỏ qua body,\
-        \ tệp A / B phải còn và READY (404 / 409 như khi tạo). Tệp khác hoặc không\
-        \ FAILED → 409 INVALID_TRANSITION."
+        \ tệp A / B phải còn và READY (404 / 409 như khi tạo). AUDIENCE: bỏ qua body,\
+        \ nạp lại từ BCCS3 với request đã lưu. Tệp khác hoặc không FAILED → 409 INVALID_TRANSITION."
       operationId: rebuild
       parameters:
       - name: id
@@ -2216,6 +2299,84 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseBulkDeleteResult"
+  /v1/segments/audience:
+    post:
+      tags:
+      - segment
+      summary: Tạo tệp từ BCCS3 Audience API
+      description: Kiểm cục bộ + verify với BCCS3 (BCCS3 từ chối → 400 VALIDATION_ERROR
+        trường request) rồi lưu tệp AUDIENCE BUILDING; danh sách stream từ BCCS3 nạp
+        nền → READY / FAILED. Tên trùng → 409.
+      operationId: createAudience
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AudienceSegmentRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/segments/audience/bccs3/verify:
+    post:
+      tags:
+      - segment
+      summary: Kiểm tra điều kiện với BCCS3 (POST /audiences/verify)
+      description: "Kiểm cục bộ trước (sai → 400 VALIDATION_ERROR kèm trường request.*),\
+        \ rồi hỏi BCCS3: valid = false kèm lý do khi BCCS3 từ chối. BCCS3 không trả\
+        \ số lượng thuê bao."
+      operationId: audienceVerify
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RawRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseAudienceVerifyDto"
   /v1/price-quotes:
     get:
       tags:
@@ -2488,9 +2649,10 @@ paths:
       - campaign
       summary: "Tạo chiến dịch (Nháp, hoặc gửi duyệt luôn với ?submit=true)"
       description: "Tên trùng trong workspace → 409 CAMPAIGN_NAME_DUPLICATE. TEST\
-        \ cần testLimit 1..1000, EVENT cần eventTemplate → thiếu: 400. Gửi duyệt cầ\
-        n tệp READY, ít nhất 1 nhóm có hành động, tổng phân bổ 100%, hành động SMS\
-        \ có đầu số đang bật → nếu thiếu: 400 kèm errors."
+        \ cần testLimit 1..testModeMaxCustomers (cấu hình hệ thống, mặc định 1000),\
+        \ EVENT cần eventTemplate → thiếu: 400. Gửi duyệt cần tệp READY, ít nhất 1\
+        \ nhóm có hành động, tổng phân bổ 100%, hành động SMS có đầu số đang bật →\
+        \ nếu thiếu: 400 kèm errors."
       operationId: create_5
       parameters:
       - name: submit
@@ -2648,6 +2810,51 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCampaignDetailDto"
+  /v1/campaigns/{id}/not-converted/segment:
+    post:
+      tags:
+      - campaign
+      summary: Tạo tệp khách hàng từ khách chưa đạt mục tiêu
+      description: "Tệp loại CAMPAIGN_OUTCOME, READY ngay, danh sách chốt lúc tạo.\
+        \ Trùng tên → 409 SEGMENT_NAME_DUPLICATE; không đo được / không có khách nà\
+        o → 400 INVALID_PARAM."
+      operationId: notConvertedSegment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotConvertedSegmentRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
   /v1/campaigns/{id}/duplicate:
     post:
       tags:
@@ -4277,7 +4484,7 @@ paths:
       tags:
       - segment
       summary: Chi tiết tệp
-      operationId: get_8
+      operationId: get_9
       parameters:
       - name: id
         in: path
@@ -4423,6 +4630,107 @@ paths:
               schema:
                 type: string
                 format: byte
+  /v1/segments/audience/bccs3/tables:
+    get:
+      tags:
+      - segment
+      summary: Danh sách bảng BCCS3 (GET /catalog/tables)
+      description: Chưa cấu hình / đang tắt → 400 BCCS3_NOT_CONFIGURED; BCCS3 lỗi
+        / từ chối API key → 503 BCCS3_UNAVAILABLE.
+      operationId: audienceTables
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListString"
+  /v1/segments/audience/bccs3/tables/{table}/columns:
+    get:
+      tags:
+      - segment
+      summary: "Cột của một bảng BCCS3 (GET /catalog/tables/{table}/columns)"
+      description: dataType đã chuẩn hoá về BOOLEAN / INT / LONG / DOUBLE / DATE /
+        STRING. Tên bảng sai định dạng → 400.
+      operationId: audienceColumns
+      parameters:
+      - name: table
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListAudienceColumnDto"
+  /v1/segments/audience/bccs3/availability:
+    get:
+      tags:
+      - segment
+      summary: Nguồn BCCS3 có dùng được để tạo tệp không
+      description: "configured: SUPER_ADMIN đã lưu cấu hình (Dữ liệu thuê bao → Kế\
+        t nối BCCS3); enabled: đang bật."
+      operationId: audienceAvailability
+      parameters:
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseAudienceAvailabilityDto"
   /v1/segment-attributes:
     get:
       tags:
@@ -4844,7 +5152,9 @@ paths:
       description: "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngà\
         y gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gử\
         i thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; bá\
-        o nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0."
+        o nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0. channel\
+        \ (tuỳ chọn) chỉ tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhó\
+        m và bảng theo kênh."
       operationId: report
       parameters:
       - name: id
@@ -4867,6 +5177,17 @@ paths:
         schema:
           type: string
           format: date
+      - name: channel
+        in: query
+        description: Chỉ tính tin của kênh này (bỏ trống = mọi kênh)
+        required: false
+        schema:
+          type: string
+          enum:
+          - SMS
+          - EMAIL
+          - WHATSAPP
+          - USSD
       - name: X-Workspace-Id
         in: header
         description: Workspace hiện hành (bắt buộc)
@@ -4890,6 +5211,86 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCampaignReportDto"
+  /v1/campaigns/{id}/not-converted:
+    get:
+      tags:
+      - campaign
+      summary: Số khách chưa đạt mục tiêu
+      description: "Tập nền = khách có ít nhất một tin SENT; Đạt = thoả goal.conditions\
+        \ (thuộc tính hồ sơ theo ảnh chụp thuê bao mới nhất, thuộc tính sự kiện từ\
+        \ lúc khách nhận tin); Chưa đạt = phần còn lại. measurable = false khi mụ\
+        c tiêu không phải AUTO_OCS hoặc chưa có điều kiện."
+      operationId: notConvertedSummary
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseNotConvertedSummaryDto"
+  /v1/campaigns/{id}/not-converted/export:
+    get:
+      tags:
+      - campaign
+      summary: "Xuất Excel khách chưa đạt mục tiêu (.xlsx, không bọc envelope; số\
+        \ thuê bao đầy đủ)"
+      description: Tối đa 200000 dòng (vượt → 400 EXPORT_TOO_LARGE); không đo được
+        / không có khách nào → 400 INVALID_PARAM (JSON envelope).
+      operationId: notConvertedExport
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
   /v1/campaigns/{id}/next-send:
     get:
       tags:
@@ -4932,124 +5333,6 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNextSendDto"
-  /v1/campaigns/{id}/not-converted:
-    get:
-      tags:
-      - campaign
-      summary: Số khách chưa đạt mục tiêu
-      description: "Tập nền = khách có ít nhất một tin SENT; Đạt = thoả goal.conditions (thuộc tính hồ sơ theo ảnh chụp thuê bao mới nhất, thuộc tính sự kiện từ lúc khách nhận tin); Chưa đạt = phần còn lại. measurable = false khi mục tiêu không phải AUTO_OCS hoặc chưa có điều kiện."
-      operationId: notConvertedSummary
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: X-Workspace-Id
-        in: header
-        description: Workspace hiện hành (bắt buộc)
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: Accept-Language
-        in: header
-        required: false
-        schema:
-          type: string
-          enum:
-          - vi
-          - en
-          - lo
-      responses:
-        "200":
-          description: OK
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ApiResponseNotConvertedSummaryDto"
-  /v1/campaigns/{id}/not-converted/segment:
-    post:
-      tags:
-      - campaign
-      summary: Tạo tệp khách hàng từ khách chưa đạt mục tiêu
-      description: "Tệp loại CAMPAIGN_OUTCOME, READY ngay, danh sách chốt lúc tạo. Trùng tên → 409 SEGMENT_NAME_DUPLICATE; không đo được / không có khách nào → 400 INVALID_PARAM."
-      operationId: notConvertedSegment
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: X-Workspace-Id
-        in: header
-        description: Workspace hiện hành (bắt buộc)
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: Accept-Language
-        in: header
-        required: false
-        schema:
-          type: string
-          enum:
-          - vi
-          - en
-          - lo
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/NotConvertedSegmentRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/ApiResponseSegmentDto"
-  /v1/campaigns/{id}/not-converted/export:
-    get:
-      tags:
-      - campaign
-      summary: "Xuất Excel khách chưa đạt mục tiêu (.xlsx, không bọc envelope; số thuê bao đầy đủ)"
-      description: "Tối đa 200000 dòng (vượt → 400 EXPORT_TOO_LARGE); không đo được / không có khách nào → 400 INVALID_PARAM (JSON envelope)."
-      operationId: notConvertedExport
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: X-Workspace-Id
-        in: header
-        description: Workspace hiện hành (bắt buộc)
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: Accept-Language
-        in: header
-        required: false
-        schema:
-          type: string
-          enum:
-          - vi
-          - en
-          - lo
-      responses:
-        "200":
-          description: OK
-          content:
-            '*/*':
-              schema:
-                type: string
-                format: byte
   /v1/campaigns/exclusion-candidates:
     get:
       tags:
@@ -6492,16 +6775,18 @@ components:
     WhatsAppRequest:
       type: object
       properties:
-        phoneNumberId:
+        apiUrl:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        clearPassword:
+          type: boolean
+        fromNumber:
           type: string
         businessAccountId:
           type: string
-        apiVersion:
-          type: string
-        accessToken:
-          type: string
-        clearAccessToken:
-          type: boolean
     ApiResponseSenderDto:
       type: object
       properties:
@@ -6598,14 +6883,16 @@ components:
     WhatsAppDto:
       type: object
       properties:
-        phoneNumberId:
+        apiUrl:
+          type: string
+        email:
+          type: string
+        hasPassword:
+          type: boolean
+        fromNumber:
           type: string
         businessAccountId:
           type: string
-        apiVersion:
-          type: string
-        hasAccessToken:
-          type: boolean
         lastTest:
           $ref: "#/components/schemas/TestResultDto"
     NotificationSettingsDto:
@@ -6889,6 +7176,70 @@ components:
           type: integer
           format: int32
         readTimeoutSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        lastTest:
+          $ref: "#/components/schemas/TestResultDto"
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+    Bccs3SourceRequest:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+        apiKey:
+          type: string
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        streamIdleSeconds:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+    ApiResponseBccs3SourceDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/Bccs3SourceDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    Bccs3SourceDto:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        baseUrl:
+          type: string
+        hasApiKey:
+          type: boolean
+        connectTimeoutSeconds:
+          type: integer
+          format: int32
+        readTimeoutSeconds:
+          type: integer
+          format: int32
+        streamIdleSeconds:
           type: integer
           format: int32
         enabled:
@@ -8314,6 +8665,7 @@ components:
           - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
+          - AUDIENCE
         conditions:
           type: array
           items:
@@ -8342,6 +8694,38 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    Condition:
+      type: object
+      properties:
+        columnName:
+          type: string
+        operator:
+          type: string
+          enum:
+          - IS
+          - NOT
+          - LIKE
+          - NOT_LIKE
+          - GREATER_THAN
+          - GREATER_EQUAL_THAN
+          - LESS_THAN
+          - LESS_EQUAL_THAN
+        dataType:
+          type: string
+          enum:
+          - BOOLEAN
+          - INT
+          - LONG
+          - DOUBLE
+          - DATE
+          - STRING
+        logicalOperator:
+          type: string
+          enum:
+          - AND
+          - OR
+        value:
+          type: string
     ImportStatsDto:
       type: object
       properties:
@@ -8365,6 +8749,19 @@ components:
           format: int64
         name:
           type: string
+    Request:
+      type: object
+      properties:
+        tableName:
+          type: string
+        selectedColumns:
+          type: array
+          items:
+            $ref: "#/components/schemas/SelectedColumn"
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Condition"
     SegmentDto:
       type: object
       properties:
@@ -8383,6 +8780,7 @@ components:
           - SUBTRACT
           - EVENT
           - CAMPAIGN_OUTCOME
+          - AUDIENCE
         source:
           type: string
           enum:
@@ -8392,6 +8790,7 @@ components:
           - SEGMENT
           - CAMPAIGN
           - EVENT
+          - BCCS3
         status:
           type: string
           enum:
@@ -8430,6 +8829,24 @@ components:
         snapshotDay:
           type: string
           format: date
+        audience:
+          $ref: "#/components/schemas/Request"
+    SelectedColumn:
+      type: object
+      properties:
+        columnName:
+          type: string
+        dataType:
+          type: string
+          enum:
+          - BOOLEAN
+          - INT
+          - LONG
+          - DOUBLE
+          - DATE
+          - STRING
+        targetField:
+          type: string
     SubtractSource:
       type: object
       properties:
@@ -8599,6 +9016,83 @@ components:
           format: int64
         reason:
           type: string
+    AudienceSegmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        description:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        request:
+          $ref: "#/components/schemas/RawRequest"
+      required:
+      - name
+      - request
+    RawColumn:
+      type: object
+      properties:
+        columnName:
+          type: string
+        dataType:
+          type: string
+        targetField:
+          type: string
+    RawCondition:
+      type: object
+      properties:
+        columnName:
+          type: string
+        operator:
+          type: string
+        dataType:
+          type: string
+        logicalOperator:
+          type: string
+        value:
+          type: string
+    RawRequest:
+      type: object
+      properties:
+        tableName:
+          type: string
+        selectedColumns:
+          type: array
+          items:
+            $ref: "#/components/schemas/RawColumn"
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RawCondition"
+    ApiResponseAudienceVerifyDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/AudienceVerifyDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    AudienceVerifyDto:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        message:
+          type: string
     ApiResponseNotificationDto:
       type: object
       properties:
@@ -8670,6 +9164,19 @@ components:
         updated:
           type: integer
           format: int32
+    NotConvertedSegmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        description:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - name
     TestSendRequest:
       type: object
       properties:
@@ -9809,6 +10316,88 @@ components:
         rowCount:
           type: integer
           format: int64
+    ApiResponseListString:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListAudienceColumnDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AudienceColumnDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    AudienceColumnDto:
+      type: object
+      properties:
+        name:
+          type: string
+        dataType:
+          type: string
+          enum:
+          - BOOLEAN
+          - INT
+          - LONG
+          - DOUBLE
+          - DATE
+          - STRING
+    ApiResponseAudienceAvailabilityDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/AudienceAvailabilityDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    AudienceAvailabilityDto:
+      type: object
+      properties:
+        configured:
+          type: boolean
+        enabled:
+          type: boolean
     ApiResponseListSegmentAttributeDto:
       type: object
       properties:
@@ -10283,6 +10872,44 @@ components:
           format: int64
         spent:
           type: number
+    ApiResponseNotConvertedSummaryDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/NotConvertedSummaryDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    NotConvertedSummaryDto:
+      type: object
+      properties:
+        measurable:
+          type: boolean
+        reason:
+          type: string
+          enum:
+          - GOAL_NOT_AUTO
+          - GOAL_NO_CONDITIONS
+        snapshotDay:
+          type: string
+          format: date
+        sent:
+          type: integer
+          format: int64
+        notConverted:
+          type: integer
+          format: int64
     ApiResponseNextSendDto:
       type: object
       properties:
@@ -10357,57 +10984,6 @@ components:
           type: string
           format: date
         latestDayCount:
-          type: integer
-          format: int64
-    NotConvertedSegmentRequest:
-      required:
-      - name
-      type: object
-      properties:
-        name:
-          maxLength: 120
-          minLength: 0
-          type: string
-        description:
-          maxLength: 500
-          minLength: 0
-          type: string
-    ApiResponseNotConvertedSummaryDto:
-      type: object
-      properties:
-        success:
-          type: boolean
-        data:
-          $ref: "#/components/schemas/NotConvertedSummaryDto"
-        message:
-          type: string
-        statusCode:
-          type: string
-        metaData:
-          $ref: "#/components/schemas/PageMeta"
-        requestId:
-          type: string
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/ApiFieldError"
-    NotConvertedSummaryDto:
-      type: object
-      properties:
-        measurable:
-          type: boolean
-        reason:
-          type: string
-          enum:
-          - GOAL_NOT_AUTO
-          - GOAL_NO_CONDITIONS
-        snapshotDay:
-          type: string
-          format: date
-        sent:
-          type: integer
-          format: int64
-        notConverted:
           type: integer
           format: int64
     ApiResponseListCampaignRefDto:

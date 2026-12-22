@@ -101,7 +101,13 @@ public enum ErrorCode {
     /** Phụ thuộc tự trỏ, trùng hoặc tạo vòng lặp. */
     SYNC_DEPENDENCY_INVALID(409),
     /** Chạy lại lần chạy không thuộc tiến trình hoặc không ở trạng thái FAILED / BLOCKED. */
-    SYNC_RETRY_INVALID(409);
+    SYNC_RETRY_INVALID(409),
+
+    // ===== Nguồn tệp khách hàng BCCS3 Audience API (V29) =====
+    /** Chưa cấu hình kết nối BCCS3 Audience hoặc nguồn đang tắt (key {@code .disabled}). */
+    BCCS3_NOT_CONFIGURED(400),
+    /** API key sai (key {@code .unauthorized}), không giải mã được API key ({@code .decrypt}), mất kết nối / service lỗi. */
+    BCCS3_UNAVAILABLE(503);
 
     private final int httpStatus;
 

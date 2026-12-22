@@ -26,7 +26,8 @@ public final class CampaignJson {
      * Một bước trong nhóm hành động. id do FE sinh (chuỗi).
      *
      * @param validityDays   hạn dùng (ngày) của quà cộng vào tài khoản — chỉ với {@link CampaignService#VALIDITY_TYPES};
-     *                       null = theo mặc định của loại tài khoản (CGGW AddDays = 0)
+     *                       null = CGGW AddDays mặc định
+     *                       ({@link com.unitel.unicampaign.domain.charging.ChargingGatewayService#DEFAULT_ADD_DAYS} = 7)
      * @param sendConditions điều kiện gửi: chỉ thực hiện bước cho thuê bao thoả điều kiện lúc tới lượt (cú pháp như tệp
      *                       QUERY, thêm thuộc tính sự kiện — {@code SegmentSqlBuilder.buildJourney}); rỗng = không lọc
      * @param trackingLinks  link tracking (chỉ SMS / Email): mã {@code {{văn bản}}} trong tiêu đề / nội dung hiện văn bản

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,6 +37,34 @@ public class SegmentMemberStore {
                 ps.setString(2, isdn);
             });
         }
+    }
+
+    /**
+     * Nạp một lô ISDN (đã chuẩn hoá, đã bỏ trùng trong lô) — dùng khi nạp nền tệp AUDIENCE, mỗi lô tự commit. Trả số
+     * dòng thêm mới (trùng với dòng đã có → 0); driver không báo số dòng thì tính cả lô (cận trên).
+     */
+    public int insertBatch(long segmentId, Collection<String> isdns) {
+        if (isdns.isEmpty()) {
+            return 0;
+        }
+        List<String> rows = new ArrayList<>(isdns);
+        int[][] counts = jdbc.batchUpdate("INSERT INTO lads_segment_member (segment_id, isdn) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                rows, rows.size(), (ps, isdn) -> {
+                    ps.setLong(1, segmentId);
+                    ps.setString(2, isdn);
+                });
+        int inserted = 0;
+        for (int[] chunk : counts) {
+            for (int c : chunk) {
+                inserted += c < 0 ? 1 : c;
+            }
+        }
+        return inserted;
+    }
+
+    /** Xoá toàn bộ thành viên của tệp (dựng lại / nạp lỗi). */
+    public void deleteMembers(long segmentId) {
+        jdbc.update("DELETE FROM lads_segment_member WHERE segment_id = ?", segmentId);
     }
 
     /** Số thuê bao của ngày {@code day} thoả điều kiện (ước tính trước khi tạo tệp). Chưa có ngày nào → 0. */

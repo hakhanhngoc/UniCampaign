@@ -23,6 +23,13 @@ class CggwSoapClientTest {
     private final CggwSoapClient client = new CggwSoapClient();
 
     /** Phản hồi giống CGGW thật: SOAP 1.2, phần tử gói tên methodResponse. */
+    /** Phản hồi processCharging của CGGW thật (11/12/2026): ErrorCode / Description lồng trong return. */
+    private static String nestedResponse(String errorCode, String description) {
+        return "<?xml version=\"1.0\" ?><S:Envelope xmlns:S=\"http://www.w3.org/2003/05/soap-envelope\"><S:Body>"
+                + "<methodResponse xmlns=\"http://vas/com/xsd\"><return><ErrorCode>" + errorCode + "</ErrorCode><Description>"
+                + description + "</Description><MSISDN>8562055551234</MSISDN></return></methodResponse></S:Body></S:Envelope>";
+    }
+
     private static String methodResponse(String ret, String errorCode, String description) {
         return "<?xml version=\"1.0\" ?><S:Envelope xmlns:S=\"http://www.w3.org/2003/05/soap-envelope\"><S:Body>"
                 + "<methodResponse xmlns=\"http://vas/com/xsd\"><return>" + ret + "</return><ErrorCode>" + errorCode
@@ -39,7 +46,7 @@ class CggwSoapClientTest {
     }
 
     private record Fake(HttpServer server, AtomicReference<String> path, AtomicReference<String> action,
-                        AtomicReference<String> body) implements AutoCloseable {
+                        AtomicReference<String> body, AtomicReference<String> contentType) implements AutoCloseable {
 
         String url() {
             return "http://127.0.0.1:" + server.getAddress().getPort() + "/vcgw?wsdl";
@@ -55,10 +62,12 @@ class CggwSoapClientTest {
         AtomicReference<String> path = new AtomicReference<>();
         AtomicReference<String> action = new AtomicReference<>();
         AtomicReference<String> body = new AtomicReference<>();
+        AtomicReference<String> contentType = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", ex -> {
             path.set(ex.getRequestURI().toString());
             action.set(ex.getRequestHeaders().getFirst("SOAPAction"));
+            contentType.set(ex.getRequestHeaders().getFirst("Content-Type"));
             body.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] res = response.getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Content-Type", "application/soap+xml; charset=utf-8");
@@ -67,20 +76,22 @@ class CggwSoapClientTest {
             ex.close();
         });
         server.start();
-        return new Fake(server, path, action, body);
+        return new Fake(server, path, action, body, contentType);
     }
 
     @Test
-    @DisplayName("processCharging: phần tử không namespace, đúng thứ tự mẫu, kèm BalTypeID / AddDays, escape XML")
+    @DisplayName("processCharging: SOAP 1.2, phần tử không namespace, đúng thứ tự mẫu của tài liệu, escape XML")
     void chargeBody() {
-        String xml = CggwSoapClient.envelope(CggwSoapClient.chargeBody(target("http://x/vcgw"), charge()));
-        assertThat(xml).startsWith("<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"")
-                .contains("<soapenv:Body><processCharging><msisdn>8562055551234</msisdn><charging>50000</charging>"
-                        + "<username>u&lt;1&gt;</username><password>p&amp;&quot;&apos;</password>"
-                        + "<reqTime>20261209101500</reqTime><providerid>prov</providerid><serviceId>svc</serviceId>"
-                        + "<requestId>8562055551234_20261209101500123</requestId><cmd>ModifyBalReturnAllBal</cmd>"
-                        + "<BalTypeID>1</BalTypeID><AddDays>30</AddDays><contents>add promotion</contents>"
-                        + "</processCharging></soapenv:Body>");
+        String xml = CggwSoapClient.envelope12(CggwSoapClient.chargeBody(target("http://x/vcgw"), charge()));
+        assertThat(xml).isEqualTo("<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\""
+                + " xmlns:ws=\"http://ws.payment.mps.viettel.com/\"><env:Body>"
+                + "<processCharging><msisdn>8562055551234</msisdn>"
+                + "<username>u&lt;1&gt;</username><password>p&amp;&quot;&apos;</password>"
+                + "<reqTime>20261209101500</reqTime><providerid>prov</providerid><serviceId>svc</serviceId>"
+                + "<requestId>8562055551234_20261209101500123</requestId><cmd>ModifyBalReturnAllBal</cmd>"
+                + "<contents>add promotion</contents><charging>50000</charging>"
+                + "<BalTypeID>1</BalTypeID><AddDays>30</AddDays>"
+                + "</processCharging></env:Body></env:Envelope>");
     }
 
     @Test
@@ -92,35 +103,50 @@ class CggwSoapClientTest {
     }
 
     @Test
-    @DisplayName("cộng thành công: POST /vcgw + SOAPAction urn:processCharging; SOAP 1.2 return=0 → OK")
+    @DisplayName("cộng thành công: POST /vcgw, text/xml, SOAPAction processCharging; ErrorCode đầu tiên = 0 (lồng trong return) → OK")
     void chargeOk() throws Exception {
-        try (Fake f = fake(200, methodResponse("0", "", "Success"))) {
+        try (Fake f = fake(200, nestedResponse("0", "SUCCESS"))) {
             Result r = client.charge(target(f.url()), charge());
 
             assertThat(f.path().get()).isEqualTo("/vcgw");
-            assertThat(f.action().get()).isEqualTo("\"urn:processCharging\"");
-            assertThat(f.body().get()).contains("<processCharging>").contains("<BalTypeID>1</BalTypeID>");
+            assertThat(f.action().get()).isEqualTo("processCharging");
+            assertThat(f.contentType().get()).startsWith("text/xml");
+            assertThat(f.body().get()).startsWith("<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\"")
+                    .contains("<processCharging>").contains("<BalTypeID>1</BalTypeID>");
             assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
-            assertThat(r.returnValue()).isEqualTo("0");
-            assertThat(r.errorCode()).isEmpty();
-            assertThat(r.description()).isEqualTo("Success");
-            assertThat(r.detail()).contains("return=0").contains("ErrorCode=(rỗng)").contains("Description=Success");
+            assertThat(r.errorCode()).isEqualTo("0");
+            assertThat(r.description()).isEqualTo("SUCCESS");
+            assertThat(r.detail()).isEqualTo("CGGW chấp nhận: ErrorCode=0, Description=SUCCESS");
         }
     }
 
     @Test
-    @DisplayName("return khác 0 hoặc có ErrorCode → REJECTED, báo nguyên văn")
+    @DisplayName("ErrorCode khác 0 → REJECTED kèm nguyên văn; return không được xét")
     void chargeRejected() throws Exception {
-        try (Fake f = fake(200, methodResponse("202", "", ""))) {
+        try (Fake f = fake(200, nestedResponse("1", "MSISDN_NOT_FOUND"))) {
             Result r = client.charge(target(f.url()), charge());
             assertThat(r.code()).isEqualTo(ConnectionTestCode.REJECTED);
-            assertThat(r.detail()).isEqualTo("CGGW không chấp nhận: return=202, ErrorCode=(rỗng)");
+            assertThat(r.errorCode()).isEqualTo("1");
+            assertThat(r.detail()).isEqualTo("CGGW không chấp nhận: ErrorCode=1, Description=MSISDN_NOT_FOUND");
         }
         try (Fake f = fake(200, methodResponse("0", "E12", "Not enough balance"))) {
             Result r = client.charge(target(f.url()), charge());
             assertThat(r.code()).isEqualTo(ConnectionTestCode.REJECTED);
             assertThat(r.errorCode()).isEqualTo("E12");
         }
+        // return = 202 nhưng ErrorCode = 0 → theo tài liệu là thành công
+        assertThat(CggwSoapClient.interpret(200, methodResponse("202", "0", ""), 1, true).code())
+                .isEqualTo(ConnectionTestCode.OK);
+    }
+
+    @Test
+    @DisplayName("không có thẻ ErrorCode hoặc ErrorCode rỗng → thất bại (tài liệu: khác 0 hoặc không có thẻ là thất bại)")
+    void chargeWithoutErrorCode() {
+        Result missing = CggwSoapClient.interpret(200, "<r><return>0</return></r>", 1, true);
+        assertThat(missing.code()).isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
+        assertThat(missing.detail()).isEqualTo("Phản hồi của CGGW không có thẻ ErrorCode (return=0)");
+        assertThat(CggwSoapClient.interpret(200, methodResponse("0", "", "Success"), 1, true).code())
+                .isEqualTo(ConnectionTestCode.REJECTED);
     }
 
     @Test
@@ -151,7 +177,7 @@ class CggwSoapClientTest {
         assertThat(CggwSoapClient.interpret(503, "busy", 1, true).detail()).isEqualTo("HTTP 503");
         assertThat(CggwSoapClient.interpret(401, "", 1, false).code()).isEqualTo(ConnectionTestCode.AUTH_FAILED);
         assertThat(CggwSoapClient.interpret(200, "<html>ok</html>", 1, false).code()).isEqualTo(ConnectionTestCode.PROTOCOL_ERROR);
-        assertThat(CggwSoapClient.interpret(200, "<r><return/></r>", 1, true).returnValue()).isEmpty();
+        assertThat(CggwSoapClient.interpret(200, "<r><return/></r>", 1, false).returnValue()).isEmpty();
     }
 
     @Test

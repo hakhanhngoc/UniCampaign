@@ -28,14 +28,14 @@ import java.util.regex.Pattern;
  *   <li>{@code ProcessAuthen(username, password, cmd, providerid)} — chỉ xác thực, dùng cho "Kiểm tra kết nối";</li>
  *   <li>{@code processCharging(...)} — cộng / trừ tài khoản OCS của thuê bao, dùng cho "Cộng thử" và engine (đợt 3).</li>
  * </ul>
- * Request dựng theo mẫu đang chạy ở hệ thống khác của Unitel: SOAP 1.1, phần tử hàm KHÔNG gắn namespace, thứ tự
- * phần tử như mẫu, kèm {@code BalTypeID} / {@code AddDays} (WSDL của CGGW không khai hai phần tử này nhưng mẫu có).
- * SOAPAction lấy theo WSDL ({@code urn:processCharging}, {@code urn:ProcessAuthen}).
+ * {@code processCharging} theo "Tài liệu tích hợp API CGGW — cộng data qua SOAP" v1.0 (luồng Unitel Super App đang
+ * chạy production): envelope SOAP 1.2, phần tử hàm KHÔNG gắn namespace, thứ tự phần tử như mẫu của tài liệu,
+ * {@code Content-Type: text/xml}, {@code SOAPAction: processCharging}, mỗi request một kết nối mới (CGGW không hỗ trợ
+ * keep-alive). Kết quả: đọc thẻ {@code <ErrorCode>} ĐẦU TIÊN — {@code 0} là thành công, khác 0 hoặc không có thẻ là
+ * thất bại. CGGW thật lồng {@code ErrorCode} / {@code Description} trong {@code <return>} nên KHÔNG xét {@code return}.
  * <p>
- * CGGW trả SOAP 1.2, phần tử gói tên {@code methodResponse} (không đúng tên trong WSDL) → đọc {@code return},
- * {@code ErrorCode}, {@code Description} theo tên, bỏ qua namespace. Ý nghĩa mã chưa được đội CGGW xác nhận:
- * {@code processCharging} chỉ coi là thành công khi {@code return = 0} và {@code ErrorCode} rỗng / 0; mọi giá trị
- * khác báo nguyên văn. {@code ProcessAuthen} với tài khoản thử trả {@code return=202} (09/12/2026, chưa rõ nghĩa).
+ * {@code ProcessAuthen} không có trong tài liệu: giữ request SOAP 1.1 + SOAPAction {@code urn:ProcessAuthen} theo mẫu
+ * cũ (đang trả lời được); với tài khoản thử CGGW trả {@code return=202} (09/12/2026, chưa rõ nghĩa).
  */
 @Component
 @Slf4j
@@ -43,7 +43,7 @@ public class CggwSoapClient implements ChargingGateway {
 
     /** Namespace khai trong envelope mẫu (không dùng cho phần tử nào — giữ cho giống mẫu). */
     static final String SAMPLE_NS = "http://ws.payment.mps.viettel.com/";
-    static final String ACTION_CHARGE = "urn:processCharging";
+    static final String ACTION_CHARGE = "processCharging";
     static final String ACTION_AUTHEN = "urn:ProcessAuthen";
     private static final int MAX_RESPONSE_BYTES = 64 * 1024;
     private static final Pattern FAULT_11 = Pattern.compile("<(?:\\w+:)?faultstring[^>]*>(.*?)</(?:\\w+:)?faultstring>", Pattern.DOTALL);
@@ -58,24 +58,23 @@ public class CggwSoapClient implements ChargingGateway {
                 + el("cmd", cmd)
                 + el("providerid", t.providerId())
                 + "</ProcessAuthen>";
-        Result r = call(t, ACTION_AUTHEN, body, false);
+        Result r = call(t, ACTION_AUTHEN, envelope(body), false);
         log.info("[CGGW] ProcessAuthen {} → {} {}", t, r.code(), r.detail());
         return r;
     }
 
     @Override
     public Result charge(Target t, Charge c) {
-        Result r = call(t, ACTION_CHARGE, chargeBody(t, c), true);
+        Result r = call(t, ACTION_CHARGE, envelope12(chargeBody(t, c)), true);
         log.info("[CGGW] processCharging {} {} {} BalTypeID={} AddDays={} requestId={} → {} {}", t,
                 IsdnNormalizer.mask(c.msisdn()), c.amount(), c.balTypeId(), c.addDays(), c.requestId(), r.code(), r.detail());
         return r;
     }
 
-    /** Phần thân {@code processCharging} — đúng thứ tự phần tử của request mẫu. */
+    /** Phần thân {@code processCharging} — đúng thứ tự phần tử của mẫu trong tài liệu tích hợp (mục 3.1). */
     static String chargeBody(Target t, Charge c) {
         return "<processCharging>"
                 + el("msisdn", c.msisdn())
-                + el("charging", c.amount())
                 + el("username", t.username())
                 + el("password", t.password())
                 + el("reqTime", c.reqTime())
@@ -83,12 +82,20 @@ public class CggwSoapClient implements ChargingGateway {
                 + el("serviceId", t.serviceId())
                 + el("requestId", c.requestId())
                 + el("cmd", c.cmd())
+                + el("contents", c.contents())
+                + el("charging", c.amount())
                 + el("BalTypeID", Integer.toString(c.balTypeId()))
                 + el("AddDays", Integer.toString(c.addDays()))
-                + el("contents", c.contents())
                 + "</processCharging>";
     }
 
+    /** Envelope SOAP 1.2 của {@code processCharging} — như mẫu tài liệu (không có Header). */
+    static String envelope12(String body) {
+        return "<env:Envelope xmlns:env=\"http://www.w3.org/2003/05/soap-envelope\" xmlns:ws=\"" + SAMPLE_NS + "\">"
+                + "<env:Body>" + body + "</env:Body></env:Envelope>";
+    }
+
+    /** Envelope SOAP 1.1 của {@code ProcessAuthen} (mẫu cũ). */
     static String envelope(String body) {
         return "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ws=\"" + SAMPLE_NS + "\">"
                 + "<soapenv:Header/><soapenv:Body>" + body + "</soapenv:Body></soapenv:Envelope>";
@@ -100,18 +107,23 @@ public class CggwSoapClient implements ChargingGateway {
         return u.toLowerCase(Locale.ROOT).endsWith("?wsdl") ? u.substring(0, u.length() - 5) : u;
     }
 
-    private Result call(Target t, String action, String body, boolean charging) {
+    /**
+     * Mỗi lần gọi một HttpClient riêng, HTTP/1.1, đóng ngay sau khi đọc xong → mỗi request một kết nối mới, không tái
+     * dùng kết nối (tài liệu: CGGW không hỗ trợ keep-alive). SOAPAction của processCharging gửi đúng chữ như tài liệu
+     * (không ngoặc kép); ProcessAuthen giữ dạng có ngoặc kép như mẫu cũ.
+     */
+    private Result call(Target t, String action, String envelope, boolean charging) {
         long start = System.nanoTime();
-        try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(t.connectTimeout())
-                    .followRedirects(HttpClient.Redirect.NEVER)
-                    .build();
+        try (HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(t.connectTimeout())
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build()) {
             HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint(t.url())))
                     .timeout(t.readTimeout())
                     .header("Content-Type", "text/xml; charset=utf-8")
-                    .header("SOAPAction", "\"" + action + "\"")
-                    .POST(HttpRequest.BodyPublishers.ofString(envelope(body), StandardCharsets.UTF_8))
+                    .header("SOAPAction", charging ? action : "\"" + action + "\"")
+                    .POST(HttpRequest.BodyPublishers.ofString(envelope, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<InputStream> res = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
             String text;
@@ -139,11 +151,12 @@ public class CggwSoapClient implements ChargingGateway {
     }
 
     /**
-     * 401 / 403 → AUTH_FAILED; SOAP Fault (1.1 faultstring / 1.2 Reason) → REJECTED; HTTP khác 200 → REJECTED; 200 không
-     * có phần tử {@code return} → PROTOCOL_ERROR. Còn lại:
+     * 401 / 403 → AUTH_FAILED; SOAP Fault (1.1 faultstring / 1.2 Reason) → REJECTED; HTTP khác 200 → REJECTED. Còn lại:
      * <ul>
-     *   <li>ProcessAuthen: OK (CGGW đã trả lời) kèm nguyên văn mã — ý nghĩa {@code return} chưa được xác nhận;</li>
-     *   <li>processCharging: OK khi {@code return = 0} và {@code ErrorCode} rỗng / 0, ngược lại REJECTED kèm nguyên văn.</li>
+     *   <li>processCharging (theo tài liệu): thẻ {@code <ErrorCode>} đầu tiên = {@code 0} → OK; khác 0 → REJECTED kèm
+     *       nguyên văn; không có thẻ → PROTOCOL_ERROR (cũng là thất bại). Không xét {@code return};</li>
+     *   <li>ProcessAuthen: không có {@code return} → PROTOCOL_ERROR; có → OK (CGGW đã trả lời) kèm nguyên văn mã — ý nghĩa
+     *       {@code return} chưa được xác nhận.</li>
      * </ul>
      */
     static Result interpret(int status, String body, long latencyMs, boolean charging) {
@@ -162,22 +175,27 @@ public class CggwSoapClient implements ChargingGateway {
             return new Result(ConnectionTestCode.REJECTED, "HTTP " + status, latencyMs, null, null, null);
         }
         String ret = element(text, "return");
+        String errorCode = element(text, "ErrorCode");
+        String description = element(text, "Description");
+        String desc = description == null || description.isEmpty() ? "" : ", Description=" + description;
+        if (charging) {
+            if (errorCode == null) {
+                return new Result(ConnectionTestCode.PROTOCOL_ERROR, "Phản hồi của CGGW không có thẻ ErrorCode"
+                        + (ret == null ? "" : " (return=" + show(ret) + ")"), latencyMs, ret, null, description);
+            }
+            boolean success = "0".equals(errorCode);
+            return new Result(success ? ConnectionTestCode.OK : ConnectionTestCode.REJECTED,
+                    (success ? "CGGW chấp nhận: " : "CGGW không chấp nhận: ") + "ErrorCode=" + show(errorCode) + desc,
+                    latencyMs, ret, errorCode, description);
+        }
         if (ret == null) {
             return new Result(ConnectionTestCode.PROTOCOL_ERROR, "Phản hồi của CGGW không có phần tử return", latencyMs,
                     null, null, null);
         }
-        String errorCode = element(text, "ErrorCode");
-        String description = element(text, "Description");
-        String raw = "return=" + show(ret) + ", ErrorCode=" + show(errorCode)
-                + (description == null || description.isEmpty() ? "" : ", Description=" + description);
-        if (!charging) {
-            return new Result(ConnectionTestCode.OK, "CGGW đã trả lời ProcessAuthen: " + raw
-                    + " (ý nghĩa mã chưa được CGGW xác nhận — tài khoản chỉ chắc đúng khi cộng thử thành công)",
-                    latencyMs, ret, errorCode, description);
-        }
-        boolean success = "0".equals(ret) && (errorCode == null || errorCode.isEmpty() || "0".equals(errorCode));
-        return new Result(success ? ConnectionTestCode.OK : ConnectionTestCode.REJECTED,
-                (success ? "CGGW chấp nhận: " : "CGGW không chấp nhận: ") + raw, latencyMs, ret, errorCode, description);
+        return new Result(ConnectionTestCode.OK, "CGGW đã trả lời ProcessAuthen: return=" + show(ret) + ", ErrorCode="
+                + show(errorCode) + desc
+                + " (ý nghĩa mã chưa được CGGW xác nhận — tài khoản chỉ chắc đúng khi cộng thử thành công)",
+                latencyMs, ret, errorCode, description);
     }
 
     private static String firstGroup(Pattern p, String text) {

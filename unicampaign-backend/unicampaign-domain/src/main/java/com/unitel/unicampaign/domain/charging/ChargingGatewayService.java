@@ -37,6 +37,8 @@ public class ChargingGatewayService {
 
     static final String DEFAULT_CMD = "ModifyBalReturnAllBal";
     static final int DEFAULT_TIMEOUT_SECONDS = 10;
+    /** AddDays mặc định khi không nhập — theo tài liệu tích hợp CGGW (Super App production dùng 7). */
+    public static final int DEFAULT_ADD_DAYS = 7;
     static final int MAX_TIMEOUT_SECONDS = 120;
     static final int MAX_BAL_TYPE_ID = 9999;
     static final long MAX_AMOUNT = 1_000_000_000_000L;
@@ -60,7 +62,7 @@ public class ChargingGatewayService {
         }
     }
 
-    /** "Cộng thử": addDays null = 0, contents trống = {@value #DEFAULT_TEST_CONTENTS}. */
+    /** "Cộng thử": addDays null = {@value #DEFAULT_ADD_DAYS}, contents trống = {@value #DEFAULT_TEST_CONTENTS}. */
     public record ChargeInput(String isdn, Integer balTypeId, Long amount, Integer addDays, String contents) {
     }
 
@@ -209,7 +211,7 @@ public class ChargingGatewayService {
         } else if (in.amount() < 1 || in.amount() > MAX_AMOUNT) {
             errors.add(range("amount", 1, MAX_AMOUNT));
         }
-        int addDays = Objects.requireNonNullElse(in.addDays(), 0);
+        int addDays = Objects.requireNonNullElse(in.addDays(), DEFAULT_ADD_DAYS);
         if (addDays < 0 || addDays > MAX_ADD_DAYS) {
             errors.add(range("addDays", 0, MAX_ADD_DAYS));
         }

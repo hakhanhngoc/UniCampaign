@@ -34,8 +34,8 @@ import java.util.stream.Collectors;
 /**
  * Đầu số gửi tin: CRUD + cấu hình riêng (kết nối, phạm vi workspace, chính sách gửi) — chuyển từ LaoAds (commit fc8d3c9).
  * Từ V19 mỗi bản ghi một kênh, cố định sau khi tạo: SMS (gateway SMPP / HTTP / SOAP, loại đầu số ngắn hoặc brandname),
- * USSD (đầu số ngắn, chưa có kết nối), WhatsApp (brand, WhatsApp Cloud API). Ghi: SUPER_ADMIN (kiểm tra ở controller).
- * Mật khẩu gateway và access token WhatsApp lưu mã hoá, không bao giờ trả ra ngoài.
+ * USSD (đầu số ngắn, chưa có kết nối), WhatsApp (brand, ADA WhatsApp Business API — V28). Ghi: SUPER_ADMIN (kiểm tra ở
+ * controller). Mật khẩu gateway và mật khẩu ADA lưu mã hoá, không bao giờ trả ra ngoài.
  */
 @Service
 @RequiredArgsConstructor
@@ -54,12 +54,17 @@ public class SenderNumberService {
     private static final Pattern SOAP_STATUS = Pattern.compile("^\\d{1,9}$");
     static final String SOAP_SESSION_ID_DEFAULT = "0";
     static final String SOAP_STATUS_DEFAULT = "1";
-    /** WhatsApp Cloud API: Phone Number ID / WABA ID là dãy số Meta cấp. */
+    /** ADA WhatsApp: WABA ID là dãy số Meta cấp. */
     private static final Pattern WA_ID = Pattern.compile("^\\d{1,32}$");
-    /** Phiên bản Graph API, vd v23.0. */
-    private static final Pattern WA_API_VERSION = Pattern.compile("^v\\d{1,3}\\.\\d{1,2}$");
-    static final String WA_API_VERSION_DEFAULT = "v23.0";
-    static final int WA_TOKEN_MAX = 1000;
+    /** ADA WhatsApp: số WhatsApp doanh nghiệp (from) dạng mã quốc gia, chỉ chữ số. */
+    private static final Pattern WA_FROM = Pattern.compile("^\\d{8,15}$");
+    private static final Pattern WA_EMAIL = Pattern.compile(
+            "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$");
+    /** Địa chỉ gốc ADA theo "WABA API Collection Guide" v2.4 — dùng khi bỏ trống. */
+    static final String WA_API_URL_DEFAULT = "https://bizmsgapi.ada-asia.com/prod";
+    static final int WA_API_URL_MAX = 500;
+    static final int WA_EMAIL_MAX = 254;
+    static final int WA_PASSWORD_MAX = 256;
 
     // ───── Đầu vào (controller map từ request) ─────
 
@@ -82,13 +87,13 @@ public class SenderNumberService {
     }
 
     /**
-     * WhatsApp Cloud API. Mọi trường trống (và chưa lưu token) = chưa cấu hình kết nối. accessToken: null/rỗng = giữ;
-     * khác rỗng = thay; clearAccessToken = xoá. apiVersion trống = {@value #WA_API_VERSION_DEFAULT}.
+     * ADA WhatsApp Business API. email / fromNumber / WABA ID / mật khẩu mới đều trống = chưa cấu hình kết nối.
+     * password: null/rỗng = giữ; khác rỗng = thay; clearPassword = xoá. apiUrl trống = {@value #WA_API_URL_DEFAULT}.
      */
-    public record WhatsAppInput(String phoneNumberId, String businessAccountId, String apiVersion, String accessToken,
-                                boolean clearAccessToken) {
+    public record WhatsAppInput(String apiUrl, String email, String password, boolean clearPassword, String fromNumber,
+                                String businessAccountId) {
 
-        public static final WhatsAppInput NONE = new WhatsAppInput(null, null, null, null, false);
+        public static final WhatsAppInput NONE = new WhatsAppInput(null, null, null, false, null, null);
     }
 
     /**
@@ -354,17 +359,17 @@ public class SenderNumberService {
     }
 
     private ConnectionProbe.Result probeWhatsApp(SenderNumber s) {
-        if (s.getWaPhoneNumberId() == null || s.getWaAccessTokenEnc() == null) {
-            throw UniCampaignException.validation(List.of(new FieldViolation("whatsapp.phoneNumberId",
-                    "error.validation.whatsappNotConfigured", "Brand WhatsApp chưa cấu hình kết nối Cloud API")));
+        if (s.getWaEmail() == null || s.getWaPasswordEnc() == null) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("whatsapp.email",
+                    "error.validation.whatsappNotConfigured", "Brand WhatsApp chưa cấu hình kết nối ADA")));
         }
         try {
-            String token = cipher.decrypt(s.getWaAccessTokenEnc());
+            String password = cipher.decrypt(s.getWaPasswordEnc());
             return whatsAppProbe.probe(new WhatsAppProbe.Target(
-                    Objects.requireNonNullElse(s.getWaApiVersion(), WA_API_VERSION_DEFAULT), s.getWaPhoneNumberId(), token));
+                    Objects.requireNonNullElse(s.getWaApiUrl(), WA_API_URL_DEFAULT), s.getWaEmail(), password));
         } catch (IllegalStateException e) {
             return new ConnectionProbe.Result(ConnectionTestCode.ERROR,
-                    "Không giải mã được access token đã lưu — nhập lại access token", null);
+                    "Không giải mã được mật khẩu ADA đã lưu — nhập lại mật khẩu", null);
         }
     }
 
@@ -512,34 +517,42 @@ public class SenderNumberService {
         }
 
         WhatsAppInput wa = in.whatsapp() == null || channel != Channel.WHATSAPP ? WhatsAppInput.NONE : in.whatsapp();
-        String waPhone = Texts.trimToNull(wa.phoneNumberId());
+        String waUrl = Texts.trimToNull(wa.apiUrl());
+        String waEmail = Texts.trimToNull(wa.email());
+        String waFrom = Texts.trimToNull(wa.fromNumber());
         String waAccount = Texts.trimToNull(wa.businessAccountId());
-        String waVersion = Texts.trimToNull(wa.apiVersion());
-        String waToken = wa.accessToken() == null || wa.accessToken().isBlank() ? null : wa.accessToken().trim();
-        boolean waHasToken = waToken != null || (!wa.clearAccessToken() && s.getWaAccessTokenEnc() != null);
-        boolean waConfigured = waPhone != null || waAccount != null || waToken != null;
+        // mật khẩu giữ nguyên ký tự (không trim) — chỉ bỏ qua khi rỗng / toàn khoảng trắng
+        String waPassword = wa.password() == null || wa.password().isBlank() ? null : wa.password();
+        boolean waHasPassword = waPassword != null || (!wa.clearPassword() && s.getWaPasswordEnc() != null);
+        boolean waConfigured = waEmail != null || waFrom != null || waAccount != null || waPassword != null;
         if (channel == Channel.WHATSAPP && waConfigured) {
-            if (waPhone == null) {
-                errors.add(required("whatsapp.phoneNumberId"));
-            } else if (!WA_ID.matcher(waPhone).matches()) {
-                errors.add(new FieldViolation("whatsapp.phoneNumberId", "error.validation.digitsOnly",
-                        "Chỉ nhập chữ số (tối đa 32)"));
+            if (waEmail == null) {
+                errors.add(required("whatsapp.email"));
+            } else if (waEmail.length() > WA_EMAIL_MAX || !WA_EMAIL.matcher(waEmail).matches()) {
+                errors.add(new FieldViolation("whatsapp.email", "error.validation.email", "Địa chỉ email không hợp lệ"));
+            }
+            if (!waHasPassword) {
+                errors.add(required("whatsapp.password"));
+            }
+            if (waFrom == null) {
+                errors.add(required("whatsapp.fromNumber"));
+            } else if (!WA_FROM.matcher(waFrom).matches()) {
+                errors.add(new FieldViolation("whatsapp.fromNumber", "error.validation.whatsappFromNumber",
+                        "Số WhatsApp gửi đi gồm 8–15 chữ số, có mã quốc gia (vd 856…)"));
             }
             if (waAccount != null && !WA_ID.matcher(waAccount).matches()) {
                 errors.add(new FieldViolation("whatsapp.businessAccountId", "error.validation.digitsOnly",
                         "Chỉ nhập chữ số (tối đa 32)"));
             }
-            if (!waHasToken) {
-                errors.add(required("whatsapp.accessToken"));
-            }
         }
-        if (waVersion != null && !WA_API_VERSION.matcher(waVersion).matches()) {
-            errors.add(new FieldViolation("whatsapp.apiVersion", "error.validation.whatsappApiVersion",
-                    "Phiên bản Graph API có dạng vNN.N, vd v23.0"));
+        if (waUrl != null && (waUrl.length() > WA_API_URL_MAX || !validHttpUrl(waUrl))) {
+            errors.add(new FieldViolation("whatsapp.apiUrl", "error.validation.urlInvalid",
+                    "URL phải bắt đầu bằng http:// hoặc https://"));
         }
-        if (waToken != null && (waToken.length() > WA_TOKEN_MAX || !waToken.chars().allMatch(c -> c > 0x20 && c < 0x7F))) {
-            errors.add(waToken.length() > WA_TOKEN_MAX ? maxLength("whatsapp.accessToken", WA_TOKEN_MAX)
-                    : invalid("whatsapp.accessToken"));
+        if (waPassword != null && (waPassword.length() > WA_PASSWORD_MAX
+                || waPassword.chars().anyMatch(c -> c < 0x20 || c == 0x7F))) {
+            errors.add(waPassword.length() > WA_PASSWORD_MAX ? maxLength("whatsapp.password", WA_PASSWORD_MAX)
+                    : invalid("whatsapp.password"));
         }
 
         PolicyInput p = in.policy() == null ? PolicyInput.INHERIT : in.policy();
@@ -578,8 +591,8 @@ public class SenderNumberService {
             s.getWorkspaceIds().addAll(workspaceIds);
         }
         if (channel == Channel.WHATSAPP) {
-            applyWhatsApp(s, waConfigured ? waPhone : null, waConfigured ? waAccount : null, waVersion,
-                    waConfigured ? waToken : null, !waConfigured || wa.clearAccessToken());
+            applyWhatsApp(s, waConfigured, waUrl, waEmail, waFrom, waAccount, waConfigured ? waPassword : null,
+                    !waConfigured || wa.clearPassword());
         } else {
             applyGateway(s, protocol, host, url, username, systemType, serviceId, newPassword, gw);
         }
@@ -643,20 +656,23 @@ public class SenderNumberService {
     }
 
     /**
-     * WhatsApp Cloud API: đổi Phone Number ID / phiên bản / token thì xoá kết quả kiểm tra cũ. WABA ID không dùng khi
-     * kiểm tra nên đổi không xoá kết quả. clear = xoá token (cũng dùng khi bỏ trống toàn bộ kết nối).
+     * ADA WhatsApp: đổi địa chỉ / email / mật khẩu thì xoá kết quả kiểm tra cũ (kiểm tra = đăng nhập). Số gửi đi và
+     * WABA ID không dùng khi kiểm tra nên đổi không xoá kết quả. clear = xoá mật khẩu (cũng dùng khi bỏ trống toàn bộ).
      */
-    private void applyWhatsApp(SenderNumber s, String phone, String account, String version, String newToken, boolean clear) {
-        String v = phone == null ? null : Objects.requireNonNullElse(version, WA_API_VERSION_DEFAULT);
-        boolean endpointChanged = !Objects.equals(phone, s.getWaPhoneNumberId()) || !Objects.equals(v, s.getWaApiVersion())
-                || newToken != null || (clear && s.getWaAccessTokenEnc() != null);
-        s.setWaPhoneNumberId(phone);
-        s.setWaBusinessAccountId(account);
-        s.setWaApiVersion(v);
-        if (newToken != null) {
-            s.setWaAccessTokenEnc(cipher.encrypt(newToken));
+    private void applyWhatsApp(SenderNumber s, boolean configured, String url, String email, String from, String account,
+                               String newPassword, boolean clear) {
+        String u = configured ? Objects.requireNonNullElse(url, WA_API_URL_DEFAULT) : null;
+        String e = configured ? email : null;
+        boolean endpointChanged = !Objects.equals(u, s.getWaApiUrl()) || !Objects.equals(e, s.getWaEmail())
+                || newPassword != null || (clear && s.getWaPasswordEnc() != null);
+        s.setWaApiUrl(u);
+        s.setWaEmail(e);
+        s.setWaFromNumber(configured ? from : null);
+        s.setWaBusinessAccountId(configured ? account : null);
+        if (newPassword != null) {
+            s.setWaPasswordEnc(cipher.encrypt(newPassword));
         } else if (clear) {
-            s.setWaAccessTokenEnc(null);
+            s.setWaPasswordEnc(null);
         }
         // brand WhatsApp không có kết nối gateway SMS
         s.setGwProtocol(null);

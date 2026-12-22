@@ -6,10 +6,10 @@ export const SILENT_MODES: SilentMode[] = ['INHERIT', 'CUSTOM', 'OFF']
 export const PROTOCOLS: GatewayProtocol[] = ['NONE', 'SMPP', 'HTTP', 'SOAP']
 export type SenderTab = 'info' | 'connection' | 'scope' | 'policy'
 
-/** Phiên bản Graph API BE dùng khi bỏ trống. */
-export const WA_API_VERSION_DEFAULT = 'v23.0'
+/** Địa chỉ API ADA BE dùng khi bỏ trống ("WABA API Collection Guide" v2.4). */
+export const WA_API_URL_DEFAULT = 'https://bizmsgapi.ada-asia.com/prod'
 
-/** Kênh có kết nối cấu hình được: SMS (gateway) và WhatsApp (Cloud API); USSD chưa có (V19). */
+/** Kênh có kết nối cấu hình được: SMS (gateway) và WhatsApp (ADA); USSD chưa có (V19). */
 export const hasConnection = (c: SenderChannel) => c !== 'USSD'
 
 /** Loại đầu số theo kênh: USSD luôn đầu số ngắn, WhatsApp luôn brand; chỉ SMS chọn được. */
@@ -36,11 +36,12 @@ export interface SenderForm {
   serviceId: string
   sessionId: string
   mtStatus: string
-  waPhoneNumberId: string
+  waApiUrl: string
+  waEmail: string
+  waPassword: string
+  waClearPassword: boolean
+  waFromNumber: string
   waBusinessAccountId: string
-  waApiVersion: string
-  waAccessToken: string
-  waClearAccessToken: boolean
   retryOn: boolean
   retryMax: string
   intervalOn: boolean
@@ -82,11 +83,12 @@ export function formFromSender(s: SenderNumber | null, channel: SenderChannel = 
     // giá trị như request mẫu của gateway khi chưa cấu hình
     sessionId: g?.sessionId ?? '0',
     mtStatus: g?.mtStatus ?? '1',
-    waPhoneNumberId: str(w?.phoneNumberId),
+    waApiUrl: w?.apiUrl ?? WA_API_URL_DEFAULT,
+    waEmail: str(w?.email),
+    waPassword: '',
+    waClearPassword: false,
+    waFromNumber: str(w?.fromNumber),
     waBusinessAccountId: str(w?.businessAccountId),
-    waApiVersion: w?.apiVersion ?? WA_API_VERSION_DEFAULT,
-    waAccessToken: '',
-    waClearAccessToken: false,
     retryOn: p?.retryMaxAttempts != null,
     retryMax: str(p?.retryMaxAttempts),
     intervalOn: p?.retryIntervalMinutes != null,
@@ -115,11 +117,13 @@ export function formToInput(f: SenderForm): SenderNumberInput {
     whatsapp: !wa
       ? null
       : {
-          phoneNumberId: textOrNull(f.waPhoneNumberId),
+          apiUrl: textOrNull(f.waApiUrl),
+          email: textOrNull(f.waEmail),
+          // mật khẩu giữ nguyên ký tự (không trim), như mật khẩu gateway
+          password: f.waClearPassword || f.waPassword.trim() === '' ? null : f.waPassword,
+          clearPassword: f.waClearPassword || undefined,
+          fromNumber: textOrNull(f.waFromNumber),
           businessAccountId: textOrNull(f.waBusinessAccountId),
-          apiVersion: textOrNull(f.waApiVersion),
-          accessToken: f.waClearAccessToken || f.waAccessToken.trim() === '' ? null : f.waAccessToken.trim(),
-          clearAccessToken: f.waClearAccessToken || undefined,
         },
     // Kết nối gateway chỉ dành cho SMS
     gateway: f.channel !== 'SMS' ? null : {

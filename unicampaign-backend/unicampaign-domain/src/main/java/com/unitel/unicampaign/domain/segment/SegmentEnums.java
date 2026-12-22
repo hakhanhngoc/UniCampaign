@@ -7,13 +7,13 @@ public final class SegmentEnums {
     }
 
     /**
-     * FILE, QUERY, SUBTRACT (phép trừ tệp A − B, SRS UC-11 / BR-11.4) tạo từ UI; EVENT, CAMPAIGN_OUTCOME do hệ thống sinh
-     * (đợt 3).
+     * FILE, QUERY, SUBTRACT (phép trừ tệp A − B, SRS UC-11 / BR-11.4), AUDIENCE (Audience API — nguồn BCCS3, V29) tạo từ
+     * UI; EVENT, CAMPAIGN_OUTCOME do hệ thống sinh (đợt 3).
      */
-    public enum SegmentType { FILE, QUERY, SUBTRACT, EVENT, CAMPAIGN_OUTCOME }
+    public enum SegmentType { FILE, QUERY, SUBTRACT, EVENT, CAMPAIGN_OUTCOME, AUDIENCE }
 
-    /** SEGMENT: dựng từ tệp khác (SUBTRACT). */
-    public enum SegmentSource { OCS, DWH, FILE, SEGMENT, CAMPAIGN, EVENT }
+    /** SEGMENT: dựng từ tệp khác (SUBTRACT). BCCS3: tệp AUDIENCE lấy từ BCCS3 Audience API. */
+    public enum SegmentSource { OCS, DWH, FILE, SEGMENT, CAMPAIGN, EVENT, BCCS3 }
 
     public enum SegmentStatus { BUILDING, READY, FAILED, ARCHIVED }
 

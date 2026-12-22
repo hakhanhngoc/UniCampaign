@@ -10,8 +10,8 @@ type Op = 'archive' | 'unarchive' | 'rebuild'
 
 /**
  * Thao tác vòng đời tệp khách hàng theo quyền SEGMENT_MANAGE và trạng thái (SRS UC-10 dòng 9, UC-12):
- * Lưu trữ (BE tính `archivable`), Khôi phục (ARCHIVED), Tạo lại (tệp QUERY / phép trừ tệp FAILED), Sửa điều kiện & tạo lại
- * (chỉ tệp QUERY — phép trừ tệp không có điều kiện, BE dựng lại theo tệp A / B đã lưu).
+ * Lưu trữ (BE tính `archivable`), Khôi phục (ARCHIVED), Tạo lại (tệp QUERY / phép trừ tệp / tệp BCCS3 FAILED), Sửa điều kiện &
+ * tạo lại (chỉ tệp QUERY — phép trừ tệp dựng lại theo tệp A / B đã lưu, tệp BCCS3 nạp lại theo request BCCS3 đã lưu).
  */
 export function useSegmentOps(s: Pick<Segment, 'id' | 'name' | 'type' | 'status' | 'archivable' | 'conditions'>) {
   const { t } = useTranslation()
@@ -21,7 +21,7 @@ export function useSegmentOps(s: Pick<Segment, 'id' | 'name' | 'type' | 'status'
   const ops = {
     archive: can && s.archivable,
     unarchive: can && s.status === 'ARCHIVED',
-    rebuild: can && s.status === 'FAILED' && (s.type === 'QUERY' || s.type === 'SUBTRACT'),
+    rebuild: can && s.status === 'FAILED' && (s.type === 'QUERY' || s.type === 'SUBTRACT' || s.type === 'AUDIENCE'),
     rebuildEdit: can && s.status === 'FAILED' && s.type === 'QUERY',
   }
   const label: Record<Op, string> = {

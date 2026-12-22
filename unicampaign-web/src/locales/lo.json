@@ -177,7 +177,8 @@
     "QUERY": "ຈາກຄຸນລັກສະນະ",
     "SUBTRACT": "ການລົບກຸ່ມ",
     "EVENT": "ຕາມເຫດການ",
-    "CAMPAIGN_OUTCOME": "ຈາກຜົນແຄມເປນ"
+    "CAMPAIGN_OUTCOME": "ຈາກຜົນແຄມເປນ",
+    "AUDIENCE": "ຈາກ BCCS3"
   },
   "priceStatus": {
     "DRAFT": "ຮ່າງ",
@@ -781,8 +782,8 @@
       "brandDefault": "Brand ເລີ່ມຕົ້ນ",
       "noBrand": "Workspace ນີ້ຍັງບໍ່ມີ brand WhatsApp, ຂໍ້ຄວາມຈະສົ່ງດ້ວຍ brand ເລີ່ມຕົ້ນ.",
       "validityDays": "ອາຍຸການໃຊ້ງານ (ມື້)",
-      "validityDaysHint": "ປ່ອຍວ່າງ ເພື່ອໃຊ້ອາຍຸມາດຕະຖານຂອງແພັກເກັດ",
-      "validityDaysPh": "ຄ່າເລີ່ມຕົ້ນ",
+      "validityDaysHint": "ປ່ອຍວ່າງ = ເພີ່ມ 7 ວັນ (ຄ່າເລີ່ມຕົ້ນຂອງ CGGW)",
+      "validityDaysPh": "7",
       "sendCondition": "ເງື່ອນໄຂການສົ່ງ",
       "sendConditionNone": "ສົ່ງໃຫ້ທຸກເລກໝາຍໃນກຸ່ມ",
       "sendConditionHint": "ດຳເນີນຂັ້ນຕອນນີ້ສະເພາະເລກໝາຍທີ່ກົງເງື່ອນໄຂ ໃນເວລາທີ່ຮອດຄິວ (ເຊັ່ນ ຮອບ 2 ສົ່ງສະເພາະເລກໝາຍທີ່ຍັງບໍ່ໃຊ້ເດຕ້າ). ບໍ່ມີເງື່ອນໄຂ = ທຸກເລກໝາຍທີ່ຍັງຢູ່ໃນເສັ້ນທາງ.",
@@ -933,7 +934,8 @@
     "sourceDesc": {
       "QUERY": "ກັ່ນຕອງເລກໝາຍຕາມເງື່ອນໄຂ ຈາກຂໍ້ມູນເລກໝາຍ Unitel ວັນລ່າສຸດ.",
       "FILE": "ອັບໂຫຼດໄຟລ໌ .xlsx, .xls ຫຼື .csv ທີ່ມີລາຍຊື່ເລກໝາຍ.",
-      "SUBTRACT": "ເອົາລູກຄ້າຂອງກຸ່ມ A ໂດຍຕັດຜູ້ທີ່ຢູ່ໃນກຸ່ມ B ອອກ."
+      "SUBTRACT": "ເອົາລູກຄ້າຂອງກຸ່ມ A ໂດຍຕັດຜູ້ທີ່ຢູ່ໃນກຸ່ມ B ອອກ.",
+      "AUDIENCE": "ເລືອກຕາຕະລາງ ແລະ ເງື່ອນໄຂໃນລະບົບ BCCS3; ລາຍຊື່ຜູ້ໃຊ້ຈະຖືກດຶງມາຜ່ານ Audience API."
     },
     "removeFile": "ເອົາໄຟລ໌ທີ່ເລືອກອອກ",
     "file": "ໄຟລ໌",
@@ -971,7 +973,44 @@
     "archivedDesc": "ເລືອກໃຊ້ໃນແຄມເປນໃໝ່ບໍ່ໄດ້ ແຕ່ຍັງເຊື່ອມກັບລາຍງານຂອງແຄມເປນເກົ່າ.",
     "sourceNoteDay": "ແຫຼ່ງ: ຂໍ້ມູນເລກໝາຍວັນທີ {{day}} ({{count}} ເລກໝາຍ) — ຄາດຄະເນ ແລະ ສ້າງກຸ່ມຕາມວັນນີ້",
     "noSnapshot": "ຍັງບໍ່ມີຂໍ້ມູນເລກໝາຍ — ການຄາດຄະເນທັງໝົດຈະເປັນ 0. SUPER_ADMIN ຕ້ອງຊິງຄ໌ ຫຼື ອັບໂຫຼດທີ່ ຂໍ້ມູນເລກໝາຍ.",
-    "snapshotDay": "ວັນທີຂໍ້ມູນ"
+    "snapshotDay": "ວັນທີຂໍ້ມູນ",
+    "fromAudience": "ຈາກ BCCS3 (Audience API)",
+    "aud": {
+      "notConfigured": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າແຫຼ່ງ BCCS3. Super Admin ຕັ້ງຄ່າໄດ້ທີ່ ຂໍ້ມູນຜູ້ໃຊ້ → ການເຊື່ອມຕໍ່ BCCS3 Audience API.",
+      "disabled": "ແຫຼ່ງ BCCS3 ກຳລັງປິດຢູ່. Super Admin ເປີດໄດ້ທີ່ ຂໍ້ມູນຜູ້ໃຊ້ → ການເຊື່ອມຕໍ່ BCCS3 Audience API.",
+      "loading": "ກຳລັງໂຫຼດ…",
+      "step": {
+        "table": "ຕາຕະລາງຂໍ້ມູນ",
+        "columns": "ຖັນທີ່ດຶງມາ",
+        "conditions": "ເງື່ອນໄຂການກັ່ນຕອງ"
+      },
+      "tablePh": "ເລືອກຕາຕະລາງ BCCS3",
+      "noTables": "BCCS3 ບໍ່ສົ່ງຕາຕະລາງໃດມາ.",
+      "columnsHint": "ເລືອກຖັນເບີໂທໜຶ່ງຖັນພໍດີ; ຖັນອື່ນເລືອກເພີ່ມໄດ້ຕາມຕ້ອງການ.",
+      "colTake": "ດຶງ",
+      "colName": "ຖັນ",
+      "colType": "ປະເພດ",
+      "colPhone": "ຖັນເບີໂທ",
+      "conditionsHint": "ບໍ່ມີເງື່ອນໄຂ = ທັງໝົດຕາຕະລາງ.",
+      "noConditions": "ຍັງບໍ່ມີເງື່ອນໄຂ — ລາຍຊື່ຈະມີຜູ້ໃຊ້ທັງໝົດຂອງຕາຕະລາງ.",
+      "join": "ເຊື່ອມເງື່ອນໄຂ",
+      "operator": "ຕົວດຳເນີນການ",
+      "value": "ຄ່າ",
+      "valuePh": "ຄ່າ",
+      "verify": "ກວດສອບກັບ BCCS3",
+      "valid": "BCCS3 ຢືນຢັນວ່າເງື່ອນໄຂຖືກຕ້ອງ.",
+      "invalid": "BCCS3 ປະຕິເສດເງື່ອນໄຂ.",
+      "noCount": "BCCS3 ບໍ່ສົ່ງຈຳນວນລ່ວງໜ້າ — ຈຳນວນຜູ້ໃຊ້ຈະຮູ້ຫຼັງສ້າງລາຍຊື່ ແລະ ໂຫຼດສຳເລັດ.",
+      "fix": "ກວດສອບຕາຕະລາງ, ຖັນເບີໂທ ແລະ ເງື່ອນໄຂ BCCS3 ຄືນ.",
+      "request": "ຄຳຮ້ອງ BCCS3",
+      "err": {
+        "table": "ຍັງບໍ່ໄດ້ເລືອກຕາຕະລາງ",
+        "phone": "ເລືອກຖັນເບີໂທໜຶ່ງຖັນພໍດີ",
+        "column": "ຍັງບໍ່ໄດ້ເລືອກຖັນ",
+        "operator": "ຕົວດຳເນີນການນີ້ໃຊ້ກັບປະເພດຂໍ້ມູນນີ້ບໍ່ໄດ້",
+        "value": "ຄ່າບໍ່ກົງກັບປະເພດຂໍ້ມູນ"
+      }
+    }
   },
   "workspace": {
     "name": "ຊື່ workspace",
@@ -1111,7 +1150,8 @@
     "SYNC_TARGET_TABLE": "ຕາຕະລາງປາຍທາງຂອງການຊິງ",
     "SYNC_RUN": "ປະຫວັດການຊິງ",
     "SUBSCRIBER_SNAPSHOT": "ຂໍ້ມູນເລກໝາຍ",
-    "MAIL_SETTING": "ເຊີບເວີອີເມວ"
+    "MAIL_SETTING": "ເຊີບເວີອີເມວ",
+    "BCCS3_SOURCE": "ການເຊື່ອມຕໍ່ BCCS3"
   },
   "adminWs": {
     "desc": "ສ້າງ workspace ສຳລັບແຕ່ລະພະແນກ ແລະ ກຳນົດເຈົ້າຂອງ.",
@@ -1313,7 +1353,7 @@
     "sub": {
       "smsDesc": "ເລກສັ້ນ ແລະ brandname ສຳລັບສົ່ງ SMS. ແຕ່ລະເລກຜູ້ສົ່ງມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ (SMPP, HTTP API ຫຼື SOAP sendMT).",
       "ussdDesc": "ເລກສັ້ນສຳລັບຂໍ້ຄວາມ USSD. USSD ຍັງບໍ່ມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ: ບັນທຶກສະເພາະຂໍ້ມູນ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
-      "whatsappDesc": "ແບຣນ WhatsApp (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ), ເຊື່ອມຕໍ່ຜ່ານ WhatsApp Cloud API ຂອງ Meta."
+      "whatsappDesc": "ແບຣນ WhatsApp (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ), ສົ່ງຜ່ານ ADA WhatsApp Business API."
     },
     "addSms": "ເພີ່ມເລກຜູ້ສົ່ງ SMS",
     "addUssd": "ເພີ່ມເລກຜູ້ສົ່ງ USSD",
@@ -1324,21 +1364,22 @@
     "kindFixedWhatsapp": "WhatsApp ໃຊ້ແບຣນສະເໝີ (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ).",
     "ussdNoConn": "USSD ຍັງບໍ່ຮອງຮັບການຕັ້ງຄ່າການເຊື່ອມຕໍ່ຂອງຕົນ. ບັນທຶກນີ້ເກັບສະເພາະເລກ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
     "wa": {
-      "intro": "ການເຊື່ອມຕໍ່ WhatsApp Cloud API ຂອງ Meta. ເອົາ Phone Number ID ແລະ WhatsApp Business Account ID ໃນ Meta for Developers → WhatsApp → API Setup. ຄວນໃຊ້ access token ຖາວອນຂອງ System User.",
-      "phoneNumberId": "Phone Number ID",
-      "phoneNumberIdHint": "ລະຫັດທີ່ Meta ອອກໃຫ້ເບີໂທລະສັບທຸລະກິດ, ບໍ່ແມ່ນເບີໂທລະສັບ.",
-      "businessAccountId": "WhatsApp Business Account ID",
-      "businessAccountIdHint": "ບໍ່ບັງຄັບ.",
-      "apiVersion": "ເວີຊັນ Graph API",
-      "apiVersionHint": "ຮູບແບບ vNN.N. ປະຫວ່າງ = v23.0.",
-      "accessToken": "Access token",
-      "accessTokenHint": "ບັນທຶກແບບເຂົ້າລະຫັດ, ບໍ່ສະແດງອີກ. ປະຫວ່າງເພື່ອຮັກສາ token ທີ່ບັນທຶກໄວ້.",
-      "clearToken": "ລຶບ access token ທີ່ບັນທຶກໄວ້",
-      "tokenWillClear": "Access token ທີ່ບັນທຶກໄວ້ຈະຖືກລຶບເມື່ອບັນທຶກ.",
-      "notConfiguredNote": "ປະຫວ່າງທຸກຊ່ອງ = ຍັງບໍ່ຕັ້ງຄ່າການເຊື່ອມຕໍ່. ເມື່ອປ້ອນແລ້ວ Phone Number ID ແລະ access token ແມ່ນບັງຄັບ.",
-      "testNote": "ການກວດສອບການເຊື່ອມຕໍ່ພຽງແຕ່ອ່ານຂໍ້ມູນເບີຜ່ານ Graph API (ຊື່ທີ່ຢືນຢັນ, ເບີທີ່ສະແດງ), ບໍ່ສົ່ງຂໍ້ຄວາມໃດ. ຍັງບໍ່ມີ engine ສົ່ງຂໍ້ຄວາມແຄມເປນ (ໄລຍະ 3).",
-      "testNeedConfig": "ປ້ອນ Phone Number ID ແລະ access token, ບັນທຶກກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
-      "cloudApi": "Cloud API"
+      "intro": "ການເຊື່ອມຕໍ່ ADA WhatsApp Business API. ບັນຊີເຂົ້າສູ່ລະບົບ ADA BMP (ອີເມວ + ລະຫັດຜ່ານ) ໃຊ້ເພື່ອຮັບ token ສົ່ງຂໍ້ຄວາມ (token ໝົດອາຍຸຫຼັງ 24 ຊົ່ວໂມງ).",
+      "apiUrl": "ທີ່ຢູ່ API ຂອງ ADA",
+      "apiUrlHint": "ປ່ອຍວ່າງ = https://bizmsgapi.ada-asia.com/prod.",
+      "email": "ອີເມວເຂົ້າສູ່ລະບົບ ADA",
+      "password": "ລະຫັດຜ່ານ ADA",
+      "passwordHint": "ເກັບແບບເຂົ້າລະຫັດ, ບໍ່ສະແດງອີກ. ປ່ອຍວ່າງເພື່ອຮັກສາລະຫັດຜ່ານທີ່ບັນທຶກໄວ້.",
+      "clearPassword": "ລຶບລະຫັດຜ່ານທີ່ບັນທຶກໄວ້",
+      "passwordWillClear": "ລະຫັດຜ່ານ ADA ທີ່ບັນທຶກໄວ້ຈະຖືກລຶບເມື່ອບັນທຶກ.",
+      "fromNumber": "ເບີ WhatsApp ສົ່ງອອກ",
+      "fromNumberHint": "ເບີ WhatsApp ທຸລະກິດທີ່ລົງທະບຽນກັບ ADA, ລວມລະຫັດປະເທດ (ເຊັ່ນ 856…).",
+      "businessAccountId": "WABA ID",
+      "businessAccountIdHint": "ບໍ່ບັງຄັບ. ໃຊ້ສຳລັບ API ສື່ / ແມ່ແບບຂໍ້ຄວາມຂອງ ADA.",
+      "notConfiguredNote": "ປ່ອຍທຸກຊ່ອງວ່າງ = ຍັງບໍ່ຕັ້ງຄ່າການເຊື່ອມຕໍ່. ເມື່ອປ້ອນແລ້ວ ອີເມວ, ລະຫັດຜ່ານ ແລະ ເບີສົ່ງອອກ ແມ່ນບັງຄັບ.",
+      "testNote": "ການທົດສອບການເຊື່ອມຕໍ່ພຽງແຕ່ເຂົ້າສູ່ລະບົບ ADA ເພື່ອຮັບ token, ບໍ່ສົ່ງຂໍ້ຄວາມໃດ. ຍັງບໍ່ມີ engine ສົ່ງ WhatsApp ຂອງແຄມເປນ.",
+      "testNeedConfig": "ປ້ອນອີເມວ, ລະຫັດຜ່ານ ແລະ ເບີສົ່ງອອກ, ບັນທຶກ ແລ້ວຈຶ່ງທົດສອບການເຊື່ອມຕໍ່.",
+      "provider": "ADA"
     }
   },
   "whitelist": {
@@ -1420,6 +1461,7 @@
       "15": "ນາທີໂທຕ່າງປະເທດ",
       "17": "ນາທີໂທພາຍໃນປະເທດ",
       "19": "ດາຕາໂປຣໂມຊັນ",
+      "20": "UPOINT",
       "24": "ໂປຣໂມຊັນ",
       "28": "ດາຕາໂຣມມິງ"
     },
@@ -1950,7 +1992,8 @@
       "chainStop": "ຢຸດລະບົບ",
       "chainClone": "ສຳເນົາລະບົບ",
       "chainApprove": "ອະນຸມັດຊຸດລະບົບ",
-      "chainReject": "ປະຕິເສດຊຸດລະບົບ"
+      "chainReject": "ປະຕິເສດຊຸດລະບົບ",
+      "bccs3Save": "ບັນທຶກການເຊື່ອມຕໍ່ BCCS3"
     }
   },
   "validation": {
@@ -2343,5 +2386,33 @@
       "changed": "ລະບົບຫາກໍຖືກອັບເດດ. ໄດ້ໂຫຼດຊຸດຄືນແລ້ວ.",
       "self": "ທ່ານເປັນຜູ້ສ້າງແຄມເປນໃນຊຸດນີ້ ຈຶ່ງອະນຸມັດບໍ່ໄດ້."
     }
+  },
+  "audienceOp": {
+    "IS": "ເທົ່າກັບ (=)",
+    "NOT": "ບໍ່ເທົ່າກັບ (≠)",
+    "LIKE": "ມີ",
+    "NOT_LIKE": "ບໍ່ມີ",
+    "GREATER_THAN": "ໃຫຍ່ກວ່າ (>)",
+    "GREATER_EQUAL_THAN": "ໃຫຍ່ກວ່າ ຫຼື ເທົ່າກັບ (≥)",
+    "LESS_THAN": "ນ້ອຍກວ່າ (<)",
+    "LESS_EQUAL_THAN": "ນ້ອຍກວ່າ ຫຼື ເທົ່າກັບ (≤)"
+  },
+  "bccs3": {
+    "title": "ການເຊື່ອມຕໍ່ BCCS3 Audience API",
+    "desc": "ແຫຼ່ງຂໍ້ມູນຂອງລາຍຊື່ລູກຄ້າ \"ຈາກ BCCS3\": ອ່ານລາຍການຕາຕະລາງ / ຖັນ, ກວດເງື່ອນໄຂ ແລະ ດຶງລາຍຊື່ຜູ້ໃຊ້.",
+    "on": "ເປີດຢູ່",
+    "off": "ປິດຢູ່",
+    "baseUrl": "ທີ່ຢູ່ API",
+    "baseUrlHint": "ລວມທັງ prefix ຂອງ service, ເຊັ່ນ http://host:8082/api/v1/internal/bbcs3.",
+    "apiKey": "API key (x-api-key)",
+    "apiKeyHint": "ອອກໃຫ້ໂດຍຜູ້ສະໜອງ BCCS3; ເຂົ້າລະຫັດເມື່ອບັນທຶກ ແລະ ບໍ່ສະແດງຄືນ.",
+    "apiKeyKeep": "ປະຫວ່າງໄວ້ເພື່ອໃຊ້ API key ທີ່ບັນທຶກແລ້ວ.",
+    "streamIdle": "ລໍຖ້າຂໍ້ມູນເມື່ອດຶງລາຍຊື່ (ວິນາທີ)",
+    "streamIdleHint": "ຖ້າບໍ່ມີແຖວໃໝ່ພາຍໃນຈຳນວນວິນາທີນີ້ ຈະຢຸດ ແລະ ລາຍຊື່ລົ້ມເຫຼວ (1–3600).",
+    "enabled": "ອະນຸຍາດສ້າງລາຍຊື່ລູກຄ້າຈາກ BCCS3",
+    "enabledHint": "ປິດພຽງແຕ່ກັນການສ້າງລາຍຊື່ໃໝ່; ລາຍຊື່ທີ່ກຳລັງໂຫຼດຈະດຳເນີນຕໍ່.",
+    "testHintNotConfigured": "ບັນທຶກການຕັ້ງຄ່າກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
+    "testHintDirty": "ບັນທຶກການປ່ຽນແປງກ່ອນຈຶ່ງກວດສອບການເຊື່ອມຕໍ່.",
+    "testDesc": "ອ່ານລາຍການຕາຕະລາງ (GET catalog/tables) ດ້ວຍການຕັ້ງຄ່າທີ່ບັນທຶກ — ບໍ່ອ່ານຂໍ້ມູນຜູ້ໃຊ້."
   }
 }

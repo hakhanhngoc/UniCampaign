@@ -178,7 +178,8 @@
     "QUERY": "From attributes",
     "SUBTRACT": "Segment subtraction",
     "EVENT": "Event based",
-    "CAMPAIGN_OUTCOME": "From campaign outcome"
+    "CAMPAIGN_OUTCOME": "From campaign outcome",
+    "AUDIENCE": "From BCCS3"
   },
   "priceStatus": {
     "DRAFT": "Draft",
@@ -782,8 +783,8 @@
       "brandDefault": "Default brand",
       "noBrand": "This workspace has no WhatsApp brand yet; messages go out under the default brand.",
       "validityDays": "Validity (days)",
-      "validityDaysHint": "Leave empty to use the package’s default validity.",
-      "validityDaysPh": "Default",
+      "validityDaysHint": "Leave empty to add 7 days (the CGGW default).",
+      "validityDaysPh": "7",
       "sendCondition": "Send condition",
       "sendConditionNone": "Sent to every subscriber in the group",
       "sendConditionHint": "This step only goes to customers who meet the conditions when their turn comes (e.g. round 2 only for people with no data usage). With no conditions, it goes to everyone still in the campaign.",
@@ -937,7 +938,8 @@
     "sourceDesc": {
       "QUERY": "Filter subscribers by conditions on the latest Unitel subscriber data.",
       "FILE": "Upload an .xlsx, .xls or .csv file with a list of phone numbers.",
-      "SUBTRACT": "Take the customers of segment A, minus those in segments B."
+      "SUBTRACT": "Take the customers of segment A, minus those in segments B.",
+      "AUDIENCE": "Pick a table and conditions on BCCS3; the subscriber list is fetched through the Audience API."
     },
     "removeFile": "Remove selected file",
     "file": "File",
@@ -975,7 +977,44 @@
     "archivedDesc": "It cannot be picked for new campaigns but stays linked to the reports of earlier campaigns.",
     "sourceNoteDay": "Source: subscriber data of {{day}} ({{count}} subscribers) — estimates and builds use this day",
     "noSnapshot": "No subscriber data yet — every estimate will be 0. A SUPER_ADMIN must sync or upload it under Subscriber data.",
-    "snapshotDay": "Data day"
+    "snapshotDay": "Data day",
+    "fromAudience": "From BCCS3 (Audience API)",
+    "aud": {
+      "notConfigured": "The BCCS3 source is not configured. A Super Admin sets it up in Subscriber data → BCCS3 Audience API connection.",
+      "disabled": "The BCCS3 source is turned off. A Super Admin can turn it on in Subscriber data → BCCS3 Audience API connection.",
+      "loading": "Loading…",
+      "step": {
+        "table": "Data table",
+        "columns": "Columns to fetch",
+        "conditions": "Filter conditions"
+      },
+      "tablePh": "Choose a BCCS3 table",
+      "noTables": "BCCS3 returned no tables.",
+      "columnsHint": "Pick exactly one phone number column; add other columns if needed.",
+      "colTake": "Fetch",
+      "colName": "Column",
+      "colType": "Type",
+      "colPhone": "Phone number column",
+      "conditionsHint": "No conditions = the whole table.",
+      "noConditions": "No conditions yet — the segment will include every subscriber in the table.",
+      "join": "Join",
+      "operator": "Operator",
+      "value": "Value",
+      "valuePh": "Value",
+      "verify": "Check with BCCS3",
+      "valid": "BCCS3 accepted the conditions.",
+      "invalid": "BCCS3 rejected the conditions.",
+      "noCount": "BCCS3 does not return a count in advance — the number of subscribers is known once the segment is created and loaded.",
+      "fix": "Check the BCCS3 table, phone number column and conditions.",
+      "request": "BCCS3 query",
+      "err": {
+        "table": "Choose a table",
+        "phone": "Pick exactly one phone number column",
+        "column": "Choose a column",
+        "operator": "This operator does not apply to this data type",
+        "value": "The value does not match the data type"
+      }
+    }
   },
   "workspace": {
     "name": "Workspace name",
@@ -1115,7 +1154,8 @@
     "SYNC_TARGET_TABLE": "Sync target table",
     "SYNC_RUN": "Sync run history",
     "SUBSCRIBER_SNAPSHOT": "Subscriber data",
-    "MAIL_SETTING": "Email server"
+    "MAIL_SETTING": "Email server",
+    "BCCS3_SOURCE": "BCCS3 connection"
   },
   "adminWs": {
     "desc": "Create a workspace per department and assign its owner.",
@@ -1317,7 +1357,7 @@
     "sub": {
       "smsDesc": "Short codes and brandnames for SMS. Each sender has its own gateway connection (SMPP, HTTP API or SOAP sendMT).",
       "ussdDesc": "Short codes for USSD messages. USSD has no gateway connection of its own yet: only the details, workspace scope and sending policy are stored.",
-      "whatsappDesc": "WhatsApp brands (verified WhatsApp Business accounts), connected through Meta’s WhatsApp Cloud API."
+      "whatsappDesc": "WhatsApp brands (verified WhatsApp Business accounts), sending through the ADA WhatsApp Business API."
     },
     "addSms": "Add SMS sender",
     "addUssd": "Add USSD sender",
@@ -1328,21 +1368,22 @@
     "kindFixedWhatsapp": "WhatsApp always uses a brand (verified WhatsApp Business account).",
     "ussdNoConn": "USSD does not support its own connection yet. This record only stores the code, workspace scope and sending policy.",
     "wa": {
-      "intro": "Connection to Meta’s WhatsApp Cloud API. Find the Phone Number ID and WhatsApp Business Account ID in Meta for Developers → WhatsApp → API Setup. Prefer a permanent System User access token.",
-      "phoneNumberId": "Phone Number ID",
-      "phoneNumberIdHint": "The ID Meta assigns to the business phone number, not the phone number itself.",
-      "businessAccountId": "WhatsApp Business Account ID",
-      "businessAccountIdHint": "Optional.",
-      "apiVersion": "Graph API version",
-      "apiVersionHint": "Format vNN.N. Leave empty for v23.0.",
-      "accessToken": "Access token",
-      "accessTokenHint": "Stored encrypted and never shown again. Leave empty to keep the saved token.",
-      "clearToken": "Remove saved access token",
-      "tokenWillClear": "The saved access token will be removed on save.",
-      "notConfiguredNote": "Leave every field empty for no connection. Once filled in, the Phone Number ID and access token are required.",
-      "testNote": "The connection test only reads the number’s details through the Graph API (verified name, display number) and sends nothing. The campaign sending engine is not built yet (phase 3).",
-      "testNeedConfig": "Enter the Phone Number ID and access token and save before testing the connection.",
-      "cloudApi": "Cloud API"
+      "intro": "Connection to the ADA WhatsApp Business API. The ADA BMP login (email + password) is used to get the sending token (tokens expire after 24 hours).",
+      "apiUrl": "ADA API address",
+      "apiUrlHint": "Leave empty for https://bizmsgapi.ada-asia.com/prod.",
+      "email": "ADA login email",
+      "password": "ADA password",
+      "passwordHint": "Stored encrypted and never shown again. Leave empty to keep the saved password.",
+      "clearPassword": "Remove the saved password",
+      "passwordWillClear": "The saved ADA password will be removed when you save.",
+      "fromNumber": "Sending WhatsApp number",
+      "fromNumberHint": "The business WhatsApp number registered with ADA, including the country code (e.g. 856…).",
+      "businessAccountId": "WABA ID",
+      "businessAccountIdHint": "Optional. Used by ADA’s media / template APIs.",
+      "notConfiguredNote": "Leave every field empty to keep the connection unconfigured. Once filled in, email, password and sending number are required.",
+      "testNote": "The connection test only logs in to ADA to get a token; no message is sent. Campaign WhatsApp sending is not built yet.",
+      "testNeedConfig": "Enter the email, password and sending number, save, then test the connection.",
+      "provider": "ADA"
     }
   },
   "whitelist": {
@@ -1424,6 +1465,7 @@
       "15": "International call minutes",
       "17": "Domestic call minutes",
       "19": "Promotional data",
+      "20": "UPOINT",
       "24": "Promotion",
       "28": "Roaming data"
     },
@@ -1956,7 +1998,8 @@
       "chainStop": "Stop chain",
       "chainClone": "Clone chain",
       "chainApprove": "Approve chain package",
-      "chainReject": "Reject chain package"
+      "chainReject": "Reject chain package",
+      "bccs3Save": "Save BCCS3 connection"
     }
   },
   "validation": {
@@ -2349,5 +2392,33 @@
       "changed": "The chain was just updated. The package has been reloaded.",
       "self": "You created a campaign in this package, so you cannot approve it."
     }
+  },
+  "audienceOp": {
+    "IS": "equals (=)",
+    "NOT": "not equal (≠)",
+    "LIKE": "contains",
+    "NOT_LIKE": "does not contain",
+    "GREATER_THAN": "greater than (>)",
+    "GREATER_EQUAL_THAN": "greater than or equal (≥)",
+    "LESS_THAN": "less than (<)",
+    "LESS_EQUAL_THAN": "less than or equal (≤)"
+  },
+  "bccs3": {
+    "title": "BCCS3 Audience API connection",
+    "desc": "Data source for \"From BCCS3\" segments: reads the table / column catalog, checks conditions and fetches the subscriber list.",
+    "on": "On",
+    "off": "Off",
+    "baseUrl": "API address",
+    "baseUrlHint": "Include the service prefix, e.g. http://host:8082/api/v1/internal/bbcs3.",
+    "apiKey": "API key (x-api-key)",
+    "apiKeyHint": "Issued by the BCCS3 provider; encrypted when saved and never shown again.",
+    "apiKeyKeep": "Leave empty to keep the saved API key.",
+    "streamIdle": "Wait for data while fetching the list (seconds)",
+    "streamIdleHint": "If no new row arrives within this many seconds, fetching stops and the segment fails (1–3600).",
+    "enabled": "Allow creating segments from BCCS3",
+    "enabledHint": "Turning it off only blocks new segments; segments already loading keep going.",
+    "testHintNotConfigured": "Save the configuration before testing the connection.",
+    "testHintDirty": "Save your changes before testing the connection.",
+    "testDesc": "Reads the table list (GET catalog/tables) with the saved configuration — no subscriber data is read."
   }
 }

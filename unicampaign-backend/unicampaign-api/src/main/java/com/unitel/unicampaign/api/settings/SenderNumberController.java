@@ -79,9 +79,12 @@ public class SenderNumberController {
     public record SenderTestSendRequest(@NotBlank @Size(max = 32) String isdn, @NotBlank String content) {
     }
 
-    /** WhatsApp Cloud API. Access token không bao giờ trả về — chỉ {@code hasAccessToken}. */
-    public record WhatsAppDto(String phoneNumberId, String businessAccountId, String apiVersion, boolean hasAccessToken,
-                              TestResultDto lastTest) {
+    /**
+     * ADA WhatsApp Business API (V28). Mật khẩu không bao giờ trả về — chỉ {@code hasPassword}. fromNumber = số WhatsApp
+     * doanh nghiệp đã đăng ký ở ADA (tham số {@code from} khi gửi).
+     */
+    public record WhatsAppDto(String apiUrl, String email, boolean hasPassword, String fromNumber,
+                              String businessAccountId, TestResultDto lastTest) {
     }
 
     /** Mọi trường null = theo chính sách chung. */
@@ -112,10 +115,11 @@ public class SenderNumberController {
     }
 
     /**
-     * accessToken: null/rỗng = giữ token đã lưu; khác rỗng = thay; clearAccessToken = xoá. apiVersion bỏ trống = v23.0.
+     * ADA: password null/rỗng = giữ mật khẩu đã lưu; khác rỗng = thay; clearPassword = xoá. apiUrl bỏ trống =
+     * https://bizmsgapi.ada-asia.com/prod. email / password / fromNumber bắt buộc khi cấu hình kết nối.
      */
-    public record WhatsAppRequest(String phoneNumberId, String businessAccountId, String apiVersion, String accessToken,
-                                  Boolean clearAccessToken) {
+    public record WhatsAppRequest(String apiUrl, String email, String password, Boolean clearPassword, String fromNumber,
+                                  String businessAccountId) {
     }
 
     /**
@@ -133,8 +137,8 @@ public class SenderNumberController {
                     gateway.url(), gateway.username(), gateway.password(), Boolean.TRUE.equals(gateway.clearPassword()),
                     gateway.tps(), gateway.serviceId(), gateway.sessionId(), gateway.mtStatus());
             WhatsAppInput wa = whatsapp == null ? WhatsAppInput.NONE
-                    : new WhatsAppInput(whatsapp.phoneNumberId(), whatsapp.businessAccountId(), whatsapp.apiVersion(),
-                    whatsapp.accessToken(), Boolean.TRUE.equals(whatsapp.clearAccessToken()));
+                    : new WhatsAppInput(whatsapp.apiUrl(), whatsapp.email(), whatsapp.password(),
+                    Boolean.TRUE.equals(whatsapp.clearPassword()), whatsapp.fromNumber(), whatsapp.businessAccountId());
             PolicyInput p = policy == null ? PolicyInput.INHERIT
                     : new PolicyInput(policy.retryMaxAttempts(), policy.retryIntervalMinutes(),
                     policy.silentHoursEnabled(), policy.silentFrom(), policy.silentTo(), policy.dailyLimit());
@@ -178,7 +182,7 @@ public class SenderNumberController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Sửa đầu số và cấu hình",
-            description = "Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.accessToken bỏ trống = giữ giá trị đã lưu.")
+            description = "Gửi đầy đủ; kênh không đổi được. gateway.password / whatsapp.password bỏ trống = giữ giá trị đã lưu.")
     @Auditable(actionType = "UPDATE", entityType = "SENDER_NUMBER", entityId = "#id",
             summary = "'Cập nhật đầu số ' + #result.channel + ' ' + #result.code")
     public ApiResponse<SenderDto> update(@PathVariable Long id, @Valid @RequestBody SenderRequest req) {
@@ -208,8 +212,8 @@ public class SenderNumberController {
     @PostMapping("/{id}/test-connection")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(summary = "Kiểm tra kết nối theo cấu hình đã lưu",
-            description = "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP: TCP + WSDL. WhatsApp: GET Graph API "
-                    + "/{version}/{phoneNumberId} bằng access token (chỉ đọc). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR.")
+            description = "SMS — SMPP: bind_transceiver rồi unbind; HTTP: GET URL; SOAP: TCP + WSDL. WhatsApp: đăng nhập ADA "
+                    + "POST {apiUrl}/user/login bằng email / mật khẩu (không gửi tin). USSD hoặc chưa cấu hình → 400 VALIDATION_ERROR.")
     @Auditable(actionType = "TEST", entityType = "SENDER_NUMBER", entityId = "#id",
             summary = "'Kiểm tra kết nối đầu số id=' + #id + ': ' + #result.code")
     public ApiResponse<TestResultDto> testConnection(@PathVariable Long id) {
@@ -265,8 +269,8 @@ public class SenderNumberController {
                 s.getGwPort(), s.getGwSystemType(), s.getGwUrl(), s.getGwUsername(), s.getGwPasswordEnc() != null,
                 s.getGwTps(), s.getGwServiceId(), s.getGwSessionId(), s.getGwMtStatus(), lastTest);
         WhatsAppDto wa = s.getChannel() != Channel.WHATSAPP ? null
-                : new WhatsAppDto(s.getWaPhoneNumberId(), s.getWaBusinessAccountId(), s.getWaApiVersion(),
-                s.getWaAccessTokenEnc() != null, lastTest);
+                : new WhatsAppDto(s.getWaApiUrl(), s.getWaEmail(), s.getWaPasswordEnc() != null, s.getWaFromNumber(),
+                s.getWaBusinessAccountId(), lastTest);
         PolicyDto policy = new PolicyDto(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(),
                 s.getSilentFrom(), s.getSilentTo(), s.getDailyLimit());
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()

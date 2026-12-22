@@ -3,6 +3,7 @@ package com.unitel.unicampaign.domain.segment;
 import java.time.LocalDate;
 import com.unitel.unicampaign.domain.subscriber.SubscriberSnapshotService;
 import com.unitel.unicampaign.domain.segment.SegmentSqlBuilder.SqlFilter;
+import com.unitel.unicampaign.domain.audience.Audience;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
@@ -44,8 +45,11 @@ import java.util.Objects;
  *   <li>SUBTRACT — phép trừ tệp A − B (SRS UC-11, BR-11.4): A và các tệp B cùng workspace, đang READY, B khác A →
  *       BUILDING → sau commit chụp thuê bao của A không thuộc B nào vào tệp mới → READY (hoặc FAILED). Tệp mới độc lập:
  *       không đổi khi A / B đổi hay bị xoá sau đó.</li>
- *   <li>Tạo lại (SRS BR-12.2): tệp QUERY / SUBTRACT FAILED dựng lại tại chỗ (QUERY với điều kiện cũ hoặc điều kiện mới;
- *       SUBTRACT với cùng tệp A, B — phải còn và đang READY).</li>
+ *   <li>AUDIENCE — nguồn BCCS3 Audience API: lưu request (bảng, cột số thuê bao, điều kiện) → BUILDING → sau commit,
+ *       {@link AudienceSegmentImporter} stream danh sách từ BCCS3 và nạp theo lô → READY (hoặc FAILED). Request đã được
+ *       BCCS3 xác nhận hợp lệ (verify) trước khi gọi {@link #createAudience}.</li>
+ *   <li>Tạo lại (SRS BR-12.2): tệp QUERY / SUBTRACT / AUDIENCE FAILED dựng lại tại chỗ (QUERY với điều kiện cũ hoặc
+ *       điều kiện mới; SUBTRACT với cùng tệp A, B — phải còn và đang READY; AUDIENCE gọi lại BCCS3 với request đã lưu).</li>
  * </ul>
  */
 @Service
@@ -68,7 +72,7 @@ public class SegmentService {
     public static final int SUBTRACT_MAX_EXCLUDES = 20;
 
     /** Loại tệp được dựng nền sau khi tạo (BUILDING → READY / FAILED). */
-    static final List<SegmentType> BUILT_TYPES = List.of(SegmentType.QUERY, SegmentType.SUBTRACT);
+    static final List<SegmentType> BUILT_TYPES = List.of(SegmentType.QUERY, SegmentType.SUBTRACT, SegmentType.AUDIENCE);
 
     public record BulkDeleteResult(int deleted, List<Failure> failed) {
     }
@@ -175,6 +179,56 @@ public class SegmentService {
         events.publishEvent(new SegmentBuildRequested(saved.getId()));
         log.info("[SEGMENT] {} tạo tệp SUBTRACT #{} '{}' = #{} − {}", actor, saved.getId(), n, src.baseId(), src.excludeIds());
         return saved;
+    }
+
+    /**
+     * Tệp nguồn BCCS3 Audience API: trả về BUILDING, {@link AudienceSegmentImporter} nạp nền sau commit. {@code request}
+     * đã chuẩn hoá ({@code AudienceRequests.normalize}) và đã verify với BCCS3 ở tầng gọi (gọi mạng ngoài transaction).
+     */
+    @Transactional
+    public Segment createAudience(long workspaceId, String name, String description, Audience.Request request,
+                                  String actor) {
+        String n = requireUniqueName(workspaceId, name);
+        Segment s = newSegment(workspaceId, n, description, SegmentType.AUDIENCE, SegmentSource.BCCS3,
+                SegmentStatus.BUILDING, actor);
+        s.setAudienceRequest(request);
+        Segment saved = repo.save(s);
+        events.publishEvent(new SegmentBuildRequested(saved.getId()));
+        log.info("[SEGMENT] {} tạo tệp AUDIENCE #{} '{}' từ BCCS3 bảng {} ({} điều kiện)", actor, saved.getId(), n,
+                request.tableName(), request.filters().size());
+        return saved;
+    }
+
+    /** Request BCCS3 của tệp AUDIENCE đang BUILDING; tệp khác loại / không còn BUILDING → rỗng (không nạp). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Segment> audienceToBuild(long segmentId) {
+        return repo.findById(segmentId)
+                .filter(s -> s.getType() == SegmentType.AUDIENCE && s.getStatus() == SegmentStatus.BUILDING);
+    }
+
+    /** Tiến độ nạp AUDIENCE: số thuê bao đã nạp tới lúc này (chỉ khi tệp còn BUILDING). */
+    @Transactional
+    public void audienceProgress(long segmentId, int loaded) {
+        repo.findById(segmentId).filter(s -> s.getStatus() == SegmentStatus.BUILDING).ifPresent(s -> s.setTotalUsers(loaded));
+    }
+
+    /**
+     * Nạp AUDIENCE xong → READY kèm thống kê như import file: {@code totalRows} dòng BCCS3 trả, {@code invalidRows} dòng
+     * không có số thuê bao hợp lệ, trùng = phần còn lại ngoài số đã nạp.
+     */
+    @Transactional
+    public void finishAudience(long segmentId, int totalRows, int invalidRows, int loaded) {
+        repo.findById(segmentId).filter(s -> s.getStatus() == SegmentStatus.BUILDING).ifPresent(s -> {
+            s.setTotalUsers(loaded);
+            s.setImportTotalRows(totalRows);
+            s.setImportInvalidRows(invalidRows);
+            s.setImportDuplicateRows(Math.max(0, totalRows - invalidRows - loaded));
+            s.setStatus(SegmentStatus.READY);
+            s.setErrorMessage(null);
+            s.setUpdatedAt(Instant.now());
+            log.info("[SEGMENT] nạp xong tệp AUDIENCE #{}: {} dòng, {} thuê bao, {} không hợp lệ", segmentId, totalRows,
+                    loaded, invalidRows);
+        });
     }
 
     /** Số thuê bao còn lại của A − B (nút Ước tính) — kiểm A / B như khi tạo. */
@@ -318,7 +372,10 @@ public class SegmentService {
         Segment s = get(workspaceId, id);
         if (s.getStatus() != SegmentStatus.FAILED || !BUILT_TYPES.contains(s.getType())) {
             throw UniCampaignException.withKey(ErrorCode.INVALID_TRANSITION, "error.INVALID_TRANSITION.segmentRebuild",
-                    "Chỉ tạo lại được tệp lọc theo thuộc tính hoặc phép trừ tệp đang ở trạng thái Thất bại");
+                    "Chỉ tạo lại được tệp lọc theo thuộc tính, phép trừ tệp hoặc tệp từ BCCS3 đang ở trạng thái Thất bại");
+        }
+        if (s.getType() == SegmentType.AUDIENCE) {
+            conditions = null;                                // nạp lại với request BCCS3 đã lưu
         }
         if (s.getType() == SegmentType.SUBTRACT) {
             SubtractSource old = s.getSubtractSource();
@@ -333,6 +390,11 @@ public class SegmentService {
         s.setStatus(SegmentStatus.BUILDING);
         s.setErrorMessage(null);
         s.setTotalUsers(0);
+        if (s.getType() == SegmentType.AUDIENCE) {
+            s.setImportTotalRows(null);
+            s.setImportInvalidRows(null);
+            s.setImportDuplicateRows(null);
+        }
         s.setUpdatedAt(Instant.now());
         events.publishEvent(new SegmentBuildRequested(s.getId()));
         log.info("[SEGMENT] {} tạo lại tệp {} #{} '{}'{}", actor, s.getType(), id, s.getName(),
@@ -340,11 +402,15 @@ public class SegmentService {
         return s;
     }
 
-    /** Dựng tệp QUERY / SUBTRACT (gọi sau commit, xem {@link SegmentBuildListener}). Lỗi ném ra → listener ghi FAILED. */
+    /**
+     * Dựng tệp QUERY / SUBTRACT (gọi sau commit, xem {@link SegmentBuildListener}). Lỗi ném ra → listener ghi FAILED.
+     * Tệp AUDIENCE không dựng ở đây (gọi mạng, không được nằm trong transaction) — {@link AudienceSegmentImporter}.
+     */
     @Transactional
     public void build(long segmentId) {
         Segment s = repo.findById(segmentId).orElse(null);
-        if (s == null || s.getStatus() != SegmentStatus.BUILDING || !BUILT_TYPES.contains(s.getType())) {
+        if (s == null || s.getStatus() != SegmentStatus.BUILDING || !BUILT_TYPES.contains(s.getType())
+                || s.getType() == SegmentType.AUDIENCE) {
             return;
         }
         int n;
@@ -388,10 +454,13 @@ public class SegmentService {
             String r = reason == null ? "Lỗi không xác định" : reason;
             s.setErrorMessage(r.length() > 1000 ? r.substring(0, 1000) : r);
             s.setUpdatedAt(Instant.now());
+            if (s.getType() == SegmentType.AUDIENCE) {
+                s.setTotalUsers(0);                           // thành viên nạp dở đã bị xoá (AudienceSegmentImporter)
+            }
         });
     }
 
-    /** Tệp QUERY / SUBTRACT còn kẹt BUILDING (vd BE tắt giữa chừng) — dựng lại khi DB sẵn sàng. */
+    /** Tệp QUERY / SUBTRACT / AUDIENCE còn kẹt BUILDING (vd BE tắt giữa chừng) — dựng lại khi DB sẵn sàng. */
     @Transactional(readOnly = true)
     public List<Long> pendingBuilds() {
         return repo.findIdsByTypeInAndStatus(BUILT_TYPES, SegmentStatus.BUILDING);

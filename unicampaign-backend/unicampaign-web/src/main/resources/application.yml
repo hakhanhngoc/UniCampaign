@@ -107,8 +107,6 @@ unicampaign:
   gateway:
     probe-timeout: PT5S
     send-timeout: PT15S
-    # Gốc Graph API của WhatsApp Cloud API (kiểm tra kết nối brand WhatsApp, chỉ đọc thông tin số)
-    whatsapp-graph-url: ${UNICAMPAIGN_WHATSAPP_GRAPH_URL:https://graph.facebook.com}
   # Bộ máy gửi tin chiến dịch (V22, bản đầu chỉ SMS qua SOAP sendMT): WHITELIST = chỉ gửi tới số đang bật trong
   # whitelist bắn thử (mặc định, an toàn khi thử nghiệm — số khác ghi SKIPPED); ALL = gửi cho mọi thuê bao của tệp;
   # OFF = không lập danh sách, không gửi. default-tps: tốc độ tối đa mỗi đầu số khi đầu số không đặt TPS riêng.
