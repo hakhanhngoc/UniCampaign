@@ -4932,6 +4932,124 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNextSendDto"
+  /v1/campaigns/{id}/not-converted:
+    get:
+      tags:
+      - campaign
+      summary: Số khách chưa đạt mục tiêu
+      description: "Tập nền = khách có ít nhất một tin SENT; Đạt = thoả goal.conditions (thuộc tính hồ sơ theo ảnh chụp thuê bao mới nhất, thuộc tính sự kiện từ lúc khách nhận tin); Chưa đạt = phần còn lại. measurable = false khi mục tiêu không phải AUTO_OCS hoặc chưa có điều kiện."
+      operationId: notConvertedSummary
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseNotConvertedSummaryDto"
+  /v1/campaigns/{id}/not-converted/segment:
+    post:
+      tags:
+      - campaign
+      summary: Tạo tệp khách hàng từ khách chưa đạt mục tiêu
+      description: "Tệp loại CAMPAIGN_OUTCOME, READY ngay, danh sách chốt lúc tạo. Trùng tên → 409 SEGMENT_NAME_DUPLICATE; không đo được / không có khách nào → 400 INVALID_PARAM."
+      operationId: notConvertedSegment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotConvertedSegmentRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSegmentDto"
+  /v1/campaigns/{id}/not-converted/export:
+    get:
+      tags:
+      - campaign
+      summary: "Xuất Excel khách chưa đạt mục tiêu (.xlsx, không bọc envelope; số thuê bao đầy đủ)"
+      description: "Tối đa 200000 dòng (vượt → 400 EXPORT_TOO_LARGE); không đo được / không có khách nào → 400 INVALID_PARAM (JSON envelope)."
+      operationId: notConvertedExport
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
   /v1/campaigns/exclusion-candidates:
     get:
       tags:
@@ -10239,6 +10357,57 @@ components:
           type: string
           format: date
         latestDayCount:
+          type: integer
+          format: int64
+    NotConvertedSegmentRequest:
+      required:
+      - name
+      type: object
+      properties:
+        name:
+          maxLength: 120
+          minLength: 0
+          type: string
+        description:
+          maxLength: 500
+          minLength: 0
+          type: string
+    ApiResponseNotConvertedSummaryDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/NotConvertedSummaryDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    NotConvertedSummaryDto:
+      type: object
+      properties:
+        measurable:
+          type: boolean
+        reason:
+          type: string
+          enum:
+          - GOAL_NOT_AUTO
+          - GOAL_NO_CONDITIONS
+        snapshotDay:
+          type: string
+          format: date
+        sent:
+          type: integer
+          format: int64
+        notConverted:
           type: integer
           format: int64
     ApiResponseListCampaignRefDto:

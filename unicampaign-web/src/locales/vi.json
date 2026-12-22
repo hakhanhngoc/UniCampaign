@@ -825,7 +825,26 @@
     "statusCount": "{{n}} trạng thái",
     "searchCodePh": "Tìm tên, mã chiến dịch",
     "noMatch": "Không tìm thấy chiến dịch phù hợp.",
-    "sortBy": "Sắp xếp theo {{col}}"
+    "sortBy": "Sắp xếp theo {{col}}",
+    "notConverted": {
+      "title": "Khách chưa đạt mục tiêu",
+      "ofSent": "/ {{sent}} khách đã nhận tin chưa đạt mục tiêu",
+      "snapshot": "theo dữ liệu thuê bao ngày {{day}}",
+      "noSnapshot": "chưa có dữ liệu thuê bao",
+      "reason": {
+        "GOAL_NOT_AUTO": "Chỉ đo được với mục tiêu tự động (theo dữ liệu thuê bao); mục tiêu của chiến dịch này không tự động.",
+        "GOAL_NO_CONDITIONS": "Mục tiêu tự động chưa có điều kiện nên chưa xác định được khách đạt / chưa đạt."
+      },
+      "createSegment": "Tạo tệp khách hàng",
+      "export": "Xuất Excel",
+      "exportDetail": "{{n}} khách chưa đạt",
+      "defaultName": "Chưa đạt mục tiêu – {{code}}",
+      "dialogDesc": "Tạo tệp \"Từ kết quả chiến dịch\" gồm {{n}} khách chưa đạt mục tiêu. Danh sách được chốt lúc tạo, không tự cập nhật.",
+      "createSubmit": "Tạo tệp",
+      "name": "Tên tệp",
+      "description": "Mô tả",
+      "descriptionHint": "Để trống để dùng mô tả tự động (mã chiến dịch, ngày dữ liệu)."
+    }
   },
   "approval": {
     "desc": "Xem xét nội dung, tệp khách hàng và chi phí trước khi cho phép chiến dịch chạy.",

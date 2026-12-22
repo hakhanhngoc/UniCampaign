@@ -49,6 +49,7 @@ import type {
   TimePoint,
   UMoneyGateway,
   UMoneyGatewayInput,
+  NotConvertedSummary,
 } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 
@@ -135,6 +136,28 @@ export function useCampaignReport(id: number | null, range: DateRange, channel?:
     queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: cleanParams({ ...range, channel }) }),
     enabled: id != null && Number.isFinite(id),
   })
+}
+
+// ───── Khách chưa đạt mục tiêu (mục tiêu tự động OCS): ['campaign', id, 'not-converted'] ─────
+export function useNotConvertedSummary(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['campaign', id, 'not-converted'],
+    queryFn: () => request<NotConvertedSummary>({ url: `/campaigns/${id}/not-converted` }),
+    enabled,
+  })
+}
+/** Tạo tệp khách hàng "Từ kết quả chiến dịch" chứa khách chưa đạt (danh sách chốt lúc tạo). */
+export function useCreateNotConvertedSegment(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; description?: string }) =>
+      request<Segment>({ url: `/campaigns/${id}/not-converted/segment`, method: 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['segments'] }),
+  })
+}
+/** File Excel khách chưa đạt (số thuê bao đầy đủ; BE ghi nhật ký EXPORT). */
+export function exportNotConverted(id: number, code: string) {
+  return download(`/campaigns/${id}/not-converted/export`, {}, `chua-dat-muc-tieu-${code}.xlsx`)
 }
 
 // ───── Nhóm chiến dịch (contract §25): ['campaign-groups', ws, …] danh sách / lựa chọn; ['campaign-group', id, …] chi tiết ─────

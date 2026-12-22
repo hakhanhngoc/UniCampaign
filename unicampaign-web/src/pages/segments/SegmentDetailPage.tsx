@@ -37,7 +37,7 @@ export default function SegmentDetailPage() {
   const columns: Column<SegmentMember>[] = [
     { key: 'phone', header: t('segment.phone'), cell: (m) => <span className="font-mono text-[13px]">{m.phone}</span> },
     { key: 'key', header: 'Recipient key', cell: (m) => <span className="font-mono text-xs text-muted-foreground">{m.recipientKey}</span> },
-    ...attrKeys.map((k) => ({ key: k, header: t(`attr.${k}`, { defaultValue: k }), cell: (m: SegmentMember) => <span className="text-[13px]">{String(m.attributes[k])}</span> })),
+    ...attrKeys.map((k) => ({ key: k, header: t(`attr.${k}`, { defaultValue: k }), cell: (m: SegmentMember) => <span className="text-[13px]">{m.attributes[k] == null ? '—' : String(m.attributes[k])}</span> })),
   ]
 
   // Nút theo quyền SEGMENT_MANAGE + trạng thái (SRS UC-12 màn hình dòng 1)

@@ -56,6 +56,14 @@ public final class SegmentSqlBuilder {
     /** Mốc bắt đầu hành trình trong câu xem trước ({@link #previewJourney}) — engine bind thời điểm thật. */
     private enum Placeholder { JOURNEY_START }
 
+    /**
+     * Đo mục tiêu theo từng khách ({@link #buildGoal}): điều kiện sự kiện so với cột của câu ngoài thay vì một mốc chung —
+     * {@code isdn} = cột số thuê bao, {@code since} = cột thời điểm khách nhận tin. Tên cột do code truyền vào, không từ
+     * người dùng.
+     */
+    private record ColumnRefs(String isdn, String since) {
+    }
+
     private SegmentSqlBuilder() {
     }
 
@@ -88,6 +96,16 @@ public final class SegmentSqlBuilder {
     public static SqlFilter buildJourney(List<SegmentCondition> conditions, Instant journeyStart) {
         Objects.requireNonNull(journeyStart, "journeyStart");
         return build(conditions, true, OffsetDateTime.ofInstant(journeyStart, ZoneOffset.UTC), "conditions");
+    }
+
+    /**
+     * WHERE của điều kiện mục tiêu (AUTO_OCS) khi đo theo từng khách: thuộc tính hồ sơ đọc cột của
+     * {@link #PROFILE_TABLE} (câu ngoài tự nối đúng ngày), thuộc tính sự kiện chỉ tính bản ghi của số {@code isdnColumn}
+     * từ thời điểm {@code sinceColumn} (lúc khách nhận tin) trở đi.
+     */
+    public static SqlFilter buildGoal(List<SegmentCondition> conditions, String isdnColumn, String sinceColumn) {
+        return build(conditions, true, new ColumnRefs(Objects.requireNonNull(isdnColumn), Objects.requireNonNull(sinceColumn)),
+                "goal.conditions");
     }
 
     /** Câu SELECT của điều kiện hành trình để hiển thị; mốc bắt đầu hành trình hiện thành {@code :journey_start}. */
@@ -201,8 +219,9 @@ public final class SegmentSqlBuilder {
     private static String eventExpression(EventAttribute a, ConditionOperator op, SegmentCondition c, Object journeyStart,
                                           List<Object> params) {
         StringBuilder sb = new StringBuilder(op == ConditionOperator.NEQ ? "NOT EXISTS (" : "EXISTS (")
-                .append("SELECT 1 FROM ").append(a.table()).append(" e WHERE e.isdn = ").append(PROFILE_TABLE)
-                .append(".isdn AND e.").append(a.valueColumn());
+                .append("SELECT 1 FROM ").append(a.table()).append(" e WHERE e.isdn = ")
+                .append(journeyStart instanceof ColumnRefs refs ? refs.isdn() : PROFILE_TABLE + ".isdn")
+                .append(" AND e.").append(a.valueColumn());
         if (op == ConditionOperator.IN) {
             List<String> raw = Arrays.stream(require(c.value()).split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
             if (raw.isEmpty() || raw.size() > MAX_IN_VALUES) {
@@ -217,6 +236,9 @@ public final class SegmentSqlBuilder {
         } else {
             sb.append(" = ?");
             params.add(eventValue(c.value()));
+        }
+        if (journeyStart instanceof ColumnRefs refs) {
+            return sb.append(" AND e.").append(a.timeColumn()).append(" >= ").append(refs.since()).append(')').toString();
         }
         params.add(journeyStart);
         return sb.append(" AND e.").append(a.timeColumn()).append(" >= ?)").toString();

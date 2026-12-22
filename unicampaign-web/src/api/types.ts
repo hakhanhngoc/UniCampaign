@@ -640,6 +640,18 @@ export interface TimePoint {
   clicks: number
   conversions: number
 }
+/**
+ * GET /campaigns/{id}/not-converted — khách đã được gửi thành công nhưng chưa đạt mục tiêu (mục tiêu tự động OCS).
+ * `measurable` false khi mục tiêu không phải AUTO_OCS (`GOAL_NOT_AUTO`) hoặc chưa có điều kiện (`GOAL_NO_CONDITIONS`).
+ */
+export interface NotConvertedSummary {
+  measurable: boolean
+  reason: 'GOAL_NOT_AUTO' | 'GOAL_NO_CONDITIONS' | null
+  /** Ngày ảnh chụp thuê bao dùng để đo (yyyy-MM-dd); null = chưa có */
+  snapshotDay: string | null
+  sent: number
+  notConverted: number
+}
 export interface CampaignReport {
   totals: { target: number; sent: number; delivered: number; failed: number; opens: number; clicks: number; conversions: number; spent: number }
   timeseries: TimePoint[]

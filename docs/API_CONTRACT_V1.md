@@ -969,3 +969,33 @@ Tính đúng như bộ máy gửi tin (§23):
 - Cả hai trừ số thuộc tệp của chiến dịch loại trừ còn `RUNNING` (`excluded`) và — chế độ `WHITELIST` — số ngoài whitelist bắn thử (`notWhitelisted`). `messages` = số tin của các khách hàng còn lại.
 - Tệp lọc theo thuộc tính (QUERY) dựng từ ngày dữ liệu cũ hơn ngày mới nhất: `latestDayCount` = số thuê bao thoả điều kiện tệp trên ngày mới nhất (tệp không tự dựng lại).
 - Không tính: khung giờ không gửi / hạn mức ngày / TPS của đầu số, nên `at` là sớm nhất có thể.
+
+## 28. Khách chưa đạt mục tiêu của chiến dịch (BE có từ 2026-12-22 — không đổi bảng)
+
+Lấy danh sách khách đã nhận tin nhưng chưa đạt mục tiêu: tạo tệp khách hàng từ danh sách này hoặc xuất Excel. FE hiện thẻ "Khách chưa đạt mục tiêu" ở tab Báo cáo của trang chi tiết chiến dịch (chỉ khi chiến dịch đã chạy).
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/campaigns/{id}/not-converted` | REPORT_VIEW + workspace header | `NotConvertedSummaryDto` |
+| POST `/campaigns/{id}/not-converted/segment` | SEGMENT_MANAGE + workspace header | body `{ name (≤120, bắt buộc), description? (≤500) }` → `SegmentDto` (type `CAMPAIGN_OUTCOME`, source `CAMPAIGN`, `READY`); audit CREATE SEGMENT |
+| GET `/campaigns/{id}/not-converted/export` | SEGMENT_MANAGE + workspace header | `.xlsx`, không bọc envelope; audit EXPORT CAMPAIGN |
+
+```ts
+NotConvertedSummaryDto = { measurable: boolean; reason: 'GOAL_NOT_AUTO' | 'GOAL_NO_CONDITIONS' | null;
+                           snapshotDay /* yyyy-MM-dd, null = chưa có ảnh chụp thuê bao */; sent; notConverted }
+```
+
+- **Tập nền** là các số có ít nhất một tin `SENT` của chiến dịch (§23). Mỗi số lấy thời điểm nhận tin đầu tiên.
+- **Đạt** nghĩa là số thoả `goal.conditions` (cùng cú pháp điều kiện của tệp, §9):
+  - thuộc tính hồ sơ được so trên ảnh chụp thuê bao **ngày mới nhất** (§22);
+  - thuộc tính sự kiện (vd. `vas_registered`) chỉ tính sự kiện **từ lúc số đó nhận tin đầu tiên**.
+
+  Số không có trong ảnh chụp tính là chưa đạt.
+- **Chưa đạt** là phần còn lại của tập nền.
+- Chỉ đo được với mục tiêu `AUTO_OCS` có điều kiện. Các trường hợp khác trả `measurable = false` kèm `reason`. Khi đó POST / export trả 400 `INVALID_PARAM`; không có khách nào chưa đạt cũng trả 400 `INVALID_PARAM`.
+- Tệp tạo ra là **danh sách chốt lúc tạo** và không tự cập nhật. Trùng tên tệp trả 409 `SEGMENT_NAME_DUPLICATE`. Mô tả để trống thì dùng mô tả mặc định (mã chiến dịch, ngày dữ liệu).
+- File Excel có:
+  - tiêu đề, ngày dữ liệu, số lượng;
+  - các cột STT, Số thuê bao (**đầy đủ**, khác với API thành viên tệp vốn che số), Nhận tin đầu tiên (giờ Lào).
+
+  Tối đa 200 000 dòng, vượt quá trả 400 `EXPORT_TOO_LARGE`. Tiêu đề và cột theo `Accept-Language`.

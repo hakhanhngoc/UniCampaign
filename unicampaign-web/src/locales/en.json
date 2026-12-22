@@ -827,7 +827,26 @@
     "statusCount": "{{n}} statuses",
     "searchCodePh": "Search campaign name or code",
     "noMatch": "No matching campaigns.",
-    "sortBy": "Sort by {{col}}"
+    "sortBy": "Sort by {{col}}",
+    "notConverted": {
+      "title": "Customers who missed the goal",
+      "ofSent": "/ {{sent}} customers who received a message have not reached the goal",
+      "snapshot": "based on subscriber data of {{day}}",
+      "noSnapshot": "no subscriber data yet",
+      "reason": {
+        "GOAL_NOT_AUTO": "Only measurable for automatic goals (from subscriber data); this campaign's goal is not automatic.",
+        "GOAL_NO_CONDITIONS": "The automatic goal has no conditions, so reached / not reached cannot be determined."
+      },
+      "createSegment": "Create segment",
+      "export": "Export Excel",
+      "exportDetail": "{{n}} customers not reached",
+      "defaultName": "Missed goal – {{code}}",
+      "dialogDesc": "Create a \"From campaign results\" segment with the {{n}} customers who missed the goal. The list is fixed at creation and does not update.",
+      "createSubmit": "Create segment",
+      "name": "Segment name",
+      "description": "Description",
+      "descriptionHint": "Leave blank for an automatic description (campaign code, data date)."
+    }
   },
   "approval": {
     "desc": "Review content, audience and cost before letting a campaign run.",

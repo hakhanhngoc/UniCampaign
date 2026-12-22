@@ -153,6 +153,22 @@ class SegmentSqlBuilderTest {
     }
 
     @Test
+    @DisplayName("Mục tiêu theo từng khách: sự kiện so với cột số thuê bao / thời điểm nhận tin của câu ngoài, không bind mốc chung")
+    void goalEventUsesOuterColumns() {
+        SqlFilter f = SegmentSqlBuilder.buildGoal(List.of(
+                c("g_volume", ConditionOperator.GT, "0", null, ConditionJoin.AND),
+                c("vas_registered", ConditionOperator.IN, "10K6S, 10K3", null, ConditionJoin.OR)), "b.s_isdn", "b.s_first_sent");
+        assertThat(f.where()).isEqualTo("(g_volume > ?)"
+                + " OR (EXISTS (SELECT 1 FROM lads_stg_f013 e WHERE e.isdn = b.s_isdn"
+                + " AND e.vas_service IN (?, ?) AND e.sta_datetime >= b.s_first_sent))");
+        assertThat(f.params()).containsExactly(new BigDecimal("0"), "10K6S", "10K3");
+        assertThatThrownBy(() -> SegmentSqlBuilder.buildGoal(List.of(c("khong_co", ConditionOperator.EQ, "1", null,
+                ConditionJoin.AND)), "b.s_isdn", "b.s_first_sent"))
+                .isInstanceOf(UniCampaignException.class)
+                .satisfies(e -> assertThat(((UniCampaignException) e).getErrors().get(0).field()).isEqualTo("goal.conditions[0].field"));
+    }
+
+    @Test
     @DisplayName("Hành trình: IN = đăng ký một trong các gói; xem SQL hiện mốc :journey_start")
     void journeyPreview() {
         String sql = SegmentSqlBuilder.previewJourney(List.of(

@@ -147,6 +147,22 @@ public class SegmentService {
         return saved;
     }
 
+    /**
+     * Tệp "Từ kết quả chiến dịch" (CAMPAIGN_OUTCOME) do hệ thống tạo, READY ngay: {@code fill} nhận id tệp, nạp thành
+     * viên (INSERT … SELECT trong cùng transaction) và trả số dòng đã nạp. Danh sách chốt lúc tạo, không dựng lại.
+     */
+    @Transactional
+    public Segment createCampaignOutcome(long workspaceId, String name, String description,
+                                         java.util.function.ToIntFunction<Long> fill, String actor) {
+        String n = requireUniqueName(workspaceId, name);
+        Segment s = newSegment(workspaceId, n, description, SegmentType.CAMPAIGN_OUTCOME, SegmentSource.CAMPAIGN,
+                SegmentStatus.READY, actor);
+        Segment saved = repo.saveAndFlush(s);                 // có ID và dòng cha trước khi nạp thành viên (FK)
+        saved.setTotalUsers(fill.applyAsInt(saved.getId()));
+        log.info("[SEGMENT] {} tạo tệp CAMPAIGN_OUTCOME #{} '{}': {} thuê bao", actor, saved.getId(), n, saved.getTotalUsers());
+        return saved;
+    }
+
     /** Tệp "Phép trừ tệp (A − B)": trả về BUILDING, thành viên dựng nền như tệp QUERY. */
     @Transactional
     public Segment createSubtract(long workspaceId, String name, String description, Long baseId, List<Long> excludeIds,

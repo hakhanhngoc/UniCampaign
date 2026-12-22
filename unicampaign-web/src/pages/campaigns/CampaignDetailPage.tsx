@@ -38,6 +38,7 @@ import { fmtCompact, fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtPercent, fmtSig
 import { cn } from '@/lib/utils'
 import { CampaignMenu } from './campaignActions'
 import { NextSendCard } from './NextSendCard'
+import { NotConvertedCard } from './NotConvertedCard'
 import { PendingApprovalBar } from './PendingApprovalBar'
 import { ChainCard } from './ChainCard'
 import { actionIcon, splitDelay } from './wizard/actionMeta'
@@ -113,6 +114,8 @@ function ReportTab({ c }: { c: CampaignDetail }) {
           </>
         )}
       </div>
+
+      <NotConvertedCard c={c} />
 
       <div className="grid gap-6 xl:grid-cols-5">
         <ChartCard

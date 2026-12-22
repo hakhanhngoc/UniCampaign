@@ -2033,6 +2033,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/campaigns/{id}/not-converted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Số khách chưa đạt mục tiêu
+         * @description Tập nền = khách có ít nhất một tin SENT; Đạt = thoả goal.conditions (thuộc tính hồ sơ theo ảnh chụp thuê bao mới nhất, thuộc tính sự kiện từ lúc khách nhận tin); Chưa đạt = phần còn lại. measurable = false khi mục tiêu không phải AUTO_OCS hoặc chưa có điều kiện.
+         */
+        get: operations["notConvertedSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/not-converted/segment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo tệp khách hàng từ khách chưa đạt mục tiêu
+         * @description Tệp loại CAMPAIGN_OUTCOME, READY ngay, danh sách chốt lúc tạo. Trùng tên → 409 SEGMENT_NAME_DUPLICATE; không đo được / không có khách nào → 400 INVALID_PARAM.
+         */
+        post: operations["notConvertedSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/not-converted/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xuất Excel khách chưa đạt mục tiêu (.xlsx, không bọc envelope; số thuê bao đầy đủ)
+         * @description Tối đa 200000 dòng (vượt → 400 EXPORT_TOO_LARGE); không đo được / không có khách nào → 400 INVALID_PARAM (JSON envelope).
+         */
+        get: operations["notConvertedExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaigns/exclusion-candidates": {
         parameters: {
             query?: never;
@@ -4477,6 +4537,30 @@ export interface components {
             latestSnapshotDay?: string;
             /** Format: int64 */
             latestDayCount?: number;
+        };
+        NotConvertedSegmentRequest: {
+            name: string;
+            description?: string;
+        };
+        ApiResponseNotConvertedSummaryDto: {
+            success?: boolean;
+            data?: components["schemas"]["NotConvertedSummaryDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        NotConvertedSummaryDto: {
+            measurable?: boolean;
+            /** @enum {string} */
+            reason?: "GOAL_NOT_AUTO" | "GOAL_NO_CONDITIONS";
+            /** Format: date */
+            snapshotDay?: string;
+            /** Format: int64 */
+            sent?: number;
+            /** Format: int64 */
+            notConverted?: number;
         };
         ApiResponseListCampaignRefDto: {
             success?: boolean;
@@ -8356,6 +8440,88 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseNextSendDto"];
+                };
+            };
+        };
+    };
+    notConvertedSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseNotConvertedSummaryDto"];
+                };
+            };
+        };
+    };
+    notConvertedSegment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotConvertedSegmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSegmentDto"];
+                };
+            };
+        };
+    };
+    notConvertedExport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };
