@@ -1,5 +1,7 @@
 package com.unitel.unicampaign.infra.gateway;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway.CreditRequest;
@@ -20,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -226,6 +230,8 @@ class UMoneyRestClientTest {
         ex.close();
     }
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private static final CreditRequest REQ = new CreditRequest("8562092483696", "PROMOTION_MYUNITEL", 10000,
             "3f6c1a52-8b1e-4c7a-9d0e-2a4b6c8d0e1f", "20261222103000", "Thử cộng tiền");
     private static final String OK_BODY = "{\"responseCode\":\"00\",\"message\":\"Success\",\"timestamp\":\"t\","
@@ -238,6 +244,8 @@ class UMoneyRestClientTest {
             CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "lo", REQ);
 
             assertThat(r.status()).isEqualTo(CreditStatus.SUCCESS);
+            assertThat(r.merchantTransId()).isEqualTo(REQ.merchantTransId());
+            assertThat(r.firstAttempt()).isNull();
             assertThat(r.httpStatus()).isEqualTo(200);
             assertThat(r.responseCode()).isEqualTo("00");
             assertThat(r.transId()).isEqualTo("UM-889");
@@ -269,7 +277,7 @@ class UMoneyRestClientTest {
     }
 
     @Test
-    @DisplayName("token hết hạn (99998) → lấy token mới, gọi lại đúng 1 lần với cùng merchantTransId")
+    @DisplayName("token hết hạn (401 / 99998) → lấy token mới, gửi lại đúng 1 lần với merchantTransId mới")
     void creditTokenExpiredRetriesOnce() throws Exception {
         try (CreditFake f = creditFake(200, 0,
                 new Object[]{401, "{\"responseCode\":\"99998\",\"message\":\"Invalid access token\"}"},
@@ -279,7 +287,91 @@ class UMoneyRestClientTest {
             assertThat(r.status()).isEqualTo(CreditStatus.SUCCESS);
             assertThat(f.tokens().get()).isEqualTo(2);
             assertThat(f.calls()).extracting(CreditCall::auth).containsExactly("Bearer tok-1", "Bearer tok-2");
-            assertThat(f.calls().get(0).body()).isEqualTo(f.calls().get(1).body());
+            JsonNode first = JSON.readTree(f.calls().get(0).body());
+            JsonNode second = JSON.readTree(f.calls().get(1).body());
+            assertThat(first.get("merchantTransId").asText()).isEqualTo(REQ.merchantTransId());
+            assertThat(second.get("merchantTransId").asText()).isNotEqualTo(REQ.merchantTransId())
+                    .isEqualTo(r.merchantTransId());
+            assertThat(r.firstAttempt().httpStatus()).isEqualTo(401);
+        }
+    }
+
+    /**
+     * U-Money giả theo hành vi thấy trên môi trường thật (23/12/2026): lưu mọi merchantTransId nhận được (kể cả lần bị
+     * từ chối) và trả 10130 khi gặp lại; lần đầu cộng vào một số trả 99998 "service config not found", lần sau 00000.
+     */
+    private static CreditFake firstCreditFailsFake() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        AtomicInteger tokens = new AtomicInteger();
+        List<CreditCall> calls = new CopyOnWriteArrayList<>();
+        Set<String> seenIds = ConcurrentHashMap.newKeySet();
+        Set<String> seenPhones = ConcurrentHashMap.newKeySet();
+        server.createContext("/ewallet/token", ex -> {
+            ex.getRequestBody().readAllBytes();
+            reply(ex, 200, "{\"access_token\":\"tok-" + tokens.incrementAndGet() + "\",\"token_type\":\"bearer\"}");
+        });
+        server.createContext("/api/v1.0/partner/creditAccount", ex -> {
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            calls.add(new CreditCall(ex.getRequestHeaders().getFirst("Authorization"),
+                    ex.getRequestHeaders().getFirst("Accept-Language"), body));
+            JsonNode req = JSON.readTree(body);
+            if (!seenIds.add(req.get("merchantTransId").asText())) {
+                reply(ex, 200, "{\"responseCode\":\"10130\",\"message\":\"Transaction Id duplicate\"}");
+            } else if (seenPhones.add(req.get("phoneNumber").asText())) {
+                reply(ex, 200, "{\"responseCode\":\"99998\",\"message\":\"service config not found\"}");
+            } else {
+                reply(ex, 200, "{\"responseCode\":\"00000\",\"message\":\"Transaction is successful\","
+                        + "\"transId\":\"CN261223.0930.B22576\",\"transDate\":\"20261223093030\"}");
+            }
+        });
+        server.start();
+        return new CreditFake(server, tokens, calls);
+    }
+
+    @Test
+    @DisplayName("lần đầu U-Money trả 99998 service config not found, lần sau 00000 → gửi lại với merchantTransId mới, SUCCESS")
+    void creditFirstAttemptRejectedThenSucceeds() throws Exception {
+        try (CreditFake f = firstCreditFailsFake()) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "en", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.SUCCESS);
+            assertThat(r.responseCode()).isEqualTo("00000");
+            assertThat(r.transId()).isEqualTo("CN261223.0930.B22576");
+            assertThat(f.calls()).hasSize(2);
+            JsonNode first = JSON.readTree(f.calls().get(0).body());
+            JsonNode second = JSON.readTree(f.calls().get(1).body());
+            // cùng số, số tiền, merchantService, nội dung; chỉ mã giao dịch khác
+            assertThat(second.get("phoneNumber")).isEqualTo(first.get("phoneNumber"));
+            assertThat(second.get("amount")).isEqualTo(first.get("amount"));
+            assertThat(second.get("merchantService")).isEqualTo(first.get("merchantService"));
+            assertThat(second.get("content")).isEqualTo(first.get("content"));
+            assertThat(second.get("merchantTransId").asText()).isNotEqualTo(REQ.merchantTransId());
+            assertThat(second.get("merchantTransDate").asText()).matches("\\d{14}");
+            // kết quả: mã giao dịch của lần cuối + lần đầu bị từ chối
+            assertThat(r.merchantTransId()).isEqualTo(second.get("merchantTransId").asText());
+            assertThat(r.merchantTransDate()).isEqualTo(second.get("merchantTransDate").asText());
+            assertThat(r.firstAttempt().merchantTransId()).isEqualTo(REQ.merchantTransId());
+            assertThat(r.firstAttempt().merchantTransDate()).isEqualTo(REQ.merchantTransDate());
+            assertThat(r.firstAttempt().responseCode()).isEqualTo("99998");
+            assertThat(r.firstAttempt().message()).isEqualTo("service config not found");
+            assertThat(r.detail()).contains("Lần 1 bị từ chối").contains("99998").contains("service config not found")
+                    .contains("gửi lại với merchantTransId mới").contains("Cộng tiền thành công");
+        }
+    }
+
+    @Test
+    @DisplayName("lần gửi lại vẫn bị từ chối → FAILED, kết quả hiện cả lỗi lần đầu và lỗi lần gửi lại, không gọi lần thứ ba")
+    void creditRetryAlsoRejected() throws Exception {
+        try (CreditFake f = creditFake(200, 0,
+                new Object[]{200, "{\"responseCode\":\"99998\",\"message\":\"service config not found\"}"},
+                new Object[]{200, "{\"responseCode\":\"10119\",\"message\":\"ERROR - No data found\"}"})) {
+            CreditResult r = client.credit(target(f.baseUrl()), "/api/v1.0/partner/creditAccount", "en", REQ);
+
+            assertThat(r.status()).isEqualTo(CreditStatus.FAILED);
+            assertThat(r.responseCode()).isEqualTo("10119");
+            assertThat(r.firstAttempt().responseCode()).isEqualTo("99998");
+            assertThat(r.detail()).contains("service config not found").contains("No data found");
+            assertThat(f.calls()).hasSize(2);
         }
     }
 

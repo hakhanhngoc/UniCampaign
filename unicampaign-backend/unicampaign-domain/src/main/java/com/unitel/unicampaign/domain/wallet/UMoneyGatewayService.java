@@ -188,7 +188,7 @@ public class UMoneyGatewayService {
     public record CreditOutcome(UMoneyGateway.CreditStatus status, Integer httpStatus, String responseCode,
                                 String message, String transId, String transDate, String detail, Long latencyMs,
                                 String phoneNumber, long amount, String merchantService, String merchantTransId,
-                                String merchantTransDate, Instant at) {
+                                String merchantTransDate, Instant at, UMoneyGateway.CreditAttempt firstAttempt) {
     }
 
     /**
@@ -236,11 +236,14 @@ public class UMoneyGatewayService {
             r = new UMoneyGateway.CreditResult(UMoneyGateway.CreditStatus.FAILED, null, null, null, null, null,
                     "Không giải mã được client secret / mật khẩu đã lưu — nhập lại", null);
         }
+        // gửi lại sau khi U-Money từ chối → mã giao dịch của lần cuối khác mã ban đầu
+        String transId = r.merchantTransId() != null ? r.merchantTransId() : req.merchantTransId();
+        String transDate = r.merchantTransDate() != null ? r.merchantTransDate() : req.merchantTransDate();
         log.info("[UMONEY] {} cộng thử {} Kip vào {} (merchantTransId={}): {} {}", actor, amount, phone,
-                req.merchantTransId(), r.status(), r.detail());
+                transId, r.status(), r.detail());
         return new CreditOutcome(r.status(), r.httpStatus(), r.responseCode(), truncate(r.message(), 300),
                 r.transId(), r.transDate(), truncate(r.detail(), 500), r.latencyMs(), phone, amount,
-                s.getMerchantService(), req.merchantTransId(), req.merchantTransDate(), now);
+                s.getMerchantService(), transId, transDate, now, r.firstAttempt());
     }
 
     /** @throws IllegalStateException khi không giải mã được bí mật đã lưu (khoá bí mật đã đổi) */

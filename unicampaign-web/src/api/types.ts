@@ -1083,6 +1083,16 @@ export interface UMoneyTestCreditResult {
   merchantTransId: string
   merchantTransDate: string
   at: string
+  /** Lần đầu bị U-Money từ chối rõ ràng (401 / 99998) trước khi gửi lại với merchantTransId mới; null = không gửi lại. merchantTransId ở trên là của lần cuối. */
+  firstAttempt: UMoneyCreditAttempt | null
+}
+export interface UMoneyCreditAttempt {
+  merchantTransId: string
+  merchantTransDate: string
+  httpStatus: number | null
+  responseCode: string | null
+  message: string | null
+  detail: string | null
 }
 /** Bccs3SourceDto — kết nối BCCS3 Audience API (nguồn tệp AUDIENCE), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
 export interface Bccs3Source {

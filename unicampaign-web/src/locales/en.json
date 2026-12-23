@@ -1566,6 +1566,7 @@
       "confirm": "Credit for real",
       "done": "Credited {{amount}} Kip to {{phone}}",
       "at": "Time",
+      "firstAttempt": "First attempt rejected by U-Money — resent with a new merchantTransId",
       "status": {
         "SUCCESS": "Credited",
         "FAILED": "Not credited",

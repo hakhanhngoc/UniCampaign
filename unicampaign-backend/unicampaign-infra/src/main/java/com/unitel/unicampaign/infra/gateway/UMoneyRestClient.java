@@ -3,6 +3,7 @@ package com.unitel.unicampaign.infra.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unitel.unicampaign.domain.audit.external.ExternalCallSink;
+import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.audit.external.ExternalSystem;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.wallet.UMoneyGateway;
@@ -24,10 +25,13 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Gọi API ví U-Money: cộng tiền ({@code creditAccount}, xem {@link #credit}) và lấy token OAuth2
@@ -142,12 +146,19 @@ public class UMoneyRestClient implements UMoneyGateway {
 
     /** Mã thành công U-Money đang trả (tài liệu chưa chốt mã chuẩn). */
     static final Set<String> CREDIT_SUCCESS = Set.of("00", "0", "00000");
-    /** Mã U-Money báo token hết hạn. */
-    static final String TOKEN_EXPIRED = "99998";
+    /**
+     * Mã U-Money trả khi từ chối mà chưa cộng tiền và nên gửi lại: token hết hạn, và (thấy trên môi trường thật
+     * 23/12/2026) "service config not found" ở lần cộng đầu tiên vào một số — lần sau vào cùng số thì thành công.
+     */
+    static final String RETRY_CODE = "99998";
+    /** merchantTransDate: yyyyMMddHHmmss giờ Lào. */
+    private static final DateTimeFormatter TRANS_DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     @Override
     public CreditResult credit(Target t, String creditPath, String language, CreditRequest req) {
         long start = System.nanoTime();
+        CreditRequest sent = req;
+        CreditAttempt first = null;
         CreditResult r;
         TokenFetch tf = fetchToken(t);
         if (tf.token() == null) {
@@ -155,23 +166,31 @@ public class UMoneyRestClient implements UMoneyGateway {
                     "Không lấy được token: " + tf.result().detail(), elapsed(start));
         } else {
             r = postCredit(t, creditPath, language, req, tf.token(), start);
-            if (r.status() == CreditStatus.FAILED && tokenExpired(r)) {
-                // Token bị U-Money coi là hết hạn → chưa cộng tiền; lấy token mới, gọi lại 1 lần với cùng merchantTransId
+            if (r.status() == CreditStatus.FAILED && retryable(r)) {
+                // U-Money đã từ chối rõ ràng → chưa cộng tiền. U-Money lưu cả mã của lần bị từ chối (gửi lại mã cũ → 10130
+                // "Transaction Id duplicate"), nên gửi lại 1 lần với merchantTransId mới, kèm token mới.
+                first = new CreditAttempt(req.merchantTransId(), req.merchantTransDate(), r.httpStatus(), r.responseCode(),
+                        r.message(), r.detail());
+                sent = req.withTransId(UUID.randomUUID().toString(), TRANS_DATE.format(ZonedDateTime.now(Times.ZONE)));
                 TokenFetch again = fetchToken(t);
-                r = again.token() == null
-                        ? new CreditResult(CreditStatus.FAILED, r.httpStatus(), r.responseCode(), r.message(), null, null,
-                        "Token hết hạn, lấy token mới không được: " + again.result().detail(), elapsed(start))
-                        : postCredit(t, creditPath, language, req, again.token(), start);
+                CreditResult second = again.token() == null
+                        ? new CreditResult(CreditStatus.FAILED, null, null, null, null, null,
+                        "Không lấy được token mới: " + again.result().detail(), elapsed(start))
+                        : postCredit(t, creditPath, language, sent, again.token(), start);
+                r = new CreditResult(second.status(), second.httpStatus(), second.responseCode(), second.message(),
+                        second.transId(), second.transDate(), "Lần 1 bị từ chối (" + first.detail()
+                        + ") → gửi lại với merchantTransId mới: " + second.detail(), second.latencyMs());
             }
         }
-        log.info("[UMONEY] cộng tiền {} Kip vào {} (merchantService={}, merchantTransId={}) → {} code={} transId={} {}",
-                req.amount(), req.phoneNumber(), req.merchantService(), req.merchantTransId(), r.status(),
+        log.info("[UMONEY] cộng tiền {} Kip vào {} (merchantService={}, merchantTransId={}{}) → {} code={} transId={} {}",
+                req.amount(), req.phoneNumber(), req.merchantService(), sent.merchantTransId(),
+                first == null ? "" : ", lần 1 " + first.merchantTransId() + " bị từ chối", r.status(),
                 r.responseCode(), r.transId(), r.detail());
-        return r;
+        return r.sentAs(sent, first);
     }
 
-    private static boolean tokenExpired(CreditResult r) {
-        return TOKEN_EXPIRED.equals(r.responseCode()) || Integer.valueOf(401).equals(r.httpStatus())
+    private static boolean retryable(CreditResult r) {
+        return RETRY_CODE.equals(r.responseCode()) || Integer.valueOf(401).equals(r.httpStatus())
                 || (r.message() != null && r.message().toLowerCase().contains("invalid access token"));
     }
 

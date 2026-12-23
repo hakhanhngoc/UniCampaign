@@ -94,28 +94,33 @@ public class UMoneyGatewayController {
     /**
      * status SUCCESS / FAILED / UNKNOWN (UNKNOWN = đã gửi nhưng không rõ kết quả — đối soát với U-Money bằng
      * merchantTransId). responseCode / message / transId / transDate là của U-Money (null khi không có).
+     * merchantTransId / merchantTransDate: của lần gọi cuối; firstAttempt: lần đầu bị U-Money từ chối khi đã gửi lại với
+     * merchantTransId mới (null = không gửi lại).
      */
     public record TestCreditDto(UMoneyGateway.CreditStatus status, Integer httpStatus, String responseCode,
                                 String message, String transId, String transDate, String detail, Long latencyMs,
                                 String phoneNumber, long amount, String merchantService, String merchantTransId,
-                                String merchantTransDate, OffsetDateTime at) {
+                                String merchantTransDate, OffsetDateTime at, UMoneyGateway.CreditAttempt firstAttempt) {
     }
 
     @PostMapping("/test-credit")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     @Operation(operationId = "umoneyTestCredit", summary = "Cộng thử tiền vào ví U-Money (tiền thật)",
             description = "Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví merchant merchantService. Chỉ số "
-                    + "trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / "
+                    + "trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới; U-Money từ chối "
+                    + "rõ ràng (401 / 99998) → gửi lại 1 lần với merchantTransId mới, firstAttempt = lần bị từ chối. Chưa cấu hình / "
                     + "dữ liệu sai → 400 VALIDATION_ERROR.")
     @Auditable(actionType = "TEST", entityType = "UMONEY_GATEWAY", entityId = "'1'",
             summary = "'Cộng thử ' + #req.amount() + ' Kip vào ví U-Money ' + (#result == null ? #req.phoneNumber()"
                     + " : #result.phoneNumber + ': ' + #result.status + ' (merchantTransId ' + #result.merchantTransId"
-                    + " + (#result.transId == null ? '' : ', transId ' + #result.transId) + ')')")
+                    + " + (#result.transId == null ? '' : ', transId ' + #result.transId)"
+                    + " + (#result.firstAttempt == null ? '' : ', lần 1 ' + #result.firstAttempt.merchantTransId"
+                    + " + ' bị từ chối ' + #result.firstAttempt.responseCode) + ')')")
     public ApiResponse<TestCreditDto> testCredit(@RequestBody TestCreditRequest req) {
         CreditOutcome r = service.testCredit(req.phoneNumber(), req.amount(), req.content(), umoneyLanguage(), user());
         return ApiResponse.ok(new TestCreditDto(r.status(), r.httpStatus(), r.responseCode(), r.message(), r.transId(),
                 r.transDate(), r.detail(), r.latencyMs(), r.phoneNumber(), r.amount(), r.merchantService(),
-                r.merchantTransId(), r.merchantTransDate(), Times.toOffset(r.at())));
+                r.merchantTransId(), r.merchantTransDate(), Times.toOffset(r.at()), r.firstAttempt()));
     }
 
     /** U-Money nhận lo / en: người dùng chọn tiếng Lào → lo, còn lại → en (đọc được message lỗi). */

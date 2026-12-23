@@ -40,6 +40,16 @@ public interface UMoneyGateway {
      */
     record CreditRequest(String phoneNumber, String merchantService, long amount, String merchantTransId,
                          String merchantTransDate, String content) {
+
+        /** Cùng nội dung, mã giao dịch khác — dùng khi gửi lại sau một lần U-Money đã từ chối. */
+        public CreditRequest withTransId(String newTransId, String newTransDate) {
+            return new CreditRequest(phoneNumber, merchantService, amount, newTransId, newTransDate, content);
+        }
+    }
+
+    /** Lần gọi đầu bị U-Money từ chối rõ ràng, trước khi gửi lại với merchantTransId mới. */
+    record CreditAttempt(String merchantTransId, String merchantTransDate, Integer httpStatus, String responseCode,
+                         String message, String detail) {
     }
 
     /**
@@ -49,14 +59,32 @@ public interface UMoneyGateway {
      */
     enum CreditStatus { SUCCESS, FAILED, UNKNOWN }
 
-    /** {@code httpStatus} null khi không nhận được phản hồi; {@code detail}: diễn giải ngắn, không bao giờ chứa token. */
+    /**
+     * {@code httpStatus} null khi không nhận được phản hồi; {@code detail}: diễn giải ngắn, không bao giờ chứa token.
+     * {@code merchantTransId} / {@code merchantTransDate}: của lần gọi cuối cùng (null = đúng như request truyền vào);
+     * {@code firstAttempt}: lần gọi đầu bị từ chối khi đã gửi lại (null = không gửi lại).
+     */
     record CreditResult(CreditStatus status, Integer httpStatus, String responseCode, String message, String transId,
-                        String transDate, String detail, Long latencyMs) {
+                        String transDate, String detail, Long latencyMs, String merchantTransId,
+                        String merchantTransDate, CreditAttempt firstAttempt) {
+
+        public CreditResult(CreditStatus status, Integer httpStatus, String responseCode, String message, String transId,
+                            String transDate, String detail, Long latencyMs) {
+            this(status, httpStatus, responseCode, message, transId, transDate, detail, latencyMs, null, null, null);
+        }
+
+        /** Gắn mã giao dịch thật sự đã gửi ở lần cuối và lần đầu bị từ chối (nếu có). */
+        public CreditResult sentAs(CreditRequest sent, CreditAttempt first) {
+            return new CreditResult(status, httpStatus, responseCode, message, transId, transDate, detail, latencyMs,
+                    sent.merchantTransId(), sent.merchantTransDate(), first);
+        }
     }
 
     /**
-     * Lấy token rồi gọi {@code POST {baseUrl}{creditPath}}. Token hết hạn (HTTP 401, mã 99998 hoặc message
-     * "Invalid access token") → lấy token mới và gọi lại đúng 1 lần với cùng merchantTransId.
+     * Lấy token rồi gọi {@code POST {baseUrl}{creditPath}}. U-Money từ chối rõ ràng bằng HTTP 401, mã 99998 (token hết
+     * hạn, hay gặp cả "service config not found" ở lần cộng đầu tiên vào một số) hoặc message "Invalid access token" →
+     * chưa cộng tiền; lấy token mới và gửi lại đúng 1 lần với merchantTransId MỚI (U-Money lưu cả mã của lần bị từ chối,
+     * gửi lại mã cũ sẽ nhận 10130 "Transaction Id duplicate").
      *
      * @param language Accept-Language gửi U-Money (lo / en)
      */

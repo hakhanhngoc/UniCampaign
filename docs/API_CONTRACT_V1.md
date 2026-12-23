@@ -819,8 +819,10 @@ UMoneyGatewayRequest = { baseUrl; tokenPath /* rỗng = mặc định */; credit
 TestCreditRequest = { phoneNumber /* mọi dạng IsdnNormalizer nhận, phải có trong whitelist bắn thử đang bật */;
                       amount: number /* Kip, 1–100000 */; content /* bắt buộc, ≤ 200, hiện cho khách */ }
 TestCreditDto = { status: 'SUCCESS' | 'FAILED' | 'UNKNOWN'; httpStatus: number | null; responseCode; message; transId; transDate /* nguyên văn U-Money, null khi không có */;
-                  detail; latencyMs; phoneNumber /* đã chuẩn hoá 856… */; amount; merchantService; merchantTransId /* UUID mới mỗi lần */;
-                  merchantTransDate /* yyyyMMddHHmmss giờ Lào */; at }
+                  detail; latencyMs; phoneNumber /* đã chuẩn hoá 856… */; amount; merchantService; merchantTransId /* UUID mới mỗi lần; của lần gọi cuối */;
+                  merchantTransDate /* yyyyMMddHHmmss giờ Lào */; at;
+                  firstAttempt: CreditAttempt | null /* lần đầu bị U-Money từ chối khi đã gửi lại; null = không gửi lại */ }
+CreditAttempt = { merchantTransId; merchantTransDate; httpStatus: number | null; responseCode; message; detail }
 ```
 
 Kiểm tra (400 `VALIDATION_ERROR` kèm `errors[].field`): `baseUrl` http/https ≤ 1000 (bỏ `/` ở cuối); `tokenPath` / `creditPath` bắt đầu bằng `/`, ASCII in được, không khoảng trắng, ≤ 200 (key `umoneyPath`); `clientId` / `username` ≤ 128, `merchantService` ≤ 64 — bắt buộc, chỉ ASCII in được; `clientId` không chứa `:`; client secret / mật khẩu ≤ 256, không ký tự điều khiển; timeout 1–120 giây. Đổi `baseUrl` / `tokenPath` / `clientId` / `username` / một bí mật → xoá `lastTest`; đổi `creditPath` / `merchantService` / timeout / bật-tắt thì giữ.
@@ -835,7 +837,7 @@ Cộng thử (`creditAccount`): lấy token như trên (không cache), rồi `PO
 - `SUCCESS`: HTTP 2xx và `responseCode` là `00`, `0` hoặc `00000` (tài liệu chưa chốt mã chuẩn).
 - `FAILED`, chắc chắn chưa cộng: không lấy được token, không kết nối được, U-Money trả `responseCode` khác, hoặc HTTP 4xx không có `responseCode`.
 - `UNKNOWN`, đã gửi nhưng không rõ kết quả: hết thời gian chờ phản hồi, đứt kết nối, HTTP 2xx / 5xx không có `responseCode`, hoặc phản hồi không phải JSON. Phải đối soát với U-Money bằng `merchantTransId` trước khi thử lại, vì lần thử lại dùng mã mới.
-- Token hết hạn (HTTP 401, `responseCode` `99998`, hoặc `message` chứa "Invalid access token"): lấy token mới và gọi lại đúng 1 lần với cùng `merchantTransId`.
+- U-Money từ chối rõ ràng bằng HTTP 401, `responseCode` `99998`, hoặc `message` chứa "Invalid access token": chưa cộng tiền. Lấy token mới và gửi lại đúng 1 lần với **`merchantTransId` mới** (cùng số, số tiền, `merchantService`, nội dung; `merchantTransDate` lúc gửi lại). Lý do: U-Money lưu cả mã của lần bị từ chối, gửi lại mã cũ nhận `10130 Transaction Id duplicate`. `99998` không chỉ là token hết hạn: trên môi trường thật (23/12/2026) U-Money trả `99998 service config not found` ở lần cộng đầu tiên vào một số, các lần sau vào cùng số đều `00000`. Kết quả: `status` / `responseCode` / `transId` của lần gửi lại, `merchantTransId` của lần gửi lại, `firstAttempt` là lần bị từ chối, `detail` = "Lần 1 bị từ chối (…) → gửi lại với merchantTransId mới: …". Lần gửi lại vẫn bị từ chối thì dừng, không gọi lần thứ ba.
 
 Kiểm tra cộng thử (400 `VALIDATION_ERROR`): `phoneNumber` sai định dạng → key `isdn`, ngoài whitelist → `umoneyNotWhitelisted`; `amount` thiếu hoặc ngoài 1–100.000 → `required` / `range`; `content` trống / > 200 → `required` / `maxLength`; chưa cấu hình → `umoneyNotConfigured`.
 

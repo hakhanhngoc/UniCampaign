@@ -466,7 +466,7 @@ export interface paths {
         put?: never;
         /**
          * Cộng thử tiền vào ví U-Money (tiền thật)
-         * @description Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví merchant merchantService. Chỉ số trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / dữ liệu sai → 400 VALIDATION_ERROR.
+         * @description Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví merchant merchantService. Chỉ số trong whitelist bắn thử, tối đa 100.000 Kip. Mỗi lần một merchantTransId mới; U-Money từ chối rõ ràng (401 / 99998) → gửi lại 1 lần với merchantTransId mới, firstAttempt = lần bị từ chối. Chưa cấu hình / dữ liệu sai → 400 VALIDATION_ERROR.
          */
         post: operations["umoneyTestCredit"];
         delete?: never;
@@ -3896,6 +3896,15 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        CreditAttempt: {
+            merchantTransId?: string;
+            merchantTransDate?: string;
+            /** Format: int32 */
+            httpStatus?: number;
+            responseCode?: string;
+            message?: string;
+            detail?: string;
+        };
         TestCreditDto: {
             /** @enum {string} */
             status?: "SUCCESS" | "FAILED" | "UNKNOWN";
@@ -3916,6 +3925,7 @@ export interface components {
             merchantTransDate?: string;
             /** Format: date-time */
             at?: string;
+            firstAttempt?: components["schemas"]["CreditAttempt"];
         };
         ApiResponseTestResultDto: {
             success?: boolean;

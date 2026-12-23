@@ -1475,8 +1475,9 @@ paths:
       summary: Cộng thử tiền vào ví U-Money (tiền thật)
       description: "Theo cấu hình đã lưu: lấy token rồi gọi creditAccount, trừ ví\
         \ merchant merchantService. Chỉ số trong whitelist bắn thử, tối đa 100.000\
-        \ Kip. Mỗi lần một merchantTransId mới. Chưa cấu hình / dữ liệu sai → 400\
-        \ VALIDATION_ERROR."
+        \ Kip. Mỗi lần một merchantTransId mới; U-Money từ chối rõ ràng (401 / 99998)\
+        \ → gửi lại 1 lần với merchantTransId mới, firstAttempt = lần bị từ chối.\
+        \ Chưa cấu hình / dữ liệu sai → 400 VALIDATION_ERROR."
       operationId: umoneyTestCredit
       parameters:
       - name: Accept-Language
@@ -8909,6 +8910,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    CreditAttempt:
+      type: object
+      properties:
+        merchantTransId:
+          type: string
+        merchantTransDate:
+          type: string
+        httpStatus:
+          type: integer
+          format: int32
+        responseCode:
+          type: string
+        message:
+          type: string
+        detail:
+          type: string
     TestCreditDto:
       type: object
       properties:
@@ -8948,6 +8965,8 @@ components:
         at:
           type: string
           format: date-time
+        firstAttempt:
+          $ref: "#/components/schemas/CreditAttempt"
     ApiResponseTestResultDto:
       type: object
       properties:

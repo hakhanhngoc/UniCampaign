@@ -379,6 +379,22 @@ function CreditResultLine({ r }: { r: UMoneyTestCreditResult }) {
               <dd className="font-mono break-all">{r.transId}</dd>
             </>
           )}
+          {r.firstAttempt && (
+            <>
+              <dt className="col-span-2 mt-1 text-foreground">{t('umoney.credit.firstAttempt')}</dt>
+              <dt>merchantTransId</dt>
+              <dd className="font-mono break-all">{r.firstAttempt.merchantTransId}</dd>
+              {r.firstAttempt.responseCode && (
+                <>
+                  <dt>responseCode</dt>
+                  <dd className="font-mono">
+                    {r.firstAttempt.responseCode}
+                    {r.firstAttempt.message && <span className="font-sans"> — {r.firstAttempt.message}</span>}
+                  </dd>
+                </>
+              )}
+            </>
+          )}
         </dl>
       </div>
     </div>

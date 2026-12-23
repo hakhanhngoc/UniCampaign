@@ -270,6 +270,30 @@ class UMoneyGatewayServiceTest {
         }
 
         @Test
+        @DisplayName("client đã gửi lại với merchantTransId mới → kết quả mang mã của lần cuối và lần đầu bị từ chối")
+        void creditRetriedWithNewTransId() {
+            service.save(input("s3cr3t", "p@ss"), "sa");
+            when(whitelist.notAllowed(anyList())).thenReturn(List.of());
+            when(gateway.credit(any(), any(), any(), any())).thenAnswer(inv -> {
+                UMoneyGateway.CreditRequest sent = inv.getArgument(3);
+                UMoneyGateway.CreditAttempt first = new UMoneyGateway.CreditAttempt(sent.merchantTransId(),
+                        sent.merchantTransDate(), 200, "99998", "service config not found",
+                        "U-Money trả mã 99998: service config not found");
+                return ok().sentAs(sent.withTransId("9c073e64-7a18-47e2-81e2-2467c47363dd", "20261223093028"), first);
+            });
+
+            CreditOutcome r = service.testCredit("8562092483696", 1000L, "UniCampaign test", "en", "sa");
+
+            ArgumentCaptor<UMoneyGateway.CreditRequest> req = ArgumentCaptor.forClass(UMoneyGateway.CreditRequest.class);
+            verify(gateway).credit(any(), any(), any(), req.capture());
+            assertThat(r.status()).isEqualTo(UMoneyGateway.CreditStatus.SUCCESS);
+            assertThat(r.merchantTransId()).isEqualTo("9c073e64-7a18-47e2-81e2-2467c47363dd");
+            assertThat(r.merchantTransDate()).isEqualTo("20261223093028");
+            assertThat(r.firstAttempt().merchantTransId()).isEqualTo(req.getValue().merchantTransId());
+            assertThat(r.firstAttempt().responseCode()).isEqualTo("99998");
+        }
+
+        @Test
         @DisplayName("số ngoài whitelist, số tiền quá 100.000, thiếu nội dung → 400, không gọi U-Money")
         void rejects() {
             service.save(input("s3cr3t", "p@ss"), "sa");

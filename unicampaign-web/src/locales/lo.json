@@ -1562,6 +1562,7 @@
       "confirm": "ເຕີມແທ້",
       "done": "ເຕີມ {{amount}} ກີບ ເຂົ້າ {{phone}} ແລ້ວ",
       "at": "ເວລາ",
+      "firstAttempt": "ຄັ້ງທີ 1 ຖືກ U-Money ປະຕິເສດ — ໄດ້ສົ່ງໃໝ່ດ້ວຍ merchantTransId ໃໝ່",
       "status": {
         "SUCCESS": "ເຕີມເງິນແລ້ວ",
         "FAILED": "ເຕີມເງິນບໍ່ໄດ້",

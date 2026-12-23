@@ -1562,6 +1562,7 @@
       "confirm": "Cộng thật",
       "done": "Đã cộng {{amount}} Kip vào ví {{phone}}",
       "at": "Thời điểm",
+      "firstAttempt": "Lần 1 bị U-Money từ chối — đã gửi lại với merchantTransId mới",
       "status": {
         "SUCCESS": "Đã cộng tiền",
         "FAILED": "Không cộng được",
