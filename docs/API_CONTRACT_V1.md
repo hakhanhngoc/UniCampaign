@@ -257,8 +257,9 @@ Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_
 
 Bổ sung đợt QA 28/11/2026 (migration V5):
 - **Tên chiến dịch** (QA DEV-004): trùng (đã trim, không phân biệt hoa thường) với chiến dịch khác **cùng workspace** → 409 `CAMPAIGN_NAME_DUPLICATE` khi tạo; khi sửa chỉ kiểm nếu tên đổi (giữ nguyên tên thì không chặn, kể cả dữ liệu cũ đã trùng). Workspace khác không chặn. Nhân bản đặt tên `X (bản sao)`, đã có thì `X (bản sao 2)`, `X (bản sao 3)`… (cắt tên gốc để ≤ 255 ký tự, giữ hậu tố).
-- **`testLimit`** (QA DEV-005, `CampaignInput` / `CampaignDetail`): `mode = TEST` bắt buộc số nguyên 1..`testModeMaxCustomers` (trần cấu hình ở `/settings/notification`, V27, mặc định 1000 — không còn gán cứng), thiếu / ngoài khoảng → 400 `VALIDATION_ERROR` `errors[{field: "testLimit"}]` (tham số = trần hiện hành); trần mới chỉ kiểm khi lưu lại, chiến dịch đã lưu giữ `testLimit` của mình; `OFFICIAL` → lưu `null`. `targetCount` TEST = min(tổng thuê bao của tệp, `testLimit`), `expectedCost` tính trên `targetCount` đó. Chiến dịch TEST có trước V5 nhận 1000.
-- **`eventTemplate`** (QA DEV-006): `'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'`; `type = EVENT` bắt buộc (thiếu → 400 `errors[{field: "eventTemplate"}]`, mã ngoài danh mục → 400 `VALIDATION_ERROR`), `STATIC` → `null`. `description` độc lập với template. Dữ liệu cũ `description = 'EVT:<mã>'` đã được V5 chuyển sang `eventTemplate`. Danh mục / engine sự kiện thuộc đợt 3.
+- **Lưu nháp chỉ cần tên** (user 2026-12-22): POST / PUT `/campaigns` không kèm `?submit=true` chỉ bắt buộc `name` ≥ 3 ký tự sau khi trim (thiếu → 400 field `name` `required`, ngắn hơn → 400 `nameMin`); thiếu tệp, hành động, lịch, `testLimit`, `eventTemplate` vẫn lưu được ở trạng thái Nháp. Giá trị đã gửi mà sai (testLimit ngoài khoảng, số thuê bao thử, thời gian, ngân sách âm, chiến dịch loại trừ, nguồn kế thừa…) vẫn 400 ngay khi lưu. Gửi duyệt (`?submit=true` hoặc POST `/campaigns/{id}/submit`) kiểm đủ: tệp READY, hành động, phân bổ, lịch, đầu số, `testLimit` (TEST), `eventTemplate` (EVENT)… → 400 `VALIDATION_ERROR` liệt kê từng `errors[].field`, chiến dịch giữ Nháp.
+- **`testLimit`** (QA DEV-005, `CampaignInput` / `CampaignDetail`): `mode = TEST` cần số nguyên 1..`testModeMaxCustomers` (trần cấu hình ở `/settings/notification`, V27, mặc định 1000 — không còn gán cứng), ngoài khoảng → 400 `VALIDATION_ERROR` `errors[{field: "testLimit"}]` (tham số = trần hiện hành) khi lưu; thiếu chỉ bị chặn khi gửi duyệt; trần mới chỉ kiểm khi lưu lại, chiến dịch đã lưu giữ `testLimit` của mình; `OFFICIAL` → lưu `null`. `targetCount` TEST = min(tổng thuê bao của tệp, `testLimit`), `expectedCost` tính trên `targetCount` đó. Chiến dịch TEST có trước V5 nhận 1000.
+- **`eventTemplate`** (QA DEV-006): `'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'`; `type = EVENT` bắt buộc khi gửi duyệt (thiếu → 400 `errors[{field: "eventTemplate"}]`; nháp lưu được khi chưa chọn), mã ngoài danh mục → 400 `VALIDATION_ERROR` khi lưu, `STATIC` → `null`. `description` độc lập với template. Dữ liệu cũ `description = 'EVT:<mã>'` đã được V5 chuyển sang `eventTemplate`. Danh mục / engine sự kiện thuộc đợt 3.
 - **Đầu số** (QA DEV-014, mở rộng ở V7 §11): kiểm **khi gửi duyệt** (`?submit=true` hoặc `/submit`), không kiểm khi lưu nháp. Hành động SMS có `senderId` rỗng → 400 `errors[{field: "actionGroups[i].actions[j].senderId", message: "Chưa chọn đầu số gửi"}]`. Mọi hành động (nhóm không đối chứng) có `senderId` khác rỗng: đầu số phải tồn tại (không phân biệt hoa thường), **đang bật**, **workspace được phép dùng** và **hỗ trợ kênh** của hành động (SMS / USSD / WhatsApp) — sai → cùng field, `error.validation.senderUnavailable` "Đầu số X không dùng được cho hành động này (…)". Đầu số bị tắt **sau khi** đã gửi duyệt / đã duyệt không bị chặn ở đây — engine gửi tin đợt 3 xử lý tại thời điểm gửi.
 - **Không tự duyệt** (QA DEV-010, PO 28/11/2026): `POST /campaign-approvals/{id}/approve` · `/reject` khi `createdBy` (bản nhân bản = người nhân bản) = người gọi và người gọi không phải SUPER_ADMIN → 403 `SELF_APPROVAL_FORBIDDEN`; trạng thái / lịch sử không đổi. Thứ tự kiểm: quyền `CAMPAIGN_APPROVE` (403 `FORBIDDEN`) → lý do từ chối (400) → tồn tại (404) → tự duyệt (403) → trạng thái (409). `GET /campaign-approvals` vẫn trả cả chiến dịch do chính mình tạo.
 Giới hạn hiện tại: bộ máy gửi tin (§23) mới gửi SMS qua đầu số SOAP, nên chỉ số tin đã gửi / lỗi, tỉ lệ gửi của nhóm và KH đã tiếp cận là thật; báo nhận, mở, click, chuyển đổi, chi phí thực tế = 0; bắn thử chỉ gửi được SMS qua đầu số SOAP (§17); tệp QUERY đếm trên ngày mới nhất của `LADS_SUBSCRIBER_SNAPSHOT` (từ V20, §22; trước đó là `LADS_SUBSCRIBER_PROFILE`, nay giữ nhưng không dùng) — chưa nạp ngày nào thì ước tính và dựng tệp ra 0. `Segment.snapshotDay` = ngày dữ liệu tệp QUERY được dựng từ.
@@ -318,7 +319,8 @@ GatewayDto    = { protocol: 'NONE'|'SMPP'|'HTTP'|'SOAP'; host; port; systemType;
                   tps: number | null; serviceId: string | null; sessionId: string | null; mtStatus: string | null /* 3 trường chỉ SOAP */;
                   lastTest: TestResultDto | null }
 WhatsAppDto   = { apiUrl: string | null; email: string | null; hasPassword: boolean /* không bao giờ trả mật khẩu */;
-                  fromNumber: string | null; businessAccountId: string | null; lastTest: TestResultDto | null }
+                  fromNumber: string | null; businessAccountId: string | null; lastTest: TestResultDto | null;
+                  webhookToken: string | null /* V31: URL webhook = <gốc>/api/v1/webhooks/ada/{webhookToken} (§30) */ }
 PolicyDto     = { retryMaxAttempts; retryIntervalMinutes; silentHoursEnabled: boolean | null; silentFrom; silentTo; dailyLimit }  // null = theo chung
 SenderDto     = { id; code; channel: 'SMS'|'USSD'|'WHATSAPP'; kind: 'SHORTCODE'|'BRANDNAME'; description; enabled; allWorkspaces: boolean;
                   workspaceIds: number[]; gateway: GatewayDto | null /* chỉ SMS */; whatsapp: WhatsAppDto | null /* chỉ WHATSAPP */;
@@ -557,7 +559,8 @@ WhitelistRequest = { isdn: string /* bắt buộc, ≤ 32 */; note?: string | nu
 - Kết quả: `TestSendResult[] = { isdn /* 856… */; channel; status: 'SENT' | 'FAILED'; detail }`, mỗi số × tin một dòng, theo thứ tự hành động. Có từ 2 tin SMS trở lên thì `detail` mở đầu "Tin k/n · ". Lỗi một số/tin không làm hỏng cả yêu cầu (vẫn HTTP 200).
 - **SMS gửi thật** qua đầu số đã chọn (`senderId`, so không phân biệt hoa thường với đầu số SMS đang bật, dùng được cho workspace). Gateway = cấu hình SOAP sendMT của đầu số (§11), cùng đường "Gửi tin thử" của đầu số; nguồn gửi là mã lưu ở đầu số, không phải chữ trong JSON chiến dịch. `SENT` = gateway nhận yêu cầu (`sendMTResult` ghi trong `detail`). `FAILED` kèm lý do: chưa chọn đầu số / chưa có nội dung; nội dung sau khi chèn link quá 459 ký tự; đầu số không có, đang tắt hoặc không dùng cho workspace; đầu số chưa có kết nối SOAP (SMPP / HTTP chưa gửi thử được); không giải mã được mật khẩu gateway; gateway lỗi / hết giờ.
 - Link tracking (§16): **tạm làm** — `{{chữ}}` được thay bằng "chữ URL" (URL gốc, chưa qua trang chuyển hướng, chưa đếm click). Tin thật vì vậy dài hơn số ký tự wizard đếm.
-- Email / WhatsApp / USSD: `FAILED` "Chưa kết nối gateway … — gửi thử hiện chỉ hỗ trợ SMS".
+- **WhatsApp gửi thật** (từ 2026-12-23, §30): tin template qua ADA của brand đã chọn (`senderId`). `FAILED` kèm lý do: chưa chọn brand / template / ngôn ngữ, template có header ảnh / video / tài liệu mà chưa có link, còn tham số trống, brand không dùng được, ADA từ chối (vd `errorCode=11201` template chưa có / đang duyệt). Có từ 2 tin WhatsApp trở lên thì `detail` mở đầu "Tin k/n · ".
+- Email / USSD: `FAILED` "Chưa kết nối gateway … — gửi thử hiện chỉ hỗ trợ SMS".
 - FE chờ tối đa 180 s (mỗi tin SMS gửi tuần tự, timeout gateway 15 s).
 
 Mã lỗi mới: `TEST_WHITELIST_DUPLICATE` (409), `TEST_ISDN_NOT_ALLOWED` (400).
@@ -786,13 +789,13 @@ Giá trị sai → `WHITELIST` kèm cảnh báo trong log.
 Nội dung: `{{chữ}}` thành "chữ URL" như bắn thử. BE khởi động lại thì tin còn `SENDING` → `FAILED` (không biết gateway đã nhận chưa). Log `[DISPATCH]` che giữa số thuê bao.
 
 **Số liệu**:
-- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng cho mỗi kênh đã có tin `SENT` / `FAILED` (`sent`, `failed` của kênh đó; `?channel=` chỉ giữ dòng của kênh đã chọn). Tỷ lệ gửi thành công (tổng và theo kênh) = `sent` ÷ (`sent` + `failed`), không dùng `delivered`. `delivered`, `opens`, `clicks`, `conversions`, `spent` = 0.
+- `/campaigns/{id}/report`: `totals.sent` / `totals.failed` = số tin `SENT` / `FAILED` của chiến dịch (mọi lúc); `timeseries[].sent` = tin `SENT` mỗi ngày; `groups[].sentRate` = số thuê bao nhận ≥ 1 tin `SENT` của nhóm ÷ target nhóm (tối đa 1); `channels` = một dòng cho mỗi kênh đã có tin `SENT` / `FAILED` (`sent`, `failed` của kênh đó; `?channel=` chỉ giữ dòng của kênh đã chọn). Tỷ lệ gửi thành công (tổng và theo kênh) = `sent` ÷ (`sent` + `failed`), không dùng `delivered`. `delivered` (từ V31) = tin `SENT` mà webhook ADA báo `DELIVERED` / `READ` — hiện chỉ WhatsApp, SMS chưa có DLR (§30). `opens`, `clicks`, `conversions`, `spent` = 0.
 - Dashboard (§10): `summary.reachedCustomers`, `trend[].sent`, `channels` SMS `sent`; Excel dashboard (§21) dùng cùng số.
 - `/settings/sender-numbers` `sentToday` (§11).
 
 **Tạm làm, chờ PO** (P10 trong `docs/tinh_nang_bo_sung.md`):
 - lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động (chưa chạy từng khung, chưa đếm `maxRuns`);
-- chưa xử lý: Email / WhatsApp / USSD, quà viễn thông qua CGGW, chiến dịch theo sự kiện, điều kiện gửi theo hành trình (§14), mục tiêu và dừng khi đạt mục tiêu, chi phí thực tế và ngân sách, báo nhận (DLR);
+- WhatsApp gửi qua ADA từ 2026-12-23 (§30); chưa xử lý: Email / USSD, quà viễn thông qua CGGW, chiến dịch theo sự kiện, điều kiện gửi theo hành trình (§14), mục tiêu và dừng khi đạt mục tiêu, chi phí thực tế và ngân sách, báo nhận (DLR);
 - TPS mặc định, cách xử lý mã `sendMTResult` khác 0 và lỗi hết thời gian chờ.
 
 ## 24. Kết nối ví U-Money (BE có từ 2026-12-21 — migration V24)
@@ -993,7 +996,7 @@ NextSendDto = { state: 'UPCOMING' | 'SENT_ALL' | 'ENDED' | 'EVENT_UNSUPPORTED' |
 
 Tính đúng như bộ máy gửi tin (§23):
 - **Đã lập danh sách gửi** (`planned = true`): đợt tiếp theo = các tin `PENDING` có hạn trong 1 phút kể từ hạn sớm nhất; `at` = hạn đó (đã quá thì là bây giờ). Hết tin chờ → `SENT_ALL`.
-- **Chưa lập** (chờ duyệt, chờ tới giờ chạy): chia thành viên tệp vào nhóm như lúc lập (`md5(isdn:campaignId)`, Thử nghiệm lấy `testLimit` số đầu, nhóm đối chứng không nhận), lấy bước SMS sớm nhất của các nhóm. `at` = bây giờ (đang chạy / tạm dừng) hoặc `startAt` + `delayMinutes` của bước đó, dời qua khung giờ không gửi của chiến dịch; chờ duyệt mà `startAt` đã qua → `null`.
+- **Chưa lập** (chờ duyệt, chờ tới giờ chạy): chia thành viên tệp vào nhóm như lúc lập (`md5(isdn:campaignId)`, Thử nghiệm lấy `testLimit` số đầu, nhóm đối chứng không nhận), lấy bước SMS / WhatsApp sớm nhất của các nhóm (`NO_SMS` = không nhóm nhận tin nào có hành động thuộc hai kênh này). `at` = bây giờ (đang chạy / tạm dừng) hoặc `startAt` + `delayMinutes` của bước đó, dời qua khung giờ không gửi của chiến dịch; chờ duyệt mà `startAt` đã qua → `null`.
 - Cả hai trừ số thuộc tệp của chiến dịch loại trừ còn `RUNNING` (`excluded`) và — chế độ `WHITELIST` — số ngoài whitelist bắn thử (`notWhitelisted`). `messages` = số tin của các khách hàng còn lại.
 - Tệp lọc theo thuộc tính (QUERY) dựng từ ngày dữ liệu cũ hơn ngày mới nhất: `latestDayCount` = số thuê bao thoả điều kiện tệp trên ngày mới nhất (tệp không tự dựng lại).
 - Không tính: khung giờ không gửi / hạn mức ngày / TPS của đầu số, nên `at` là sớm nhất có thể.
@@ -1073,3 +1076,44 @@ Quy tắc request (BE `AudienceRequests`, FE `features/segment/audience.ts`):
 Nạp danh sách (`AudienceSegmentImporter`, nền sau commit như tệp QUERY): xoá thành viên cũ → `POST /audiences/stream` → mỗi dòng lấy key `PHONE` (không có thì tên cột gốc, không phân biệt hoa thường), chuẩn hoá về `856…` như import file, bỏ trùng, ghi theo lô 1 000 số (mỗi lô một transaction; `totalUsers` cập nhật sau mỗi 5 lô). Xong → `READY` kèm `importStats` như tệp FILE (`totalRows` = số dòng BCCS3 trả, `invalid` = dòng không có số hợp lệ, `duplicate` = phần còn lại, `valid` = `totalUsers`). Lỗi → xoá thành viên nạp dở, `FAILED` kèm `errorMessage`. Quá 1 000 000 dòng → `FAILED` (thu hẹp điều kiện). Stream không nhận dòng mới quá `streamIdleSeconds` → `FAILED`. Tạo lại (`POST /segments/{id}/rebuild`) chạy lại với request đã lưu, bỏ qua body. BE tắt giữa chừng → tệp còn `BUILDING` được nạp lại từ đầu khi DB sẵn sàng (BCCS3 không có offset). Tắt nguồn chỉ chặn tạo tệp mới; tệp đang nạp vẫn chạy tiếp.
 
 Mã lỗi mới: `BCCS3_NOT_CONFIGURED` (400 — chưa cấu hình, hoặc đang tắt với key `.disabled`), `BCCS3_UNAVAILABLE` (503 — không gọi được BCCS3 / BCCS3 lỗi; key `.unauthorized` khi BCCS3 từ chối API key, `.decrypt` khi không giải mã được API key đã lưu). Key kiểm tra mới: `error.validation.audiencePhoneColumn`, `audienceOperator`, `audienceInvalid`. Audit mới: entity `BCCS3_SOURCE`.
+
+## 30. Gửi tin chiến dịch qua WhatsApp — ADA (BE có từ 2026-12-23 — migration V31)
+
+Theo "WABA API Collection Guide" v2.4 của ADA (PDF ở gốc repo, không commit). Brand WhatsApp và kết nối ADA cấu hình như §11 (V28). Tin chiến dịch luôn là **tin template** đã được Meta duyệt: tin thường (text / media) của ADA chỉ gửi được trong phiên 24 giờ sau khi khách nhắn tới, nên không dùng cho quảng cáo.
+
+**Hành động `NOTIFICATION_WHATSAPP`** (JSON trong `actionGroups`):
+```ts
+CampaignAction += { templateId: string | null /* tên template trên ADA (templateName) */; whatsapp: WhatsAppMessage | null /* chỉ WhatsApp */ }
+WhatsAppMessage = { templateLang: string | null /* en, lo… */; params: string[] /* {{1}}, {{2}}… của thân, theo thứ tự (templateData) */;
+                    headerType: 'IMAGE'|'VIDEO'|'DOCUMENT'|'TEXT'|null; header: string | null /* link công khai của tệp header */;
+                    buttonParams: string[] /* phần động của nút URL (templateButton = [[p1],[p2]…]) */ }
+```
+- Lưu (nháp hay không): BE bỏ khoảng trắng, `headerType` viết hoa, tối đa 20 tham số / 1024 ký tự mỗi tham số; hành động khác WhatsApp có `whatsapp = null`.
+- Gửi duyệt: thêm vào quy tắc đầu số của §9 — WhatsApp **bắt buộc** `senderId` (brand) → `senderRequired`; `templateId` trống → field `actionGroups[i].actions[j].templateId` (`whatsappTemplate`); `whatsapp.templateLang` trống → `…whatsapp.templateLang` (`required`); header IMAGE / VIDEO / DOCUMENT mà thiếu link → `…whatsapp.header` (`whatsappHeader`), link không phải http(s) → `urlInvalid`; còn tham số thân / nút trống → `…whatsapp.params` (`whatsappParams`). Tham số là giá trị cố định, chưa cá nhân hoá theo thuê bao.
+
+**Endpoint**
+
+| Method / path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/settings/sender-numbers/{id}/whatsapp-templates` | SUPER_ADMIN | `WhatsAppTemplatesDto` — mọi template của tài khoản ADA (đọc hết các trang `GET {apiUrl}/template?pageNo=N`, tối đa 30 trang). ADA lỗi (đăng nhập, mạng…) → 200 `ok = false` kèm `code` / `detail`. Không phải brand WhatsApp → 400 `whatsappOnly`; chưa cấu hình kết nối → 400 `whatsappNotConfigured` |
+| POST `/settings/sender-numbers/{id}/whatsapp-test-send` | SUPER_ADMIN | body `{isdn, templateName, templateLang, params?, headerType?, header?, buttonParams?}` → `{ok, code, detail, latencyMs, sentAt, receiver, messageId}`; gửi **một tin template thật**. `isdn` chuẩn hoá như §11 `test-send`. ADA từ chối → 200 `ok = false` (`REJECTED`, detail "HTTP 400, errorCode=11201: Template not exist (template chưa có hoặc Meta đang duyệt)"; 10702 sai số gửi; 10202 thiếu tham số); audit `TEST_SEND` |
+| GET `/settings/sender-numbers/available/whatsapp-templates?sender=CODE` | CAMPAIGN_CREATE hoặc CAMPAIGN_UPDATE + `X-Workspace-Id` | như trên nhưng chỉ template `APPROVED` của brand `CODE` mà workspace dùng được (đang bật, trong phạm vi, đã cấu hình) — wizard chiến dịch. Brand không dùng được → 400 field `senderId` (`whatsappSender`) |
+| POST `/webhooks/ada/{token}` | **công khai** (không JWT) | ADA gọi khi có sự kiện. `token` = `webhookToken` của brand (32 hex, sinh khi tạo brand, không đổi khi sửa); sai → 404. `eventType = "MessageStatus"`: `data.id` = mã tin lúc gửi, `data.status` = `sent|delivered|read|failed|accepted` → cập nhật trạng thái giao tin. Sự kiện khác (tin đến, ticket, `TEMPLATE_STATUS`) và JSON hỏng → 200, bỏ qua. Trả `{event, messageId, status, updated}`. Mỗi lần gọi được ghi nguyên văn vào nhật ký gọi hệ thống ngoài (§8) với `source = INBOUND` |
+
+```ts
+WhatsAppTemplateDto  = { id; name; language; status /* APPROVED | PENDING | REJECTED… */; category /* MARKETING… */;
+                         headerType: 'IMAGE'|'VIDEO'|'DOCUMENT'|'TEXT'|null; header; body; footer;
+                         bodyParams: number /* số {{n}} lớn nhất của thân */; buttonParams: number /* số nút URL có {{1}} */;
+                         buttons: string[] /* nhãn nút */; bodyExamples: string[] /* giá trị mẫu ADA lưu */ }
+WhatsAppTemplatesDto = { ok: boolean; code: /* như TestResultDto */; detail: string | null; templates: WhatsAppTemplateDto[] }
+ExternalCallSource  += 'INBOUND'   // §8: hệ thống ngoài gọi vào (webhook)
+```
+
+**Gọi ADA** (`AdaWhatsAppClient`): đăng nhập `POST {apiUrl}/user/login {email, password}` lấy token, giữ trong bộ nhớ theo (địa chỉ, email, mật khẩu) tối đa 23 giờ (ADA cho 24 giờ); ADA trả `errorCode 10002` hoặc HTTP 401 → đăng nhập lại và gọi lại một lần. Gửi `POST {apiUrl}/message` Bearer token, body `{platform: "WA", from: <số gửi đi của brand>, to: <856…>, type: "template", templateName, templateLang, templateData, headerType?, header?, templateButton?}` (`headerType` IMAGE / VIDEO → `image`, DOCUMENT → `document`, TEXT → `text`; chỉ gửi khi có `header`). Thành công = HTTP 200 + `errorCode 0`, `data[0]` = mã tin. Timeout = `unicampaign.gateway.send-timeout` (15 s).
+
+**Bộ máy gửi tin** (§23): lập danh sách gửi cho cả hành động SMS và WhatsApp (`LADS_CAMPAIGN_SEND.CHANNEL = WHATSAPP`); cùng quy tắc whitelist, chiến dịch loại trừ, khung giờ không gửi, hạn mức ngày (đếm theo kênh + mã), TPS mỗi brand. ADA nhận → `SENT`, `RESULT_CODE = 0`, `PROVIDER_MSG_ID` = mã tin. ADA từ chối → `FAILED` với `RESULT_CODE` = `errorCode` của ADA, không gửi lại; lỗi chưa tới được ADA (`REFUSED` / `UNKNOWN_HOST`) → gửi lại theo chính sách như SMS. Lần gửi tiếp theo (§27) tính cả hành động WhatsApp.
+
+**Trạng thái giao tin** (V31): `LADS_CAMPAIGN_SEND.DELIVERY_STATUS` = `ACCEPTED | SENT | DELIVERED | READ | FAILED`, `DELIVERY_AT` = lúc nhận webhook. Chỉ tiến (ACCEPTED < SENT < DELIVERED < READ); `FAILED` ghi đè được ACCEPTED / SENT nhưng không ghi đè DELIVERED / READ; không gì ghi đè `FAILED`. `STATUS` của tin không đổi theo webhook. Báo cáo chiến dịch / dashboard: `delivered` = tin `SENT` có `DELIVERY_STATUS` DELIVERED / READ.
+
+**Lưu ý triển khai**: ADA gọi webhook từ Internet — URL phải mở được từ bên ngoài (tên miền / IP công khai qua reverse proxy). Server nội bộ `10.120.x` không nhận được webhook; khi đó tin vẫn gửi bình thường, chỉ `delivered` = 0.
+

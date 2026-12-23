@@ -7,6 +7,10 @@ import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendPlan;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
+import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.WhatsAppMessage;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WaRoute;
 import com.unitel.unicampaign.domain.settings.SenderNumberService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +42,8 @@ class CampaignTestSendServiceTest {
     SenderNumberService senders;
     @Mock
     MtGateway mtGateway;
+    @Mock
+    WhatsAppGateway whatsApp;
 
     CampaignTestSendService service;
 
@@ -45,7 +51,7 @@ class CampaignTestSendServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CampaignTestSendService(campaigns, senders, mtGateway);
+        service = new CampaignTestSendService(campaigns, senders, mtGateway, whatsApp);
     }
 
     static CampaignAction sms(String sender, String content, TrackingLink... links) {
@@ -109,7 +115,7 @@ class CampaignTestSendServiceTest {
     }
 
     @Test
-    @DisplayName("SMS thiếu đầu số / nội dung, Email / WhatsApp / USSD (chưa có gateway) → FAILED, không gọi gateway; quà viễn thông bỏ qua")
+    @DisplayName("SMS thiếu đầu số / nội dung, WhatsApp chưa chọn brand, Email / USSD (chưa có gateway) → FAILED, không gọi gateway; quà viễn thông bỏ qua")
     void unsupportedAndIncomplete() {
         plan(List.of("8562055551234"), sms(" ", "xin chào"), sms("Unitel", "  "), of(ActionType.NOTIFICATION_EMAIL),
                 of(ActionType.NOTIFICATION_WHATSAPP), of(ActionType.NOTIFICATION_USSD), of(ActionType.ADD_DATA));
@@ -120,11 +126,53 @@ class CampaignTestSendServiceTest {
                 tuple("SMS", "Tin 1/2 · Hành động SMS chưa chọn đầu số"),
                 tuple("SMS", "Tin 2/2 · Hành động SMS chưa có nội dung"),
                 tuple("EMAIL", "Chưa kết nối gateway EMAIL — gửi thử hiện chỉ hỗ trợ SMS"),
-                tuple("WHATSAPP", "Chưa kết nối gateway WHATSAPP — gửi thử hiện chỉ hỗ trợ SMS"),
+                tuple("WHATSAPP", "Hành động WhatsApp chưa chọn brand"),
                 tuple("USSD", "Chưa kết nối gateway USSD — gửi thử hiện chỉ hỗ trợ SMS"));
         assertThat(r).extracting(TestSendResult::status).containsOnly("FAILED");
         verify(senders, never()).smsRoute(anyLong(), any());
+        verify(senders, never()).waRoute(anyLong(), any());
         verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+        verify(whatsApp, never()).sendTemplate(any(), any());
+    }
+
+    static final WhatsAppGateway.Target WA = new WhatsAppGateway.Target("http://ada.local/prod", "ops@x.la", "pw", "8562099990000");
+
+    static CampaignAction wa(String sender, String template, WhatsAppMessage w) {
+        return new CampaignAction("w", ActionType.NOTIFICATION_WHATSAPP, 0, sender, null, null, template, null, null, null,
+                null, null, w);
+    }
+
+    @Test
+    @DisplayName("WhatsApp gửi thật qua ADA của brand đã chọn: template + ngôn ngữ + tham số + header; ADA nhận → SENT kèm mã tin")
+    void sendsWhatsAppTemplate() {
+        plan(List.of("8562055551234"), wa("UnitelWA", "promo_v1",
+                new WhatsAppMessage("lo", List.of("Anna", "5GB"), "IMAGE", "https://cdn.la/a.png", List.of("ABC"))));
+        when(senders.waRoute(5L, "UnitelWA")).thenReturn(new WaRoute("UnitelWA", WA, null, SenderPolicy.NONE));
+        when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.OK,
+                "ADA đã nhận gửi, mã tin m-1", 40L, "m-1", 0));
+
+        List<TestSendResult> r = service.send(5L, null, List.of("2055551234"), List.of(), "owner");
+
+        verify(whatsApp).sendTemplate(WA, new WhatsAppGateway.TemplateMessage("8562055551234", "promo_v1", "lo",
+                List.of("Anna", "5GB"), "IMAGE", "https://cdn.la/a.png", List.of("ABC")));
+        assertThat(r).extracting(TestSendResult::channel, TestSendResult::status, TestSendResult::detail).containsExactly(
+                tuple("WHATSAPP", "SENT", "Đã gửi template promo_v1 qua brand UnitelWA — ADA đã nhận gửi, mã tin m-1"));
+    }
+
+    @Test
+    @DisplayName("WhatsApp: template có header ảnh mà chưa có link / ADA từ chối → FAILED kèm lý do")
+    void whatsAppProblems() {
+        plan(List.of("8562055551234"), wa("UnitelWA", "promo_v1", new WhatsAppMessage("lo", List.of(), "IMAGE", " ", List.of())));
+        assertThat(service.send(5L, null, List.of("1"), List.of(), "o").get(0).detail())
+                .isEqualTo("Template promo_v1 có header IMAGE — cần link tệp công khai");
+
+        plan(List.of("8562055551234"), wa("UnitelWA", "promo_v2", new WhatsAppMessage("lo", List.of(), null, null, List.of())));
+        when(senders.waRoute(5L, "UnitelWA")).thenReturn(new WaRoute("UnitelWA", WA, null, SenderPolicy.NONE));
+        when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.REJECTED,
+                "HTTP 400, errorCode=11201: Template not exist", 30L, null, 11201));
+        TestSendResult r = service.send(5L, null, List.of("1"), List.of(), "o").get(0);
+        assertThat(r.status()).isEqualTo("FAILED");
+        assertThat(r.detail()).isEqualTo("Gửi template promo_v2 qua brand UnitelWA lỗi — HTTP 400, errorCode=11201: Template not exist");
     }
 
     @Test

@@ -149,6 +149,10 @@ public class SenderNumber {
     @Column(name = "WA_BUSINESS_ACCOUNT_ID", length = 32)
     private String waBusinessAccountId;
 
+    /** Khoá bí mật trong URL webhook trạng thái giao tin của ADA (V31) — sinh khi tạo brand, không đổi khi sửa. */
+    @Column(name = "WA_WEBHOOK_TOKEN", length = 64)
+    private String waWebhookToken;
+
     // ───── Chính sách gửi riêng (null = theo chính sách chung) ─────
 
     @Column(name = "RETRY_MAX")

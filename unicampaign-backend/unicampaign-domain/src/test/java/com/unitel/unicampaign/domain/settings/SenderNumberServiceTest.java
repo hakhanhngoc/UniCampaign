@@ -55,6 +55,8 @@ class SenderNumberServiceTest {
     @Mock
     WhatsAppProbe whatsAppProbe;
     @Mock
+    WhatsAppGateway whatsApp;
+    @Mock
     CampaignSendStore sends;
 
     final SecretCipher cipher = new SecretCipher("test-secrets-key-0123456789abcdef", "");
@@ -62,7 +64,7 @@ class SenderNumberServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway, whatsAppProbe, sends);
+        service = new SenderNumberService(repo, workspaceRepo, campaignService, cipher, probe, mtGateway, whatsAppProbe, sends, whatsApp);
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(workspaceRepo.findAllById(anyIterable())).thenAnswer(inv -> {
             List<Workspace> out = new java.util.ArrayList<>();
@@ -706,5 +708,102 @@ class SenderNumberServiceTest {
         verify(sends).sentBySenderSince(from.capture());
         java.time.ZonedDateTime z = from.getValue().atZone(java.time.ZoneId.of("Asia/Vientiane"));
         assertThat(z.toLocalTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
+    }
+
+    @Nested
+    @DisplayName("WhatsApp — gửi tin qua ADA (V31)")
+    class WhatsAppSending {
+
+        private SenderNumber waBrand(long id, String code) {
+            SenderNumber s = existing(id, code);
+            s.setChannel(Channel.WHATSAPP);
+            s.setKind(SenderKind.BRANDNAME);
+            s.setAllWorkspaces(true);
+            s.setWaApiUrl("http://ada.local/prod");
+            s.setWaEmail("ops@example.com");
+            s.setWaPasswordEnc(cipher.encrypt("ada-pw"));
+            s.setWaFromNumber("8562099990000");
+            return s;
+        }
+
+        private WhatsAppGateway.Template template(String name, String status) {
+            return new WhatsAppGateway.Template("id-" + name, name, "lo", status, "MARKETING", null, null, "Hi {{1}}", null,
+                    1, 0, List.of(), List.of());
+        }
+
+        @Test
+        @DisplayName("tạo brand WhatsApp sinh khoá webhook 32 ký tự hex; sửa giữ nguyên khoá")
+        void webhookToken() {
+            SenderNumber s = service.create(whatsapp("UnitelWA", WhatsAppInput.NONE), "a");
+            assertThat(s.getWaWebhookToken()).matches("^[0-9a-f]{32}$");
+            String token = s.getWaWebhookToken();
+            s.setId(5L);
+            when(repo.findById(5L)).thenReturn(java.util.Optional.of(s));
+            service.update(5L, whatsapp("UnitelWA", WhatsAppInput.NONE), "a");
+            assertThat(s.getWaWebhookToken()).isEqualTo(token);
+            assertThat(service.create(input("118", SenderKind.SHORTCODE, "SMS", GatewayInput.NONE, PolicyInput.INHERIT), "a")
+                    .getWaWebhookToken()).as("SMS không có webhook").isNull();
+        }
+
+        @Test
+        @DisplayName("waRoute: đúng kênh WhatsApp, đang bật, trong workspace; dựng kết nối ADA với mật khẩu đã giải mã")
+        void waRoute() {
+            SenderNumber ok = waBrand(1, "UnitelWA");
+            SenderNumber noConn = waBrand(2, "ChuaCauHinh");
+            noConn.setWaEmail(null);
+            SenderNumber sms = existing(3, "UnitelWA");
+            sms.setChannel(Channel.SMS);
+            when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(sms, ok, noConn));
+
+            var r = service.waRoute(1, " unitelwa ");
+            assertThat(r.ok()).isTrue();
+            assertThat(r.code()).isEqualTo("UnitelWA");
+            assertThat(r.target()).isEqualTo(new WhatsAppGateway.Target("http://ada.local/prod", "ops@example.com", "ada-pw",
+                    "8562099990000"));
+            assertThat(service.waRoute(1, "ChuaCauHinh").problem()).contains("chưa cấu hình kết nối ADA");
+            assertThat(service.waRoute(1, "khong-co").problem()).contains("không có");
+        }
+
+        @Test
+        @DisplayName("template cho wizard: đọc hết các trang, chỉ giữ APPROVED; ADA lỗi ở trang đầu → trả lỗi đó")
+        void templatesForWizard() {
+            when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(waBrand(1, "UnitelWA")));
+            when(whatsApp.templates(any(), org.mockito.ArgumentMatchers.eq(1))).thenReturn(new WhatsAppGateway.TemplatePage(
+                    ConnectionTestCode.OK, "", List.of(template("a", "APPROVED"), template("b", "PENDING")), 1, 2));
+            when(whatsApp.templates(any(), org.mockito.ArgumentMatchers.eq(2))).thenReturn(new WhatsAppGateway.TemplatePage(
+                    ConnectionTestCode.OK, "", List.of(template("c", "APPROVED")), 2, 2));
+
+            var page = service.whatsappTemplatesFor(1, "UnitelWA");
+            assertThat(page.ok()).isTrue();
+            assertThat(page.templates()).extracting(WhatsAppGateway.Template::name).containsExactly("a", "c");
+
+            when(whatsApp.templates(any(), org.mockito.ArgumentMatchers.eq(1))).thenReturn(new WhatsAppGateway.TemplatePage(
+                    ConnectionTestCode.AUTH_FAILED, "Đăng nhập ADA lỗi", List.of(), 1, 0));
+            assertThat(service.whatsappTemplatesFor(1, "UnitelWA").code()).isEqualTo(ConnectionTestCode.AUTH_FAILED);
+
+            assertThatThrownBy(() -> service.whatsappTemplatesFor(1, "khong-co"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.whatsappSender"));
+        }
+
+        @Test
+        @DisplayName("gửi thử WhatsApp: chuẩn hoá số, kiểm template / ngôn ngữ, gửi qua ADA và trả mã tin")
+        void testSend() {
+            SenderNumber b = waBrand(1, "UnitelWA");
+            when(repo.findById(1L)).thenReturn(java.util.Optional.of(b));
+            when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.OK,
+                    "ADA đã nhận gửi, mã tin m-1", 20L, "m-1", 0));
+
+            var r = service.testSendWhatsApp(1L, new SenderNumberService.WaTestSendInput("020 5555 1234", "promo", "lo",
+                    List.of(" Anna "), "IMAGE", "https://cdn.la/a.png", null), "sa");
+            assertThat(r.ok()).isTrue();
+            assertThat(r.messageId()).isEqualTo("m-1");
+            verify(whatsApp).sendTemplate(new WhatsAppGateway.Target("http://ada.local/prod", "ops@example.com", "ada-pw",
+                    "8562099990000"), new WhatsAppGateway.TemplateMessage("8562055551234", "promo", "lo", List.of("Anna"),
+                    "IMAGE", "https://cdn.la/a.png", List.of()));
+
+            assertThatThrownBy(() -> service.testSendWhatsApp(1L, new SenderNumberService.WaTestSendInput("abc", " ", null,
+                    null, null, null, null), "sa"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("isdn", "templateName", "templateLang"));
+        }
     }
 }

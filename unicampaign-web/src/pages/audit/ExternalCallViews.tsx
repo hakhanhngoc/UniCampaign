@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/misc'
 import { fmtDateTime } from '@/lib/format'
 
 const EXT_SYSTEMS: ExternalSystem[] = ['SMS_SOAP', 'SMPP', 'SMS_HTTP', 'CGGW', 'UMONEY', 'ADA_WHATSAPP', 'BCCS3', 'SMTP', 'VSA']
-const EXT_SOURCES: ExternalCallSource[] = ['USER', 'ENGINE']
+const EXT_SOURCES: ExternalCallSource[] = ['USER', 'ENGINE', 'INBOUND']
 
 /** Lỗi mạng hoặc HTTP ≥ 400 là thất bại — khớp bộ lọc failed của BE. */
 function isFailed(c: ExternalCallSummary) {

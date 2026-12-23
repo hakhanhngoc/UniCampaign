@@ -151,8 +151,18 @@ class CampaignServiceTest {
         when(repo.nextCodeNumber()).thenReturn(42L);
         when(segmentRepo.findByIdAndWorkspaceId(9L, 5L)).thenReturn(Optional.of(segment(SegmentStatus.READY, 5000)));
         when(repo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(i -> i.getArgument(0));
+        com.unitel.unicampaign.domain.settings.SenderNumber brand = new com.unitel.unicampaign.domain.settings.SenderNumber();
+        brand.setCode("UnitelWA");
+        brand.setChannel(Channel.WHATSAPP);
+        brand.setEnabled(true);
+        brand.setAllWorkspaces(true);
+        when(senderRepo.findAll()).thenReturn(List.of(brand));
+        // hành động WhatsApp đủ brand + template + ngôn ngữ (23/12/2026)
+        CampaignAction wa = new CampaignAction("w", ActionType.NOTIFICATION_WHATSAPP, 0, "UnitelWA", null, null, "promo_v1",
+                null, null, null, null, null, new CampaignJson.WhatsAppMessage("lo", List.of("Anna"), null, null, List.of()));
+        CampaignAction gift = new CampaignAction("d", ActionType.ADD_DATA, 0, null, null, "nội dung", null, null, null, null, null, null);
         CampaignCommand cmd = new CampaignCommand(" Ưu đãi ", null, CampaignMode.TEST, null, null, 9L, null, null,
-                List.of("020 5555 1234"), List.of(group(100, false, ActionType.NOTIFICATION_WHATSAPP, ActionType.ADD_DATA)),
+                List.of("020 5555 1234"), List.of(new ActionGroup("g", "Nhóm A", 100, false, GroupMode.SEQUENTIAL, List.of(wa, gift))),
                 null, null, null, null, null, null, 1000, null);
 
         Campaign c = service.create(5L, cmd, true, "admin_bsd");
@@ -175,7 +185,7 @@ class CampaignServiceTest {
         Campaign c = new Campaign();
         c.setActionGroups(List.of(group(60, false), group(10, true)));
         c.setSchedule(new CampaignSchedule(ScheduleType.ONCE, null, null, null, null, null, null, null, null, null));
-        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> false))
+        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> false, 1000))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(v -> v.messageKey())
                         .containsExactly("error.validation.campaignSegment", "error.validation.campaignNoAction",
@@ -189,7 +199,7 @@ class CampaignServiceTest {
         c.setMode(CampaignMode.OFFICIAL);
         c.setSegment(segment(SegmentStatus.READY, 10));
         c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
-        ThrowingCallable submit = () -> CampaignService.validateForSubmit(c, (code, channel) -> true);
+        ThrowingCallable submit = () -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
 
         for (List<ActionGroup> split : List.of(
                 List.of(group(90, false, ActionType.ADD_DATA), group(10, true)),
@@ -201,11 +211,12 @@ class CampaignServiceTest {
         }
 
         c.setActionGroups(List.of(group(100, false, ActionType.ADD_DATA)));
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
 
         c.setMode(CampaignMode.TEST);
+        c.setTestLimit(10);
         c.setActionGroups(List.of(group(45, false, ActionType.ADD_DATA), group(45, false, ActionType.ADD_DATA), group(10, true)));
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
     }
 
     @Test
@@ -480,17 +491,60 @@ class CampaignServiceTest {
         assertThat(copy).hasSize(255).endsWith(" (bản sao)");
     }
 
+    // ───────────── Lưu nháp chỉ cần tên (user 2026-12-22) ─────────────
+
+    @Test
+    @DisplayName("Nháp chỉ có tên ≥ 3 ký tự (không tệp, không hành động) → lưu được; gửi duyệt → 400 liệt kê các mục còn thiếu")
+    void draftNeedsOnlyName() {
+        readySegment(0);
+        CampaignCommand bare = new CampaignCommand("Khuyến mãi Tết", null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
+
+        Campaign c = service.create(5L, bare, false, "a");
+
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(c.getSegment()).isNull();
+        assertThat(c.getActionGroups()).isEmpty();
+        assertThatThrownBy(() -> service.create(5L, bare, true, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::messageKey)
+                        .contains("error.validation.campaignSegment", "error.validation.campaignNoAction"));
+    }
+
+    @Test
+    @DisplayName("Tên dưới 3 ký tự (sau khi bỏ khoảng trắng) → 400 field name nameMin, kể cả lưu nháp")
+    void draftNameMinLength() {
+        readySegment(0);
+        for (String n : new String[]{"ab", "  ab  ", "\uD83D\uDE00\uD83D\uDE00"}) {
+            CampaignCommand cmd = new CampaignCommand(n, null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null);
+            assertThatThrownBy(() -> service.create(5L, cmd, false, "a"))
+                    .as(n)
+                    .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                            .extracting(FieldViolation::field, FieldViolation::messageKey)
+                            .containsExactly(tuple("name", "error.validation.nameMin")));
+        }
+        CampaignCommand ok = new CampaignCommand(" abc ", null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
+        assertThat(service.create(5L, ok, false, "a").getName()).isEqualTo("abc");
+    }
+
     // ───────────── QA DEV-005: giới hạn số KH chạy thử ─────────────
 
     @Test
-    @DisplayName("TEST thiếu testLimit hoặc ngoài 1..1000 → 400 VALIDATION_ERROR field testLimit")
+    @DisplayName("TEST: nháp lưu được khi chưa nhập testLimit, gửi duyệt thì bắt buộc; nhập ngoài 1..1000 → 400 ngay khi lưu")
     void testLimitRequiredAndBounded() {
         readySegment(100);
-        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, null, null, null, List.of()), false, "a"),
+        Campaign draft = service.create(5L, cmd("T1_", CampaignMode.TEST, null, null, null, null, List.of()), false, "a");
+        assertThat(draft.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(draft.getTestLimit()).isNull();
+        assertThatThrownBy(() -> service.create(5L, cmd("T1b", CampaignMode.TEST, null, null, null, null,
+                List.of(group(100, false, ActionType.ADD_DATA))), true, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::field).contains("testLimit"));
+        assertFields(() -> service.create(5L, cmd("T1_", CampaignMode.TEST, null, 0, null, null, List.of()), false, "a"),
                 "testLimit");
-        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, 0, null, null, List.of()), false, "a"),
-                "testLimit");
-        assertFields(() -> service.create(5L, cmd("T1", CampaignMode.TEST, null, 1001, null, null, List.of()), false, "a"),
+        assertFields(() -> service.create(5L, cmd("T1_", CampaignMode.TEST, null, 1001, null, null, List.of()), false, "a"),
                 "testLimit");
     }
 
@@ -499,12 +553,12 @@ class CampaignServiceTest {
     void testLimitFollowsConfiguredMax() {
         readySegment(10_000);
         when(settings.testModeMaxCustomers()).thenReturn(5000);
-        Campaign c = service.create(5L, cmd("T3", CampaignMode.TEST, null, 3000, null, null, List.of()), false, "a");
+        Campaign c = service.create(5L, cmd("T3_", CampaignMode.TEST, null, 3000, null, null, List.of()), false, "a");
         assertThat(c.getTestLimit()).isEqualTo(3000);
         assertThat(c.getTargetCount()).isEqualTo(3000);
 
         when(settings.testModeMaxCustomers()).thenReturn(200);
-        assertThatThrownBy(() -> service.create(5L, cmd("T4", CampaignMode.TEST, null, 300, null, null, List.of()), false, "a"))
+        assertThatThrownBy(() -> service.create(5L, cmd("T4_", CampaignMode.TEST, null, 300, null, null, List.of()), false, "a"))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .singleElement().satisfies(v -> {
                             assertThat(v.field()).isEqualTo("testLimit");
@@ -523,7 +577,7 @@ class CampaignServiceTest {
         quote.setItems(List.of(sms));
         when(priceQuotes.active()).thenReturn(Optional.of(quote));
 
-        Campaign c = service.create(5L, cmd("T2", CampaignMode.TEST, null, 300, null, null,
+        Campaign c = service.create(5L, cmd("T2_", CampaignMode.TEST, null, 300, null, null,
                 List.of(smsGroup("118"))), false, "admin");
 
         assertThat(c.getTestLimit()).isEqualTo(300);
@@ -575,7 +629,7 @@ class CampaignServiceTest {
     @DisplayName("Ngân sách tối đa: âm → 400 khi lưu; > 0 mà nhỏ hơn chi phí dự kiến → 400 khi gửi duyệt; 0 / trống không chặn")
     void budgetMax() {
         readySegment(1000);
-        CampaignCommand neg = new CampaignCommand("Âm", null, CampaignMode.OFFICIAL, null, null, 9L, null, null, null,
+        CampaignCommand neg = new CampaignCommand("Âm_", null, CampaignMode.OFFICIAL, null, null, 9L, null, null, null,
                 List.of(), null, null, null, new BigDecimal("-1"), null, null, null, null);
         assertFields(() -> service.create(5L, neg, false, "a"), "budget.max");
 
@@ -603,7 +657,7 @@ class CampaignServiceTest {
     @DisplayName("OFFICIAL bỏ qua testLimit gửi lên (lưu null), target = toàn bộ tệp")
     void officialIgnoresTestLimit() {
         readySegment(5000);
-        Campaign c = service.create(5L, cmd("O1", CampaignMode.OFFICIAL, null, 50, null, null, List.of()), false, "a");
+        Campaign c = service.create(5L, cmd("O1_", CampaignMode.OFFICIAL, null, 50, null, null, List.of()), false, "a");
         assertThat(c.getTestLimit()).isNull();
         assertThat(c.getTargetCount()).isEqualTo(5000);
     }
@@ -611,18 +665,23 @@ class CampaignServiceTest {
     // ───────────── QA DEV-006: template chiến dịch sự kiện ─────────────
 
     @Test
-    @DisplayName("EVENT thiếu template → 400 field eventTemplate; có template thì lưu riêng, mô tả độc lập")
+    @DisplayName("EVENT thiếu template: nháp lưu được, gửi duyệt → 400 field eventTemplate; có template thì lưu riêng, mô tả độc lập")
     void eventTemplate() {
         readySegment(100);
-        assertFields(() -> service.create(5L, cmd("E1", null, CampaignType.EVENT, null, null, "mô tả", List.of()), false, "a"),
-                "eventTemplate");
+        Campaign draft = service.create(5L, cmd("E1_", null, CampaignType.EVENT, null, null, "mô tả", List.of()), false, "a");
+        assertThat(draft.getType()).isEqualTo(CampaignType.EVENT);
+        assertThat(draft.getEventTemplate()).isNull();
+        assertThatThrownBy(() -> service.create(5L, cmd("E1b", null, CampaignType.EVENT, null, null, "mô tả",
+                List.of(group(100, false, ActionType.ADD_DATA))), true, "a"))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldViolation::field).contains("eventTemplate"));
 
-        Campaign c = service.create(5L, cmd("E2", null, CampaignType.EVENT, null, EventTemplate.BIRTHDAY, " Chúc mừng ",
+        Campaign c = service.create(5L, cmd("E2_", null, CampaignType.EVENT, null, EventTemplate.BIRTHDAY, " Chúc mừng ",
                 List.of()), false, "a");
         assertThat(c.getEventTemplate()).isEqualTo("BIRTHDAY");
         assertThat(c.getDescription()).isEqualTo("Chúc mừng");
 
-        Campaign s = service.create(5L, cmd("S1", null, CampaignType.STATIC, null, EventTemplate.BIRTHDAY, "x", List.of()),
+        Campaign s = service.create(5L, cmd("S1_", null, CampaignType.STATIC, null, EventTemplate.BIRTHDAY, "x", List.of()),
                 false, "a");
         assertThat(s.getEventTemplate()).isNull();
     }
@@ -645,7 +704,7 @@ class CampaignServiceTest {
     void submitRequiresSender() {
         readySegment(100);
         when(senderRepo.findAll()).thenReturn(List.of(sender("118", true, Set.of())));
-        assertThatThrownBy(() -> service.create(5L, cmd("S2", null, null, null, null, null, List.of(smsGroup("  "))), true, "a"))
+        assertThatThrownBy(() -> service.create(5L, cmd("S2_", null, null, null, null, null, List.of(smsGroup("  "))), true, "a"))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                         .extracting(FieldViolation::field, FieldViolation::messageKey)
                         .containsExactly(org.assertj.core.groups.Tuple.tuple("actionGroups[0].actions[0].senderId",
@@ -665,7 +724,7 @@ class CampaignServiceTest {
                 sender("DUAL", false, Set.of(), Channel.SMS),
                 sender("DUAL", true, Set.of(), Channel.USSD)));
         for (String code : List.of("209", "off", "OTHERWS", "USSDONLY", "dual")) {
-            assertThatThrownBy(() -> service.create(5L, cmd("S3" + code, null, null, null, null, null, List.of(smsGroup(code))), true, "a"))
+            assertThatThrownBy(() -> service.create(5L, cmd("S3_" + code, null, null, null, null, null, List.of(smsGroup(code))), true, "a"))
                     .as(code)
                     .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getErrors())
                             .extracting(FieldViolation::messageKey).containsExactly("error.validation.senderUnavailable"));
@@ -677,7 +736,7 @@ class CampaignServiceTest {
     void scopedSenderAllowedForItsWorkspace() {
         readySegment(100);
         when(senderRepo.findAll()).thenReturn(List.of(sender("BSD_ONLY", true, Set.of(5L))));
-        assertThat(service.create(5L, cmd("S6", null, null, null, null, null, List.of(smsGroup("bsd_only"))), true, "a")
+        assertThat(service.create(5L, cmd("S6_", null, null, null, null, null, List.of(smsGroup("bsd_only"))), true, "a")
                 .getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
     }
 
@@ -704,10 +763,10 @@ class CampaignServiceTest {
     void validSenderAndDraftWithoutSender() {
         readySegment(100);
         when(senderRepo.findAll()).thenReturn(List.of(sender("UNITEL", true, Set.of())));
-        assertThat(service.create(5L, cmd("S4", null, null, null, null, null, List.of(smsGroup("unitel"))), true, "a")
+        assertThat(service.create(5L, cmd("S4_", null, null, null, null, null, List.of(smsGroup("unitel"))), true, "a")
                 .getStatus()).isEqualTo(CampaignStatus.PENDING_APPROVAL);
 
-        assertThat(service.create(5L, cmd("S5", null, null, null, null, null, List.of(smsGroup(null))), false, "a")
+        assertThat(service.create(5L, cmd("S5_", null, null, null, null, null, List.of(smsGroup(null))), false, "a")
                 .getStatus()).isEqualTo(CampaignStatus.DRAFT);
     }
 
@@ -753,7 +812,7 @@ class CampaignServiceTest {
     void conditionCountOnSave() {
         readySegment(100);
         List<SegmentCondition> many = java.util.Collections.nCopies(21, cond("g_volume", ConditionOperator.EQ, "0", ConditionJoin.AND));
-        CampaignCommand tooMany = new CampaignCommand("N", null, null, null, null, 9L, null, null, null,
+        CampaignCommand tooMany = new CampaignCommand("N_x", null, null, null, null, 9L, null, null, null,
                 List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(action("s", ActionType.NOTIFICATION_SMS, 0, null, many)))),
                 null, new CampaignGoal(GoalMode.AUTO_OCS, null, 30, true, null, many, null), null, null, null, null, null, null);
         assertFields(() -> service.create(5L, tooMany, false, "a"), "actionGroups[0].actions[0].sendConditions", "goal.conditions");
@@ -783,7 +842,7 @@ class CampaignServiceTest {
                 new ActionGroup("c", "Đối chứng", 0, true, GroupMode.SEQUENTIAL, List.of(
                         new CampaignAction("x", ActionType.NOTIFICATION_SMS, 0, "Unitel", null, "{{khong_co}}", null, null, null, null, null, null)))));
 
-        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> true))
+        assertThatThrownBy(() -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000))
                 .isInstanceOfSatisfying(UniCampaignException.class, e -> {
                     assertThat(e.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                     assertThat(e.getErrors()).extracting(FieldViolation::field, FieldViolation::messageKey).containsExactly(
@@ -809,7 +868,7 @@ class CampaignServiceTest {
                         List.of(new TrackingLink("mtung", "https://abc.xyz"), new TrackingLink("Xem ưu đãi", "http://u.la/a?x=1"),
                                 new TrackingLink("chưa dùng", "https://c.la"))),
                 new CampaignAction("e", ActionType.NOTIFICATION_EMAIL, 0, null, "Ưu đãi", "Không có mã", null, null, null, null, null, null)))));
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
     }
 
     @Test
@@ -837,7 +896,7 @@ class CampaignServiceTest {
         c.setGoal(new CampaignGoal(GoalMode.AUTO_OCS, null, 30, true, null,
                 List.of(cond("g_volume", ConditionOperator.GT, "", ConditionJoin.AND)), null));
 
-        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true),
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000),
                 "actionGroups[0].actions[0].validityDays",
                 "actionGroups[0].actions[0].sendConditions[0].field",
                 "actionGroups[0].actions[1].sendConditions[0].operator",
@@ -866,7 +925,7 @@ class CampaignServiceTest {
     @DisplayName("Gửi duyệt lịch theo chu kỳ thiếu thời gian kết thúc và không có khung thời gian → 400 schedule.endAt, schedule.frames")
     void recurringNeedsEndAndFrame() {
         Campaign c = submittableRecurring(recurring(false, List.of()), null);
-        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true), "schedule.endAt", "schedule.frames");
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000), "schedule.endAt", "schedule.frames");
     }
 
     @Test
@@ -878,7 +937,7 @@ class CampaignServiceTest {
                 new ScheduleFrame(RecurUnit.MONTH, 1, "06:50", null, MonthMode.WEEKDAY, null, 5, 1, null),
                 new ScheduleFrame(null, 1, "06:50", null, null, null, null, null, null))), END);
 
-        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true),
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000),
                 "schedule.frames[0].sendTime", "schedule.frames[0].every", "schedule.frames[0].maxRuns",
                 "schedule.frames[1].weekdays", "schedule.frames[2].monthDay", "schedule.frames[3].unit");
     }
@@ -891,7 +950,7 @@ class CampaignServiceTest {
                 new ScheduleFrame(RecurUnit.WEEK, 2, "06:50", List.of(1, 2), null, null, null, null, 12),
                 new ScheduleFrame(RecurUnit.MONTH, 1, "06:50", null, MonthMode.DAY, -1, null, null, null),
                 new ScheduleFrame(RecurUnit.MONTH, 1, "23:59", null, MonthMode.WEEKDAY, null, -1, 1, 1000))), END);
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
     }
 
     @Test
@@ -899,11 +958,11 @@ class CampaignServiceTest {
     void basicAndLegacyRecurring() {
         Campaign basic = submittableRecurring(recurring(false, List.of(
                 new ScheduleFrame(RecurUnit.WEEK, 0, "06:50", List.of(), null, null, null, null, 0))), END);
-        CampaignService.validateForSubmit(basic, (code, channel) -> true);
+        CampaignService.validateForSubmit(basic, (code, channel) -> true, 1000);
 
         Campaign legacy = submittableRecurring(new CampaignSchedule(ScheduleType.RECURRING, START.toString(), END.toString(),
                 2, RecurUnit.WEEK, List.of(1), "09:00", null, null, null), END);
-        CampaignService.validateForSubmit(legacy, (code, channel) -> true);
+        CampaignService.validateForSubmit(legacy, (code, channel) -> true, 1000);
     }
 
     @Test
@@ -911,7 +970,7 @@ class CampaignServiceTest {
     void scheduleFrameCountOnSave() {
         readySegment(100);
         ScheduleFrame frame = new ScheduleFrame(RecurUnit.DAY, 1, "09:00", null, null, null, null, null, null);
-        CampaignCommand tooMany = new CampaignCommand("N", null, null, null, null, 9L, null, null, null,
+        CampaignCommand tooMany = new CampaignCommand("N_x", null, null, null, null, 9L, null, null, null,
                 List.of(group(100, false, ActionType.ADD_DATA)), recurring(false, java.util.Collections.nCopies(11, frame)),
                 null, null, null, null, null, null, null);
         assertFields(() -> service.create(5L, tooMany, false, "a"), "schedule.frames");
@@ -944,12 +1003,12 @@ class CampaignServiceTest {
                 cond("g_volume", ConditionOperator.GT, "0", ConditionJoin.AND),
                 cond("vas_registered", ConditionOperator.EQ, "10K6S", ConditionJoin.OR)), null));
 
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
 
         // Mục tiêu MANUAL_FILE không đo theo điều kiện → bỏ qua điều kiện còn sót lại
         c.setGoal(new CampaignGoal(GoalMode.MANUAL_FILE, null, 30, true, null,
                 List.of(cond("khong_co", ConditionOperator.EQ, "1", ConditionJoin.AND)), null));
-        CampaignService.validateForSubmit(c, (code, channel) -> true);
+        CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
     }
 
     // ───────────── QA DEV-010: không tự duyệt / từ chối ─────────────

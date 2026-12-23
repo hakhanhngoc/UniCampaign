@@ -352,10 +352,11 @@ public final class CampaignDtos {
 
         /**
          * Số tin đã gửi / lỗi và tỉ lệ đã gửi của nhóm (thuê bao đã nhận ≥ 1 tin / KH của nhóm) đọc từ bộ máy gửi SMS
-         * (LADS_CAMPAIGN_SEND). Báo nhận (DLR), mở, click, chuyển đổi, chi phí thực tế chưa có nguồn ⇒ 0.
+         * (LADS_CAMPAIGN_SEND). Báo nhận SMS (DLR), mở, click, chuyển đổi, chi phí thực tế chưa có nguồn ⇒ 0.
          * {@code timeseries} = số tin gửi thành công mỗi ngày của khoảng đã chọn (đủ ngày, kể cả ngày 0).
          * {@code counts} / {@code reachedByGroup} / {@code timeseries} đã lọc theo {@code channel} (null = mọi kênh);
-         * {@code perChannel} (kênh → [đã gửi, lỗi]) cho bảng theo kênh, chỉ giữ kênh đang lọc.
+         * {@code perChannel} (kênh → [đã gửi, lỗi, đã nhận]) cho bảng theo kênh, chỉ giữ kênh đang lọc. "Đã nhận" = webhook
+         * trạng thái giao tin báo DELIVERED / READ (hiện chỉ WhatsApp).
          */
         public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries, Counts counts, Map<String, Long> reachedByGroup,
                                            Map<String, long[]> perChannel, Channel channel) {
@@ -371,11 +372,20 @@ public final class CampaignDtos {
                     .filter(ch -> channel == null || ch == channel)
                     .filter(ch -> perChannel.containsKey(ch.name()))
                     .filter(ch -> perChannel.get(ch.name())[0] + perChannel.get(ch.name())[1] > 0)
-                    .map(ch -> new ChannelStat(ch, perChannel.get(ch.name())[0], 0, 0, 0, 0, perChannel.get(ch.name())[1]))
+                    .map(ch -> new ChannelStat(ch, perChannel.get(ch.name())[0], delivered(perChannel.get(ch.name())), 0, 0, 0,
+                            perChannel.get(ch.name())[1]))
                     .toList();
-            return new CampaignReportDto(new ReportTotals(target, counts.sent(), 0, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
+            long delivered = perChannel.entrySet().stream()
+                    .filter(e -> channel == null || channel.name().equals(e.getKey()))
+                    .mapToLong(e -> delivered(e.getValue()))
+                    .sum();
+            return new CampaignReportDto(new ReportTotals(target, counts.sent(), delivered, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
                     timeseries, channels, groups);
         }
+    }
+
+    private static long delivered(long[] v) {
+        return v != null && v.length > 2 ? v[2] : 0;
     }
 
     /** LAK không có phần lẻ — bỏ ".0000" của NUMERIC(19,4). */

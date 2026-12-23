@@ -15,6 +15,9 @@ import com.unitel.unicampaign.domain.pricing.ActionType;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
+import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WaRoute;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.WhatsAppMessage;
 import com.unitel.unicampaign.domain.settings.NotificationSetting;
 import com.unitel.unicampaign.domain.settings.NotificationSettingService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService;
@@ -60,6 +63,7 @@ class CampaignDispatcherTest {
     @Mock SenderNumberService senders;
     @Mock NotificationSettingService settings;
     @Mock MtGateway mtGateway;
+    @Mock WhatsAppGateway whatsApp;
 
     /** Chạy callback ngay, không cần transaction manager. */
     static final TransactionTemplate TX = new TransactionTemplate() {
@@ -70,7 +74,7 @@ class CampaignDispatcherTest {
     };
 
     CampaignDispatcher dispatcher(Mode mode) {
-        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, TX, mode, 50, 1000, ms -> { });
+        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, TX, mode, 50, 1000, ms -> { });
     }
 
     static CampaignAction sms(String id, int delay, String sender, String content, List<TrackingLink> links) {
@@ -79,6 +83,70 @@ class CampaignDispatcherTest {
 
     static CampaignAction other(String id, ActionType type, int delay) {
         return new CampaignAction(id, type, delay, null, null, "x", null, null, null, null, null, null);
+    }
+
+    static CampaignAction wa(String id, int delay, String sender, String template) {
+        return new CampaignAction(id, ActionType.NOTIFICATION_WHATSAPP, delay, sender, null, null, template, null, null, null,
+                null, null, new WhatsAppMessage("lo", List.of("Anna"), null, null, List.of()));
+    }
+
+    static final WhatsAppGateway.Target WA_TARGET = new WhatsAppGateway.Target("http://ada/prod", "ops@x.la", "pw", "8562099990000");
+
+    Campaign waCampaign() {
+        return campaign(List.of(new ActionGroup("gA", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
+                List.of(wa("a1", 0, "unitelwa", "promo_v1")))), null);
+    }
+
+    @Test
+    @DisplayName("WhatsApp: ADA nhận gửi → SENT, lưu mã tin của ADA (khớp webhook trạng thái giao tin)")
+    void whatsAppSent() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(waCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(senders.waRoute(1L, "unitelwa")).thenReturn(new WaRoute("UnitelWA", WA_TARGET, null, SenderPolicy.NONE));
+        when(whatsApp.sendTemplate(eq(WA_TARGET), any())).thenReturn(
+                new WhatsAppGateway.SendResult(ConnectionTestCode.OK, "ADA đã nhận gửi, mã tin m-9", 30L, "m-9", 0));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(whatsApp).sendTemplate(WA_TARGET, new WhatsAppGateway.TemplateMessage(ISDN, "promo_v1", "lo", List.of("Anna"),
+                null, null, List.of()));
+        verify(store).finish(eq(100L), eq("SENT"), eq(1), eq("UnitelWA"), eq("0"), contains("m-9"), any(), eq("m-9"), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("WhatsApp: ADA từ chối (template chưa duyệt) → FAILED với mã lỗi ADA, không gửi lại; lỗi kết nối → gửi lại")
+    void whatsAppRejectedAndRetry() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(waCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(senders.waRoute(1L, "unitelwa")).thenReturn(new WaRoute("UnitelWA", WA_TARGET, null, SenderPolicy.NONE));
+        when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.REJECTED,
+                "HTTP 400, errorCode=11201: Template not exist", 30L, null, 11201));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(1), eq("UnitelWA"), eq("11201"), contains("Template not exist"), isNull(), any());
+
+        when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.REFUSED,
+                "Connection refused", 3L, null, null));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).reschedule(eq(100L), any(), eq(1), eq("UnitelWA"), eq("REFUSED"), contains("gửi lại"), any());
+    }
+
+    @Test
+    @DisplayName("WhatsApp: brand không dùng được → FAILED kèm lý do, không gọi ADA")
+    void whatsAppRouteProblem() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(waCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(senders.waRoute(1L, "unitelwa")).thenReturn(new WaRoute("unitelwa", null, "Brand WhatsApp unitelwa chưa cấu hình kết nối ADA",
+                SenderPolicy.NONE));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), eq("unitelwa"), isNull(), contains("chưa cấu hình"), isNull(), any());
+        verify(whatsApp, never()).sendTemplate(any(), any());
     }
 
     static Campaign campaign(List<ActionGroup> groups, SilentHours silent) {
@@ -123,13 +191,14 @@ class CampaignDispatcherTest {
     // ── Lập danh sách gửi ──────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động không phải SMS; tuần tự cộng dồn thời gian chờ, song song tính riêng")
+    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động không phải SMS / WhatsApp; tuần tự cộng dồn thời gian chờ, song song tính riêng")
     void planSplitsGroupsAndDelays() {
         Campaign c = campaign(List.of(
                 new ActionGroup("gA", "Nhóm A", 60, false, GroupMode.SEQUENTIAL, List.of(
                         sms("a1", 0, "Unitel", "tin 1", null), other("a2", ActionType.ADD_DATA, 30), sms("a3", 60, "Unitel", "tin 3", null))),
                 new ActionGroup("gB", "Nhóm B", 30, false, GroupMode.PARALLEL, List.of(
-                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_EMAIL, 0))),
+                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_EMAIL, 0),
+                        wa("b3", 5, "UnitelWA", "promo_v1"))),
                 new ActionGroup("gC", "Đối chứng", 10, true, GroupMode.SEQUENTIAL, List.of(sms("c1", 0, "Unitel", "không gửi", null)))), null);
         c.setMode(CampaignMode.TEST);
         c.setTestLimit(5);
@@ -141,6 +210,7 @@ class CampaignDispatcherTest {
         verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a1", 1, "SMS", NOW, NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a3", 3, "SMS", NOW.plus(Duration.ofMinutes(90)), NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b1", 1, "SMS", NOW.plus(Duration.ofMinutes(10)), NOW);
+        verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b3", 3, "WHATSAPP", NOW.plus(Duration.ofMinutes(5)), NOW);
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("a2"), anyInt(), anyString(), any(), any());
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("b2"), anyInt(), anyString(), any(), any());
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), eq("gC"), anyString(), anyInt(), anyString(), any(), any());
@@ -255,7 +325,7 @@ class CampaignDispatcherTest {
         when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
         when(store.whitelisted(ISDN)).thenReturn(true);
         route(new SenderPolicy(null, null, null, null, null, 3L, null));
-        when(store.sentBySenderSince(eq("Unitel"), any())).thenReturn(3L);
+        when(store.sentBySenderSince(eq("SMS"), eq("Unitel"), any())).thenReturn(3L);
 
         dispatcher(Mode.WHITELIST).dispatchDue(NOW);
 

@@ -95,7 +95,6 @@ export const AMOUNT_UNIT: Partial<Record<ActionType, string>> = {
   ADD_CALL_MINUTES: 'min',
 }
 
-export const WA_TEMPLATES = ['unitel_promo_v3', 'unitel_welcome_v2', 'unitel_data_offer', 'unitel_umoney_kyc']
 /** Danh mục template sự kiện — khớp đúng enum BE CampaignEnums.EventTemplate (QA DEV-006) */
 export const EVENT_TEMPLATES: EventTemplate[] = ['SIM_ACTIVATION_D0', 'TOPUP_FIRST_TIME', 'PACKAGE_EXPIRING_D3', 'BIRTHDAY']
 

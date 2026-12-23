@@ -435,6 +435,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks/ada/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ADA gọi khi có sự kiện WhatsApp (trạng thái giao tin, tin đến…)
+         * @description eventType MessageStatus: data.id = mã tin lúc gửi, data.status = sent / delivered / read / failed / accepted → cập nhật trạng thái giao tin (chỉ tiến). Sự kiện khác: 200, bỏ qua. Khoá sai → 404.
+         */
+        post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/umoney-gateway/test-credit": {
         parameters: {
             query?: never;
@@ -514,6 +534,26 @@ export interface paths {
          * @description Trùng mã trong cùng kênh → 409 SENDER_CODE_DUPLICATE; dữ liệu sai → 400 VALIDATION_ERROR.
          */
         post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/sender-numbers/{id}/whatsapp-test-send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand
+         * @description POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.
+         */
+        post: operations["whatsappTestSend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1795,6 +1835,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/sender-numbers/{id}/whatsapp-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Template WhatsApp của brand trên ADA (mọi trạng thái)
+         * @description Đăng nhập ADA bằng kết nối đã lưu rồi GET {apiUrl}/template?pageNo=… (đọc hết các trang). ADA lỗi → ok = false kèm code / detail. Không phải brand WhatsApp hoặc chưa cấu hình kết nối → 400 VALIDATION_ERROR.
+         */
+        get: operations["whatsappTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/sender-numbers/available": {
         parameters: {
             query?: never;
@@ -1807,6 +1867,26 @@ export interface paths {
          * @description Chỉ đầu số đang bật, trong phạm vi workspace và đúng kênh (bỏ trống = mọi kênh).
          */
         get: operations["available_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/sender-numbers/available/whatsapp-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Template WhatsApp đã được Meta duyệt của một brand workspace được dùng
+         * @description sender = mã brand WhatsApp. Chỉ template APPROVED. Brand không có / tắt / ngoài phạm vi / chưa cấu hình → 400 VALIDATION_ERROR (senderId); ADA lỗi → ok = false kèm code / detail.
+         */
+        get: operations["availableWhatsappTemplates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3062,6 +3142,7 @@ export interface components {
             fromNumber?: string;
             businessAccountId?: string;
             lastTest?: components["schemas"]["TestResultDto"];
+            webhookToken?: string;
         };
         NotificationSettingsDto: {
             /** Format: int32 */
@@ -3314,6 +3395,7 @@ export interface components {
             validityDays?: number;
             sendConditions?: components["schemas"]["SegmentCondition"][];
             trackingLinks?: components["schemas"]["TrackingLink"][];
+            whatsapp?: components["schemas"]["WhatsAppMessage"];
         };
         CampaignGoal: {
             /** @enum {string} */
@@ -3428,6 +3510,13 @@ export interface components {
         TrackingLink: {
             text?: string;
             url?: string;
+        };
+        WhatsAppMessage: {
+            templateLang?: string;
+            params?: string[];
+            headerType?: string;
+            header?: string;
+            buttonParams?: string[];
         };
         ApiResponseCampaignDetailDto: {
             success?: boolean;
@@ -3776,6 +3865,22 @@ export interface components {
             /** @enum {string} */
             role: "OWNER" | "ADMIN" | "MEMBER";
         };
+        ApiResponseWebhookResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["WebhookResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        WebhookResultDto: {
+            event?: string;
+            messageId?: string;
+            status?: string;
+            /** Format: int32 */
+            updated?: number;
+        };
         TestCreditRequest: {
             phoneNumber?: string;
             /** Format: int64 */
@@ -3820,6 +3925,36 @@ export interface components {
             metaData?: components["schemas"]["PageMeta"];
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
+        };
+        WhatsAppTestSendRequest: {
+            isdn: string;
+            templateName: string;
+            templateLang: string;
+            params?: string[];
+            headerType?: string;
+            header?: string;
+            buttonParams?: string[];
+        };
+        ApiResponseWhatsAppTestSendResultDto: {
+            success?: boolean;
+            data?: components["schemas"]["WhatsAppTestSendResultDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        WhatsAppTestSendResultDto: {
+            ok?: boolean;
+            /** @enum {string} */
+            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
+            detail?: string;
+            /** Format: int64 */
+            latencyMs?: number;
+            /** Format: date-time */
+            sentAt?: string;
+            receiver?: string;
+            messageId?: string;
         };
         SenderTestSendRequest: {
             isdn: string;
@@ -4536,6 +4671,39 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        ApiResponseWhatsAppTemplatesDto: {
+            success?: boolean;
+            data?: components["schemas"]["WhatsAppTemplatesDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        WhatsAppTemplateDto: {
+            id?: string;
+            name?: string;
+            language?: string;
+            status?: string;
+            category?: string;
+            headerType?: string;
+            header?: string;
+            body?: string;
+            footer?: string;
+            /** Format: int32 */
+            bodyParams?: number;
+            /** Format: int32 */
+            buttonParams?: number;
+            buttons?: string[];
+            bodyExamples?: string[];
+        };
+        WhatsAppTemplatesDto: {
+            ok?: boolean;
+            /** @enum {string} */
+            code?: "OK" | "TIMEOUT" | "REFUSED" | "UNKNOWN_HOST" | "AUTH_FAILED" | "REJECTED" | "PROTOCOL_ERROR" | "ERROR";
+            detail?: string;
+            templates?: components["schemas"]["WhatsAppTemplateDto"][];
+        };
         ApiResponseListAvailableSenderDto: {
             success?: boolean;
             data?: components["schemas"]["AvailableSenderDto"][];
@@ -5164,7 +5332,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            source?: "USER" | "ENGINE";
+            source?: "USER" | "ENGINE" | "INBOUND";
             requestId?: string;
             /** Format: int64 */
             actorId?: number;
@@ -5209,7 +5377,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            source?: "USER" | "ENGINE";
+            source?: "USER" | "ENGINE" | "INBOUND";
             requestId?: string;
             /** Format: int64 */
             actorId?: number;
@@ -6494,6 +6662,30 @@ export interface operations {
             };
         };
     };
+    receive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWebhookResultDto"];
+                };
+            };
+        };
+    };
     umoneyTestCredit: {
         parameters: {
             query?: never;
@@ -6634,6 +6826,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSenderDto"];
+                };
+            };
+        };
+    };
+    whatsappTestSend: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsAppTestSendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWhatsAppTestSendResultDto"];
                 };
             };
         };
@@ -8626,6 +8846,30 @@ export interface operations {
             };
         };
     };
+    whatsappTemplates: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWhatsAppTemplatesDto"];
+                };
+            };
+        };
+    };
     available_1: {
         parameters: {
             query?: {
@@ -8648,6 +8892,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListAvailableSenderDto"];
+                };
+            };
+        };
+    };
+    availableWhatsappTemplates: {
+        parameters: {
+            query: {
+                sender: string;
+            };
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWhatsAppTemplatesDto"];
                 };
             };
         };
@@ -9568,7 +9838,7 @@ export interface operations {
                 page?: number;
                 size?: number;
                 system?: "SMS_SOAP" | "SMPP" | "SMS_HTTP" | "CGGW" | "UMONEY" | "ADA_WHATSAPP" | "BCCS3" | "SMTP" | "VSA";
-                source?: "USER" | "ENGINE";
+                source?: "USER" | "ENGINE" | "INBOUND";
                 failed?: boolean;
                 q?: string;
                 from?: string;

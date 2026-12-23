@@ -37,6 +37,8 @@ public class SecurityConfig {
             "/v1/auth/refresh",
             "/v1/auth/logout",
             "/v1/auth/vsa/**",
+            // ADA WhatsApp gọi vào (không có JWT) — khoá bí mật của brand nằm trong đường dẫn, sai khoá → 404 (V31)
+            "/v1/webhooks/ada/*",
             "/actuator/health",
             "/actuator/health/**",
             "/actuator/info",

@@ -131,6 +131,7 @@ public class SenderNumberService {
     private final MtGateway mtGateway;
     private final WhatsAppProbe whatsAppProbe;
     private final CampaignSendStore sends;
+    private final WhatsAppGateway whatsApp;
 
     // ───────────── Đọc ─────────────
 
@@ -342,6 +343,196 @@ public class SenderNumberService {
                 Objects.requireNonNullElse(s.getGwSessionId(), SOAP_SESSION_ID_DEFAULT),
                 Objects.requireNonNullElse(s.getGwMtStatus(), SOAP_STATUS_DEFAULT));
     }
+
+    // ───────────── WhatsApp (ADA) — V31 ─────────────
+
+    /** Số trang template tối đa đọc một lần (ADA trả 10 template / trang). */
+    static final int WA_TEMPLATE_PAGES_MAX = 30;
+    /** Độ dài tối đa một tham số tin WhatsApp (thân / nút / header). */
+    static final int WA_PARAM_MAX = 1024;
+
+    /**
+     * Đường gửi WhatsApp của chiến dịch: {@code target} có sẵn thì gọi {@link WhatsAppGateway} được (ngoài transaction),
+     * không thì {@code problem} nói vì sao. {@code code} là mã brand đã lưu.
+     */
+    public record WaRoute(String code, WhatsAppGateway.Target target, String problem, SenderPolicy policy) {
+
+        public boolean ok() {
+            return problem == null;
+        }
+    }
+
+    /** Kết quả "Gửi thử WhatsApp" của brand: {@code messageId} = mã tin ADA trả (khớp webhook trạng thái giao tin). */
+    public record WaTestSendOutcome(ConnectionTestCode code, String detail, Long latencyMs, Instant sentAt, String receiver,
+                                    String messageId) {
+
+        public boolean ok() {
+            return code == ConnectionTestCode.OK;
+        }
+    }
+
+    /** Tin thử WhatsApp: template + ngôn ngữ + tham số (như hành động WhatsApp của chiến dịch). */
+    public record WaTestSendInput(String isdn, String templateName, String templateLang, List<String> params,
+                                  String headerType, String header, List<String> buttonParams) {
+    }
+
+    /**
+     * Tra brand WhatsApp mã {@code code} (không phân biệt hoa thường) đang bật và workspace được dùng, rồi chuẩn bị kết
+     * nối ADA. Chỉ đọc DB, không gọi ra mạng.
+     */
+    @Transactional(readOnly = true)
+    public WaRoute waRoute(long workspaceId, String code) {
+        String c = code == null ? "" : code.trim();
+        Optional<SenderNumber> found = repo.findAllByOrderByIdAsc().stream()
+                .filter(s -> s.getChannel() == Channel.WHATSAPP && s.getCode().equalsIgnoreCase(c))
+                .filter(s -> s.isEnabled() && s.allowedFor(workspaceId))
+                .findFirst();
+        if (found.isEmpty()) {
+            return new WaRoute(c, null, "Brand WhatsApp " + c + " không có, đang tắt hoặc không dùng được cho workspace này",
+                    SenderPolicy.NONE);
+        }
+        return waRoute(found.get());
+    }
+
+    private WaRoute waRoute(SenderNumber s) {
+        if (s.getWaEmail() == null || s.getWaPasswordEnc() == null || s.getWaFromNumber() == null) {
+            return new WaRoute(s.getCode(), null, "Brand WhatsApp " + s.getCode() + " chưa cấu hình kết nối ADA",
+                    SenderPolicy.NONE);
+        }
+        try {
+            return new WaRoute(s.getCode(), waTarget(s, cipher.decrypt(s.getWaPasswordEnc())), null, SenderPolicy.of(s));
+        } catch (IllegalStateException e) {
+            return new WaRoute(s.getCode(), null, "Không giải mã được mật khẩu ADA của brand " + s.getCode()
+                    + " — SUPER_ADMIN cần nhập lại mật khẩu", SenderPolicy.NONE);
+        }
+    }
+
+    private static WhatsAppGateway.Target waTarget(SenderNumber s, String password) {
+        return new WhatsAppGateway.Target(Objects.requireNonNullElse(s.getWaApiUrl(), WA_API_URL_DEFAULT), s.getWaEmail(),
+                password, s.getWaFromNumber());
+    }
+
+    /** Danh sách template của brand (mọi trạng thái) — màn cấu hình gửi tin. Gọi ra mạng, không trong transaction. */
+    public WhatsAppGateway.TemplatePage whatsappTemplates(long id) {
+        SenderNumber s = repo.findById(id).orElseThrow(() -> notFound(id));
+        if (s.getChannel() != Channel.WHATSAPP) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("channel",
+                    "error.validation.whatsappOnly", "Chỉ brand WhatsApp mới có template")));
+        }
+        WaRoute route = waRoute(s);
+        if (!route.ok()) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("whatsapp.email",
+                    "error.validation.whatsappNotConfigured", route.problem())));
+        }
+        return allTemplates(route.target(), false);
+    }
+
+    /**
+     * Template đã được Meta duyệt (APPROVED) của brand {@code code} mà workspace dùng được — wizard chiến dịch. Brand
+     * không dùng được → 400 với lý do.
+     */
+    public WhatsAppGateway.TemplatePage whatsappTemplatesFor(long workspaceId, String code) {
+        WaRoute route = waRoute(workspaceId, code);
+        if (!route.ok()) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("senderId",
+                    "error.validation.whatsappSender", route.problem(), route.code())));
+        }
+        return allTemplates(route.target(), true);
+    }
+
+    private WhatsAppGateway.TemplatePage allTemplates(WhatsAppGateway.Target target, boolean approvedOnly) {
+        List<WhatsAppGateway.Template> all = new ArrayList<>();
+        WhatsAppGateway.TemplatePage first = null;
+        int pageTotal = 1;
+        for (int page = 1; page <= Math.min(pageTotal, WA_TEMPLATE_PAGES_MAX); page++) {
+            WhatsAppGateway.TemplatePage p = whatsApp.templates(target, page);
+            if (!p.ok()) {
+                if (first == null) {
+                    return p;
+                }
+                break;   // trang sau lỗi: trả những trang đã đọc được
+            }
+            if (first == null) {
+                first = p;
+            }
+            pageTotal = Math.max(1, p.pageTotal());
+            all.addAll(p.templates());
+            if (p.templates().isEmpty()) {
+                break;
+            }
+        }
+        List<WhatsAppGateway.Template> out = approvedOnly
+                ? all.stream().filter(t -> "APPROVED".equalsIgnoreCase(t.status())).toList() : all;
+        return new WhatsAppGateway.TemplatePage(ConnectionTestCode.OK, out.size() + " template", out, 1, pageTotal);
+    }
+
+    /**
+     * Gửi một tin template WhatsApp thật tới một số qua kết nối ADA ĐÃ LƯU của brand, để xác nhận đầu-cuối. Không chạy
+     * trong transaction (gọi ra mạng), không ghi DB — nhật ký thao tác và nhật ký gọi hệ thống ngoài ghi lại lần gửi.
+     */
+    public WaTestSendOutcome testSendWhatsApp(long id, WaTestSendInput in, String actor) {
+        SenderNumber s = repo.findById(id).orElseThrow(() -> notFound(id));
+        List<FieldViolation> errors = new ArrayList<>();
+        if (s.getChannel() != Channel.WHATSAPP) {
+            errors.add(new FieldViolation("channel", "error.validation.whatsappOnly", "Chỉ brand WhatsApp mới gửi thử WhatsApp"));
+        }
+        Optional<String> receiver = IsdnNormalizer.normalize(in.isdn());
+        if (receiver.isEmpty()) {
+            String raw = in.isdn() == null ? "" : in.isdn().trim();
+            errors.add(new FieldViolation("isdn", "error.validation.isdn", "Số thuê bao không hợp lệ: " + raw, raw));
+        }
+        String template = Texts.trimToNull(in.templateName());
+        String lang = Texts.trimToNull(in.templateLang());
+        if (template == null) {
+            errors.add(required("templateName"));
+        }
+        if (lang == null) {
+            errors.add(required("templateLang"));
+        }
+        List<String> params = waParams(in.params(), "params", errors);
+        List<String> buttons = waParams(in.buttonParams(), "buttonParams", errors);
+        String header = Texts.trimToNull(in.header());
+        if (header != null && header.length() > WA_PARAM_MAX) {
+            errors.add(maxLength("header", WA_PARAM_MAX));
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+        WaRoute route = waRoute(s);
+        if (!route.ok()) {
+            return new WaTestSendOutcome(ConnectionTestCode.ERROR, route.problem(), null, Instant.now(), receiver.get(), null);
+        }
+        WhatsAppGateway.SendResult r = whatsApp.sendTemplate(route.target(), new WhatsAppGateway.TemplateMessage(
+                receiver.get(), template, lang, params, Texts.trimToNull(in.headerType()), header, buttons));
+        log.info("[SENDER] {} gửi thử WhatsApp qua brand {} tới {} (template {}): {} {}", actor, s.getCode(),
+                IsdnNormalizer.mask(receiver.get()), template, r.code(), r.detail());
+        return new WaTestSendOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), Instant.now(), receiver.get(),
+                r.messageId());
+    }
+
+    private static List<String> waParams(List<String> raw, String field, List<FieldViolation> errors) {
+        if (raw == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < raw.size(); i++) {
+            String v = raw.get(i) == null ? "" : raw.get(i).strip();
+            if (v.length() > WA_PARAM_MAX) {
+                errors.add(maxLength(field + "[" + i + "]", WA_PARAM_MAX));
+            }
+            out.add(v);
+        }
+        return out;
+    }
+
+    /** Khoá webhook: 32 ký tự hex ngẫu nhiên (128 bit). */
+    static String newWebhookToken() {
+        byte[] b = new byte[16];
+        RANDOM.nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
+    }
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     private ConnectionProbe.Result probeSms(SenderNumber s) {
         if (s.getGwProtocol() == null) {
@@ -591,6 +782,9 @@ public class SenderNumberService {
             s.getWorkspaceIds().addAll(workspaceIds);
         }
         if (channel == Channel.WHATSAPP) {
+            if (s.getWaWebhookToken() == null) {
+                s.setWaWebhookToken(newWebhookToken());
+            }
             applyWhatsApp(s, waConfigured, waUrl, waEmail, waFrom, waAccount, waConfigured ? waPassword : null,
                     !waConfigured || wa.clearPassword());
         } else {

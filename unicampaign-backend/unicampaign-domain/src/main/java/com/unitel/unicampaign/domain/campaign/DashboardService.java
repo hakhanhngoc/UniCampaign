@@ -66,7 +66,7 @@ public class DashboardService {
 
     /**
      * {@code sent} = tin gateway đã nhận (gửi thành công), {@code failed} = tin gateway không nhận / lỗi; tỷ lệ gửi thành
-     * công = sent ÷ (sent + failed). {@code delivered} (báo nhận DLR), mở, click, chuyển đổi chưa có nguồn ⇒ 0.
+     * công = sent ÷ (sent + failed). {@code delivered} = tin đã gửi mà webhook báo DELIVERED / READ (hiện chỉ WhatsApp — SMS chưa có DLR); mở, click, chuyển đổi chưa có nguồn ⇒ 0.
      */
     public record ChannelStat(Channel channel, long sent, long delivered, long opened, long clicked, long converted,
                               long failed) {
@@ -198,8 +198,8 @@ public class DashboardService {
         Map<String, long[]> m = sends.perChannel(workspaceId, range.start(), range.endExclusive());
         return Arrays.stream(Channel.values())
                 .map(ch -> {
-                    long[] v = m.getOrDefault(ch.name(), new long[2]);
-                    return new ChannelStat(ch, v[0], 0, 0, 0, 0, v[1]);
+                    long[] v = m.getOrDefault(ch.name(), new long[3]);
+                    return new ChannelStat(ch, v[0], v.length > 2 ? v[2] : 0, 0, 0, 0, v[1]);
                 }).toList();
     }
 

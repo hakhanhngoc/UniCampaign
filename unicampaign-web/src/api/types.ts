@@ -239,7 +239,7 @@ export interface AuditLog {
 export type AuditMode = 'PROD' | 'DEV'
 export type ExternalSystem = 'SMS_SOAP' | 'SMPP' | 'SMS_HTTP' | 'CGGW' | 'UMONEY' | 'ADA_WHATSAPP' | 'BCCS3' | 'SMTP' | 'VSA'
 /** USER = trong request của người dùng (nối với dòng audit); ENGINE = bộ máy chạy nền */
-export type ExternalCallSource = 'USER' | 'ENGINE'
+export type ExternalCallSource = 'USER' | 'ENGINE' | 'INBOUND'
 export interface ExternalCallSummary {
   id: number
   system: ExternalSystem
@@ -448,6 +448,21 @@ export interface CampaignAction {
   sendConditions?: SegmentCondition[]
   /** Link tracking (chỉ SMS / Email): `{{text}}` trong tiêu đề / nội dung hiện văn bản `text`, bấm vào tới `url` qua link tracking */
   trackingLinks?: TrackingLink[] | null
+  /** WhatsApp (23/12/2026): ngôn ngữ + tham số template ADA; tên template nằm ở templateId. null ở hành động khác */
+  whatsapp?: WhatsAppMessage | null
+}
+/** Tin template WhatsApp qua ADA — tên template ở CampaignAction.templateId */
+export interface WhatsAppMessage {
+  /** mã ngôn ngữ template trên ADA (en, lo…) */
+  templateLang: string | null
+  /** giá trị {{1}}, {{2}}… của thân template theo thứ tự */
+  params: string[]
+  /** IMAGE | VIDEO | DOCUMENT | TEXT | null */
+  headerType: string | null
+  /** link công khai của ảnh / video / tài liệu (header media) */
+  header: string | null
+  /** phần động của nút (URL có {{1}}) */
+  buttonParams: string[]
 }
 /** Một link tracking của hành động: văn bản hiển thị (cũng là mã `{{text}}` trong nội dung) → URL gốc */
 export interface TrackingLink {
@@ -903,6 +918,54 @@ export interface SenderWhatsApp {
   fromNumber: string | null
   businessAccountId: string | null
   lastTest: ConnectionTestResult | null
+  /** V31: khoá webhook — URL đặt ở ADA BMP = <origin>/api/v1/webhooks/ada/{webhookToken} */
+  webhookToken: string | null
+}
+/** Một template WhatsApp trên ADA (WhatsAppTemplateDto) */
+export interface WhatsAppTemplate {
+  id: string | null
+  name: string
+  language: string | null
+  /** APPROVED | PENDING | REJECTED… */
+  status: string | null
+  category: string | null
+  /** IMAGE | VIDEO | DOCUMENT | TEXT | null */
+  headerType: string | null
+  header: string | null
+  body: string | null
+  footer: string | null
+  /** số biến {{n}} của thân */
+  bodyParams: number
+  /** số nút có phần động */
+  buttonParams: number
+  buttons: string[]
+  bodyExamples: string[]
+}
+/** Danh sách template: ok = false khi ADA lỗi — code / detail nói vì sao */
+export interface WhatsAppTemplates {
+  ok: boolean
+  code: ConnectionTestCode
+  detail: string | null
+  templates: WhatsAppTemplate[]
+}
+export interface WhatsAppTestSendInput {
+  isdn: string
+  templateName: string
+  templateLang: string
+  params: string[]
+  headerType: string | null
+  header: string | null
+  buttonParams: string[]
+}
+/** Kết quả gửi thử WhatsApp: messageId = mã tin ADA (webhook trạng thái giao tin dùng mã này) */
+export interface WhatsAppTestSendResult {
+  ok: boolean
+  code: ConnectionTestCode
+  detail: string | null
+  latencyMs: number | null
+  sentAt: string
+  receiver: string
+  messageId: string | null
 }
 /** TestSendResultDto — "Gửi tin thử" (chỉ SOAP). ok = gateway đã nhận yêu cầu; detail kèm sendMTResult. */
 export interface SenderTestSendResult {

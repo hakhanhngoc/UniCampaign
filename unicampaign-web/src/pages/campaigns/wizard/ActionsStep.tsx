@@ -42,14 +42,15 @@ import {
   usedLinkTexts,
   validLinkText,
   VALIDITY_TYPES,
-  WA_TEMPLATES,
 } from './actionMeta'
+import { WhatsAppAction } from './WhatsAppAction'
+import { waMessageError } from '@/features/campaign/whatsapp'
 
 const uid = () => Math.random().toString(36).slice(2, 9)
 
 /** `smsSender`: đầu số SMS mặc định (đầu tiên workspace được dùng); null = để trống, wizard tự điền khi kiểm tra / lưu. */
 export function newAction(type: ActionType, smsSender: string | null = null): CampaignAction {
-  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: type === 'NOTIFICATION_WHATSAPP' ? WA_TEMPLATES[0] : null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null, validityDays: null, sendConditions: [], trackingLinks: [] }
+  return { id: uid(), type, delayMinutes: 0, senderId: type === 'NOTIFICATION_SMS' ? smsSender : null, subject: null, content: '', templateId: null, amount: NEEDS_AMOUNT.includes(type) ? 0 : null, packageCode: null, validityDays: null, sendConditions: [], trackingLinks: [], whatsapp: type === 'NOTIFICATION_WHATSAPP' ? { templateLang: null, params: [], headerType: null, header: null, buttonParams: [] } : null }
 }
 export function newGroup(name: string, allocationPercent: number, isControl = false, smsSender: string | null = null): ActionGroup {
   return { id: uid(), name, allocationPercent, isControl, mode: 'SEQUENTIAL', actions: isControl ? [] : [newAction('NOTIFICATION_SMS', smsSender)] }
@@ -75,9 +76,15 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
         const id = a.senderId?.trim()
         const list = available[channel]
         const ok = !!id && (list == null || matchSender(list, id) != null)
-        // QA DEV-014: SMS bắt buộc chọn đầu số; USSD / WhatsApp không bắt buộc nhưng đã chọn thì phải còn dùng được
+        // QA DEV-014: SMS bắt buộc chọn đầu số; WhatsApp bắt buộc brand (gửi qua ADA của brand — 23/12/2026);
+        // USSD không bắt buộc nhưng đã chọn thì phải còn dùng được
         if (channel === 'SMS' && !ok) return 'campaign.wizard.err.sender'
+        if (channel === 'WHATSAPP' && !id) return 'campaign.wizard.err.brand'
         if (channel !== 'SMS' && id && !ok) return 'campaign.wizard.err.senderUnavailable'
+      }
+      if (!g.isControl && a.type === 'NOTIFICATION_WHATSAPP') {
+        const waErr = waMessageError(a.templateId, a.whatsapp)
+        if (waErr) return waErr
       }
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
       const links = linksOf(a)
@@ -94,12 +101,12 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
 
 const validValidity = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_VALIDITY_DAYS
 
-/** Chọn đầu số cho hành động SMS (bắt buộc) / USSD, brand WhatsApp (không bắt buộc) — chỉ đầu số workspace được dùng. */
+/** Chọn đầu số cho hành động SMS (bắt buộc) / USSD, brand WhatsApp (bắt buộc) — chỉ đầu số workspace được dùng. */
 function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction; channel: SenderChannel; defaultSms: string | null; onChange: (a: CampaignAction) => void }) {
   const { t } = useTranslation()
   const list = useAvailableSenders(channel)
-  const required = channel === 'SMS'
   const brand = channel === 'WHATSAPP'
+  const required = channel === 'SMS' || brand
   const stored = a.senderId?.trim() || null
   const available = (list.data ?? []).map((s) => ({ value: s.code, label: `${s.code} — ${s.description ?? t(`sending.kind.${s.kind}`)}` }))
   const matched = stored ? matchSender(available.map((o) => o.value), stored) : null
@@ -115,7 +122,7 @@ function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction;
       hint={list.data && !list.data.length ? t(brand ? 'campaign.wizard.noBrand' : 'campaign.wizard.noSender') : undefined}
     >
       <Select
-        value={matched ?? stored ?? (required ? defaultSms : null) ?? ''}
+        value={matched ?? stored ?? (channel === 'SMS' ? defaultSms : null) ?? ''}
         onValueChange={(v) => onChange({ ...a, senderId: v || null })}
         options={options}
         allLabel={required ? undefined : t(brand ? 'campaign.wizard.brandDefault' : 'campaign.wizard.senderNone')}
@@ -330,11 +337,7 @@ function ActionEditor({
             <Input value={a.subject ?? ''} onChange={(e) => onChange({ ...a, subject: e.target.value })} aria-invalid={!!subjectError || undefined} />
           </Field>
         )}
-        {a.type === 'NOTIFICATION_WHATSAPP' && (
-          <Field label={t('campaign.wizard.waTemplate')} required hint={t('campaign.wizard.waHint')}>
-            <Select value={a.templateId ?? ''} onValueChange={(v) => onChange({ ...a, templateId: v })} options={WA_TEMPLATES.map((w) => ({ value: w, label: w }))} />
-          </Field>
-        )}
+        {a.type === 'NOTIFICATION_WHATSAPP' && <WhatsAppAction a={a} onChange={onChange} />}
         {NEEDS_CONTENT.includes(a.type) && (
           <Field label={t('campaign.wizard.content')} required>
             <Textarea

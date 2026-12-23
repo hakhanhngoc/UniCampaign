@@ -19,7 +19,10 @@ import com.unitel.unicampaign.domain.settings.SenderNumberService.PolicyInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderInput;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.TestOutcome;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.TestSendOutcome;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WaTestSendInput;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WaTestSendOutcome;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.WhatsAppInput;
+import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -81,10 +84,45 @@ public class SenderNumberController {
 
     /**
      * ADA WhatsApp Business API (V28). Mật khẩu không bao giờ trả về — chỉ {@code hasPassword}. fromNumber = số WhatsApp
-     * doanh nghiệp đã đăng ký ở ADA (tham số {@code from} khi gửi).
+     * doanh nghiệp đã đăng ký ở ADA (tham số {@code from} khi gửi). webhookToken (V31): URL webhook trạng thái giao tin
+     * cần đặt ở ADA BMP = {@code <địa chỉ công khai>/api/v1/webhooks/ada/{webhookToken}}.
      */
     public record WhatsAppDto(String apiUrl, String email, boolean hasPassword, String fromNumber,
-                              String businessAccountId, TestResultDto lastTest) {
+                              String businessAccountId, TestResultDto lastTest, String webhookToken) {
+    }
+
+    /**
+     * Một template WhatsApp trên ADA. bodyParams = số biến {{n}} của thân; buttonParams = số nút có phần động (URL có
+     * {{1}}); headerType = IMAGE / VIDEO / DOCUMENT / TEXT / null; bodyExamples = giá trị mẫu ADA lưu cho các biến.
+     */
+    public record WhatsAppTemplateDto(String id, String name, String language, String status, String category,
+                                      String headerType, String header, String body, String footer, int bodyParams,
+                                      int buttonParams, List<String> buttons, List<String> bodyExamples) {
+
+        public static WhatsAppTemplateDto from(WhatsAppGateway.Template t) {
+            return new WhatsAppTemplateDto(t.id(), t.name(), t.language(), t.status(), t.category(), t.headerType(),
+                    t.header(), t.body(), t.footer(), t.bodyParams(), t.buttonParams(), t.buttons(), t.bodyExamples());
+        }
+    }
+
+    /** Danh sách template: ok = false khi ADA lỗi (đăng nhập, mạng…) — {@code code} / {@code detail} nói vì sao. */
+    public record WhatsAppTemplatesDto(boolean ok, ConnectionTestCode code, String detail, List<WhatsAppTemplateDto> templates) {
+
+        public static WhatsAppTemplatesDto from(WhatsAppGateway.TemplatePage p) {
+            return new WhatsAppTemplatesDto(p.ok(), p.code(), p.detail(),
+                    p.templates().stream().map(WhatsAppTemplateDto::from).toList());
+        }
+    }
+
+    /** Gửi thử WhatsApp: template + ngôn ngữ + tham số như hành động WhatsApp của chiến dịch. */
+    public record WhatsAppTestSendRequest(@NotBlank @Size(max = 32) String isdn, @NotBlank @Size(max = 512) String templateName,
+                                          @NotBlank @Size(max = 16) String templateLang, List<String> params,
+                                          @Size(max = 16) String headerType, String header, List<String> buttonParams) {
+    }
+
+    /** Kết quả gửi thử WhatsApp: messageId = mã tin ADA trả (webhook trạng thái giao tin dùng mã này). */
+    public record WhatsAppTestSendResultDto(boolean ok, ConnectionTestCode code, String detail, Long latencyMs,
+                                            OffsetDateTime sentAt, String receiver, String messageId) {
     }
 
     /** Mọi trường null = theo chính sách chung. */
@@ -234,7 +272,42 @@ public class SenderNumberController {
                 Times.toOffset(r.sentAt()), r.receiver()));
     }
 
+    @GetMapping("/{id}/whatsapp-templates")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Template WhatsApp của brand trên ADA (mọi trạng thái)",
+            description = "Đăng nhập ADA bằng kết nối đã lưu rồi GET {apiUrl}/template?pageNo=… (đọc hết các trang). ADA lỗi → "
+                    + "ok = false kèm code / detail. Không phải brand WhatsApp hoặc chưa cấu hình kết nối → 400 VALIDATION_ERROR.")
+    public ApiResponse<WhatsAppTemplatesDto> whatsappTemplates(@PathVariable Long id) {
+        return ApiResponse.ok(WhatsAppTemplatesDto.from(service.whatsappTemplates(id)));
+    }
+
+    @PostMapping("/{id}/whatsapp-test-send")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand",
+            description = "POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối "
+                    + "(11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.")
+    @Auditable(actionType = "TEST_SEND", entityType = "SENDER_NUMBER", entityId = "#id",
+            summary = "'Gửi thử WhatsApp qua brand id=' + #id + ': ' + #result.code")
+    public ApiResponse<WhatsAppTestSendResultDto> whatsappTestSend(@PathVariable Long id,
+                                                                    @Valid @RequestBody WhatsAppTestSendRequest req) {
+        WaTestSendOutcome r = service.testSendWhatsApp(id, new WaTestSendInput(req.isdn(), req.templateName(),
+                req.templateLang(), req.params(), req.headerType(), req.header(), req.buttonParams()), user());
+        return ApiResponse.ok(new WhatsAppTestSendResultDto(r.ok(), r.code(), r.detail(), r.latencyMs(),
+                Times.toOffset(r.sentAt()), r.receiver(), r.messageId()));
+    }
+
     // ───── Cho wizard chiến dịch (theo workspace) ─────
+
+    @GetMapping("/available/whatsapp-templates")
+    @WorkspaceScoped
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE') or @perm.has('CAMPAIGN_UPDATE')")
+    @Operation(summary = "Template WhatsApp đã được Meta duyệt của một brand workspace được dùng",
+            description = "sender = mã brand WhatsApp. Chỉ template APPROVED. Brand không có / tắt / ngoài phạm vi / chưa cấu "
+                    + "hình → 400 VALIDATION_ERROR (senderId); ADA lỗi → ok = false kèm code / detail.")
+    public ApiResponse<WhatsAppTemplatesDto> availableWhatsappTemplates(@RequestParam String sender) {
+        return ApiResponse.ok(WhatsAppTemplatesDto.from(
+                service.whatsappTemplatesFor(workspaceContext.requireWorkspaceId(), sender)));
+    }
 
     @GetMapping("/available")
     @WorkspaceScoped
@@ -270,7 +343,7 @@ public class SenderNumberController {
                 s.getGwTps(), s.getGwServiceId(), s.getGwSessionId(), s.getGwMtStatus(), lastTest);
         WhatsAppDto wa = s.getChannel() != Channel.WHATSAPP ? null
                 : new WhatsAppDto(s.getWaApiUrl(), s.getWaEmail(), s.getWaPasswordEnc() != null, s.getWaFromNumber(),
-                s.getWaBusinessAccountId(), lastTest);
+                s.getWaBusinessAccountId(), lastTest, s.getWaWebhookToken());
         PolicyDto policy = new PolicyDto(s.getRetryMax(), s.getRetryIntervalMin(), s.getSilentEnabled(),
                 s.getSilentFrom(), s.getSilentTo(), s.getDailyLimit());
         List<Long> ws = s.isAllWorkspaces() || s.getWorkspaceIds() == null ? List.of()

@@ -18,6 +18,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignGoal;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.WhatsAppMessage;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
@@ -60,6 +61,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -95,6 +97,8 @@ public class CampaignService {
     /** Ghi chú lịch sử khi job tự huỷ chiến dịch chờ duyệt đã hết hạn chạy. */
     static final String EXPIRED_NOTE = "Hết thời gian chạy khi chưa được duyệt";
     static final int MAX_NAME = 255;
+    /** Tên tối thiểu để lưu nháp (user 2026-12-22): nháp chỉ cần tên, các bước khác kiểm khi gửi duyệt. */
+    static final int MIN_NAME = 3;
     /** Số Chiến dịch loại trừ tối đa của một chiến dịch (SRS BR-06.11 không nêu — tạm 20 như số điều kiện). */
     public static final int MAX_EXCLUDED_CAMPAIGNS = 20;
     static final int MAX_TEST_ISDNS = 20;
@@ -585,7 +589,7 @@ public class CampaignService {
         for (Campaign m : members) {
             List<FieldViolation> own = new ArrayList<>();
             try {
-                validateForSubmit(m, senders);
+                validateForSubmit(m, senders, settings.testModeMaxCustomers());
             } catch (UniCampaignException e) {
                 own.addAll(e.getErrors());
             }
@@ -938,7 +942,7 @@ public class CampaignService {
     }
 
     void doSubmit(Campaign c, String actor) {
-        validateForSubmit(c, senderCheck(c.getWorkspaceId()));
+        validateForSubmit(c, senderCheck(c.getWorkspaceId()), settings.testModeMaxCustomers());
         c.setStatus(CampaignStatus.PENDING_APPROVAL);
         c.setRejectReason(null);
         c.addHistory(actor, "SUBMIT", null);
@@ -1011,9 +1015,19 @@ public class CampaignService {
      * hành động SMS (nhóm không đối chứng) phải chọn đầu số (QA DEV-014), và mọi đầu số đã chọn phải dùng được theo
      * {@code senders} (đang bật, workspace được phép, hỗ trợ kênh — V7). Đầu số bị tắt SAU khi đã gửi duyệt không bị
      * chặn ở đây (engine đợt 3 xử lý lúc gửi). Nội dung / tiêu đề chỉ được có mã link tracking ({@link MessageParams}).
+     * Nháp lưu được khi thiếu các mục này (chỉ cần tên): Thử nghiệm phải có giới hạn số khách hàng 1..{@code testMax},
+     * chiến dịch sự kiện phải có template — kiểm ở đây chứ không khi lưu.
      */
-    static void validateForSubmit(Campaign c, SenderCheck senders) {
+    static void validateForSubmit(Campaign c, SenderCheck senders, int testMax) {
         List<FieldViolation> errors = new ArrayList<>();
+        if (c.getType() == CampaignType.EVENT && c.getEventTemplate() == null) {
+            errors.add(new FieldViolation("eventTemplate", "error.validation.eventTemplate", "Chưa chọn template sự kiện"));
+        }
+        Integer testLimit = c.getTestLimit();
+        if (c.getMode() == CampaignMode.TEST && (testLimit == null || testLimit < 1 || testLimit > testMax)) {
+            errors.add(new FieldViolation("testLimit", "error.validation.testLimit",
+                    "Giới hạn số khách hàng chạy thử phải từ 1 đến " + testMax, testMax));
+        }
         Segment s = c.getSegment();
         if (c.isInherited()) {
             // tệp kế thừa chốt lúc chạy; nguồn, đối tượng và lịch tương đối do CampaignChainService.submitErrors kiểm
@@ -1232,8 +1246,38 @@ public class CampaignService {
                 a.delayMinutes(), a.senderId(), a.subject(), a.content(), a.templateId(), a.amount(), a.packageCode(),
                 VALIDITY_TYPES.contains(a.type()) ? a.validityDays() : null,
                 a.sendConditions() == null ? List.of() : a.sendConditions(),
-                normalizeLinks(a))).toList();
+                normalizeLinks(a), a.type() == ActionType.NOTIFICATION_WHATSAPP ? normalizeWhatsApp(a.whatsapp()) : null))
+                .toList();
         return new ActionGroup(g.id(), g.name(), g.allocationPercent(), g.isControl(), g.mode(), actions);
+    }
+
+    /** Tham số tối đa của một template WhatsApp (thân / nút) — Meta giới hạn số biến của template. */
+    static final int MAX_WA_PARAMS = 20;
+    /** Độ dài tối đa một tham số / link header WhatsApp. */
+    static final int MAX_WA_PARAM_LENGTH = 1024;
+
+    /** Bỏ khoảng trắng thừa, giới hạn số / độ dài tham số; header type viết hoa; mọi thứ trống → null. */
+    static WhatsAppMessage normalizeWhatsApp(WhatsAppMessage w) {
+        if (w == null) {
+            return null;
+        }
+        String lang = Texts.trimToNull(w.templateLang());
+        String headerType = Texts.trimToNull(w.headerType());
+        String header = Texts.trimToNull(w.header());
+        return new WhatsAppMessage(lang == null ? null : cut(lang, 16), waParams(w.params()),
+                headerType == null ? null : headerType.toUpperCase(Locale.ROOT), header == null ? null : cut(header, MAX_WA_PARAM_LENGTH),
+                waParams(w.buttonParams()));
+    }
+
+    private static List<String> waParams(List<String> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        return raw.stream().limit(MAX_WA_PARAMS).map(p -> p == null ? "" : cut(p.strip(), MAX_WA_PARAM_LENGTH)).toList();
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     static final Set<ActionType> TRACK_LINK_TYPES = EnumSet.of(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_EMAIL);
@@ -1337,7 +1381,7 @@ public class CampaignService {
                 String field = "actionGroups[" + i + "].actions[" + j + "].senderId";
                 String sender = Texts.trimToNull(a.senderId());
                 if (sender == null) {
-                    if (a.type() == ActionType.NOTIFICATION_SMS) {
+                    if (a.type() == ActionType.NOTIFICATION_SMS || a.type() == ActionType.NOTIFICATION_WHATSAPP) {
                         errors.add(new FieldViolation(field, "error.validation.senderRequired", "Chưa chọn đầu số gửi"));
                     }
                 } else if (!senders.usable(sender, channelOf(a.type()))) {
@@ -1345,7 +1389,44 @@ public class CampaignService {
                             "Đầu số " + sender + " không dùng được cho hành động này (đã tắt, không hỗ trợ kênh hoặc "
                                     + "workspace không được phép dùng)", sender));
                 }
+                if (a.type() == ActionType.NOTIFICATION_WHATSAPP) {
+                    validateWhatsApp(a, "actionGroups[" + i + "].actions[" + j + "]", errors);
+                }
             }
+        }
+    }
+
+    /**
+     * Hành động WhatsApp (23/12/2026): tin template của ADA — cần tên template, ngôn ngữ, link tệp khi template có header
+     * ảnh / video / tài liệu, và đủ giá trị cho mọi tham số đã khai.
+     */
+    static void validateWhatsApp(CampaignAction a, String prefix, List<FieldViolation> errors) {
+        WhatsAppMessage w = a.whatsapp();
+        if (Texts.trimToNull(a.templateId()) == null) {
+            errors.add(new FieldViolation(prefix + ".templateId", "error.validation.whatsappTemplate", "Chưa chọn template WhatsApp"));
+        }
+        if (w == null || Texts.trimToNull(w.templateLang()) == null) {
+            errors.add(new FieldViolation(prefix + ".whatsapp.templateLang", "error.validation.required", "Không được để trống"));
+        }
+        if (w == null) {
+            return;
+        }
+        String headerType = w.headerType() == null ? null : w.headerType().toUpperCase(Locale.ROOT);
+        if (headerType != null && WhatsAppComposer.MEDIA_HEADERS.contains(headerType)) {
+            String header = Texts.trimToNull(w.header());
+            if (header == null) {
+                errors.add(new FieldViolation(prefix + ".whatsapp.header", "error.validation.whatsappHeader",
+                        "Template có header " + headerType + " — cần link tệp công khai", headerType));
+            } else if (!header.matches("(?i)^https?://\\S+$")) {
+                errors.add(new FieldViolation(prefix + ".whatsapp.header", "error.validation.urlInvalid",
+                        "URL phải bắt đầu bằng http:// hoặc https://"));
+            }
+        }
+        boolean blankParam = (w.params() != null && w.params().stream().anyMatch(p -> p == null || p.isBlank()))
+                || (w.buttonParams() != null && w.buttonParams().stream().anyMatch(p -> p == null || p.isBlank()));
+        if (blankParam) {
+            errors.add(new FieldViolation(prefix + ".whatsapp.params", "error.validation.whatsappParams",
+                    "Còn tham số template chưa nhập"));
         }
     }
 
@@ -1380,25 +1461,28 @@ public class CampaignService {
             }
             chainRoot = source == null ? null : chains.rootOf(source);
         }
+        // Lưu nháp chỉ cần tên ≥ MIN_NAME ký tự (user 2026-12-22); thiếu tệp / hành động / giới hạn chạy thử / template sự
+        // kiện vẫn lưu được và bị chặn lúc gửi duyệt (validateForSubmit). Giá trị đã nhập mà sai (testLimit ngoài trần,
+        // số thuê bao, thời gian…) vẫn báo ngay khi lưu.
         String name = Texts.trimToNull(cmd.name());
         if (name == null) {
             errors.add(new FieldViolation("name", "error.validation.required", "Không được để trống"));
+        } else if (name.codePointCount(0, name.length()) < MIN_NAME) {
+            errors.add(new FieldViolation("name", "error.validation.nameMin",
+                    "Tên chiến dịch cần ít nhất " + MIN_NAME + " ký tự", MIN_NAME));
         }
         CampaignMode mode = cmd.mode() == null ? CampaignMode.OFFICIAL : cmd.mode();
         // chiến dịch kế thừa luôn cùng loại với nguồn — cả chuỗi theo danh sách cố định (IN-05)
         CampaignType type = inherited || cmd.type() == null ? CampaignType.STATIC : cmd.type();
-        // QA DEV-005 (SRS 3.2.1.4.5): TEST bắt buộc testLimit 1..trần cấu hình (V27, mặc định 1000); OFFICIAL bỏ qua
+        // QA DEV-005 (SRS 3.2.1.4.5): TEST cần testLimit 1..trần cấu hình (V27, mặc định 1000) — bắt buộc khi gửi duyệt;
+        // OFFICIAL bỏ qua
         Integer testLimit = mode == CampaignMode.TEST ? cmd.testLimit() : null;
-        if (mode == CampaignMode.TEST) {
+        if (testLimit != null) {
             int max = settings.testModeMaxCustomers();
-            if (testLimit == null || testLimit < 1 || testLimit > max) {
+            if (testLimit < 1 || testLimit > max) {
                 errors.add(new FieldViolation("testLimit", "error.validation.testLimit",
                         "Giới hạn số khách hàng chạy thử phải từ 1 đến " + max, max));
             }
-        }
-        // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện bắt buộc chọn template; STATIC (và kế thừa) lưu null
-        if (type == CampaignType.EVENT && cmd.eventTemplate() == null) {
-            errors.add(new FieldViolation("eventTemplate", "error.validation.eventTemplate", "Chưa chọn template sự kiện"));
         }
         List<String> isdns = new ArrayList<>();
         List<String> raw = cmd.testIsdns() == null ? List.of() : cmd.testIsdns();
@@ -1455,7 +1539,8 @@ public class CampaignService {
         c.setMode(mode);
         c.setType(type);
         c.setTestLimit(testLimit);
-        c.setEventTemplate(type == CampaignType.EVENT ? cmd.eventTemplate().name() : null);
+        // QA DEV-006 (SRS 3.2.1.6.1 TH1): chiến dịch sự kiện cần template (kiểm khi gửi duyệt); STATIC (và kế thừa) lưu null
+        c.setEventTemplate(type == CampaignType.EVENT && cmd.eventTemplate() != null ? cmd.eventTemplate().name() : null);
         c.setGroup(group);
         c.setInheritType(inherited ? cmd.inheritType() : null);
         c.setSegment(inherited || cmd.segmentId() == null ? null : segmentRepo.findByIdAndWorkspaceId(cmd.segmentId(), workspaceId)

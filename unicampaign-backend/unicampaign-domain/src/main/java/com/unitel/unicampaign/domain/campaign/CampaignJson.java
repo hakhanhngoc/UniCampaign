@@ -9,6 +9,8 @@ import com.unitel.unicampaign.domain.campaign.CampaignEnums.ScheduleType;
 import com.unitel.unicampaign.domain.pricing.ActionType;
 import com.unitel.unicampaign.domain.segment.SegmentCondition;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -32,11 +34,42 @@ public final class CampaignJson {
      *                       QUERY, thêm thuộc tính sự kiện — {@code SegmentSqlBuilder.buildJourney}); rỗng = không lọc
      * @param trackingLinks  link tracking (chỉ SMS / Email): mã {@code {{văn bản}}} trong tiêu đề / nội dung hiện văn bản
      *                       đó, bấm vào thì qua link tracking của {@code url} ({@link MessageParams}); rỗng = không có link
+     * @param templateId     WhatsApp: tên template đã được Meta duyệt trên ADA ({@code templateName} khi gửi)
+     * @param whatsapp       WhatsApp (23/12/2026): ngôn ngữ và tham số của template; null ở hành động khác
      */
     public record CampaignAction(String id, ActionType type, int delayMinutes, String senderId, String subject,
                                  String content, String templateId, BigDecimal amount, String packageCode,
                                  Integer validityDays, List<SegmentCondition> sendConditions,
-                                 List<TrackingLink> trackingLinks) {
+                                 List<TrackingLink> trackingLinks, WhatsAppMessage whatsapp) {
+
+        /** Jackson đọc JSONB / request bằng constructor đầy đủ (record có thêm constructor phụ bên dưới). */
+        @JsonCreator
+        public CampaignAction {
+        }
+
+        /** Hành động không phải WhatsApp (giữ cho mã cũ / test): {@code whatsapp} = null. */
+        public CampaignAction(String id, ActionType type, int delayMinutes, String senderId, String subject,
+                              String content, String templateId, BigDecimal amount, String packageCode,
+                              Integer validityDays, List<SegmentCondition> sendConditions,
+                              List<TrackingLink> trackingLinks) {
+            this(id, type, delayMinutes, senderId, subject, content, templateId, amount, packageCode, validityDays,
+                    sendConditions, trackingLinks, null);
+        }
+    }
+
+    /**
+     * Tin template WhatsApp gửi qua ADA ("WABA API Collection Guide" v2.4, API for Sending Template Message): tên template
+     * nằm ở {@link CampaignAction#templateId()}.
+     *
+     * @param templateLang mã ngôn ngữ của template trên ADA ({@code templateLang}, vd {@code en}, {@code lo})
+     * @param params       giá trị {{1}}, {{2}}… của thân template theo thứ tự ({@code templateData})
+     * @param headerType   header của template: {@code IMAGE} / {@code VIDEO} / {@code DOCUMENT} / {@code TEXT}; null =
+     *                     không có header hoặc header tĩnh
+     * @param header       link công khai của ảnh / video / tài liệu, hoặc chữ của header động
+     * @param buttonParams tham số động của nút (vd phần cuối URL) — {@code templateButton = [[…]]}
+     */
+    public record WhatsAppMessage(String templateLang, List<String> params, String headerType, String header,
+                                  List<String> buttonParams) {
     }
 
     /**

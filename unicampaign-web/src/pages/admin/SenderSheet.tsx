@@ -16,6 +16,7 @@ import { Select } from '@/components/ui/select'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { WhatsAppTemplatesSection, WhatsAppWebhookSection } from './WhatsAppTools'
 import { formFromSender, formToInput, hasConnection, PROTOCOLS, SILENT_MODES, tabOfField, WA_API_URL_DEFAULT, type SenderForm, type SenderTab, type SilentMode } from './senderForm'
 
 const TABS: SenderTab[] = ['info', 'connection', 'scope', 'policy']
@@ -501,6 +502,8 @@ function WhatsAppConnection({
         <Info className="mt-0.5 size-3.5 shrink-0" />
         {t('sending.wa.testNote')}
       </p>
+      <WhatsAppWebhookSection token={wa?.webhookToken} />
+      <WhatsAppTemplatesSection live={live} canUse={canTest} hint={testHint} />
     </>
   )
 }

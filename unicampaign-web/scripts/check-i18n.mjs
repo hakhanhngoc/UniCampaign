@@ -42,7 +42,7 @@ const DYNAMIC = {
   'campaign.wizard.everyOne': ['DAY', 'WEEK', 'MONTH'],
   'campaign.wizard.ordinal': ['1', '2', '3', '4', '-1'],
   'campaign.wizard.goal': ['AUTO_OCS', 'MANUAL_FILE', 'NONE', 'AUTO_OCS_desc', 'MANUAL_FILE_desc', 'NONE_desc'],
-  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'unknownParam', 'trackingLink', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender', 'senderUnavailable', 'validityDays', 'condition', 'goalCondition', 'end', 'frames', 'frameTime', 'frameEvery', 'frameWeekdays', 'frameMaxRuns', 'chainSource', 'inheritType', 'relativeOffset', 'relativeTime', 'relativeDay', 'relativeInvalid'],
+  'campaign.wizard.err': ['name', 'segment', 'allocation', 'noAction', 'content', 'smsLong', 'unknownParam', 'trackingLink', 'subject', 'amount', 'start', 'endBeforeStart', 'budget', 'testLimit', 'eventTemplate', 'sender', 'senderUnavailable', 'validityDays', 'condition', 'goalCondition', 'end', 'frames', 'frameTime', 'frameEvery', 'frameWeekdays', 'frameMaxRuns', 'chainSource', 'inheritType', 'relativeOffset', 'relativeTime', 'relativeDay', 'relativeInvalid', 'brand', 'waTemplate', 'waHeader', 'waHeaderUrl', 'waParams'],
   'notif.type': ['CAMPAIGN_PENDING_APPROVAL', 'CAMPAIGN_APPROVED', 'CAMPAIGN_REJECTED', 'CAMPAIGN_STARTED', 'CAMPAIGN_COMPLETED'],
   'notif.body': ['CAMPAIGN_PENDING_APPROVAL', 'CAMPAIGN_APPROVED', 'CAMPAIGN_REJECTED', 'CAMPAIGN_STARTED', 'CAMPAIGN_COMPLETED'],
   'notif.filter': ['ALL', 'UNREAD', 'READ'],
@@ -60,7 +60,11 @@ const DYNAMIC = {
   auditEntity: ['USER', 'WORKSPACE', 'MEMBER', 'ROLE_PERMISSION', 'PRICE_QUOTE', 'CAMPAIGN', 'CAMPAIGN_GROUP', 'SEGMENT', 'SENDER_NUMBER', 'NOTIFICATION_SETTING', 'MAIL_SETTING', 'CHARGING_GATEWAY', 'UMONEY_GATEWAY', 'BCCS3_SOURCE', 'AUDIT_LOG', 'DASHBOARD', 'DB_CONNECTION', 'SYNC_PROCESS', 'SYNC_DEPENDENCY', 'SYNC_TARGET_TABLE', 'SYNC_RUN', 'SUBSCRIBER_SNAPSHOT'],
   auditStatus: ['SUCCESS', 'FAILED'],
   extSystem: ['SMS_SOAP', 'SMPP', 'SMS_HTTP', 'CGGW', 'UMONEY', 'ADA_WHATSAPP', 'BCCS3', 'SMTP', 'VSA'],
-  extSource: ['USER', 'ENGINE'],
+  extSource: ['USER', 'ENGINE', 'INBOUND'],
+  // template WhatsApp của ADA (V31)
+  'whatsapp.header': ['IMAGE', 'VIDEO', 'DOCUMENT', 'TEXT'],
+  'whatsapp.category': ['MARKETING', 'UTILITY', 'AUTHENTICATION'],
+  'whatsapp.status': ['APPROVED', 'PENDING', 'REJECTED'],
   'auditMode.hint': ['PROD', 'DEV'],
   // Nhóm chiến dịch & chuỗi kế thừa (V23, contract §25)
   'chain.role': ['ROOT', 'INHERITED', 'INDEPENDENT'],

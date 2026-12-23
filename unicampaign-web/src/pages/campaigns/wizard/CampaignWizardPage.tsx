@@ -108,14 +108,15 @@ function fromDetail(c: CampaignDetail): CampaignInput {
   return { ...rest, schedule: loadSchedule(rest.schedule) }
 }
 
-function Stepper({ step, done, onGo }: { step: Step; done: Set<Step>; onGo: (s: Step) => void }) {
+/** {@code incomplete}: bước còn thiếu / sai — không đánh dấu ✓ dù đã đi qua (nháp mở lại có thể chưa đủ thông tin). */
+function Stepper({ step, done, incomplete, onGo }: { step: Step; done: Set<Step>; incomplete: Set<Step>; onGo: (s: Step) => void }) {
   const { t } = useTranslation()
   const cur = STEPS.indexOf(step)
   return (
     <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible">
       {STEPS.map((s, i) => {
         const active = s === step
-        const isDone = done.has(s) && !active
+        const isDone = done.has(s) && !active && !incomplete.has(s)
         const reachable = i <= cur || done.has(STEPS[i - 1])
         return (
           <li key={s} className="shrink-0">
@@ -312,6 +313,17 @@ function CampaignWizard() {
     return null
   }
 
+  /**
+   * Lưu nháp chỉ cần tên ≥ 3 ký tự (user 2026-12-22); các bước khác kiểm khi gửi duyệt (BE kiểm lại cả hai). Chiến dịch
+   * kế thừa phải có nguồn: thiếu nguồn thì BE lưu thành chiến dịch thường.
+   */
+  const validateDraft = (): { step: Step; err: string } | null => {
+    if (draft.name.trim().length < 3) return { step: 'basics', err: 'campaign.wizard.err.name' }
+    if (inherited && draft.parentCampaignId == null) return { step: 'audience', err: 'campaign.wizard.err.chainSource' }
+    return null
+  }
+  const incomplete = new Set(STEPS.filter((s) => validate(s) != null))
+
   const errText = (e: string | ScheduleError) => (typeof e === 'string' ? t(e) : t(e.key, e.values))
   const go = (to: Step) => {
     setError(null)
@@ -335,15 +347,21 @@ function CampaignWizard() {
       : editId
         ? t('notify.action.campaignUpdate')
         : t('notify.action.campaignCreate')
-    for (const s of STEPS) {
-      const err = validate(s)
-      if (err) {
-        setStep(s)
-        const msg = errText(err)
-        notifyFail(action, msg)
-        return setError(msg)
-      }
+    const fail = (s: Step, err: string | ScheduleError) => {
+      setStep(s)
+      const msg = errText(err)
+      notifyFail(action, msg)
+      setError(msg)
     }
+    if (submitForApproval) {
+      // Gửi duyệt: mọi bước phải đủ — dừng ở bước đầu tiên còn thiếu
+      const s = STEPS.find((x) => validate(x) != null)
+      if (s) return fail(s, validate(s)!)
+    } else {
+      const d = validateDraft()
+      if (d) return fail(d.step, d.err)
+    }
+    setError(null)
     const payload: CampaignInput = {
       ...draft,
       actionGroups,
@@ -352,7 +370,8 @@ function CampaignWizard() {
       parentCampaignId: inherited ? draft.parentCampaignId : null,
       inheritType: inherited ? draft.inheritType : null,
       schedule: inherited ? relativeForSave({ ...draft.schedule, silentHours: silent }) : scheduleForSave({ ...draft.schedule, silentHours: silent }),
-      testLimit: draft.mode === 'TEST' ? Number(draft.testLimit) : null,
+      // nháp chưa nhập giới hạn chạy thử → null (Number(null) = 0 bị BE từ chối)
+      testLimit: draft.mode === 'TEST' && draft.testLimit != null && String(draft.testLimit).trim() !== '' && Number.isFinite(Number(draft.testLimit)) ? Number(draft.testLimit) : null,
       eventTemplate: !inherited && draft.type === 'EVENT' ? draft.eventTemplate : null,
       channels: actionChannels,
       targetCount: inherited ? 0 : target,
@@ -451,7 +470,7 @@ function CampaignWizard() {
       {/* Màn hẹp: cột minmax(0,1fr) để thanh bước cuộn ngang trong khung thay vì nới cả trang (cột auto nở theo nhãn nowrap) */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <Stepper step={step} done={done} onGo={go} />
+          <Stepper step={step} done={done} incomplete={incomplete} onGo={go} />
         </aside>
 
         <div className="min-w-0">

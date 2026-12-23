@@ -46,6 +46,9 @@ import type {
   SenderNumber,
   SenderNumberInput,
   SenderTestSendResult,
+  WhatsAppTemplates,
+  WhatsAppTestSendInput,
+  WhatsAppTestSendResult,
   GoalCategory,
   GoalCategoryAvailable,
   GoalCategoryInput,
@@ -613,6 +616,34 @@ export function useTestSendSender() {
   return useMutation({
     mutationFn: ({ id, isdn, content }: { id: number; isdn: string; content: string }) =>
       request<SenderTestSendResult>({ url: `/settings/sender-numbers/${id}/test-send`, method: 'POST', data: { isdn, content }, timeout: 45_000 }),
+  })
+}
+// ───── WhatsApp qua ADA (V31) ─────
+/** Template của brand WhatsApp trên ADA (mọi trạng thái) — SUPER_ADMIN, màn cấu hình gửi tin. Gọi ra ADA: chỉ khi `enabled`. */
+export function useSenderWhatsappTemplates(id: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['settings', 'senders', id, 'whatsapp-templates'],
+    queryFn: () => request<WhatsAppTemplates>({ url: `/settings/sender-numbers/${id}/whatsapp-templates`, timeout: 60_000 }),
+    enabled: enabled && id != null,
+    staleTime: 60_000,
+    retry: false,
+  })
+}
+/** Gửi MỘT TIN template WhatsApp thật qua kết nối ADA đã lưu của brand. BE chờ ADA tối đa 15 s mỗi lần gọi — FE chờ 60 s. */
+export function useWhatsappTestSend() {
+  return useMutation({
+    mutationFn: ({ id, ...data }: WhatsAppTestSendInput & { id: number }) =>
+      request<WhatsAppTestSendResult>({ url: `/settings/sender-numbers/${id}/whatsapp-test-send`, method: 'POST', data, timeout: 60_000 }),
+  })
+}
+/** Template đã được Meta duyệt của brand `sender` mà workspace dùng được — wizard chiến dịch. */
+export function useAvailableWhatsappTemplates(sender: string | null | undefined) {
+  return useQuery({
+    queryKey: ['senders', 'available', useWs(), 'whatsapp-templates', sender ?? null],
+    queryFn: () => request<WhatsAppTemplates>({ url: '/settings/sender-numbers/available/whatsapp-templates', params: { sender }, timeout: 60_000 }),
+    enabled: !!sender,
+    staleTime: 5 * 60_000,
+    retry: false,
   })
 }
 // ───── Whitelist bắn thử (SUPER_ADMIN quản lý; wizard đọc số đang bật) ─────

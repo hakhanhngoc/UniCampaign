@@ -3,7 +3,6 @@ package com.unitel.unicampaign.domain.campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignType;
-import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
@@ -60,7 +59,7 @@ public class CampaignNextSendService {
         EVENT_UNSUPPORTED,
         /** Chưa chọn tệp khách hàng. */
         NO_SEGMENT,
-        /** Không có hành động SMS ở nhóm nhận tin (bộ máy hiện chỉ gửi SMS). */
+        /** Không có hành động SMS / WhatsApp ở nhóm nhận tin (bộ máy hiện chỉ gửi hai kênh này). */
         NO_SMS,
         /** Bộ máy gửi tin đang tắt ({@code UNICAMPAIGN_DISPATCH_MODE=OFF}). */
         DISPATCH_OFF
@@ -164,7 +163,7 @@ public class CampaignNextSendService {
                     if (sequential) {
                         offset = at;
                     }
-                    if (CampaignService.channelOf(a.type()) == Channel.SMS) {
+                    if (CampaignDispatcher.DISPATCHED.contains(CampaignService.channelOf(a.type()))) {
                         offsets.add(at);
                         earliest = Math.min(earliest, at);
                     }

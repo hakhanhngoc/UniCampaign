@@ -771,7 +771,12 @@
         "relativeOffset": "Số ngày chạy sau phải là số nguyên từ 1 trở lên.",
         "relativeTime": "Vui lòng chọn giờ chạy (Vào lúc).",
         "relativeDay": "Vui lòng chọn ngày chạy trong kỳ.",
-        "relativeInvalid": "Lịch chạy chưa hợp lệ ở mọi kỳ: {{reason}}"
+        "relativeInvalid": "Lịch chạy chưa hợp lệ ở mọi kỳ: {{reason}}",
+        "brand": "Có hành động WhatsApp chưa chọn brand.",
+        "waTemplate": "Có hành động WhatsApp chưa chọn template.",
+        "waHeader": "Template WhatsApp có header ảnh / video / tài liệu — cần link tệp công khai.",
+        "waHeaderUrl": "Link header WhatsApp phải bắt đầu bằng http:// hoặc https://.",
+        "waParams": "Có tham số template WhatsApp chưa nhập."
       },
       "testLimitHint": "Từ 1 đến {{max}}. Nếu tệp có ít khách hàng hơn số này, cả tệp sẽ nhận tin.",
       "senderNone": "Không chọn (gateway mặc định)",
@@ -780,7 +785,7 @@
       "noSender": "Workspace chưa được cấp đầu số nào cho kênh này — liên hệ Super Admin.",
       "brand": "Brand",
       "brandDefault": "Brand mặc định",
-      "noBrand": "Chưa có brand WhatsApp nào cho workspace này, tin sẽ gửi bằng brand mặc định.",
+      "noBrand": "Chưa có brand WhatsApp nào cho workspace này — nhờ SUPER_ADMIN thêm brand ở Cấu hình gửi tin.",
       "validityDays": "Hạn dùng (ngày)",
       "validityDaysHint": "Để trống = cộng thêm 7 ngày (mặc định theo tài liệu CGGW).",
       "validityDaysPh": "7",
@@ -805,7 +810,7 @@
       "whenApproved": "Ngay khi được duyệt",
       "whenAfterApproval": "{{at}} — nếu được duyệt trước lúc đó",
       "customers": "Khách hàng dự kiến nhận tin",
-      "messages": "Tin SMS dự kiến",
+      "messages": "Tin dự kiến (SMS / WhatsApp)",
       "fromCandidates": "Trên {{n}} khách hàng của đợt",
       "remaining": "Còn {{n}} tin chờ gửi ở mọi đợt",
       "segmentLine": "Xét {{members}} thuê bao của tệp",
@@ -818,7 +823,7 @@
         "SENT_ALL": "Đã gửi hết danh sách — không còn tin nào chờ gửi.",
         "EVENT_UNSUPPORTED": "Bộ máy gửi tin chưa hỗ trợ chiến dịch theo sự kiện.",
         "NO_SEGMENT": "Chưa chọn tệp khách hàng.",
-        "NO_SMS": "Nhóm nhận tin không có hành động SMS — bộ máy hiện chỉ gửi SMS.",
+        "NO_SMS": "Nhóm nhận tin không có hành động SMS hay WhatsApp — bộ máy hiện chỉ gửi hai kênh này.",
         "DISPATCH_OFF": "Bộ máy gửi tin đang tắt."
       }
     },
@@ -1405,7 +1410,7 @@
       "businessAccountId": "WABA ID",
       "businessAccountIdHint": "Không bắt buộc. Dùng cho API media / mẫu tin của ADA.",
       "notConfiguredNote": "Bỏ trống mọi trường = chưa cấu hình kết nối. Đã nhập thì email, mật khẩu và số gửi đi là bắt buộc.",
-      "testNote": "Kiểm tra kết nối chỉ đăng nhập ADA để lấy token, không gửi tin nào. Chưa có engine gửi tin WhatsApp của chiến dịch.",
+      "testNote": "Kiểm tra kết nối chỉ đăng nhập ADA để lấy token, không gửi tin nào. Chiến dịch gửi tin template qua kết nối này; dùng \"Gửi thử WhatsApp\" bên dưới để thử một tin thật.",
       "testNeedConfig": "Nhập email, mật khẩu và số gửi đi, lưu lại rồi mới kiểm tra kết nối.",
       "provider": "ADA"
     }
@@ -2486,6 +2491,66 @@
   },
   "extSource": {
     "USER": "Thao tác người dùng",
-    "ENGINE": "Bộ máy chạy nền"
+    "ENGINE": "Bộ máy chạy nền",
+    "INBOUND": "Hệ thống ngoài gọi vào (webhook)"
+  },
+  "whatsapp": {
+    "preview": "Xem trước tin WhatsApp",
+    "header": {
+      "IMAGE": "Ảnh",
+      "VIDEO": "Video",
+      "DOCUMENT": "Tài liệu",
+      "TEXT": "Chữ"
+    },
+    "headerUrl": "Link {{type}} của header",
+    "headerUrlHint": "Link công khai, ADA tải tệp từ link này khi gửi (tài liệu tối đa 100 MB).",
+    "headerUrlInvalid": "Link phải bắt đầu bằng http:// hoặc https://",
+    "param": "Tham số {{n}}",
+    "buttonParam": "Phần động của nút {{n}}",
+    "buttonParamHint": "Giá trị thay {{1}} trong URL của nút.",
+    "chooseBrandFirst": "Chọn brand để tải danh sách template.",
+    "noApproved": "Brand này chưa có template nào được Meta duyệt.",
+    "templateMissing": "không còn trong danh sách đã duyệt",
+    "templateMissingHint": "Template đã chọn không còn được duyệt hoặc không thuộc brand này — hãy chọn lại.",
+    "loadFailed": "Không tải được template từ ADA: {{reason}}",
+    "templatePh": "Chọn template",
+    "noParams": "Template này không có tham số.",
+    "category": {
+      "MARKETING": "Marketing",
+      "UTILITY": "Tiện ích",
+      "AUTHENTICATION": "Xác thực"
+    },
+    "status": {
+      "APPROVED": "Đã duyệt",
+      "PENDING": "Chờ duyệt",
+      "REJECTED": "Bị từ chối"
+    },
+    "webhook": {
+      "title": "Webhook trạng thái giao tin",
+      "desc": "Đặt URL này ở ADA BMP: Channel → Link WhatsApp → biểu tượng bút → Webhook URL. ADA báo đã gửi / đã nhận / đã đọc / lỗi của từng tin về đây để báo cáo tính tin đã nhận.",
+      "copy": "Chép",
+      "copied": "Đã chép URL webhook",
+      "copyFailed": "Không chép được — hãy bôi đen và chép tay",
+      "afterSave": "URL webhook có sau khi lưu brand.",
+      "reachNote": "ADA gọi từ Internet: URL phải mở được từ bên ngoài (tên miền / IP công khai). Đường dẫn chứa khoá bí mật của brand — không chia sẻ."
+    },
+    "templates": {
+      "title": "Template trên ADA",
+      "desc": "Danh sách template của tài khoản ADA. Chiến dịch chỉ dùng được template Meta đã duyệt.",
+      "load": "Tải template",
+      "reload": "Tải lại",
+      "empty": "Tài khoản ADA chưa có template nào.",
+      "name": "Tên",
+      "language": "Ngôn ngữ",
+      "category": "Loại",
+      "header": "Header",
+      "params": "Tham số",
+      "status": "Trạng thái"
+    },
+    "testSend": {
+      "title": "Gửi thử WhatsApp",
+      "desc": "Gửi MỘT tin template thật tới một số qua kết nối ADA đã lưu.",
+      "send": "Gửi thử"
+    }
   }
 }

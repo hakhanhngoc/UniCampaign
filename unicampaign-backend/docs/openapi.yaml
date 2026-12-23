@@ -7,7 +7,7 @@ info:
     name: Proprietary
   version: v1
 servers:
-- url: http://localhost:8098/api
+- url: http://localhost:8097/api
   description: Generated server url
 security:
 - bearerAuth: []
@@ -63,6 +63,8 @@ tags:
   description: Dashboard Super Admin (toàn hệ thống)
 - name: admin-workspace
   description: Quản trị workspace (SUPER_ADMIN)
+- name: webhook
+  description: Hệ thống ngoài gọi vào
 paths:
   /v1/workspaces/{id}:
     get:
@@ -1435,6 +1437,37 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseMemberDto"
+  /v1/webhooks/ada/{token}:
+    post:
+      tags:
+      - webhook
+      summary: "ADA gọi khi có sự kiện WhatsApp (trạng thái giao tin, tin đến…)"
+      description: "eventType MessageStatus: data.id = mã tin lúc gửi, data.status\
+        \ = sent / delivered / read / failed / accepted → cập nhật trạng thái giao\
+        \ tin (chỉ tiến). Sự kiện khác: 200, bỏ qua. Khoá sai → 404."
+      operationId: receive
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWebhookResultDto"
   /v1/settings/umoney-gateway/test-credit:
     post:
       tags:
@@ -1601,6 +1634,44 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseSenderDto"
+  /v1/settings/sender-numbers/{id}/whatsapp-test-send:
+    post:
+      tags:
+      - sender-number
+      summary: Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand
+      description: "POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode\
+        \ 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang duyệ\
+        t, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail."
+      operationId: whatsappTestSend
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhatsAppTestSendRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhatsAppTestSendResultDto"
   /v1/settings/sender-numbers/{id}/test-send:
     post:
       tags:
@@ -4399,6 +4470,38 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListAvailableDto"
+  /v1/settings/sender-numbers/{id}/whatsapp-templates:
+    get:
+      tags:
+      - sender-number
+      summary: Template WhatsApp của brand trên ADA (mọi trạng thái)
+      description: "Đăng nhập ADA bằng kết nối đã lưu rồi GET {apiUrl}/template?pageNo=…\
+        \ (đọc hết các trang). ADA lỗi → ok = false kèm code / detail. Không phải\
+        \ brand WhatsApp hoặc chưa cấu hình kết nối → 400 VALIDATION_ERROR."
+      operationId: whatsappTemplates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhatsAppTemplatesDto"
   /v1/settings/sender-numbers/available:
     get:
       tags:
@@ -4436,6 +4539,44 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListAvailableSenderDto"
+  /v1/settings/sender-numbers/available/whatsapp-templates:
+    get:
+      tags:
+      - sender-number
+      summary: Template WhatsApp đã được Meta duyệt của một brand workspace được dùng
+      description: sender = mã brand WhatsApp. Chỉ template APPROVED. Brand không
+        có / tắt / ngoài phạm vi / chưa cấu hình → 400 VALIDATION_ERROR (senderId);
+        ADA lỗi → ok = false kèm code / detail.
+      operationId: availableWhatsappTemplates
+      parameters:
+      - name: sender
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseWhatsAppTemplatesDto"
   /v1/settings/mail/outbox:
     get:
       tags:
@@ -5948,6 +6089,7 @@ paths:
           enum:
           - USER
           - ENGINE
+          - INBOUND
       - name: failed
         in: query
         required: false
@@ -7113,6 +7255,8 @@ components:
           type: string
         lastTest:
           $ref: "#/components/schemas/TestResultDto"
+        webhookToken:
+          type: string
     NotificationSettingsDto:
       type: object
       properties:
@@ -7650,6 +7794,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TrackingLink"
+        whatsapp:
+          $ref: "#/components/schemas/WhatsAppMessage"
     CampaignGoal:
       type: object
       properties:
@@ -7919,6 +8065,23 @@ components:
           type: string
         url:
           type: string
+    WhatsAppMessage:
+      type: object
+      properties:
+        templateLang:
+          type: string
+        params:
+          type: array
+          items:
+            type: string
+        headerType:
+          type: string
+        header:
+          type: string
+        buttonParams:
+          type: array
+          items:
+            type: string
     ApiResponseCampaignDetailDto:
       type: object
       properties:
@@ -8686,6 +8849,37 @@ components:
       required:
       - identifier
       - role
+    ApiResponseWebhookResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WebhookResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    WebhookResultDto:
+      type: object
+      properties:
+        event:
+          type: string
+        messageId:
+          type: string
+        status:
+          type: string
+        updated:
+          type: integer
+          format: int32
     TestCreditRequest:
       type: object
       properties:
@@ -8773,6 +8967,86 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    WhatsAppTestSendRequest:
+      type: object
+      properties:
+        isdn:
+          type: string
+          maxLength: 32
+          minLength: 0
+        templateName:
+          type: string
+          maxLength: 512
+          minLength: 0
+        templateLang:
+          type: string
+          maxLength: 16
+          minLength: 0
+        params:
+          type: array
+          items:
+            type: string
+        headerType:
+          type: string
+          maxLength: 16
+          minLength: 0
+        header:
+          type: string
+        buttonParams:
+          type: array
+          items:
+            type: string
+      required:
+      - isdn
+      - templateLang
+      - templateName
+    ApiResponseWhatsAppTestSendResultDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WhatsAppTestSendResultDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    WhatsAppTestSendResultDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: string
+          enum:
+          - OK
+          - TIMEOUT
+          - REFUSED
+          - UNKNOWN_HOST
+          - AUTH_FAILED
+          - REJECTED
+          - PROTOCOL_ERROR
+          - ERROR
+        detail:
+          type: string
+        latencyMs:
+          type: integer
+          format: int64
+        sentAt:
+          type: string
+          format: date-time
+        receiver:
+          type: string
+        messageId:
+          type: string
     SenderTestSendRequest:
       type: object
       properties:
@@ -10387,6 +10661,82 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseWhatsAppTemplatesDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/WhatsAppTemplatesDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    WhatsAppTemplateDto:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        language:
+          type: string
+        status:
+          type: string
+        category:
+          type: string
+        headerType:
+          type: string
+        header:
+          type: string
+        body:
+          type: string
+        footer:
+          type: string
+        bodyParams:
+          type: integer
+          format: int32
+        buttonParams:
+          type: integer
+          format: int32
+        buttons:
+          type: array
+          items:
+            type: string
+        bodyExamples:
+          type: array
+          items:
+            type: string
+    WhatsAppTemplatesDto:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: string
+          enum:
+          - OK
+          - TIMEOUT
+          - REFUSED
+          - UNKNOWN_HOST
+          - AUTH_FAILED
+          - REJECTED
+          - PROTOCOL_ERROR
+          - ERROR
+        detail:
+          type: string
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/WhatsAppTemplateDto"
     ApiResponseListAvailableSenderDto:
       type: object
       properties:
@@ -11679,6 +12029,7 @@ components:
           enum:
           - USER
           - ENGINE
+          - INBOUND
         requestId:
           type: string
         actorId:
@@ -11775,6 +12126,7 @@ components:
           enum:
           - USER
           - ENGINE
+          - INBOUND
         requestId:
           type: string
         actorId:

@@ -16,6 +16,8 @@ import com.unitel.unicampaign.domain.settings.NotificationSettingService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
+import com.unitel.unicampaign.domain.settings.SenderNumberService.WaRoute;
+import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,11 +37,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Bộ máy gửi tin chiến dịch — bản đầu (19/12/2026): chỉ SMS, qua gateway SOAP sendMT của đầu số ({@link MtGateway},
- * cùng đường bắn tin thử). Hai bước, đều do job nền ở unicampaign-infra gọi:
+ * Bộ máy gửi tin chiến dịch: SMS qua gateway SOAP sendMT của đầu số ({@link MtGateway}, 19/12/2026) và WhatsApp qua
+ * ADA WhatsApp Business API của brand ({@link WhatsAppGateway}, tin template — 23/12/2026); cùng đường bắn tin thử.
+ * Hai bước, đều do job nền ở unicampaign-infra gọi:
  * <ol>
  *   <li>{@link #planDue}: chiến dịch STATIC vừa RUNNING được lập danh sách gửi một lần — thuê bao của tệp (Thử nghiệm:
- *       {@code testLimit} số đầu) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS của nhóm một
+ *       {@code testLimit} số đầu) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS / WhatsApp của nhóm một
  *       tin, hạn gửi = lúc lập + "chờ X phút" (nhóm tuần tự cộng dồn các bước trước).</li>
  *   <li>{@link #dispatchDue}: lấy tin tới hạn của chiến dịch đang RUNNING (tạm dừng thì chờ), kiểm rồi gửi, ghi kết quả.</li>
  * </ol>
@@ -47,10 +50,11 @@ import java.util.Objects;
  * loại trừ còn chạy → bỏ qua; khung giờ không gửi của chiến dịch và của đầu số (hoặc cấu hình chung) → dời tới hết
  * khung; hạn mức ngày của đầu số → dời sang 00:00 hôm sau (giờ Lào); TPS mỗi đầu số; lỗi chưa tới được gateway
  * (từ chối kết nối / sai địa chỉ) → gửi lại theo số lần và khoảng cách cấu hình; {@code sendMTResult} khác 0 → lỗi,
- * không gửi lại (chưa rõ nghĩa mã).
+ * không gửi lại (chưa rõ nghĩa mã). WhatsApp: ADA nhận gửi ({@code errorCode 0}) → SENT, lưu mã tin để webhook trạng
+ * thái giao tin cập nhật "đã nhận"; ADA từ chối (template chưa duyệt, sai số gửi…) → lỗi, không gửi lại.
  *
  * <p>Tạm làm (P10 trong docs/tinh_nang_bo_sung.md): lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động;
- * Email / WhatsApp / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu, ngân sách chưa được xử lý.
+ * Email / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu, ngân sách chưa được xử lý.
  */
 @Slf4j
 @Service
@@ -58,6 +62,9 @@ public class CampaignDispatcher {
 
     /** Chế độ gửi ({@code unicampaign.dispatch.mode}). */
     public enum Mode { OFF, WHITELIST, ALL }
+
+    /** Kênh bộ máy đã gửi được — hành động kênh khác chưa được lập danh sách gửi. */
+    public static final java.util.Set<Channel> DISPATCHED = java.util.EnumSet.of(Channel.SMS, Channel.WHATSAPP);
 
     /** Lỗi chắc chắn chưa tới được gateway — gửi lại không làm khách nhận hai lần. */
     static final List<ConnectionTestCode> RETRYABLE = List.of(ConnectionTestCode.REFUSED, ConnectionTestCode.UNKNOWN_HOST);
@@ -71,6 +78,7 @@ public class CampaignDispatcher {
     private final SenderNumberService senders;
     private final NotificationSettingService settings;
     private final MtGateway mtGateway;
+    private final WhatsAppGateway whatsApp;
     private final TransactionTemplate tx;
     private final Mode mode;
     private final int batchSize;
@@ -81,22 +89,25 @@ public class CampaignDispatcher {
 
     @Autowired
     public CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
-                              NotificationSettingService settings, MtGateway mtGateway, PlatformTransactionManager txManager,
+                              NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
+                              PlatformTransactionManager txManager,
                               @Value("${unicampaign.dispatch.mode:WHITELIST}") String mode,
                               @Value("${unicampaign.dispatch.batch-size:50}") int batchSize,
                               @Value("${unicampaign.dispatch.default-tps:10}") int defaultTps) {
-        this(campaigns, store, senders, settings, mtGateway, new TransactionTemplate(txManager), parseMode(mode), batchSize,
+        this(campaigns, store, senders, settings, mtGateway, whatsApp, new TransactionTemplate(txManager), parseMode(mode), batchSize,
                 defaultTps, Thread::sleep);
     }
 
     CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
-                       NotificationSettingService settings, MtGateway mtGateway, TransactionTemplate tx, Mode mode,
+                       NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
+                       TransactionTemplate tx, Mode mode,
                        int batchSize, int defaultTps, Sleeper sleeper) {
         this.campaigns = campaigns;
         this.store = store;
         this.senders = senders;
         this.settings = settings;
         this.mtGateway = mtGateway;
+        this.whatsApp = whatsApp;
         this.tx = tx;
         this.mode = mode;
         this.batchSize = Math.max(1, batchSize);
@@ -166,9 +177,10 @@ public class CampaignDispatcher {
                         if (sequential) {
                             offset = at;
                         }
-                        if (CampaignService.channelOf(a.type()) == Channel.SMS) {
+                        Channel ch = CampaignService.channelOf(a.type());
+                        if (DISPATCHED.contains(ch)) {
                             rows += store.plan(c.getId(), c.getWorkspaceId(), c.getSegment().getId(), limit, lo, hi,
-                                    g.id(), actionKey(gi, ai, a), ai + 1, Channel.SMS.name(), now.plus(Duration.ofMinutes(at)),
+                                    g.id(), actionKey(gi, ai, a), ai + 1, ch.name(), now.plus(Duration.ofMinutes(at)),
                                     now);
                         }
                     }
@@ -177,7 +189,7 @@ public class CampaignDispatcher {
             }
         }
         store.markPlanned(c.getId(), now);
-        log.info("[DISPATCH] {} lập danh sách gửi: {} tin SMS (chế độ {})", c.getCode(), rows, mode);
+        log.info("[DISPATCH] {} lập danh sách gửi: {} tin SMS / WhatsApp (chế độ {})", c.getCode(), rows, mode);
         return rows;
     }
 
@@ -201,11 +213,12 @@ public class CampaignDispatcher {
         NotificationSetting global = settings.get();
         Map<Long, Campaign> byId = new HashMap<>();
         Map<String, SmsRoute> routes = new HashMap<>();
+        Map<String, WaRoute> waRoutes = new HashMap<>();
         Map<String, Long> sentToday = new HashMap<>();
         for (SendRow r : rows) {
             try {
                 Campaign c = byId.computeIfAbsent(r.campaignId(), id -> campaigns.findById(id).orElse(null));
-                process(r, c, global, routes, sentToday);
+                process(r, c, global, routes, waRoutes, sentToday);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 store.reschedule(r.id(), Instant.now(), r.attempts(), null, null, "BE đang dừng — gửi ở lượt sau", Instant.now());
@@ -220,7 +233,7 @@ public class CampaignDispatcher {
     }
 
     private void process(SendRow r, Campaign c, NotificationSetting global, Map<String, SmsRoute> routes,
-                         Map<String, Long> sentToday) throws InterruptedException {
+                         Map<String, WaRoute> waRoutes, Map<String, Long> sentToday) throws InterruptedException {
         Instant now = Instant.now();
         CampaignAction a = c == null ? null : findAction(c, r.actionId());
         if (a == null) {
@@ -228,20 +241,16 @@ public class CampaignDispatcher {
                     "Hành động không còn trong chiến dịch", null, now);
             return;
         }
+        if (CampaignService.channelOf(a.type()) == Channel.WHATSAPP) {
+            processWhatsApp(r, c, a, global, waRoutes, sentToday, now);
+            return;
+        }
         SmsComposer.Composed m = SmsComposer.compose(a);
         if (!m.ok()) {
             store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, m.problem(), null, now);
             return;
         }
-        if (mode == Mode.WHITELIST && !store.whitelisted(r.isdn())) {
-            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
-                    "Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử", null, now);
-            return;
-        }
-        String excluded = store.excludedBy(r.isdn(), c.getExcludeCampaignIds());
-        if (excluded != null) {
-            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
-                    "Thuộc tệp của chiến dịch loại trừ " + excluded + " đang chạy", null, now);
+        if (!eligible(r, c, now)) {
             return;
         }
         SmsRoute route = routes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
@@ -251,25 +260,10 @@ public class CampaignDispatcher {
             return;
         }
         SenderPolicy p = route.policy() == null ? SenderPolicy.NONE : route.policy();
-        boolean senderQuiet = p.silentEnabled() != null ? p.silentEnabled() : global.isSilentHoursEnabled();
-        Instant quietUntil = later(silentUntil(now, c.getSchedule() == null ? null : c.getSchedule().silentHours()),
-                senderQuiet ? silentUntil(now, or(p.silentFrom(), global.getSilentFrom()), or(p.silentTo(), global.getSilentTo()))
-                        : null);
-        if (quietUntil != null) {
-            store.reschedule(r.id(), quietUntil, r.attempts(), route.code(), null,
-                    "Khung giờ không gửi — dời tới " + hhmm(quietUntil), now);
+        String senderKey = Channel.SMS.name() + ":" + route.code().toLowerCase(Locale.ROOT);
+        if (!admit(r, c, now, global, Channel.SMS, route.code(), p, senderKey, sentToday)) {
             return;
         }
-        String senderKey = route.code().toLowerCase(Locale.ROOT);
-        if (p.dailyLimit() != null && p.dailyLimit() > 0) {
-            long used = sentToday.computeIfAbsent(senderKey, k -> store.sentBySenderSince(route.code(), startOfDay(now)));
-            if (used >= p.dailyLimit()) {
-                store.reschedule(r.id(), startOfDay(now).plus(Duration.ofDays(1)), r.attempts(), route.code(), null,
-                        "Đầu số " + route.code() + " đã đạt hạn mức " + p.dailyLimit() + " tin/ngày — dời sang ngày sau", now);
-                return;
-            }
-        }
-        pace(senderKey, p.tps() != null && p.tps() > 0 ? p.tps() : defaultTps);
         MtGateway.SendResult res = mtGateway.sendMt(route.target(), route.code(), r.isdn(), m.text());
         int attempts = r.attempts() + 1;
         Instant done = Instant.now();
@@ -283,15 +277,101 @@ public class CampaignDispatcher {
                     "Gateway trả sendMTResult=" + Objects.requireNonNullElse(res.mtResult(), "(rỗng)")
                             + " (khác 0, chưa rõ nghĩa) — không gửi lại", null, done);
         } else {
-            int retryMax = Math.max(0, p.retryMax() != null ? p.retryMax() : global.getRetryMaxAttempts());
-            int interval = Math.max(1, p.retryIntervalMin() != null ? p.retryIntervalMin() : global.getRetryIntervalMinutes());
-            if (RETRYABLE.contains(res.code()) && attempts <= retryMax) {
-                Instant next = done.plus(Duration.ofMinutes(interval));
-                store.reschedule(r.id(), next, attempts, route.code(), res.code().name(),
-                        res.detail() + " — gửi lại lúc " + hhmm(next) + " (lần " + (attempts + 1) + "/" + (retryMax + 1) + ")", done);
-            } else {
-                store.finish(r.id(), CampaignSendStore.FAILED, attempts, route.code(), res.code().name(), res.detail(), null, done);
+            failOrRetry(r, attempts, done, route.code(), res.code(), res.code().name(), res.detail(), p, global);
+        }
+    }
+
+    /** Tin template WhatsApp qua ADA (V31). */
+    private void processWhatsApp(SendRow r, Campaign c, CampaignAction a, NotificationSetting global,
+                                 Map<String, WaRoute> waRoutes, Map<String, Long> sentToday, Instant now)
+            throws InterruptedException {
+        WhatsAppComposer.Composed m = WhatsAppComposer.compose(a);
+        if (!m.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, m.problem(), null, now);
+            return;
+        }
+        if (!eligible(r, c, now)) {
+            return;
+        }
+        WaRoute route = waRoutes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
+                k -> senders.waRoute(c.getWorkspaceId(), m.sender()));
+        if (!route.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), route.code(), null, route.problem(), null, now);
+            return;
+        }
+        SenderPolicy p = route.policy() == null ? SenderPolicy.NONE : route.policy();
+        String senderKey = Channel.WHATSAPP.name() + ":" + route.code().toLowerCase(Locale.ROOT);
+        if (!admit(r, c, now, global, Channel.WHATSAPP, route.code(), p, senderKey, sentToday)) {
+            return;
+        }
+        WhatsAppGateway.SendResult res = whatsApp.sendTemplate(route.target(), m.to(r.isdn()));
+        int attempts = r.attempts() + 1;
+        Instant done = Instant.now();
+        log.info("[DISPATCH] {} tin {} WhatsApp qua {} tới {} (template {}): {} {}", c.getCode(), r.id(), route.code(),
+                mask(r.isdn()), m.templateName(), res.code(), res.detail());
+        if (res.ok()) {
+            store.finish(r.id(), CampaignSendStore.SENT, attempts, route.code(), "0", res.detail(), done, res.messageId(), done);
+            sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+        } else {
+            String resultCode = res.errorCode() != null ? String.valueOf(res.errorCode()) : res.code().name();
+            failOrRetry(r, attempts, done, route.code(), res.code(), resultCode, res.detail(), p, global);
+        }
+    }
+
+    /** Whitelist (chế độ WHITELIST) và chiến dịch loại trừ: không được gửi → ghi SKIPPED, trả false. */
+    private boolean eligible(SendRow r, Campaign c, Instant now) {
+        if (mode == Mode.WHITELIST && !store.whitelisted(r.isdn())) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
+                    "Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử", null, now);
+            return false;
+        }
+        String excluded = store.excludedBy(r.isdn(), c.getExcludeCampaignIds());
+        if (excluded != null) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
+                    "Thuộc tệp của chiến dịch loại trừ " + excluded + " đang chạy", null, now);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Khung giờ không gửi (chiến dịch + đầu số / cấu hình chung) và hạn mức ngày của đầu số: chưa được gửi → dời lịch,
+     * trả false; được gửi → chờ đủ khoảng cách TPS rồi trả true.
+     */
+    private boolean admit(SendRow r, Campaign c, Instant now, NotificationSetting global, Channel channel, String code,
+                          SenderPolicy p, String senderKey, Map<String, Long> sentToday) throws InterruptedException {
+        boolean senderQuiet = p.silentEnabled() != null ? p.silentEnabled() : global.isSilentHoursEnabled();
+        Instant quietUntil = later(silentUntil(now, c.getSchedule() == null ? null : c.getSchedule().silentHours()),
+                senderQuiet ? silentUntil(now, or(p.silentFrom(), global.getSilentFrom()), or(p.silentTo(), global.getSilentTo()))
+                        : null);
+        if (quietUntil != null) {
+            store.reschedule(r.id(), quietUntil, r.attempts(), code, null,
+                    "Khung giờ không gửi — dời tới " + hhmm(quietUntil), now);
+            return false;
+        }
+        if (p.dailyLimit() != null && p.dailyLimit() > 0) {
+            long used = sentToday.computeIfAbsent(senderKey, k -> store.sentBySenderSince(channel.name(), code, startOfDay(now)));
+            if (used >= p.dailyLimit()) {
+                store.reschedule(r.id(), startOfDay(now).plus(Duration.ofDays(1)), r.attempts(), code, null,
+                        "Đầu số " + code + " đã đạt hạn mức " + p.dailyLimit() + " tin/ngày — dời sang ngày sau", now);
+                return false;
             }
+        }
+        pace(senderKey, p.tps() != null && p.tps() > 0 ? p.tps() : defaultTps);
+        return true;
+    }
+
+    /** Lỗi chưa tới được gateway và còn lượt → gửi lại theo chính sách; còn lại → FAILED. */
+    private void failOrRetry(SendRow r, int attempts, Instant done, String code, ConnectionTestCode resCode, String resultCode,
+                             String detail, SenderPolicy p, NotificationSetting global) {
+        int retryMax = Math.max(0, p.retryMax() != null ? p.retryMax() : global.getRetryMaxAttempts());
+        int interval = Math.max(1, p.retryIntervalMin() != null ? p.retryIntervalMin() : global.getRetryIntervalMinutes());
+        if (RETRYABLE.contains(resCode) && attempts <= retryMax) {
+            Instant next = done.plus(Duration.ofMinutes(interval));
+            store.reschedule(r.id(), next, attempts, code, resultCode,
+                    detail + " — gửi lại lúc " + hhmm(next) + " (lần " + (attempts + 1) + "/" + (retryMax + 1) + ")", done);
+        } else {
+            store.finish(r.id(), CampaignSendStore.FAILED, attempts, code, resultCode, detail, null, done);
         }
     }
 

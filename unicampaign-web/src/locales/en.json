@@ -772,7 +772,12 @@
         "relativeOffset": "Days after must be a whole number of at least 1.",
         "relativeTime": "Please choose the run time.",
         "relativeDay": "Please choose the run day in the period.",
-        "relativeInvalid": "The schedule is not valid in every period: {{reason}}"
+        "relativeInvalid": "The schedule is not valid in every period: {{reason}}",
+        "brand": "A WhatsApp action has no brand selected.",
+        "waTemplate": "A WhatsApp action has no template selected.",
+        "waHeader": "The WhatsApp template has an image / video / document header — a public file link is required.",
+        "waHeaderUrl": "The WhatsApp header link must start with http:// or https://.",
+        "waParams": "Some WhatsApp template parameters are empty."
       },
       "testLimitHint": "1 to {{max}}. If the audience is smaller than this, everyone in it receives the message.",
       "senderNone": "None (default gateway)",
@@ -781,7 +786,7 @@
       "noSender": "This workspace has no sender for this channel yet — contact a Super Admin.",
       "brand": "Brand",
       "brandDefault": "Default brand",
-      "noBrand": "This workspace has no WhatsApp brand yet; messages go out under the default brand.",
+      "noBrand": "This workspace has no WhatsApp brand — ask a SUPER_ADMIN to add one in Sending settings.",
       "validityDays": "Validity (days)",
       "validityDaysHint": "Leave empty to add 7 days (the CGGW default).",
       "validityDaysPh": "7",
@@ -807,7 +812,7 @@
       "whenApproved": "As soon as it is approved",
       "whenAfterApproval": "{{at}} — if approved before then",
       "customers": "Customers expected to receive",
-      "messages": "Expected SMS",
+      "messages": "Expected messages (SMS / WhatsApp)",
       "fromCandidates": "Out of {{n}} customers in the batch",
       "remaining": "{{n}} messages waiting across all batches",
       "segmentLine": "{{members}} subscribers in the segment considered",
@@ -820,7 +825,7 @@
         "SENT_ALL": "The whole send list has been sent — nothing is waiting.",
         "EVENT_UNSUPPORTED": "The sending engine doesn’t support event campaigns yet.",
         "NO_SEGMENT": "No customer segment selected.",
-        "NO_SMS": "The receiving groups have no SMS action — the engine only sends SMS for now.",
+        "NO_SMS": "The receiving groups have no SMS or WhatsApp action — the engine only sends these two channels for now.",
         "DISPATCH_OFF": "The sending engine is off."
       }
     },
@@ -1409,7 +1414,7 @@
       "businessAccountId": "WABA ID",
       "businessAccountIdHint": "Optional. Used by ADA’s media / template APIs.",
       "notConfiguredNote": "Leave every field empty to keep the connection unconfigured. Once filled in, email, password and sending number are required.",
-      "testNote": "The connection test only logs in to ADA to get a token; no message is sent. Campaign WhatsApp sending is not built yet.",
+      "testNote": "Testing the connection only logs in to ADA to get a token; no message is sent. Campaigns send template messages through this connection; use \"WhatsApp test send\" below to try a real message.",
       "testNeedConfig": "Enter the email, password and sending number, save, then test the connection.",
       "provider": "ADA"
     }
@@ -2492,6 +2497,66 @@
   },
   "extSource": {
     "USER": "User action",
-    "ENGINE": "Background engine"
+    "ENGINE": "Background engine",
+    "INBOUND": "External system calling in (webhook)"
+  },
+  "whatsapp": {
+    "preview": "WhatsApp message preview",
+    "header": {
+      "IMAGE": "Image",
+      "VIDEO": "Video",
+      "DOCUMENT": "Document",
+      "TEXT": "Text"
+    },
+    "headerUrl": "Header {{type}} link",
+    "headerUrlHint": "A public link; ADA downloads the file from it when sending (documents up to 100 MB).",
+    "headerUrlInvalid": "The link must start with http:// or https://",
+    "param": "Parameter {{n}}",
+    "buttonParam": "Button {{n}} dynamic part",
+    "buttonParamHint": "Replaces {{1}} in the button URL.",
+    "chooseBrandFirst": "Choose a brand to load its templates.",
+    "noApproved": "This brand has no Meta-approved template yet.",
+    "templateMissing": "no longer approved",
+    "templateMissingHint": "The selected template is no longer approved or does not belong to this brand — choose again.",
+    "loadFailed": "Could not load templates from ADA: {{reason}}",
+    "templatePh": "Choose a template",
+    "noParams": "This template has no parameters.",
+    "category": {
+      "MARKETING": "Marketing",
+      "UTILITY": "Utility",
+      "AUTHENTICATION": "Authentication"
+    },
+    "status": {
+      "APPROVED": "Approved",
+      "PENDING": "Pending",
+      "REJECTED": "Rejected"
+    },
+    "webhook": {
+      "title": "Delivery status webhook",
+      "desc": "Set this URL in ADA BMP: Channel → Link WhatsApp → pencil icon → Webhook URL. ADA reports sent / delivered / read / failed for each message here so reports can count delivered messages.",
+      "copy": "Copy",
+      "copied": "Webhook URL copied",
+      "copyFailed": "Could not copy — select and copy it manually",
+      "afterSave": "The webhook URL is available after the brand is saved.",
+      "reachNote": "ADA calls from the Internet: the URL must be reachable from outside (public domain / IP). The path holds the brand's secret key — do not share it."
+    },
+    "templates": {
+      "title": "Templates on ADA",
+      "desc": "Templates of the ADA account. Campaigns can only use Meta-approved templates.",
+      "load": "Load templates",
+      "reload": "Reload",
+      "empty": "The ADA account has no template yet.",
+      "name": "Name",
+      "language": "Language",
+      "category": "Category",
+      "header": "Header",
+      "params": "Parameters",
+      "status": "Status"
+    },
+    "testSend": {
+      "title": "WhatsApp test send",
+      "desc": "Sends ONE real template message to a number through the saved ADA connection.",
+      "send": "Send test"
+    }
   }
 }

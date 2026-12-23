@@ -96,6 +96,36 @@ public class CampaignSendStore {
                 sentAt == null ? null : Times.toOffset(sentAt), Times.toOffset(now), id);
     }
 
+    /** Như {@link #finish}, kèm mã tin nhà cung cấp trả (ADA WhatsApp: data[0]) để khớp webhook trạng thái giao tin (V31). */
+    public void finish(long id, String status, int attempts, String senderCode, String resultCode, String detail,
+                       Instant sentAt, String providerMsgId, Instant now) {
+        jdbc.update("UPDATE lads_campaign_send SET status = ?, attempts = ?, sender_code = ?, result_code = ?, detail = ?, "
+                        + "sent_at = ?, provider_msg_id = ?, updated_at = ? WHERE id = ?",
+                status, attempts, senderCode, cut(resultCode, 32), cut(detail, 500),
+                sentAt == null ? null : Times.toOffset(sentAt), cut(providerMsgId, 64), Times.toOffset(now), id);
+    }
+
+    /** Trạng thái giao tin theo webhook, theo thứ tự chỉ tiến (V31); FAILED là trạng thái cuối. */
+    public static final List<String> DELIVERY_STATUSES = List.of("ACCEPTED", "SENT", "DELIVERED", "READ", "FAILED");
+
+    /**
+     * Ghi trạng thái giao tin của tin có mã nhà cung cấp {@code providerMsgId} trong kênh {@code channel}: chỉ tiến
+     * (ACCEPTED &lt; SENT &lt; DELIVERED &lt; READ), FAILED ghi đè được ACCEPTED / SENT nhưng không ghi đè DELIVERED / READ
+     * (khách đã nhận), và không gì ghi đè FAILED. Webhook tới trễ / lặp lại vì vậy vô hại.
+     *
+     * @return số dòng đổi (0 = không có tin nào khớp hoặc trạng thái không tiến)
+     */
+    public int updateDelivery(String channel, String providerMsgId, String status, Instant at) {
+        return jdbc.update("UPDATE lads_campaign_send SET delivery_status = ?, delivery_at = ? "
+                        + "WHERE provider_msg_id = ? AND channel = ? AND (delivery_status IS NULL OR ("
+                        + "delivery_status <> 'FAILED' AND " + RANK.replace("$", "?") + " > " + RANK.replace("$", "delivery_status")
+                        + " AND NOT (? = 'FAILED' AND delivery_status IN ('DELIVERED', 'READ'))))",
+                status, Times.toOffset(at), providerMsgId, channel, status, status);
+    }
+
+    private static final String RANK = "(CASE $ WHEN 'ACCEPTED' THEN 1 WHEN 'SENT' THEN 2 WHEN 'DELIVERED' THEN 3 "
+            + "WHEN 'READ' THEN 4 WHEN 'FAILED' THEN 5 ELSE 0 END)";
+
     /** Trả tin về PENDING với hạn mới (khung giờ không gửi, hết hạn mức ngày, gửi lại sau lỗi kết nối). */
     public void reschedule(long id, Instant dueAt, int attempts, String senderCode, String resultCode, String detail,
                            Instant now) {
@@ -126,6 +156,13 @@ public class CampaignSendStore {
     public long sentBySenderSince(String senderCode, Instant from) {
         Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_campaign_send WHERE status = 'SENT' "
                 + "AND LOWER(sender_code) = LOWER(?) AND sent_at >= ?", Long.class, senderCode, Times.toOffset(from));
+        return n == null ? 0 : n;
+    }
+
+    /** Như {@link #sentBySenderSince(String, Instant)}, chỉ đếm tin của một kênh (cùng mã có ở nhiều kênh). */
+    public long sentBySenderSince(String channel, String senderCode, Instant from) {
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_campaign_send WHERE status = 'SENT' AND channel = ? "
+                + "AND LOWER(sender_code) = LOWER(?) AND sent_at >= ?", Long.class, channel, senderCode, Times.toOffset(from));
         return n == null ? 0 : n;
     }
 
@@ -195,16 +232,22 @@ public class CampaignSendStore {
         return m;
     }
 
-    /** Số tin đã gửi / lỗi theo kênh của một chiến dịch (kênh → [đã gửi, lỗi]); kênh chưa có tin nào thì không có. */
+    /**
+     * Số tin đã gửi / lỗi / đã nhận theo kênh của một chiến dịch (kênh → [đã gửi, lỗi, đã nhận]); "đã nhận" = webhook
+     * báo DELIVERED / READ (hiện chỉ WhatsApp). Kênh chưa có tin nào thì không có.
+     */
     public Map<String, long[]> perChannelOfCampaign(long campaignId) {
         Map<String, long[]> m = new HashMap<>();
-        jdbc.query("SELECT channel, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED') "
-                        + "FROM lads_campaign_send WHERE campaign_id = ? GROUP BY channel",
+        jdbc.query("SELECT channel, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED'), "
+                        + DELIVERED_COUNT + " FROM lads_campaign_send WHERE campaign_id = ? GROUP BY channel",
                 rs -> {
-                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3)});
+                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3), rs.getLong(4)});
                 }, campaignId);
         return m;
     }
+
+    private static final String DELIVERED_COUNT =
+            "COUNT(*) FILTER (WHERE status = 'SENT' AND delivery_status IN ('DELIVERED', 'READ'))";
 
     private static String channelFilter(String channel) {
         return channel == null ? "" : " AND channel = ?";
@@ -244,13 +287,14 @@ public class CampaignSendStore {
         return n == null ? 0 : n;
     }
 
-    /** Số tin gửi thành công / lỗi của workspace trong [from, to), theo kênh. */
+    /** Số tin gửi thành công / lỗi / đã nhận (webhook DELIVERED / READ) của workspace trong [from, to), theo kênh. */
     public Map<String, long[]> perChannel(long workspaceId, Instant from, Instant to) {
         Map<String, long[]> m = new HashMap<>();
-        jdbc.query("SELECT channel, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED') "
-                        + "FROM lads_campaign_send WHERE workspace_id = ? AND updated_at >= ? AND updated_at < ? GROUP BY channel",
+        jdbc.query("SELECT channel, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED'), "
+                        + DELIVERED_COUNT + " FROM lads_campaign_send WHERE workspace_id = ? AND updated_at >= ? AND updated_at < ? "
+                        + "GROUP BY channel",
                 rs -> {
-                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3)});
+                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3), rs.getLong(4)});
                 }, workspaceId, Times.toOffset(from), Times.toOffset(to));
         return m;
     }
