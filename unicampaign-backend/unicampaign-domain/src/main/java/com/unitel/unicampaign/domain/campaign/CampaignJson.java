@@ -15,8 +15,9 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Cấu trúc lồng của chiến dịch, lưu JSONB (LADS_CAMPAIGN.ACTION_GROUPS / SCHEDULE / GOAL / HISTORY) và trả nguyên
- * cho FE — tên field trùng src/api/types.ts. Mốc thời gian bên trong để dạng chuỗi ISO-8601 như FE gửi
+ * Cấu trúc lồng của chiến dịch, trả nguyên cho FE — tên field trùng src/api/types.ts. Từ V32 lưu ở các bảng con
+ * (LADS_CAMPAIGN_ACTION_GROUP / _ACTION / _SCHEDULE / _SCHEDULE_FRAME / _GOAL / _HISTORY…), {@link Campaign} dựng lại
+ * record khi đọc. Mốc thời gian bên trong để dạng chuỗi ISO-8601 như FE gửi
  * (START_AT / END_AT dạng cột TIMESTAMPTZ được suy ra để truy vấn).
  */
 public final class CampaignJson {
@@ -42,7 +43,7 @@ public final class CampaignJson {
                                  Integer validityDays, List<SegmentCondition> sendConditions,
                                  List<TrackingLink> trackingLinks, WhatsAppMessage whatsapp) {
 
-        /** Jackson đọc JSONB / request bằng constructor đầy đủ (record có thêm constructor phụ bên dưới). */
+        /** Jackson đọc request bằng constructor đầy đủ (record có thêm constructor phụ bên dưới). */
         @JsonCreator
         public CampaignAction {
         }

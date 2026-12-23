@@ -15,7 +15,18 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.HistoryEntry;
 import com.unitel.unicampaign.domain.common.Language;
 import com.unitel.unicampaign.domain.segment.Segment;
+import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
+import com.unitel.unicampaign.domain.segment.SegmentConditionRow;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -27,16 +38,22 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+import org.hibernate.annotations.SecondaryRow;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * LADS_CAMPAIGN — chiến dịch. Vòng đời (xem {@link CampaignService}):
@@ -45,10 +62,16 @@ import java.util.List;
  */
 @Entity
 @Table(name = "LADS_CAMPAIGN")
+@SecondaryTable(name = CampaignScheduleData.TABLE, pkJoinColumns = @PrimaryKeyJoinColumn(name = "CAMPAIGN_ID"))
+@SecondaryTable(name = CampaignGoalData.TABLE, pkJoinColumns = @PrimaryKeyJoinColumn(name = "CAMPAIGN_ID"))
+@SecondaryRow(table = CampaignScheduleData.TABLE, optional = false)
+@SecondaryRow(table = CampaignGoalData.TABLE, optional = false)
 @Getter
 @Setter
 @NoArgsConstructor
 public class Campaign {
+
+    private static final int BATCH = 100;
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "lads_campaign_seq")
@@ -102,8 +125,16 @@ public class Campaign {
     @Column(name = "EVENT_TEMPLATE", length = 64)
     private String eventTemplate;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "CHANNELS", nullable = false, columnDefinition = "jsonb")
+    /** V32: LADS_CAMPAIGN_CHANNEL. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_CHANNEL", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "CHANNEL", nullable = false, length = 16)
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
     private List<Channel> channels = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
@@ -116,29 +147,82 @@ public class Campaign {
     @Column(name = "END_AT")
     private Instant endAt;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "TEST_ISDNS", nullable = false, columnDefinition = "jsonb")
+    /** V32: LADS_CAMPAIGN_TEST_ISDN. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_TEST_ISDN", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Column(name = "ISDN", nullable = false, length = 20)
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
     private List<String> testIsdns = new ArrayList<>();
 
     /**
-     * Chiến dịch loại trừ (SRS UC-06 trường 8, BR-06.11, V17): id chiến dịch, có thể thuộc workspace khác. Bộ máy gửi tin
-     * ({@link CampaignDispatcher}) bỏ qua thuê bao thuộc tệp của chiến dịch loại trừ còn RUNNING ngay trước khi gửi.
+     * Chiến dịch loại trừ (SRS UC-06 trường 8, BR-06.11, V17; V32: LADS_CAMPAIGN_EXCLUDE, khoá ngoại thật): id chiến dịch,
+     * có thể thuộc workspace khác, không trùng, theo thứ tự chọn. Bộ máy gửi tin ({@link CampaignDispatcher}) bỏ qua thuê
+     * bao thuộc tệp của chiến dịch loại trừ còn RUNNING ngay trước khi gửi.
      */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "EXCLUDE_CAMPAIGN_IDS", nullable = false, columnDefinition = "jsonb")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_EXCLUDE", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Column(name = "EXCLUDED_CAMPAIGN_ID", nullable = false)
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
     private List<Long> excludeCampaignIds = new ArrayList<>();
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "ACTION_GROUPS", nullable = false, columnDefinition = "jsonb")
-    private List<ActionGroup> actionGroups = new ArrayList<>();
+    /** V32: LADS_CAMPAIGN_ACTION_GROUP → LADS_CAMPAIGN_ACTION (+ điều kiện, link, tham số WhatsApp). */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @OneToMany(mappedBy = "campaign", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("sortOrder")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<CampaignActionGroupRow> actionGroups = new ArrayList<>();
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "SCHEDULE", nullable = false, columnDefinition = "jsonb")
-    private CampaignSchedule schedule;
+    /** V32: LADS_CAMPAIGN_SCHEDULE (1–1); null chỉ ở chiến dịch chưa lưu, chưa đặt lịch. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @Embedded
+    private CampaignScheduleData scheduleData;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "GOAL", nullable = false, columnDefinition = "jsonb")
-    private CampaignGoal goal;
+    /** Thứ trong tuần của lịch dạng cũ — LADS_CAMPAIGN_SCHEDULE_WEEKDAY. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_SCHEDULE_WEEKDAY", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Column(name = "WEEKDAY", nullable = false)
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<Integer> scheduleWeekdays = new ArrayList<>();
+
+    /** LADS_CAMPAIGN_SCHEDULE_FRAME. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @OneToMany(mappedBy = "campaign", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("sortOrder")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<CampaignScheduleFrameRow> scheduleFrames = new ArrayList<>();
+
+    /** V32: LADS_CAMPAIGN_GOAL (1–1); null chỉ ở chiến dịch chưa lưu, chưa đặt mục tiêu. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @Embedded
+    private CampaignGoalData goalData;
+
+    /** LADS_CAMPAIGN_GOAL_CONDITION. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_GOAL_CONDITION", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<SegmentConditionRow> goalConditions = new ArrayList<>();
 
     @Column(name = "BUDGET_EXPECTED", precision = 19, scale = 4)
     private BigDecimal budgetExpected;
@@ -153,9 +237,15 @@ public class Campaign {
     @Column(name = "REJECT_REASON", length = 1000)
     private String rejectReason;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "HISTORY", nullable = false, columnDefinition = "jsonb")
-    private List<HistoryEntry> history = new ArrayList<>();
+    /** V32: LADS_CAMPAIGN_HISTORY — chỉ ghi thêm ({@link #addHistory}). */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_HISTORY", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<CampaignHistoryRow> history = new ArrayList<>();
 
     @Column(name = "CREATED_AT", nullable = false)
     private Instant createdAt;
@@ -199,9 +289,16 @@ public class Campaign {
     @Column(name = "NEEDS_REVIEW", nullable = false)
     private boolean needsReview;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "NEEDS_REVIEW_REASONS", columnDefinition = "jsonb")
-    private List<String> needsReviewReasons;
+    /** V32: LADS_CAMPAIGN_REVIEW_REASON. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_CAMPAIGN_REVIEW_REASON", joinColumns = @JoinColumn(name = "CAMPAIGN_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Column(name = "REASON", nullable = false, columnDefinition = "TEXT")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<String> needsReviewReasons = new ArrayList<>();
 
     /** Nhãn "Đã cập nhật": sửa rồi gửi lại cả gói khi chuỗi đang chờ duyệt (đặc tả mục 11.2). */
     @Column(name = "PACKAGE_UPDATED", nullable = false)
@@ -225,12 +322,139 @@ public class Campaign {
     @PreUpdate
     void fold() {
         nameFold = Texts.fold(name == null ? "" : name);
+        // dòng LADS_CAMPAIGN_SCHEDULE / _GOAL luôn được ghi (SecondaryRow optional = false)
+        if (scheduleData == null) {
+            scheduleData = CampaignScheduleData.empty();
+        }
+        if (goalData == null) {
+            goalData = CampaignGoalData.empty();
+        }
     }
 
-    /** Ghi lịch sử (tạo list mới để Hibernate thấy thay đổi của cột JSON). */
+    /** Ghi thêm một dòng lịch sử (mốc thời gian làm tròn tới micro giây như cột TIMESTAMPTZ). */
     public void addHistory(String actor, String action, String note) {
-        List<HistoryEntry> h = new ArrayList<>(history);
-        h.add(new HistoryEntry(Instant.now().toString(), actor, action, note));
-        this.history = h;
+        history.add(new CampaignHistoryRow(Instant.now().truncatedTo(ChronoUnit.MICROS), actor, action, note));
+    }
+
+    // ───── Truy cập các bảng con (V32) dưới dạng record / danh sách như trước V32 ─────
+    // Getter trả bản sao không sửa được (danh sách rỗng thay cho null); setter thay toàn bộ nội dung, bỏ phần tử null và
+    // không đụng tới bảng con khi giá trị không đổi.
+
+    public List<Channel> getChannels() {
+        return List.copyOf(channels);
+    }
+
+    public void setChannels(List<Channel> v) {
+        replace(channels, nonNull(v));
+    }
+
+    public List<String> getTestIsdns() {
+        return List.copyOf(testIsdns);
+    }
+
+    public void setTestIsdns(List<String> v) {
+        replace(testIsdns, nonNull(v));
+    }
+
+    /** Bỏ vị trí trống (chiến dịch bị loại trừ đã xoá — khoá ngoại ON DELETE CASCADE xoá dòng). */
+    public List<Long> getExcludeCampaignIds() {
+        return excludeCampaignIds.stream().filter(Objects::nonNull).toList();
+    }
+
+    public void setExcludeCampaignIds(List<Long> v) {
+        replace(excludeCampaignIds, List.copyOf(new LinkedHashSet<>(nonNull(v))));
+    }
+
+    /** null khi không có lý do (như trước V32). */
+    public List<String> getNeedsReviewReasons() {
+        return needsReviewReasons.isEmpty() ? null : List.copyOf(needsReviewReasons);
+    }
+
+    public void setNeedsReviewReasons(List<String> v) {
+        replace(needsReviewReasons, nonNull(v));
+    }
+
+    public List<HistoryEntry> getHistory() {
+        return history.stream().map(CampaignHistoryRow::toRecord).toList();
+    }
+
+    /** Mốc {@code at} không đọc được → thời điểm tạo chiến dịch (hoặc bây giờ). */
+    public void setHistory(List<HistoryEntry> v) {
+        Instant fallback = createdAt != null ? createdAt : Instant.now().truncatedTo(ChronoUnit.MICROS);
+        List<CampaignHistoryRow> next = new ArrayList<>();
+        for (HistoryEntry e : nonNull(v)) {
+            next.add(CampaignHistoryRow.of(e, fallback));
+        }
+        if (!getHistory().equals(next.stream().map(CampaignHistoryRow::toRecord).toList())) {
+            history.clear();
+            history.addAll(next);
+        }
+    }
+
+    public List<ActionGroup> getActionGroups() {
+        return actionGroups.stream().map(CampaignActionGroupRow::toRecord).toList();
+    }
+
+    public void setActionGroups(List<ActionGroup> v) {
+        List<CampaignActionGroupRow> next = new ArrayList<>();
+        int i = 0;
+        for (ActionGroup g : nonNull(v)) {
+            next.add(CampaignActionGroupRow.of(this, i++, g));
+        }
+        if (!getActionGroups().equals(next.stream().map(CampaignActionGroupRow::toRecord).toList())) {
+            actionGroups.clear();
+            actionGroups.addAll(next);
+        }
+    }
+
+    /** null chỉ khi chiến dịch mới tạo trong bộ nhớ chưa đặt lịch. */
+    public CampaignSchedule getSchedule() {
+        if (scheduleData == null) {
+            return null;
+        }
+        return scheduleData.toRecord(List.copyOf(scheduleWeekdays),
+                scheduleFrames.stream().map(CampaignScheduleFrameRow::toRecord).toList());
+    }
+
+    public void setSchedule(CampaignSchedule s) {
+        scheduleData = s == null ? null : CampaignScheduleData.of(s);
+        replace(scheduleWeekdays, s == null ? List.of() : nonNull(s.weekdays()));
+        List<CampaignScheduleFrameRow> next = new ArrayList<>();
+        if (s != null) {
+            int i = 0;
+            for (ScheduleFrame f : nonNull(s.frames())) {
+                next.add(CampaignScheduleFrameRow.of(this, i++, f));
+            }
+        }
+        List<ScheduleFrame> current = scheduleFrames.stream().map(CampaignScheduleFrameRow::toRecord).toList();
+        if (!current.equals(next.stream().map(CampaignScheduleFrameRow::toRecord).toList())) {
+            scheduleFrames.clear();
+            scheduleFrames.addAll(next);
+        }
+    }
+
+    /** null chỉ khi chiến dịch mới tạo trong bộ nhớ chưa đặt mục tiêu. */
+    public CampaignGoal getGoal() {
+        return goalData == null ? null : goalData.toRecord(SegmentConditionRow.records(goalConditions));
+    }
+
+    public void setGoal(CampaignGoal g) {
+        goalData = g == null ? null : CampaignGoalData.of(g);
+        List<SegmentConditionRow> next = g == null ? List.of() : SegmentConditionRow.rows(g.conditions());
+        if (!SegmentConditionRow.records(goalConditions).equals(SegmentConditionRow.records(next))) {
+            goalConditions.clear();
+            goalConditions.addAll(next);
+        }
+    }
+
+    private static <T> List<T> nonNull(List<T> v) {
+        return v == null ? List.of() : v.stream().filter(Objects::nonNull).toList();
+    }
+
+    private static <T> void replace(List<T> target, List<T> next) {
+        if (!target.equals(next)) {
+            target.clear();
+            target.addAll(next);
+        }
     }
 }

@@ -1201,7 +1201,7 @@ public class CampaignService {
         return d == null || d == -1 || (d >= 1 && d <= 31);
     }
 
-    /** Lưu nháp: không nhận quá {@value #MAX_SCHEDULE_FRAMES} khung thời gian (JSONB phình). */
+    /** Lưu nháp: không nhận quá {@value #MAX_SCHEDULE_FRAMES} khung thời gian. */
     private static void checkScheduleSize(CampaignSchedule sch, List<FieldViolation> errors) {
         if (sch != null && sch.frames() != null && sch.frames().size() > MAX_SCHEDULE_FRAMES) {
             errors.add(new FieldViolation("schedule.frames", "error.validation.scheduleFramesMax",
@@ -1209,7 +1209,7 @@ public class CampaignService {
         }
     }
 
-    /** Bản nháp lưu được khi điều kiện chưa đúng, nhưng không nhận danh sách quá dài (JSONB phình). */
+    /** Bản nháp lưu được khi điều kiện chưa đúng, nhưng không nhận danh sách quá dài. */
     private static void checkConditionCounts(CampaignCommand cmd, List<FieldViolation> errors) {
         List<ActionGroup> groups = cmd.actionGroups() == null ? List.of() : cmd.actionGroups();
         for (int i = 0; i < groups.size(); i++) {

@@ -79,7 +79,7 @@ public final class Audience {
                             String value) {
     }
 
-    /** Request gửi verify / stream; lưu nguyên vào LADS_SEGMENT.AUDIENCE_REQUEST. conditions luôn là mảng. */
+    /** Request gửi verify / stream; lưu ở LADS_SEGMENT_AUDIENCE (+ _COLUMN, _CONDITION — V32). conditions luôn là mảng. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Request(String tableName, List<SelectedColumn> selectedColumns, List<Condition> conditions) {
 

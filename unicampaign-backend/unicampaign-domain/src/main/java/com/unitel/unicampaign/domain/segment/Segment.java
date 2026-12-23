@@ -4,7 +4,15 @@ import com.unitel.unicampaign.domain.audience.Audience;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentSource;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.PrimaryKeyJoinColumn;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,16 +21,19 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * LADS_SEGMENT — tệp khách hàng của một workspace. Tên duy nhất trong workspace (không phân biệt hoa thường —
@@ -30,10 +41,14 @@ import java.util.List;
  */
 @Entity
 @Table(name = "LADS_SEGMENT")
+@SecondaryTable(name = SegmentPartsRows.SUBTRACT_TABLE, pkJoinColumns = @PrimaryKeyJoinColumn(name = "SEGMENT_ID"))
+@SecondaryTable(name = SegmentPartsRows.AUDIENCE_TABLE, pkJoinColumns = @PrimaryKeyJoinColumn(name = "SEGMENT_ID"))
 @Getter
 @Setter
 @NoArgsConstructor
 public class Segment {
+
+    private static final int BATCH = 100;
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "lads_segment_seq")
@@ -68,19 +83,55 @@ public class Segment {
     @Column(name = "FILE_NAME", length = 255)
     private String fileName;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "CONDITIONS", columnDefinition = "jsonb")
-    private List<SegmentCondition> conditions = new ArrayList<>();
+    /** Điều kiện của tệp QUERY — V32: LADS_SEGMENT_CONDITION (rỗng với loại khác). */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_SEGMENT_CONDITION", joinColumns = @JoinColumn(name = "SEGMENT_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<SegmentConditionRow> conditions = new ArrayList<>();
 
-    /** Tệp gốc A và các tệp loại trừ B của tệp SUBTRACT (null với loại khác). */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "SUBTRACT_SOURCE", columnDefinition = "jsonb")
-    private SubtractSource subtractSource;
+    /** Tệp gốc A của tệp SUBTRACT — LADS_SEGMENT_SUBTRACT (null với loại khác). */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @Embedded
+    private SegmentPartsRows.SubtractBase subtractBase;
 
-    /** Request Audience API đã chuẩn hoá của tệp AUDIENCE (null với loại khác). */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "AUDIENCE_REQUEST", columnDefinition = "jsonb")
-    private Audience.Request audienceRequest;
+    /** Các tệp loại trừ B — LADS_SEGMENT_SUBTRACT_EXCLUDE. */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_SEGMENT_SUBTRACT_EXCLUDE", joinColumns = @JoinColumn(name = "SEGMENT_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<SegmentPartsRows.SubtractRef> subtractExcludes = new ArrayList<>();
+
+    /** Request Audience API đã chuẩn hoá của tệp AUDIENCE — LADS_SEGMENT_AUDIENCE (null với loại khác). */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @Embedded
+    private SegmentPartsRows.AudienceTable audienceTable;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_SEGMENT_AUDIENCE_COLUMN", joinColumns = @JoinColumn(name = "SEGMENT_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<SegmentPartsRows.AudienceColumn> audienceColumns = new ArrayList<>();
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "LADS_SEGMENT_AUDIENCE_CONDITION", joinColumns = @JoinColumn(name = "SEGMENT_ID"))
+    @OrderColumn(name = "SORT_ORDER")
+    @Fetch(FetchMode.SELECT)
+    @BatchSize(size = BATCH)
+    private List<SegmentPartsRows.AudienceCondition> audienceConditions = new ArrayList<>();
 
     /** Lý do FAILED (vd lỗi khi dựng tệp QUERY). */
     @Column(name = "ERROR_MESSAGE", length = 1000)
@@ -117,5 +168,64 @@ public class Segment {
 
     public boolean isReady() {
         return status == SegmentStatus.READY;
+    }
+
+    // ───── Truy cập bảng con (V32) dưới dạng record như trước V32 ─────
+
+    public List<SegmentCondition> getConditions() {
+        return SegmentConditionRow.records(conditions);
+    }
+
+    /** Thay toàn bộ điều kiện (bỏ phần tử null); không đổi thì không ghi. */
+    public void setConditions(List<SegmentCondition> v) {
+        List<SegmentConditionRow> next = SegmentConditionRow.rows(v);
+        if (!getConditions().equals(SegmentConditionRow.records(next))) {
+            conditions.clear();
+            conditions.addAll(next);
+        }
+    }
+
+    public SubtractSource getSubtractSource() {
+        if (subtractBase == null) {
+            return null;
+        }
+        return new SubtractSource(subtractBase.baseId(), subtractBase.baseName(),
+                subtractExcludes.stream().map(SegmentPartsRows.SubtractRef::toRecord).toList());
+    }
+
+    public void setSubtractSource(SubtractSource v) {
+        if (Objects.equals(getSubtractSource(), v)) {
+            return;
+        }
+        subtractBase = v == null ? null : new SegmentPartsRows.SubtractBase(v.baseId(), v.baseName());
+        subtractExcludes.clear();
+        if (v != null && v.excludes() != null) {
+            v.excludes().stream().filter(Objects::nonNull).map(SegmentPartsRows.SubtractRef::new)
+                    .forEach(subtractExcludes::add);
+        }
+    }
+
+    public Audience.Request getAudienceRequest() {
+        if (audienceTable == null) {
+            return null;
+        }
+        return new Audience.Request(audienceTable.tableName(),
+                audienceColumns.stream().map(SegmentPartsRows.AudienceColumn::toRecord).toList(),
+                audienceConditions.stream().map(SegmentPartsRows.AudienceCondition::toRecord).toList());
+    }
+
+    public void setAudienceRequest(Audience.Request v) {
+        if (Objects.equals(getAudienceRequest(), v)) {
+            return;
+        }
+        audienceTable = v == null ? null : new SegmentPartsRows.AudienceTable(v.tableName());
+        audienceColumns.clear();
+        audienceConditions.clear();
+        if (v != null) {
+            v.columns().stream().filter(Objects::nonNull).map(SegmentPartsRows.AudienceColumn::new)
+                    .forEach(audienceColumns::add);
+            v.filters().stream().filter(Objects::nonNull).map(SegmentPartsRows.AudienceCondition::new)
+                    .forEach(audienceConditions::add);
+        }
     }
 }
