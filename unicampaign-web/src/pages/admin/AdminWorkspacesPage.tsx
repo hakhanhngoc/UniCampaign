@@ -1,20 +1,27 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Layers, Lock, LockOpen, Plus } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
-import type { Workspace } from '@/api/types'
+import { ApiError, errorMessage, requestPage } from '@/api/client'
+import type { UserDto, Workspace } from '@/api/types'
 import { useAdminWorkspaces, useCreateWorkspace, useSetWorkspaceStatus } from '@/features/workspace/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { ConfirmDialog, FormDialog, Field } from '@/components/common/dialogs'
 import { ActiveBadge } from '@/components/common/status'
+import { UserPicker } from '@/components/common/UserPicker'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { fmtDate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { WORKSPACE_CODE_RE } from '@/lib/validation'
+
+/** Ô chọn chủ sở hữu: tài khoản đang hoạt động có họ tên / username / email / SĐT chứa `query` (tối đa 20). */
+const fetchOwnerOptions = (query: string) =>
+  requestPage<UserDto>({ url: '/admin/users', params: { query: query || undefined, status: 'ACTIVE', size: 20 } }).then((p) =>
+    p.items.map((u) => ({ username: u.username, fullName: u.fullName })),
+  )
 
 export default function AdminWorkspacesPage() {
   const { t } = useTranslation()
@@ -27,7 +34,7 @@ export default function AdminWorkspacesPage() {
   const [open, setOpen] = React.useState(false)
   const [form, setForm] = React.useState({ code: '', name: '', description: '', ownerUsername: '' })
   // Lỗi hiện ngay dưới ô: mã sai quy chuẩn (kiểm khi bấm Lưu) hoặc mã / tên trùng (409 từ BE).
-  const [errs, setErrs] = React.useState<{ code?: string; name?: string }>({})
+  const [errs, setErrs] = React.useState<{ code?: string; name?: string; owner?: string }>({})
   const openCreate = (o: boolean) => {
     setOpen(o)
     if (!o) setErrs({})
@@ -112,8 +119,11 @@ export default function AdminWorkspacesPage() {
         description={t('adminWs.createDesc')}
         loading={create.isPending}
         onSubmit={() => {
-          if (!WORKSPACE_CODE_RE.test(form.code)) {
-            setErrs({ code: t('adminWs.codeInvalid') })
+          if (!WORKSPACE_CODE_RE.test(form.code) || !form.ownerUsername) {
+            setErrs({
+              code: WORKSPACE_CODE_RE.test(form.code) ? undefined : t('adminWs.codeInvalid'),
+              owner: form.ownerUsername ? undefined : t('userPicker.required'),
+            })
             return
           }
           setErrs({})
@@ -160,8 +170,18 @@ export default function AdminWorkspacesPage() {
         <Field label={t('segment.description')}>
           <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} />
         </Field>
-        <Field label={t('adminWs.owner')} required hint={t('adminWs.ownerHint')}>
-          <Input value={form.ownerUsername} onChange={(e) => setForm({ ...form, ownerUsername: e.target.value })} maxLength={64} required />
+        <Field label={t('adminWs.owner')} required hint={errs.owner ? undefined : t('adminWs.ownerHint')} error={errs.owner}>
+          <UserPicker
+            value={form.ownerUsername}
+            onChange={(username) => {
+              setForm({ ...form, ownerUsername: username })
+              if (errs.owner) setErrs({ ...errs, owner: undefined })
+            }}
+            queryKey={['admin', 'users']}
+            fetchOptions={fetchOwnerOptions}
+            invalid={!!errs.owner}
+            ariaLabel={t('adminWs.owner')}
+          />
         </Field>
       </FormDialog>
       <ConfirmDialog

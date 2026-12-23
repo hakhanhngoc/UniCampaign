@@ -9,6 +9,7 @@ import com.unitel.unicampaign.domain.user.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -172,6 +173,20 @@ public class MemberService {
         requireWorkspace(workspaceId);
         return matchUsers(identifier).stream()
                 .limit(CANDIDATES_MAX)
+                .map(u -> new Candidate(u, memberRepo.findByWorkspaceIdAndUser_Id(workspaceId, u.getId())
+                        .map(WorkspaceMember::getStatus).orElse(null)))
+                .toList();
+    }
+
+    /**
+     * Ô chọn người dùng khi thêm thành viên (23/12/2026 — thay ô nhập username / email / SĐT): tài khoản có họ tên hoặc
+     * username chứa {@code query} (trống = tất cả), kèm tư cách thành viên ở workspace để FE làm mờ người đã là thành viên
+     * hoặc đã khoá. Tối đa {@value #CANDIDATES_MAX} dòng.
+     */
+    @Transactional(readOnly = true)
+    public List<Candidate> search(long workspaceId, String query) {
+        requireWorkspace(workspaceId);
+        return userRepo.searchByName(Texts.likePattern(query), PageRequest.of(0, CANDIDATES_MAX)).stream()
                 .map(u -> new Candidate(u, memberRepo.findByWorkspaceIdAndUser_Id(workspaceId, u.getId())
                         .map(WorkspaceMember::getStatus).orElse(null)))
                 .toList();

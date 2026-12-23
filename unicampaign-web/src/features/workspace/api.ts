@@ -46,9 +46,9 @@ function useMemberInvalidate(wsId: number | null) {
   }
 }
 
-/** Tài khoản khớp identifier — gọi khi thêm thành viên bị 409 MEMBER_IDENTIFIER_AMBIGUOUS để người dùng chọn đúng @username. */
-export function fetchMemberCandidates(wsId: number, identifier: string) {
-  return request<MemberCandidate[]>({ url: `/workspaces/${wsId}/members/candidates`, params: { identifier } })
+/** Ô chọn người dùng khi thêm thành viên: tài khoản có họ tên / username chứa `query` (tối đa 20), kèm tư cách thành viên. */
+export function fetchMemberUserOptions(wsId: number, query: string) {
+  return request<MemberCandidate[]>({ url: `/workspaces/${wsId}/members/user-options`, params: cleanParams({ query }) })
 }
 
 export function useAddMember(wsId: number) {

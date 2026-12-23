@@ -12,11 +12,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -195,6 +199,38 @@ class MemberServiceTest {
         void unknownWorkspaceIsNotFound() {
             when(workspaceRepo.existsById(WS)).thenReturn(false);
             assertCode(() -> service.candidates(WS, "outsider"), ErrorCode.NOT_FOUND);
+        }
+    }
+
+    @Nested
+    @DisplayName("Ô chọn người dùng: tìm theo họ tên / username")
+    class Search {
+
+        @Test
+        @DisplayName("Truyền mẫu LIKE chữ thường của từ khoá, trả tư cách thành viên của từng tài khoản, tối đa 20 dòng")
+        void searchesByName() {
+            when(userRepo.searchByName(eq("%bsd%"), any(Pageable.class))).thenReturn(List.of(admin, member, outsider));
+            List<MemberService.Candidate> list = service.search(WS, "  BSD ");
+            assertThat(list).extracting(c -> c.user().getUsername()).containsExactly("admin_bsd", "member_bsd", "outsider");
+            assertThat(list).extracting(MemberService.Candidate::membership).containsExactly(MemberStatus.ACTIVE, MemberStatus.ACTIVE, null);
+            ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+            verify(userRepo).searchByName(eq("%bsd%"), page.capture());
+            assertThat(page.getValue().getPageSize()).isEqualTo(20);
+            verify(memberRepo, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Từ khoá trống ⇒ không lọc (q = null) để ô chọn hiện sẵn danh sách khi mở")
+        void blankQueryListsAll() {
+            when(userRepo.searchByName(isNull(), any(Pageable.class))).thenReturn(List.of(outsider));
+            assertThat(service.search(WS, "   ")).extracting(c -> c.user().getUsername()).containsExactly("outsider");
+            assertThat(service.search(WS, null)).hasSize(1);
+        }
+
+        @Test
+        void unknownWorkspaceIsNotFound() {
+            when(workspaceRepo.existsById(WS)).thenReturn(false);
+            assertCode(() -> service.search(WS, "a"), ErrorCode.NOT_FOUND);
         }
     }
 

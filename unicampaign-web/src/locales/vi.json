@@ -1043,10 +1043,8 @@
     "add": "Thêm thành viên",
     "addDesc": "Tài khoản phải đã tồn tại trên hệ thống UniCampaign.",
     "addBtn": "Thêm",
-    "identifier": "Username, email hoặc số điện thoại",
-    "identifierHint": "Nhập một trong ba thông tin để xác định tài khoản.",
-    "pickAccount": "Có {{count}} tài khoản khớp — chọn đúng người cần thêm rồi bấm Thêm:",
-    "pickAccountLabel": "Tài khoản khớp",
+    "account": "Tài khoản",
+    "accountHint": "Tìm theo họ tên hoặc username. Tài khoản đã khoá hoặc đã là thành viên không chọn được.",
     "candidateLocked": "Đã khoá",
     "candidateMember": "Đã là thành viên",
     "candidateRevoked": "Từng bị gỡ",
@@ -1059,6 +1057,14 @@
     "username": "Tên đăng nhập",
     "email": "Email",
     "phone": "Số điện thoại"
+  },
+  "userPicker": {
+    "placeholder": "Chọn người dùng…",
+    "search": "Tìm theo họ tên hoặc username…",
+    "noMatch": "Không có tài khoản khớp",
+    "error": "Không tải được danh sách tài khoản",
+    "more": "Chỉ hiện 20 kết quả đầu — gõ thêm để thu hẹp.",
+    "required": "Hãy chọn một tài khoản"
   },
   "price": {
     "desc": "Đơn giá từng loại hành động — dùng để ước tính và tính chi phí chiến dịch.",
@@ -1191,8 +1197,8 @@
     "create": "Tạo workspace",
     "createDesc": "Người dùng được chỉ định sẽ là Chủ sở hữu của workspace.",
     "code": "Mã",
-    "owner": "Username chủ sở hữu",
-    "ownerHint": "Tài khoản phải đã tồn tại.",
+    "owner": "Chủ sở hữu",
+    "ownerHint": "Tìm theo họ tên hoặc username; chỉ hiện tài khoản đang hoạt động.",
     "searchPh": "Tìm theo tên hoặc mã…",
     "lockTitle": "Khoá workspace?",
     "unlockTitle": "Mở khoá workspace?",

@@ -1043,10 +1043,8 @@
     "add": "ເພີ່ມສະມາຊິກ",
     "addDesc": "ບັນຊີຕ້ອງມີຢູ່ໃນລະບົບ UniCampaign ແລ້ວ.",
     "addBtn": "ເພີ່ມ",
-    "identifier": "Username, email ຫຼື ເບີໂທ",
-    "identifierHint": "ໃສ່ໜຶ່ງໃນສາມຂໍ້ມູນເພື່ອລະບຸບັນຊີ.",
-    "pickAccount": "ມີ {{count}} ບັນຊີທີ່ກົງກັນ — ເລືອກຄົນທີ່ຖືກຕ້ອງແລ້ວກົດ ເພີ່ມ:",
-    "pickAccountLabel": "ບັນຊີທີ່ກົງກັນ",
+    "account": "ບັນຊີ",
+    "accountHint": "ຄົ້ນຫາຕາມຊື່ ຫຼື username. ບັນຊີທີ່ຖືກລັອກ ຫຼື ເປັນສະມາຊິກແລ້ວເລືອກບໍ່ໄດ້.",
     "candidateLocked": "ຖືກລັອກ",
     "candidateMember": "ເປັນສະມາຊິກແລ້ວ",
     "candidateRevoked": "ເຄີຍຖືກຖອນອອກ",
@@ -1059,6 +1057,14 @@
     "username": "ຊື່ຜູ້ໃຊ້",
     "email": "ອີເມວ",
     "phone": "ເບີໂທ"
+  },
+  "userPicker": {
+    "placeholder": "ເລືອກຜູ້ໃຊ້…",
+    "search": "ຄົ້ນຫາຕາມຊື່ ຫຼື username…",
+    "noMatch": "ບໍ່ມີບັນຊີທີ່ກົງກັນ",
+    "error": "ໂຫຼດລາຍຊື່ບັນຊີບໍ່ໄດ້",
+    "more": "ສະແດງພຽງ 20 ຜົນທຳອິດ — ພິມເພີ່ມເພື່ອຈຳກັດ.",
+    "required": "ກະລຸນາເລືອກບັນຊີ"
   },
   "price": {
     "desc": "ລາຄາຕໍ່ໜ່ວຍຂອງແຕ່ລະການກະທຳ — ໃຊ້ຄາດຄະເນ ແລະ ຄິດໄລ່ຄ່າໃຊ້ຈ່າຍແຄມເປນ.",
@@ -1191,8 +1197,8 @@
     "create": "ສ້າງ workspace",
     "createDesc": "ຜູ້ໃຊ້ທີ່ກຳນົດຈະເປັນເຈົ້າຂອງ workspace.",
     "code": "ລະຫັດ",
-    "owner": "Username ເຈົ້າຂອງ",
-    "ownerHint": "ບັນຊີຕ້ອງມີຢູ່ແລ້ວ.",
+    "owner": "ເຈົ້າຂອງ",
+    "ownerHint": "ຄົ້ນຫາຕາມຊື່ ຫຼື username; ສະແດງສະເພາະບັນຊີທີ່ໃຊ້ງານຢູ່.",
     "searchPh": "ຄົ້ນຫາຕາມຊື່ ຫຼື ລະຫັດ…",
     "lockTitle": "ລັອກ workspace?",
     "unlockTitle": "ປົດລັອກ workspace?",

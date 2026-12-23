@@ -1,26 +1,25 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, MoreHorizontal, Pencil, ShieldCheck, Trash2, UserCog, UserPlus } from 'lucide-react'
-import { ApiError, errorMessage } from '@/api/client'
+import { errorMessage } from '@/api/client'
 import type { Member, MemberCandidate, WorkspaceRole } from '@/api/types'
 import { useMe } from '@/features/auth/api'
 import { useCan, useCurrentWorkspace, useIsSuperAdmin } from '@/features/auth/permissions'
-import { fetchMemberCandidates, useAddMember, useChangeMemberRole, useMembers, useRemoveMember } from '@/features/workspace/api'
+import { fetchMemberUserOptions, useAddMember, useChangeMemberRole, useMembers, useRemoveMember } from '@/features/workspace/api'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { ConfirmDialog, FormDialog, Field } from '@/components/common/dialogs'
 import { ActiveBadge } from '@/components/common/status'
+import { UserPicker, type UserPickerOption } from '@/components/common/UserPicker'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { initials } from '@/lib/utils'
 import { fmtDate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
-import { MemberCandidatePicker } from './MemberCandidatePicker'
 
 const ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'MEMBER']
 const MEMBER_STATUSES: Member['status'][] = ['ACTIVE', 'REVOKED']
@@ -43,8 +42,7 @@ export default function MembersPage() {
   const remove = useRemoveMember(wsId)
   const [addOpen, setAddOpen] = React.useState(false)
   const [addForm, setAddForm] = React.useState({ identifier: '', role: 'MEMBER' as WorkspaceRole })
-  // SRS BR-14.6: email / SĐT khớp nhiều tài khoản → hiện danh sách để chọn đúng @username
-  const [candidates, setCandidates] = React.useState<MemberCandidate[] | null>(null)
+  const [addErr, setAddErr] = React.useState<string | null>(null)
   const [roleTarget, setRoleTarget] = React.useState<Member | null>(null)
   const [newRole, setNewRole] = React.useState<WorkspaceRole>('MEMBER')
   const [removeTarget, setRemoveTarget] = React.useState<Member | null>(null)
@@ -56,6 +54,23 @@ export default function MembersPage() {
   const iAmOwner = ws?.role === 'OWNER' || isSa
   // SRS 3.4: chỉ Owner được gán vai trò Chủ sở hữu
   const assignable = ROLES.filter((r) => r !== 'OWNER' || iAmOwner)
+  // Tài khoản đã khoá hoặc đang là thành viên vẫn hiện (để người dùng hiểu vì sao) nhưng không chọn được (SRS BR-14.6).
+  const candidateOption = (c: MemberCandidate): UserPickerOption => {
+    const locked = c.status === 'LOCKED'
+    const isMember = c.membership === 'ACTIVE'
+    return {
+      username: c.username,
+      fullName: c.fullName,
+      disabled: locked || isMember,
+      badge: locked ? (
+        <Badge variant="danger">{t('members.candidateLocked')}</Badge>
+      ) : isMember ? (
+        <Badge variant="info">{t('members.candidateMember')}</Badge>
+      ) : c.membership === 'REVOKED' ? (
+        <Badge variant="neutral">{t('members.candidateRevoked')}</Badge>
+      ) : undefined,
+    }
+  }
   /** Điều kiện hiện nút Sửa/Gỡ — dùng chung cho dòng và popup chi tiết (SRS 3.4.5). */
   const rowOps = (m: Member) => {
     const self = m.userId === me?.user.id
@@ -182,43 +197,40 @@ export default function MembersPage() {
         open={addOpen}
         onOpenChange={(o) => {
           setAddOpen(o)
-          if (!o) setCandidates(null)
+          if (!o) setAddErr(null)
         }}
         title={t('members.add')}
         description={t('members.addDesc')}
         submitLabel={t('members.addBtn')}
         loading={add.isPending}
-        onSubmit={() =>
+        onSubmit={() => {
+          if (!addForm.identifier) {
+            setAddErr(t('userPicker.required'))
+            return
+          }
           add.mutate(addForm, {
             onSuccess: (m) => {
               notifyOk(t('notify.action.memberAdd'), m.fullName ?? m.username)
               setAddOpen(false)
               setAddForm({ identifier: '', role: 'MEMBER' })
-              setCandidates(null)
             },
-            onError: (e) => {
-              notifyFail(t('notify.action.memberAdd'), e)
-              if (e instanceof ApiError && e.statusCode === 'MEMBER_IDENTIFIER_AMBIGUOUS') {
-                fetchMemberCandidates(wsId, addForm.identifier).then(setCandidates, () => setCandidates(null))
-              }
-            },
+            onError: (e) => notifyFail(t('notify.action.memberAdd'), e),
           })
-        }
+        }}
       >
-        <Field label={t('members.identifier')} required hint={t('members.identifierHint')}>
-          <Input
+        <Field label={t('members.account')} required hint={addErr ? undefined : t('members.accountHint')} error={addErr}>
+          <UserPicker
             value={addForm.identifier}
-            onChange={(e) => {
-              setAddForm({ ...addForm, identifier: e.target.value })
-              setCandidates(null)
+            onChange={(username) => {
+              setAddForm({ ...addForm, identifier: username })
+              setAddErr(null)
             }}
-            required
-            autoFocus
+            queryKey={['members', wsId]}
+            fetchOptions={(q) => fetchMemberUserOptions(wsId, q).then((list) => list.map(candidateOption))}
+            invalid={!!addErr}
+            ariaLabel={t('members.account')}
           />
         </Field>
-        {candidates && candidates.length > 0 && (
-          <MemberCandidatePicker candidates={candidates} selected={addForm.identifier} onPick={(username) => setAddForm((f) => ({ ...f, identifier: username }))} />
-        )}
         <Field label={t('members.role')} required>
           <Select value={addForm.role} onValueChange={(v) => setAddForm({ ...addForm, role: v as WorkspaceRole })} options={assignable.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
         </Field>

@@ -4372,6 +4372,51 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseUserDto"
+  /v1/workspaces/{id}/members/user-options:
+    get:
+      tags:
+      - member
+      summary: Tìm tài khoản theo họ tên / username (ô chọn người dùng khi thêm thành
+        viên)
+      description: "query chứa trong họ tên hoặc username, không phân biệt hoa thư\
+        ờng; trống = mọi tài khoản. Xếp theo họ tên, tối đa 20 dòng; kèm trạng thá\
+        i tài khoản và tư cách thành viên ở workspace. Không trả email / SĐT."
+      operationId: userOptions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListMemberCandidateDto"
   /v1/workspaces/{id}/members/candidates:
     get:
       tags:

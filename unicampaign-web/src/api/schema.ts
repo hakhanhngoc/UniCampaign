@@ -1778,6 +1778,26 @@ export interface paths {
         patch: operations["changeStatus_1"];
         trace?: never;
     };
+    "/v1/workspaces/{id}/members/user-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm tài khoản theo họ tên / username (ô chọn người dùng khi thêm thành viên)
+         * @description query chứa trong họ tên hoặc username, không phân biệt hoa thường; trống = mọi tài khoản. Xếp theo họ tên, tối đa 20 dòng; kèm trạng thái tài khoản và tư cách thành viên ở workspace. Không trả email / SĐT.
+         */
+        get: operations["userOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{id}/members/candidates": {
         parameters: {
             query?: never;
@@ -8778,6 +8798,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseUserDto"];
+                };
+            };
+        };
+    };
+    userOptions: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListMemberCandidateDto"];
                 };
             };
         };

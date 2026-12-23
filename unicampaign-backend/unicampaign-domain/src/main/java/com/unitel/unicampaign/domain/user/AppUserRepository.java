@@ -25,6 +25,15 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     List<AppUser> findByPhoneOrderByIdAsc(String phone);
 
+    /**
+     * Tìm tài khoản theo họ tên / username (ô chọn người dùng có tìm kiếm, 23/12/2026); q null = mọi tài khoản. Xếp theo
+     * họ tên (chưa có thì username). Không khớp email / SĐT: ô chọn chỉ hiện họ tên và @username.
+     */
+    @Query("SELECT u FROM AppUser u WHERE (:q IS NULL OR LOWER(u.username) LIKE :q ESCAPE '!' "
+            + "OR LOWER(u.fullName) LIKE :q ESCAPE '!') "
+            + "ORDER BY LOWER(COALESCE(u.fullName, u.username)), u.username")
+    List<AppUser> searchByName(@Param("q") String likePattern, Pageable pageable);
+
     @Query(value = "SELECT u FROM AppUser u WHERE "
             + "(:q IS NULL OR LOWER(u.username) LIKE :q ESCAPE '!' OR LOWER(u.fullName) LIKE :q ESCAPE '!' "
             + "  OR LOWER(u.email) LIKE :q ESCAPE '!' OR u.phone LIKE :q ESCAPE '!') "

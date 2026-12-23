@@ -1047,10 +1047,8 @@
     "add": "Add member",
     "addDesc": "The account must already exist in UniCampaign.",
     "addBtn": "Add",
-    "identifier": "Username, email or phone",
-    "identifierHint": "Enter any one of the three to identify the account.",
-    "pickAccount": "{{count}} accounts match — pick the right person, then click Add:",
-    "pickAccountLabel": "Matching accounts",
+    "account": "Account",
+    "accountHint": "Search by name or username. Locked accounts and existing members cannot be selected.",
     "candidateLocked": "Locked",
     "candidateMember": "Already a member",
     "candidateRevoked": "Previously removed",
@@ -1063,6 +1061,14 @@
     "username": "Username",
     "email": "Email",
     "phone": "Phone"
+  },
+  "userPicker": {
+    "placeholder": "Select a user…",
+    "search": "Search by name or username…",
+    "noMatch": "No matching account",
+    "error": "Could not load accounts",
+    "more": "Showing the first 20 results — type more to narrow down.",
+    "required": "Please select an account"
   },
   "price": {
     "desc": "Unit prices per action type — used to estimate and charge campaign costs.",
@@ -1195,8 +1201,8 @@
     "create": "Create workspace",
     "createDesc": "The given user becomes the workspace Owner.",
     "code": "Code",
-    "owner": "Owner username",
-    "ownerHint": "The account must already exist.",
+    "owner": "Owner",
+    "ownerHint": "Search by name or username; only active accounts are listed.",
     "searchPh": "Search by name or code…",
     "lockTitle": "Lock workspace?",
     "unlockTitle": "Unlock workspace?",

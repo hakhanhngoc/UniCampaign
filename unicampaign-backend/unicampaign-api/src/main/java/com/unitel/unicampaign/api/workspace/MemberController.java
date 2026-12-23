@@ -68,6 +68,17 @@ public class MemberController {
         return ApiResponse.ok(memberService.candidates(id, identifier).stream().map(MemberCandidateDto::from).toList());
     }
 
+    @GetMapping("/user-options")
+    @PreAuthorize("@perm.hasForPath(#id, 'MEMBER_ADD')")
+    @Operation(summary = "Tìm tài khoản theo họ tên / username (ô chọn người dùng khi thêm thành viên)",
+            description = "query chứa trong họ tên hoặc username, không phân biệt hoa thường; trống = mọi tài khoản. "
+                    + "Xếp theo họ tên, tối đa 20 dòng; kèm trạng thái tài khoản và tư cách thành viên ở workspace. "
+                    + "Không trả email / SĐT.")
+    public ApiResponse<List<MemberCandidateDto>> userOptions(@PathVariable Long id,
+                                                             @RequestParam(required = false) String query) {
+        return ApiResponse.ok(memberService.search(id, query).stream().map(MemberCandidateDto::from).toList());
+    }
+
     @PostMapping
     @PreAuthorize("@perm.hasForPath(#id, 'MEMBER_ADD')")
     @Operation(summary = "Thêm thành viên", description = "404 USER_NOT_FOUND, 409 MEMBER_DUPLICATE, "
