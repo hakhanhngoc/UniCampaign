@@ -76,30 +76,41 @@ export default function SyncDatabasesPage() {
       key: 'name',
       header: t('sync.db.name'),
       cell: (d) => (
-        <div className={cn('flex min-w-44 items-center gap-3', d.archived && 'opacity-70')}>
+        <div className={cn('flex min-w-0 items-center gap-3', d.archived && 'opacity-70')}>
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
             <Database className="size-4" />
           </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{d.name}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium" title={d.name}>
+                {d.name}
+              </span>
               {d.archived && <ArchivedBadge />}
             </div>
-            {d.description && <div className="line-clamp-1 text-xs text-muted-foreground">{d.description}</div>}
+            {d.description && (
+              <div className="truncate text-xs text-muted-foreground" title={d.description}>
+                {d.description}
+              </div>
+            )}
           </div>
         </div>
       ),
     },
-    { key: 'type', header: t('sync.db.sourceType'), cell: (d) => <SourceTypeBadge type={d.sourceType} /> },
+    { key: 'type', header: t('sync.db.sourceType'), width: '128px', cell: (d) => <SourceTypeBadge type={d.sourceType} /> },
     {
       key: 'url',
       header: t('sync.db.url'),
+      width: '26%',
       cell: (d) => (
-        <div className="grid max-w-72 gap-0.5">
+        <div className="grid min-w-0 gap-0.5">
           <span className="truncate font-mono text-xs" title={d.connectionUrl}>
             {d.connectionUrl}
           </span>
-          {d.username && <span className="font-mono text-[11px] text-muted-foreground">{d.username}</span>}
+          {d.username && (
+            <span className="truncate font-mono text-[11px] text-muted-foreground" title={d.username}>
+              {d.username}
+            </span>
+          )}
         </div>
       ),
     },
@@ -107,6 +118,7 @@ export default function SyncDatabasesPage() {
       key: 'used',
       header: t('sync.db.usedBy'),
       align: 'right',
+      width: '112px',
       cell: (d) => (
         <Tooltip content={t('sync.db.usedByValue', { active: d.activeUsedByProcesses, total: d.usedByProcesses })}>
           <span className="tabular">
@@ -116,16 +128,18 @@ export default function SyncDatabasesPage() {
         </Tooltip>
       ),
     },
-    { key: 'test', header: t('sync.db.lastTest'), cell: (d) => <TestCell db={d} /> },
+    { key: 'test', header: t('sync.db.lastTest'), width: '176px', cell: (d) => <TestCell db={d} /> },
     {
       key: 'enabled',
       header: t('common.status'),
+      width: '112px',
       cell: (d) => (d.archived ? <span className="text-xs text-muted-foreground">—</span> : <Badge variant={d.enabled ? 'success' : 'neutral'}>{t(d.enabled ? 'sync.on' : 'sync.off')}</Badge>),
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
+      width: '128px',
       cell: (d) => (
         <div className="flex justify-end gap-1" onClick={stop} onKeyDown={stop}>
           <Button
@@ -171,6 +185,8 @@ export default function SyncDatabasesPage() {
       />
       <SyncTabs />
       <DataTable
+        fixed
+        minWidth="1040px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sync.db.searchPh')} className="w-full sm:w-64" />
@@ -243,10 +259,10 @@ function TestCell({ db }: { db: SyncDatabase }) {
   const ok = db.lastTestStatus === 'OK'
   return (
     <Tooltip content={`${db.lastTestMessage ?? ''} · ${fmtDateTime(db.lastTestAt)}`}>
-      <span className="inline-flex items-center gap-2 text-sm">
+      <span className="flex max-w-full min-w-0 items-center gap-2 text-sm">
         <span className={cn('size-2 shrink-0 rounded-full', ok ? 'bg-success' : 'bg-danger')} aria-hidden />
-        <span className={ok ? 'text-success' : 'text-danger'}>{t(ok ? 'sync.db.testOkShort' : 'sync.db.testFailedShort')}</span>
-        <span className="text-xs text-muted-foreground">{fmtRelative(db.lastTestAt)}</span>
+        <span className={cn('shrink-0', ok ? 'text-success' : 'text-danger')}>{t(ok ? 'sync.db.testOkShort' : 'sync.db.testFailedShort')}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{fmtRelative(db.lastTestAt)}</span>
       </span>
     </Tooltip>
   )

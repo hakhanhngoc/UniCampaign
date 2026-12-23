@@ -44,24 +44,25 @@ export function GoalCategoryCard() {
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const columns: Column<GoalCategory>[] = [
-    { key: 'code', header: t('goalCategory.col.code'), cell: (g) => <span className="font-mono text-xs font-semibold">{g.code}</span> },
+    { key: 'code', header: t('goalCategory.col.code'), width: '160px', cell: (g) => <div className="truncate font-mono text-xs font-semibold" title={g.code}>{g.code}</div> },
     {
       key: 'name',
       header: t('goalCategory.col.name'),
       cell: (g) => (
-        <div className="max-w-72">
-          <div className="text-sm font-medium">{g.name}</div>
-          {g.description && <div className="line-clamp-2 text-xs [overflow-wrap:anywhere] text-muted-foreground">{g.description}</div>}
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium" title={g.name}>{g.name}</div>
+          {g.description && <div className="truncate text-xs text-muted-foreground" title={g.description}>{g.description}</div>}
         </div>
       ),
     },
     {
       key: 'updated',
       header: t('goalCategory.col.updated'),
+      width: '168px',
       cell: (g) => (
-        <div className="text-sm whitespace-nowrap">
-          <div className="tabular">{fmtDateTime(g.updatedAt ?? g.createdAt)}</div>
-          <div className="text-xs text-muted-foreground">{g.updatedBy ?? g.createdBy ?? '—'}</div>
+        <div className="min-w-0 text-sm whitespace-nowrap">
+          <div className="truncate tabular">{fmtDateTime(g.updatedAt ?? g.createdAt)}</div>
+          <div className="truncate text-xs text-muted-foreground" title={g.updatedBy ?? g.createdBy ?? undefined}>{g.updatedBy ?? g.createdBy ?? '—'}</div>
         </div>
       ),
     },
@@ -69,6 +70,7 @@ export function GoalCategoryCard() {
       key: 'enabled',
       header: t('goalCategory.col.enabled'),
       align: 'center',
+      width: '104px',
       cell: (g) => (
         <span onClick={stop} onKeyDown={stop} className="inline-flex">
           <Switch
@@ -84,6 +86,7 @@ export function GoalCategoryCard() {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
+      width: '64px',
       cell: (g) => (
         <div className="flex justify-end" onClick={stop} onKeyDown={stop}>
           <Button size="icon-sm" variant="ghost" onClick={() => openForm(g)} aria-label={`${t('common.edit')} ${g.name}`} title={t('common.edit')}>
@@ -97,6 +100,8 @@ export function GoalCategoryCard() {
   return (
     <section className="max-w-3xl" aria-labelledby="goal-category-title" data-testid="goal-categories">
       <DataTable
+        fixed
+        minWidth="680px"
         toolbar={
           <>
             <div className="flex min-w-0 flex-1 items-start gap-3">

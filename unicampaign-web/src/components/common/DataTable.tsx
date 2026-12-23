@@ -41,6 +41,8 @@ interface Props<T> {
   dense?: boolean
   /** table-layout: fixed — độ rộng cột lấy từ `width`, cột không có `width` chia phần còn lại; nội dung tự cắt "…" thay vì kéo giãn bảng */
   fixed?: boolean
+  /** Bảng fixed: độ rộng tối thiểu của bảng (vd '880px') — khung hẹp hơn thì cuộn ngang thay vì bóp cột không có `width` về 0. */
+  minWidth?: string
   /** Cột STT đầu bảng (sau ô chọn), rộng 56px, đánh số nối tiếp qua các trang theo `meta`. Mặc định bật; tắt cho bảng đã có cột thứ tự riêng (vd. xếp hạng). */
   numbered?: boolean
   /** Lớp thêm cho từng dòng (vd. tô nền thông báo chưa đọc). */
@@ -67,6 +69,7 @@ export function DataTable<T>({
   className,
   dense,
   fixed,
+  minWidth,
   numbered = true,
   rowClassName,
 }: Props<T>) {
@@ -85,7 +88,6 @@ export function DataTable<T>({
     onSelectionChange(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id])
   }
   const align = (a?: Column<T>['align']) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left')
-  const colCount = columns.length + (selectable ? 1 : 0) + (numbered ? 1 : 0)
   const offset = meta ? meta.currentPage * meta.pageSize : 0
   const py = dense ? 'py-2' : 'py-3'
 
@@ -93,7 +95,7 @@ export function DataTable<T>({
     <div className={cn('overflow-hidden rounded-xl border bg-card shadow-card', className)}>
       {toolbar && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">{toolbar}</div>}
       <div className="overflow-x-auto scrollbar-thin">
-        <table className={cn('w-full border-collapse text-sm', fixed && 'table-fixed')}>
+        <table className={cn('w-full border-collapse text-sm', fixed && 'table-fixed')} style={fixed && minWidth ? { minWidth } : undefined}>
           <thead>
             <tr className="border-b bg-muted/50">
               {selectable && (
@@ -147,27 +149,6 @@ export function DataTable<T>({
                   ))}
                 </tr>
               ))}
-            {!loading && error && (
-              <tr>
-                <td colSpan={colCount} className="px-4 py-12 text-center text-sm text-danger">
-                  {error}
-                </td>
-              </tr>
-            )}
-            {!loading && !error && data.length === 0 && (
-              <tr>
-                <td colSpan={colCount} className="px-4 py-14">
-                  {empty ?? (
-                    <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                      <span className="grid size-11 place-items-center rounded-full bg-muted">
-                        <Inbox className="size-5" />
-                      </span>
-                      <span className="text-sm">{t('table.empty')}</span>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            )}
             {!loading &&
               !error &&
               data.map((row, i) => {
@@ -221,6 +202,20 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
+      {/* Lỗi / trống nằm ngoài <table>: một ô colSpan tính cả cột đang ẩn theo khung (@container) sẽ thêm cột "ma" và bóp các cột còn hiện ở bảng fixed */}
+      {!loading && error && <div className="px-4 py-12 text-center text-sm text-danger">{error}</div>}
+      {!loading && !error && data.length === 0 && (
+        <div className="px-4 py-14">
+          {empty ?? (
+            <div className="flex flex-col items-center gap-2 text-muted-foreground">
+              <span className="grid size-11 place-items-center rounded-full bg-muted">
+                <Inbox className="size-5" />
+              </span>
+              <span className="text-sm">{t('table.empty')}</span>
+            </div>
+          )}
+        </div>
+      )}
       {meta && meta.totalItems > 0 && (
         <Pagination meta={meta} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
       )}

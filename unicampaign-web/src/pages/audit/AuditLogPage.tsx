@@ -158,20 +158,47 @@ export default function AuditLogPage() {
   const mode = useAuditMode().data?.mode
   const superAdmin = useIsSuperAdmin()
 
+  // IP chỉ hiện khi khung bảng đủ rộng (xem đủ trong chi tiết) để cột Nội dung không bị bóp
+  const IP = 'hidden @min-[1240px]:table-cell'
   const columns: Column<AuditLog>[] = [
-    { key: 'time', header: t('audit.time'), cell: (a) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDateTime(a.createdAt)}</span> },
-    { key: 'actor', header: t('audit.actor'), cell: (a) => <span className="font-medium">{a.actor}</span> },
-    { key: 'action', header: t('audit.action'), cell: (a) => <Badge variant={TONE[a.actionType] ?? 'neutral'}>{t(`auditAction.${a.actionType}`, { defaultValue: a.actionType })}</Badge> },
-    { key: 'entity', header: t('audit.entity'), cell: (a) => <span className="text-[13px] text-muted-foreground">{t(`auditEntity.${a.entityType}`, { defaultValue: a.entityType })}{a.entityId && <span className="font-mono"> #{a.entityId}</span>}</span> },
-    { key: 'status', header: t('common.status'), cell: (a) => <AuditStatusBadge status={a.status} /> },
-    { key: 'summary', header: t('audit.summary'), cell: (a) => <span className="text-[13px]">{a.summary}</span> },
-    { key: 'ip', header: 'IP', cell: (a) => <span className="font-mono text-xs text-muted-foreground">{a.ip}</span> },
+    { key: 'time', header: t('audit.time'), width: '160px', cell: (a) => <div className="truncate text-[13px] tabular">{fmtDateTime(a.createdAt)}</div> },
+    { key: 'actor', header: t('audit.actor'), width: '120px', cell: (a) => <div className="truncate font-medium" title={a.actor}>{a.actor}</div> },
+    {
+      key: 'action',
+      header: t('audit.action'),
+      width: '136px',
+      cell: (a) => {
+        const label = t(`auditAction.${a.actionType}`, { defaultValue: a.actionType })
+        return (
+          <Badge variant={TONE[a.actionType] ?? 'neutral'} className="max-w-full" title={label}>
+            <span className="truncate">{label}</span>
+          </Badge>
+        )
+      },
+    },
+    {
+      key: 'entity',
+      header: t('audit.entity'),
+      width: '136px',
+      cell: (a) => {
+        const label = `${t(`auditEntity.${a.entityType}`, { defaultValue: a.entityType })}${a.entityId ? ` #${a.entityId}` : ''}`
+        return (
+          <div className="truncate text-[13px] text-muted-foreground" title={label}>
+            {label}
+          </div>
+        )
+      },
+    },
+    { key: 'status', header: t('common.status'), width: '108px', cell: (a) => <AuditStatusBadge status={a.status} /> },
+    { key: 'summary', header: t('audit.summary'), cell: (a) => <div className="truncate text-[13px]" title={a.summary ?? undefined}>{a.summary}</div> },
+    { key: 'ip', header: 'IP', width: '112px', headerClassName: IP, className: IP, cell: (a) => <div className="truncate font-mono text-xs text-muted-foreground" title={a.ip ?? undefined}>{a.ip}</div> },
     ...(mode === 'DEV'
       ? [
           {
             key: 'ext',
             header: t('audit.ext.column'),
             align: 'center' as const,
+            width: '112px',
             cell: (a: AuditLog) =>
               a.externalCallCount ? (
                 <Badge variant="info" title={t('audit.ext.title', { n: a.externalCallCount })}>
@@ -197,6 +224,9 @@ export default function AuditLogPage() {
   /* bảng thao tác — đặt trong tab khi chế độ DEV và là SUPER_ADMIN */
   const actionTable = (
     <DataTable
+      className="@container"
+      fixed
+      minWidth={mode === 'DEV' ? '1032px' : '920px'}
       dense
       toolbar={
         <>

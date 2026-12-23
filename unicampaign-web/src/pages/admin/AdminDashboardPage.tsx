@@ -38,10 +38,10 @@ export default function AdminDashboardPage() {
 
   const columns: Column<TopWorkspace>[] = [
     { key: 'rank', header: t('adminDash.rank'), width: '72px', cell: (w) => <span className="font-semibold tabular">{w.rank}</span> },
-    { key: 'code', header: t('adminDash.code'), cell: (w) => <span className="font-mono text-[13px]">{w.code}</span> },
-    { key: 'name', header: t('adminDash.name'), cell: (w) => <span className="font-medium">{w.name}</span> },
-    { key: 'status', header: t('common.status'), cell: (w) => <ActiveBadge status={w.status} /> },
-    { key: 'count', header: t('adminDash.campaignCount'), align: 'right', cell: (w) => <span className="font-semibold tabular">{fmtNumber(w.campaignCount)}</span> },
+    { key: 'code', header: t('adminDash.code'), width: '128px', cell: (w) => <div className="truncate font-mono text-[13px]" title={w.code}>{w.code}</div> },
+    { key: 'name', header: t('adminDash.name'), cell: (w) => <div className="truncate font-medium" title={w.name}>{w.name}</div> },
+    { key: 'status', header: t('common.status'), width: '128px', cell: (w) => <ActiveBadge status={w.status} /> },
+    { key: 'count', header: t('adminDash.campaignCount'), align: 'right', width: '128px', headerClassName: 'whitespace-normal', cell: (w) => <span className="font-semibold tabular">{fmtNumber(w.campaignCount)}</span> },
   ]
 
   return (
@@ -85,6 +85,8 @@ export default function AdminDashboardPage() {
           </Button>
         </CardHeader>
         <DataTable
+          fixed
+          minWidth="560px"
           numbered={false}
           className="rounded-none border-0 shadow-none"
           columns={columns}

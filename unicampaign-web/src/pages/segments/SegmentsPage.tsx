@@ -17,6 +17,7 @@ import { Tooltip } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { notifyFail, notifyOk, notifyPartial } from '@/lib/notify'
 import { SegmentMenu } from './segmentActions'
+import { cn } from '@/lib/utils'
 
 export const SEGMENT_ICON: Record<SegmentType, typeof Database> = { QUERY: Database, FILE: FileSpreadsheet, SUBTRACT: SquareMinus, AUDIENCE: DatabaseZap, EVENT: Zap, CAMPAIGN_OUTCOME: Sparkles }
 
@@ -43,30 +44,64 @@ export default function SegmentsPage() {
     setSelected([])
   }
 
+  // Bảng table-fixed như màn Phê duyệt: tên / mô tả quá dài bị cắt "…" (di chuột xem đủ) thay vì kéo giãn bảng; khung hẹp ẩn
+  // bớt cột phụ (container query theo độ rộng bảng)
+  const SHOW = {
+    created: 'hidden @min-[1040px]:table-cell',
+    used: 'hidden @min-[900px]:table-cell',
+    type: 'hidden @min-[760px]:table-cell',
+    count: 'hidden @min-[620px]:table-cell',
+  }
+  const WRAP = 'whitespace-normal'
   const columns: Column<Segment>[] = [
     {
       key: 'name',
       header: t('segment.name'),
       cell: (s) => {
         const I = SEGMENT_ICON[s.type]
+        const sub = s.description ?? s.fileName ?? '—'
         return (
-          <div className="flex min-w-64 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-brand-600">
               <I className="size-4" />
             </span>
-            <div className="min-w-0">
-              <div className="truncate font-medium">{s.name}</div>
-              <div className="truncate text-xs text-muted-foreground">{s.description ?? s.fileName ?? '—'}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium" title={s.name}>
+                {s.name}
+              </div>
+              <div className="truncate text-xs text-muted-foreground" title={sub}>
+                {sub}
+              </div>
             </div>
           </div>
         )
       },
     },
-    { key: 'type', header: t('segment.type'), cell: (s) => <span className="text-[13px]">{t(`segmentType.${s.type}`)}</span> },
-    { key: 'count', header: t('segment.count'), align: 'right', cell: (s) => <span className="font-medium tabular">{s.status === 'BUILDING' ? '…' : fmtNumber(s.totalUsers)}</span> },
+    {
+      key: 'type',
+      header: t('segment.type'),
+      width: '176px',
+      headerClassName: SHOW.type,
+      className: SHOW.type,
+      cell: (s) => (
+        <div className="truncate text-[13px]" title={t(`segmentType.${s.type}`)}>
+          {t(`segmentType.${s.type}`)}
+        </div>
+      ),
+    },
+    {
+      key: 'count',
+      header: t('segment.count'),
+      align: 'right',
+      width: '120px',
+      headerClassName: cn(SHOW.count, WRAP),
+      className: SHOW.count,
+      cell: (s) => <span className="font-medium whitespace-nowrap tabular">{s.status === 'BUILDING' ? '…' : fmtNumber(s.totalUsers)}</span>,
+    },
     {
       key: 'status',
       header: t('common.status'),
+      width: '128px',
       // Thất bại: tooltip tóm tắt lý do lỗi (SRS UC-10 dòng 8)
       cell: (s) =>
         s.status === 'FAILED' ? (
@@ -79,9 +114,31 @@ export default function SegmentsPage() {
           <SegmentStatusBadge status={s.status} />
         ),
     },
-    { key: 'used', header: t('segment.usedBy'), align: 'right', cell: (s) => <span className="text-[13px] tabular">{s.referencedBy}</span> },
-    { key: 'created', header: t('common.createdAt'), cell: (s) => <span className="text-[13px] tabular text-foreground/80">{fmtDateTime(s.createdAt)}<span className="block text-xs text-muted-foreground">{s.createdBy}</span></span> },
-    { key: 'actions', header: '', align: 'right', cell: (s) => <SegmentMenu s={s} /> },
+    {
+      key: 'used',
+      header: t('segment.usedBy'),
+      align: 'right',
+      width: '104px',
+      headerClassName: cn(SHOW.used, WRAP),
+      className: SHOW.used,
+      cell: (s) => <span className="text-[13px] tabular">{s.referencedBy}</span>,
+    },
+    {
+      key: 'created',
+      header: t('common.createdAt'),
+      width: '156px',
+      headerClassName: SHOW.created,
+      className: SHOW.created,
+      cell: (s) => (
+        <div className="min-w-0 text-[13px] tabular text-foreground/80">
+          <div className="truncate">{fmtDateTime(s.createdAt)}</div>
+          <div className="truncate text-xs text-muted-foreground" title={s.createdBy ?? undefined}>
+            {s.createdBy}
+          </div>
+        </div>
+      ),
+    },
+    { key: 'actions', header: '', align: 'right', width: '64px', cell: (s) => <SegmentMenu s={s} /> },
   ]
 
   // Link cũ /segments?create=1 (trước khi tạo tệp thành trang riêng) → trang tạo tệp
@@ -103,6 +160,8 @@ export default function SegmentsPage() {
         }
       />
       <DataTable
+        className="@container"
+        fixed
         toolbar={
           selected.length > 0 ? (
             <>

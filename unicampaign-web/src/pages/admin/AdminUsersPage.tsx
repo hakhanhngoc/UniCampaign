@@ -49,23 +49,33 @@ export default function AdminUsersPage() {
       key: 'user',
       header: t('adminUsers.user'),
       cell: (u) => (
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{initials(u.fullName ?? u.username)}</span>
-          <div>
-            <div className="font-medium">{u.fullName}</div>
-            <div className="text-xs text-muted-foreground">@{u.username}</div>
+          <div className="min-w-0">
+            <div className="truncate font-medium" title={u.fullName ?? undefined}>{u.fullName}</div>
+            <div className="truncate text-xs text-muted-foreground" title={'@' + u.username}>@{u.username}</div>
           </div>
         </div>
       ),
     },
-    { key: 'contact', header: t('members.contact'), cell: (u) => <div className="text-[13px]">{u.email ?? '—'}<div className="text-xs text-muted-foreground">{u.phone}</div></div> },
-    { key: 'role', header: t('adminUsers.systemRole'), cell: (u) => <Badge variant={u.systemRole === 'SUPER_ADMIN' ? 'brand' : 'neutral'}>{t(`role.${u.systemRole}`)}</Badge> },
-    { key: 'status', header: t('common.status'), cell: (u) => <ActiveBadge status={u.status} /> },
-    { key: 'login', header: t('adminUsers.lastLogin'), cell: (u) => <span className="text-[13px]" title={fmtDateTime(u.lastLoginAt)}>{u.lastLoginAt ? fmtRelative(u.lastLoginAt) : t('adminUsers.never')}</span> },
+    {
+      key: 'contact',
+      header: t('members.contact'),
+      width: '28%',
+      cell: (u) => (
+        <div className="min-w-0 text-[13px]">
+          <div className="truncate" title={u.email ?? undefined}>{u.email ?? '—'}</div>
+          <div className="truncate text-xs text-muted-foreground">{u.phone}</div>
+        </div>
+      ),
+    },
+    { key: 'role', header: t('adminUsers.systemRole'), width: '148px', cell: (u) => <Badge variant={u.systemRole === 'SUPER_ADMIN' ? 'brand' : 'neutral'} className="max-w-full whitespace-normal">{t(`role.${u.systemRole}`)}</Badge> },
+    { key: 'status', header: t('common.status'), width: '128px', cell: (u) => <ActiveBadge status={u.status} /> },
+    { key: 'login', header: t('adminUsers.lastLogin'), width: '148px', cell: (u) => <div className="truncate text-[13px]" title={fmtDateTime(u.lastLoginAt)}>{u.lastLoginAt ? fmtRelative(u.lastLoginAt) : t('adminUsers.never')}</div> },
     {
       key: 'menu',
       header: '',
-      width: '48px',
+      width: '64px',
       cell: (u) => (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -119,6 +129,8 @@ export default function AdminUsersPage() {
         }
       />
       <DataTable
+        fixed
+        minWidth="880px"
         toolbar={
           <>
             <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(0) }} placeholder={t('adminUsers.searchPh')} />

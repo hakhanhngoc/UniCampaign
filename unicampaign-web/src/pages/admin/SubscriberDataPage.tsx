@@ -37,18 +37,20 @@ export default function SubscriberDataPage() {
     {
       key: 'day',
       header: t('subscriberData.col.day'),
+      width: '200px',
       cell: (d) => (
-        <span className="flex items-center gap-2">
-          <span className="font-medium tabular">{fmtDate(d.day)}</span>
-          {d.day === q.data?.latestDay && <Badge variant="success">{t('subscriberData.inUse')}</Badge>}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium tabular">{fmtDate(d.day)}</span>
+          {d.day === q.data?.latestDay && <Badge variant="success" className="shrink-0">{t('subscriberData.inUse')}</Badge>}
         </span>
       ),
     },
-    { key: 'rows', header: t('subscriberData.col.rows'), align: 'right', cell: (d) => <span className="tabular">{fmtNumber(d.rowCount)}</span> },
+    { key: 'rows', header: t('subscriberData.col.rows'), align: 'right', width: '120px', cell: (d) => <span className="tabular">{fmtNumber(d.rowCount)}</span> },
     {
       key: 'skipped',
       header: t('subscriberData.col.skipped'),
       align: 'right',
+      width: '120px',
       cell: (d) => <span className={cn('tabular', d.skippedRows > 0 ? 'text-warning' : 'text-muted-foreground')}>{fmtNumber(d.skippedRows)}</span>,
     },
     {
@@ -56,13 +58,26 @@ export default function SubscriberDataPage() {
       header: t('subscriberData.col.source'),
       cell: (d) => (
         <span className="flex min-w-0 items-center gap-2">
-          <Badge variant={d.source === 'SYNC' ? 'info' : 'neutral'}>{t(`subscriberData.source.${d.source}`)}</Badge>
-          {d.sourceRef && <span className="truncate text-muted-foreground">{d.sourceRef}</span>}
+          <Badge variant={d.source === 'SYNC' ? 'info' : 'neutral'} className="shrink-0">{t(`subscriberData.source.${d.source}`)}</Badge>
+          {d.sourceRef && (
+            <span className="min-w-0 truncate text-muted-foreground" title={d.sourceRef}>
+              {d.sourceRef}
+            </span>
+          )}
         </span>
       ),
     },
-    { key: 'loadedAt', header: t('subscriberData.col.loadedAt'), cell: (d) => <span className="tabular">{fmtDateTime(d.loadedAt)}</span> },
-    { key: 'loadedBy', header: t('subscriberData.col.loadedBy'), cell: (d) => d.loadedBy ?? '—' },
+    { key: 'loadedAt', header: t('subscriberData.col.loadedAt'), width: '168px', cell: (d) => <div className="truncate tabular">{fmtDateTime(d.loadedAt)}</div> },
+    {
+      key: 'loadedBy',
+      header: t('subscriberData.col.loadedBy'),
+      width: '160px',
+      cell: (d) => (
+        <div className="truncate" title={d.loadedBy ?? undefined}>
+          {d.loadedBy ?? '—'}
+        </div>
+      ),
+    },
   ]
 
   return (
@@ -101,6 +116,8 @@ export default function SubscriberDataPage() {
           </CardHeader>
           <CardContent>
             <DataTable
+              fixed
+              minWidth="840px"
               columns={columns}
               rows={q.data?.days}
               rowKey={(d) => d.day}

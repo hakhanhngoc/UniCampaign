@@ -51,9 +51,11 @@ export default function NotificationsPage() {
       cell: (n) => {
         const meta = NOTIFICATION_META[n.type]
         return (
-          <span className="flex items-center gap-2.5">
+          <span className="flex min-w-0 items-center gap-2.5">
             <span className={cn('grid size-8 shrink-0 place-items-center rounded-full [&_svg]:size-4', meta.tone)}>{React.createElement(meta.icon)}</span>
-            <span className={cn('text-sm', !n.readAt && 'font-semibold')}>{notificationTitle(n, t)}</span>
+            <span className={cn('min-w-0 truncate text-sm', !n.readAt && 'font-semibold')} title={notificationTitle(n, t)}>
+              {notificationTitle(n, t)}
+            </span>
           </span>
         )
       },
@@ -63,10 +65,18 @@ export default function NotificationsPage() {
       header: t('notif.col.content'),
       cell: (n) => {
         const reason = notificationReason(n)
+        const body = notificationBody(n, t)
+        const why = reason ? t('notif.reason', { reason }) : null
         return (
-          <span className="block min-w-0 [overflow-wrap:anywhere]">
-            <span className="block text-sm">{notificationBody(n, t)}</span>
-            {reason && <span className="mt-0.5 block text-xs text-danger">{t('notif.reason', { reason })}</span>}
+          <span className="block min-w-0">
+            <span className="block truncate text-sm" title={body}>
+              {body}
+            </span>
+            {why && (
+              <span className="mt-0.5 block truncate text-xs text-danger" title={why}>
+                {why}
+              </span>
+            )}
           </span>
         )
       },
@@ -147,6 +157,8 @@ export default function NotificationsPage() {
         </TabsList>
       </Tabs>
       <DataTable
+        fixed
+        minWidth="880px"
         columns={columns}
         rows={data?.items}
         rowKey={(n) => n.id}

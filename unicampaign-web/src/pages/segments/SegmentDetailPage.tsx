@@ -35,9 +35,20 @@ export default function SegmentDetailPage() {
 
   const attrKeys = Object.keys(members.data?.items[0]?.attributes ?? {})
   const columns: Column<SegmentMember>[] = [
-    { key: 'phone', header: t('segment.phone'), cell: (m) => <span className="font-mono text-[13px]">{m.phone}</span> },
-    { key: 'key', header: 'Recipient key', cell: (m) => <span className="font-mono text-xs text-muted-foreground">{m.recipientKey}</span> },
-    ...attrKeys.map((k) => ({ key: k, header: t(`attr.${k}`, { defaultValue: k }), cell: (m: SegmentMember) => <span className="text-[13px]">{m.attributes[k] == null ? '—' : String(m.attributes[k])}</span> })),
+    { key: 'phone', header: t('segment.phone'), width: '144px', cell: (m) => <div className="truncate font-mono text-[13px]" title={m.phone}>{m.phone}</div> },
+    { key: 'key', header: 'Recipient key', width: '208px', cell: (m) => <div className="truncate font-mono text-xs text-muted-foreground" title={m.recipientKey}>{m.recipientKey}</div> },
+    ...attrKeys.map((k) => ({
+      key: k,
+      header: t(`attr.${k}`, { defaultValue: k }),
+      cell: (m: SegmentMember) => {
+        const v = m.attributes[k] == null ? '—' : String(m.attributes[k])
+        return (
+          <div className="truncate text-[13px]" title={v}>
+            {v}
+          </div>
+        )
+      },
+    })),
   ]
 
   // Nút theo quyền SEGMENT_MANAGE + trạng thái (SRS UC-12 màn hình dòng 1)
@@ -207,7 +218,7 @@ export default function SegmentDetailPage() {
               <EmptyState icon={s.status === 'BUILDING' ? <Loader2 className="animate-spin" /> : <UsersRound />} title={t('segment.notReady')} description={t('segment.notReadyDesc')} />
             </Card>
           ) : (
-            <DataTable dense columns={columns} rows={members.data?.items} rowKey={(m) => m.recipientKey} loading={members.isLoading} error={members.isError ? errorMessage(members.error) : undefined} meta={members.data?.meta} onPageChange={setPage} />
+            <DataTable fixed minWidth={`${56 + 144 + 208 + attrKeys.length * 136}px`} dense columns={columns} rows={members.data?.items} rowKey={(m) => m.recipientKey} loading={members.isLoading} error={members.isError ? errorMessage(members.error) : undefined} meta={members.data?.meta} onPageChange={setPage} />
           )}
         </div>
       </div>

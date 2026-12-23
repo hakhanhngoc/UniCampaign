@@ -195,13 +195,22 @@ export function ExternalCallsTab() {
   const [viewing, setViewing] = React.useState<number | null>(null)
 
   const columns: Column<ExternalCallSummary>[] = [
-    { key: 'time', header: t('audit.time'), cell: (c) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDateTime(c.startedAt)}</span> },
-    { key: 'system', header: t('audit.ext.system'), cell: (c) => <Badge variant="info">{t(`extSystem.${c.system}`)}</Badge> },
-    { key: 'operation', header: t('audit.ext.operation'), cell: (c) => <span className="font-mono text-xs">{c.operation}</span> },
-    { key: 'url', header: 'URL', cell: (c) => <span className="block max-w-[22rem] truncate font-mono text-xs text-muted-foreground" title={c.url ?? undefined}>{c.url}</span> },
-    { key: 'result', header: t('audit.ext.result'), cell: (c) => <CallOutcome call={c} /> },
-    { key: 'duration', header: t('audit.ext.duration'), align: 'right', cell: (c) => <span className="text-xs tabular">{c.durationMs ?? '—'} ms</span> },
-    { key: 'source', header: t('audit.ext.source'), cell: (c) => <span className="text-[13px] text-muted-foreground">{t(`extSource.${c.source}`)}</span> },
+    { key: 'time', header: t('audit.time'), width: '160px', cell: (c) => <div className="truncate text-[13px] tabular">{fmtDateTime(c.startedAt)}</div> },
+    {
+      key: 'system',
+      header: t('audit.ext.system'),
+      width: '136px',
+      cell: (c) => (
+        <Badge variant="info" className="max-w-full" title={t(`extSystem.${c.system}`)}>
+          <span className="truncate">{t(`extSystem.${c.system}`)}</span>
+        </Badge>
+      ),
+    },
+    { key: 'operation', header: t('audit.ext.operation'), width: '152px', cell: (c) => <div className="truncate font-mono text-xs" title={c.operation}>{c.operation}</div> },
+    { key: 'url', header: 'URL', cell: (c) => <div className="truncate font-mono text-xs text-muted-foreground" title={c.url ?? undefined}>{c.url}</div> },
+    { key: 'result', header: t('audit.ext.result'), width: '136px', cell: (c) => <CallOutcome call={c} /> },
+    { key: 'duration', header: t('audit.ext.duration'), align: 'right', width: '96px', cell: (c) => <span className="text-xs whitespace-nowrap tabular">{c.durationMs ?? '—'} ms</span> },
+    { key: 'source', header: t('audit.ext.source'), width: '120px', cell: (c) => <div className="truncate text-[13px] text-muted-foreground" title={t(`extSource.${c.source}`)}>{t(`extSource.${c.source}`)}</div> },
     {
       key: 'view',
       header: '',
@@ -217,6 +226,8 @@ export function ExternalCallsTab() {
   return (
     <>
       <DataTable
+        fixed
+        minWidth="1104px"
         dense
         toolbar={
           <>

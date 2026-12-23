@@ -46,19 +46,24 @@ export function TestWhitelistCard() {
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const columns: Column<TestWhitelistEntry>[] = [
-    { key: 'isdn', header: t('whitelist.col.isdn'), cell: (e) => <span className="font-mono text-sm font-semibold">{e.isdn}</span> },
+    { key: 'isdn', header: t('whitelist.col.isdn'), width: '176px', cell: (e) => <div className="truncate font-mono text-sm font-semibold" title={e.isdn}>{e.isdn}</div> },
     {
       key: 'note',
       header: t('whitelist.col.note'),
-      cell: (e) => <span className="line-clamp-2 max-w-64 text-sm [overflow-wrap:anywhere] text-muted-foreground">{e.note ?? '—'}</span>,
+      cell: (e) => (
+        <div className="truncate text-sm text-muted-foreground" title={e.note ?? undefined}>
+          {e.note ?? '—'}
+        </div>
+      ),
     },
     {
       key: 'updated',
       header: t('whitelist.col.updated'),
+      width: '160px',
       cell: (e) => (
-        <div className="text-sm whitespace-nowrap">
-          <div className="tabular">{fmtDateTime(e.updatedAt ?? e.createdAt)}</div>
-          <div className="text-xs text-muted-foreground">{e.updatedBy ?? e.createdBy ?? '—'}</div>
+        <div className="min-w-0 text-sm whitespace-nowrap">
+          <div className="truncate tabular">{fmtDateTime(e.updatedAt ?? e.createdAt)}</div>
+          <div className="truncate text-xs text-muted-foreground" title={e.updatedBy ?? e.createdBy ?? undefined}>{e.updatedBy ?? e.createdBy ?? '—'}</div>
         </div>
       ),
     },
@@ -66,6 +71,7 @@ export function TestWhitelistCard() {
       key: 'enabled',
       header: t('whitelist.col.enabled'),
       align: 'center',
+      width: '96px',
       cell: (e) => (
         <span onClick={stop} onKeyDown={stop} className="inline-flex">
           <Switch
@@ -81,6 +87,7 @@ export function TestWhitelistCard() {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
+      width: '96px',
       cell: (e) => (
         <div className="flex justify-end gap-1" onClick={stop} onKeyDown={stop}>
           <Button size="icon-sm" variant="ghost" onClick={() => openForm(e)} aria-label={`${t('common.edit')} ${e.isdn}`} title={t('common.edit')}>
@@ -107,6 +114,8 @@ export function TestWhitelistCard() {
   return (
     <section className="max-w-3xl" aria-labelledby="test-whitelist-title">
       <DataTable
+        fixed
+        minWidth="672px"
         toolbar={
           <>
             <div className="flex min-w-0 flex-1 items-start gap-3">

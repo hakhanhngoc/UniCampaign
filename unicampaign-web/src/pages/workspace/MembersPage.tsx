@@ -75,22 +75,32 @@ export default function MembersPage() {
       key: 'user',
       header: t('members.member'),
       cell: (m) => (
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">{initials(m.fullName ?? m.username)}</span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 font-medium">
-              {m.fullName ?? m.username}
-              {m.userId === me?.user.id && <Badge variant="info">{t('members.you')}</Badge>}
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <span className="truncate" title={m.fullName ?? m.username}>{m.fullName ?? m.username}</span>
+              {m.userId === me?.user.id && <Badge variant="info" className="shrink-0">{t('members.you')}</Badge>}
             </div>
-            <div className="text-xs text-muted-foreground">@{m.username}</div>
+            <div className="truncate text-xs text-muted-foreground" title={'@' + m.username}>@{m.username}</div>
           </div>
         </div>
       ),
     },
-    { key: 'contact', header: t('members.contact'), cell: (m) => <div className="text-[13px]">{m.email ?? '—'}<div className="text-xs text-muted-foreground">{m.phone ?? ''}</div></div> },
-    { key: 'role', header: t('members.role'), cell: (m) => <Badge variant={m.role === 'OWNER' ? 'brand' : m.role === 'ADMIN' ? 'info' : 'neutral'}>{t(`role.${m.role}`)}</Badge> },
-    { key: 'status', header: t('common.status'), cell: (m) => <ActiveBadge status={m.status} /> },
-    { key: 'joined', header: t('members.joined'), cell: (m) => <span className="text-[13px] tabular">{fmtDate(m.joinedAt)}</span> },
+    {
+      key: 'contact',
+      header: t('members.contact'),
+      width: '28%',
+      cell: (m) => (
+        <div className="min-w-0 text-[13px]">
+          <div className="truncate" title={m.email ?? undefined}>{m.email ?? '—'}</div>
+          <div className="truncate text-xs text-muted-foreground">{m.phone ?? ''}</div>
+        </div>
+      ),
+    },
+    { key: 'role', header: t('members.role'), width: '128px', cell: (m) => <Badge variant={m.role === 'OWNER' ? 'brand' : m.role === 'ADMIN' ? 'info' : 'neutral'}>{t(`role.${m.role}`)}</Badge> },
+    { key: 'status', header: t('common.status'), width: '128px', cell: (m) => <ActiveBadge status={m.status} /> },
+    { key: 'joined', header: t('members.joined'), width: '120px', cell: (m) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(m.joinedAt)}</span> },
     {
       key: 'menu',
       header: '',
@@ -151,6 +161,8 @@ export default function MembersPage() {
         }
       />
       <DataTable
+        fixed
+        minWidth="860px"
         toolbar={
           <>
             <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(0) }} placeholder={t('members.searchPh')} />

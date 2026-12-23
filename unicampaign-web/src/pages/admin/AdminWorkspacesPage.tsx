@@ -40,23 +40,33 @@ export default function AdminWorkspacesPage() {
       key: 'name',
       header: t('workspace.name'),
       cell: (w) => (
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-lg bg-brand-gradient text-[11px] font-bold text-white">{w.code.slice(0, 3)}</span>
-          <div>
-            <div className="font-medium">{w.name}</div>
-            <div className="font-mono text-xs text-muted-foreground">{w.code}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-gradient text-[11px] font-bold text-white">{w.code.slice(0, 3)}</span>
+          <div className="min-w-0">
+            <div className="truncate font-medium" title={w.name}>{w.name}</div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{w.code}</div>
           </div>
         </div>
       ),
     },
-    { key: 'desc', header: t('segment.description'), cell: (w) => <span className="line-clamp-2 max-w-md text-[13px] text-muted-foreground">{w.description ?? '—'}</span> },
-    { key: 'members', header: t('workspace.members'), align: 'right', cell: (w) => <span className="tabular">{w.memberCount}</span> },
-    { key: 'status', header: t('common.status'), cell: (w) => <ActiveBadge status={w.status} /> },
-    { key: 'created', header: t('common.createdAt'), cell: (w) => <span className="text-[13px] tabular">{fmtDate(w.createdAt)}</span> },
+    {
+      key: 'desc',
+      header: t('segment.description'),
+      width: '32%',
+      cell: (w) => (
+        <div className="truncate text-[13px] text-muted-foreground" title={w.description ?? undefined}>
+          {w.description ?? '—'}
+        </div>
+      ),
+    },
+    { key: 'members', header: t('workspace.members'), align: 'right', width: '112px', headerClassName: 'whitespace-normal', cell: (w) => <span className="tabular">{w.memberCount}</span> },
+    { key: 'status', header: t('common.status'), width: '128px', cell: (w) => <ActiveBadge status={w.status} /> },
+    { key: 'created', header: t('common.createdAt'), width: '112px', cell: (w) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(w.createdAt)}</span> },
     {
       key: 'act',
       header: '',
       align: 'right',
+      width: '136px',
       cell: (w) => (
         <Button size="sm" variant="ghost" onClick={() => setTarget(w)}>
           {w.status === 'ACTIVE' ? <Lock /> : <LockOpen />}
@@ -80,6 +90,8 @@ export default function AdminWorkspacesPage() {
         }
       />
       <DataTable
+        fixed
+        minWidth="900px"
         toolbar={
           <>
             <SearchInput value={query} onChange={(v) => { setQuery(v); setPage(0) }} placeholder={t('adminWs.searchPh')} />

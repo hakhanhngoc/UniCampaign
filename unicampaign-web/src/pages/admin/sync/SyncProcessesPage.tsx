@@ -67,14 +67,18 @@ export default function SyncProcessesPage() {
       key: 'name',
       header: t('sync.process.col.name'),
       cell: (p) => (
-        <div className={cn('min-w-40', p.archived && 'opacity-70')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{p.name}</span>
+        <div className={cn('min-w-0', p.archived && 'opacity-70')}>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium" title={p.name}>
+              {p.name}
+            </span>
             {p.archived && <ArchivedBadge />}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <SourceTypeBadge type={p.sourceType} />
-            <span className="truncate">{p.databaseName ?? t('sync.process.noDatabase')}</span>
+            <span className="min-w-0 truncate" title={p.databaseName ?? undefined}>
+              {p.databaseName ?? t('sync.process.noDatabase')}
+            </span>
           </div>
         </div>
       ),
@@ -82,22 +86,27 @@ export default function SyncProcessesPage() {
     {
       key: 'target',
       header: t('sync.process.col.target'),
+      width: '22%',
       cell: (p) => (
-        <div className="grid justify-items-start gap-1">
-          <code className="font-mono text-[13px]">{p.targetTable}</code>
+        <div className="grid min-w-0 justify-items-start gap-1">
+          <code className="max-w-full truncate font-mono text-[13px]" title={p.targetTable}>
+            {p.targetTable}
+          </code>
           <StrategyBadge strategy={p.loadStrategy} />
         </div>
       ),
     },
-    { key: 'schedule', header: t('sync.process.col.schedule'), cell: (p) => <ScheduleCell process={p} /> },
+    { key: 'schedule', header: t('sync.process.col.schedule'), width: '208px', cell: (p) => <ScheduleCell process={p} /> },
     {
       key: 'enabled',
       header: t('sync.process.col.enabled'),
+      width: '104px',
       cell: (p) => <Badge variant={p.enabled ? 'success' : 'neutral'}>{t(p.enabled ? 'sync.on' : 'sync.off')}</Badge>,
     },
     {
       key: 'last',
       header: t('sync.process.col.lastRun'),
+      width: '136px',
       cell: (p) => (
         <div className="grid justify-items-start gap-1">
           <RunStatusBadge status={p.lastStatus} />
@@ -113,12 +122,14 @@ export default function SyncProcessesPage() {
       key: 'rows',
       header: t('sync.process.col.rows'),
       align: 'right',
+      width: '112px',
       cell: (p) => <span className="tabular">{p.rowsLast != null ? fmtNumber(p.rowsLast) : '—'}</span>,
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
+      width: '152px',
       cell: (p) => (
         <div className="flex justify-end gap-1" onClick={stop} onKeyDown={stop}>
           {p.archived ? (
@@ -199,6 +210,8 @@ export default function SyncProcessesPage() {
       )}
 
       <DataTable
+        fixed
+        minWidth="1060px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sync.process.searchPh')} className="w-full sm:w-64" />
@@ -291,10 +304,12 @@ function ScheduleCell({ process: p }: { process: SyncProcess }) {
   if (!expr) return <span className="text-sm text-muted-foreground">{t('sync.cron.manualOnly')}</span>
   const text = describeCron(expr, t)
   return (
-    <div className="grid gap-0.5">
-      <span className="text-sm">{text ?? <code className="font-mono text-xs">{expr}</code>}</span>
-      {text && <code className="font-mono text-[11px] text-muted-foreground">{expr}</code>}
-      <span className="text-xs text-muted-foreground tabular">
+    <div className="grid min-w-0 gap-0.5">
+      <span className="truncate text-sm" title={text ?? expr}>
+        {text ?? <code className="font-mono text-xs">{expr}</code>}
+      </span>
+      {text && <code className="truncate font-mono text-[11px] text-muted-foreground">{expr}</code>}
+      <span className="truncate text-xs text-muted-foreground tabular">
         {!p.scheduled
           ? t('sync.cron.notScheduled')
           : next.data?.nextRuns[0]

@@ -144,14 +144,15 @@ function SendersTab() {
     {
       key: 'code',
       header: t('sending.col.code'),
+      width: '176px',
       cell: (s) => (
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
             {s.channel === 'WHATSAPP' ? <MessageCircle className="size-4" /> : s.kind === 'SHORTCODE' ? <Hash className="size-4" /> : <Tag className="size-4" />}
           </span>
           <div className="min-w-0">
-            <div className="font-mono text-sm font-semibold">{s.code}</div>
-            <div className="text-xs text-muted-foreground">{t(`sending.kind.${s.kind}`)}</div>
+            <div className="truncate font-mono text-sm font-semibold" title={s.code}>{s.code}</div>
+            <div className="truncate text-xs text-muted-foreground">{t(`sending.kind.${s.kind}`)}</div>
           </div>
         </div>
       ),
@@ -159,19 +160,24 @@ function SendersTab() {
     {
       key: 'description',
       header: t('sending.col.description'),
-      cell: (s) => <span className="line-clamp-2 max-w-56 text-sm text-muted-foreground">{s.description ?? '—'}</span>,
+      cell: (s) => (
+        <div className="truncate text-sm text-muted-foreground" title={s.description ?? undefined}>
+          {s.description ?? '—'}
+        </div>
+      ),
     },
     // USSD chưa có kết nối → không có cột Kết nối
-    ...(hasConnection(channel) ? [{ key: 'connection', header: t('sending.col.connection'), cell: (s: SenderNumber) => <ConnectionCell sender={s} /> }] : []),
+    ...(hasConnection(channel) ? [{ key: 'connection', header: t('sending.col.connection'), width: '208px', cell: (s: SenderNumber) => <ConnectionCell sender={s} /> }] : []),
     {
       key: 'scope',
       header: t('sending.col.scope'),
+      width: '152px',
       cell: (s) => {
-        if (s.allWorkspaces) return <span className="text-sm">{t('sending.scope.allShort')}</span>
+        if (s.allWorkspaces) return <div className="truncate text-sm">{t('sending.scope.allShort')}</div>
         const names = s.workspaceIds.map((id) => wsName.get(id) ?? `#${id}`)
         return (
           <Tooltip content={names.join(', ')}>
-            <span className="text-sm underline decoration-dotted underline-offset-4">{t('sending.scope.count', { count: s.workspaceIds.length })}</span>
+            <span className="block truncate text-sm underline decoration-dotted underline-offset-4">{t('sending.scope.count', { count: s.workspaceIds.length })}</span>
           </Tooltip>
         )
       },
@@ -180,6 +186,7 @@ function SendersTab() {
       key: 'today',
       header: t('sending.col.today'),
       align: 'right',
+      width: '104px',
       cell: (s) => (
         <div className="ml-auto grid w-24 gap-1 text-right">
           <span className="text-sm tabular">
@@ -198,6 +205,7 @@ function SendersTab() {
     {
       key: 'policy',
       header: t('sending.col.policy'),
+      width: '112px',
       cell: (s) =>
         hasCustomPolicy(s.policy) ? <Badge variant="brand">{t('sending.policyCustom')}</Badge> : <Badge variant="neutral">{t('sending.policyDefault')}</Badge>,
     },
@@ -205,6 +213,7 @@ function SendersTab() {
       key: 'enabled',
       header: t('sending.col.enabled'),
       align: 'center',
+      width: '80px',
       cell: (s) => (
         <span onClick={stop} onKeyDown={stop} className="inline-flex">
           <Switch
@@ -228,6 +237,7 @@ function SendersTab() {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
+      width: '88px',
       cell: (s) => (
         <div className="flex justify-end gap-1" onClick={stop} onKeyDown={stop}>
           <Button size="icon-sm" variant="ghost" onClick={() => openSheet(s)} aria-label={`${t('common.edit')} ${s.code}`} title={t('common.edit')}>
@@ -265,6 +275,8 @@ function SendersTab() {
       </Tabs>
       <p className="mb-4 text-sm text-muted-foreground">{copy.desc}</p>
       <DataTable
+        fixed
+        minWidth="1100px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sending.searchPh')} className="w-full sm:w-64" />
@@ -339,10 +351,10 @@ function ConnectionCell({ sender }: { sender: SenderNumber }) {
   const target = sender.channel === 'WHATSAPP' ? wa?.fromNumber : g?.protocol === 'SMPP' ? `${g.host ?? ''}:${g.port ?? ''}` : g?.url
   return (
     <Tooltip content={tip}>
-      <span className="inline-flex items-center gap-2 text-sm">
+      <span className="flex max-w-full min-w-0 items-center gap-2 text-sm">
         <span className={cn('size-2 shrink-0 rounded-full', !last ? 'bg-muted-foreground/40' : last.ok ? 'bg-success' : 'bg-danger')} aria-hidden />
-        <span className="font-medium">{label}</span>
-        <span className="max-w-40 truncate font-mono text-xs text-muted-foreground">{target}</span>
+        <span className="shrink-0 font-medium">{label}</span>
+        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{target}</span>
       </span>
     </Tooltip>
   )

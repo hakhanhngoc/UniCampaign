@@ -144,12 +144,39 @@ export default function PriceQuotesPage() {
   const [confirm, setConfirm] = React.useState<null | { kind: 'lock' | 'delete'; q: PriceQuote }>(null)
 
   const columns: Column<PriceQuote>[] = [
-    { key: 'name', header: t('price.name'), cell: (q) => <div><div className="font-medium">{q.name}</div>{q.note && <div className="text-xs text-muted-foreground">{q.note}</div>}</div> },
-    { key: 'status', header: t('common.status'), cell: (q) => <PriceStatusBadge status={q.status} /> },
-    { key: 'sms', header: t('actionType.NOTIFICATION_SMS'), align: 'right', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_SMS')?.unitPrice)}</span> },
-    { key: 'wa', header: t('actionType.NOTIFICATION_WHATSAPP'), align: 'right', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_WHATSAPP')?.unitPrice)}</span> },
-    { key: 'locked', header: t('price.lockedAt'), cell: (q) => <span className="text-[13px] tabular">{q.lockedAt ? `${fmtDateTime(q.lockedAt)} · ${q.lockedBy}` : '—'}</span> },
-    { key: 'updated', header: t('common.updatedAt'), cell: (q) => <span className="text-[13px] tabular">{fmtDateTime(q.updatedAt ?? q.createdAt)}</span> },
+    {
+      key: 'name',
+      header: t('price.name'),
+      cell: (q) => (
+        <div className="min-w-0">
+          <div className="truncate font-medium" title={q.name}>
+            {q.name}
+          </div>
+          {q.note && (
+            <div className="truncate text-xs text-muted-foreground" title={q.note}>
+              {q.note}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    { key: 'status', header: t('common.status'), width: '120px', cell: (q) => <PriceStatusBadge status={q.status} /> },
+    { key: 'sms', header: t('actionType.NOTIFICATION_SMS'), align: 'right', width: '136px', headerClassName: 'whitespace-normal', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_SMS')?.unitPrice)}</span> },
+    { key: 'wa', header: t('actionType.NOTIFICATION_WHATSAPP'), align: 'right', width: '136px', headerClassName: 'whitespace-normal', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_WHATSAPP')?.unitPrice)}</span> },
+    {
+      key: 'locked',
+      header: t('price.lockedAt'),
+      width: '200px',
+      cell: (q) => {
+        const text = q.lockedAt ? `${fmtDateTime(q.lockedAt)} · ${q.lockedBy}` : '—'
+        return (
+          <div className="truncate text-[13px] tabular" title={q.lockedAt ? text : undefined}>
+            {text}
+          </div>
+        )
+      },
+    },
+    { key: 'updated', header: t('common.updatedAt'), width: '160px', cell: (q) => <div className="truncate text-[13px] tabular">{fmtDateTime(q.updatedAt ?? q.createdAt)}</div> },
     {
       key: 'menu',
       header: '',
@@ -235,6 +262,8 @@ export default function PriceQuotesPage() {
         </div>
       )}
       <DataTable
+        fixed
+        minWidth="1056px"
         columns={columns}
         rows={list.data?.items}
         rowKey={(q) => q.id}
