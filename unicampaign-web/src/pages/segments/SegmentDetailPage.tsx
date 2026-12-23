@@ -36,7 +36,8 @@ export default function SegmentDetailPage() {
   const attrKeys = Object.keys(members.data?.items[0]?.attributes ?? {})
   const columns: Column<SegmentMember>[] = [
     { key: 'phone', header: t('segment.phone'), width: '144px', cell: (m) => <div className="truncate font-mono text-[13px]" title={m.phone}>{m.phone}</div> },
-    { key: 'key', header: 'Recipient key', width: '208px', cell: (m) => <div className="truncate font-mono text-xs text-muted-foreground" title={m.recipientKey}>{m.recipientKey}</div> },
+    // tệp không có thuộc tính (import / phép trừ): Recipient key lấp phần còn lại — bảng fixed mà mọi cột đều có width thì phần dư chia cả cho cột STT
+    { key: 'key', header: 'Recipient key', width: attrKeys.length ? '208px' : undefined, cell: (m) => <div className="truncate font-mono text-xs text-muted-foreground" title={m.recipientKey}>{m.recipientKey}</div> },
     ...attrKeys.map((k) => ({
       key: k,
       header: t(`attr.${k}`, { defaultValue: k }),
