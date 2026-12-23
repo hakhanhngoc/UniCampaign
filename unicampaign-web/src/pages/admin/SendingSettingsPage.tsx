@@ -206,6 +206,7 @@ function SendersTab() {
       key: 'policy',
       header: t('sending.col.policy'),
       width: '104px',
+      headerClassName: 'whitespace-normal',
       cell: (s) =>
         hasCustomPolicy(s.policy) ? <Badge variant="brand">{t('sending.policyCustom')}</Badge> : <Badge variant="neutral">{t('sending.policyDefault')}</Badge>,
     },

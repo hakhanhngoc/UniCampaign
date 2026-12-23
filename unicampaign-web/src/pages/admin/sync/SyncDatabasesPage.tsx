@@ -96,11 +96,11 @@ export default function SyncDatabasesPage() {
         </div>
       ),
     },
-    { key: 'type', header: t('sync.db.sourceType'), width: '128px', cell: (d) => <SourceTypeBadge type={d.sourceType} /> },
+    { key: 'type', header: t('sync.db.sourceType'), width: '144px', cell: (d) => <SourceTypeBadge type={d.sourceType} /> },
     {
       key: 'url',
-      header: t('sync.db.url'),
-      width: '26%',
+      header: t('sync.db.url'), // không đặt width: chia đều phần còn lại với cột Tên
+      headerClassName: 'whitespace-normal',
       cell: (d) => (
         <div className="grid min-w-0 gap-0.5">
           <span className="truncate font-mono text-xs" title={d.connectionUrl}>
@@ -119,6 +119,7 @@ export default function SyncDatabasesPage() {
       header: t('sync.db.usedBy'),
       align: 'right',
       width: '112px',
+      headerClassName: 'whitespace-normal',
       cell: (d) => (
         <Tooltip content={t('sync.db.usedByValue', { active: d.activeUsedByProcesses, total: d.usedByProcesses })}>
           <span className="tabular">
@@ -128,7 +129,7 @@ export default function SyncDatabasesPage() {
         </Tooltip>
       ),
     },
-    { key: 'test', header: t('sync.db.lastTest'), width: '176px', cell: (d) => <TestCell db={d} /> },
+    { key: 'test', header: t('sync.db.lastTest'), width: '176px', headerClassName: 'whitespace-normal',  cell: (d) => <TestCell db={d} /> },
     {
       key: 'enabled',
       header: t('common.status'),
@@ -186,7 +187,7 @@ export default function SyncDatabasesPage() {
       <SyncTabs />
       <DataTable
         fixed
-        minWidth="1040px"
+        minWidth="1056px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sync.db.searchPh')} className="w-full sm:w-64" />

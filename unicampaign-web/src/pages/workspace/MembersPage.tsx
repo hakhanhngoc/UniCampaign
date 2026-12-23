@@ -88,9 +88,8 @@ export default function MembersPage() {
       ),
     },
     {
-      key: 'contact',
+      key: 'contact', // không đặt width: chia đều phần còn lại với cột Thành viên
       header: t('members.contact'),
-      width: '28%',
       cell: (m) => (
         <div className="min-w-0 text-[13px]">
           <div className="truncate" title={m.email ?? undefined}>{m.email ?? '—'}</div>

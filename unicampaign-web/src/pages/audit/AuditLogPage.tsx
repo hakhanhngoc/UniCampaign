@@ -162,7 +162,7 @@ export default function AuditLogPage() {
   const IP = 'hidden @min-[1240px]:table-cell'
   const columns: Column<AuditLog>[] = [
     { key: 'time', header: t('audit.time'), width: '160px', cell: (a) => <div className="truncate text-[13px] tabular">{fmtDateTime(a.createdAt)}</div> },
-    { key: 'actor', header: t('audit.actor'), width: '120px', cell: (a) => <div className="truncate font-medium" title={a.actor}>{a.actor}</div> },
+    { key: 'actor', header: t('audit.actor'), width: '120px', headerClassName: 'whitespace-normal',  cell: (a) => <div className="truncate font-medium" title={a.actor}>{a.actor}</div> },
     {
       key: 'action',
       header: t('audit.action'),
@@ -189,7 +189,7 @@ export default function AuditLogPage() {
         )
       },
     },
-    { key: 'status', header: t('common.status'), width: '108px', cell: (a) => <AuditStatusBadge status={a.status} /> },
+    { key: 'status', header: t('common.status'), width: '128px', cell: (a) => <AuditStatusBadge status={a.status} /> },
     { key: 'summary', header: t('audit.summary'), cell: (a) => <div className="truncate text-[13px]" title={a.summary ?? undefined}>{a.summary}</div> },
     { key: 'ip', header: 'IP', width: '112px', headerClassName: IP, className: IP, cell: (a) => <div className="truncate font-mono text-xs text-muted-foreground" title={a.ip ?? undefined}>{a.ip}</div> },
     ...(mode === 'DEV'
@@ -226,7 +226,7 @@ export default function AuditLogPage() {
     <DataTable
       className="@container"
       fixed
-      minWidth={mode === 'DEV' ? '1032px' : '920px'}
+      minWidth={mode === 'DEV' ? '1052px' : '940px'}
       dense
       toolbar={
         <>

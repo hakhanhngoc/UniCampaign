@@ -59,9 +59,8 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      key: 'contact',
+      key: 'contact', // không đặt width: chia đều phần còn lại với cột Người dùng
       header: t('members.contact'),
-      width: '28%',
       cell: (u) => (
         <div className="min-w-0 text-[13px]">
           <div className="truncate" title={u.email ?? undefined}>{u.email ?? '—'}</div>
@@ -69,9 +68,9 @@ export default function AdminUsersPage() {
         </div>
       ),
     },
-    { key: 'role', header: t('adminUsers.systemRole'), width: '148px', cell: (u) => <Badge variant={u.systemRole === 'SUPER_ADMIN' ? 'brand' : 'neutral'} className="max-w-full whitespace-normal">{t(`role.${u.systemRole}`)}</Badge> },
+    { key: 'role', header: t('adminUsers.systemRole'), width: '148px', headerClassName: 'whitespace-normal',  cell: (u) => <Badge variant={u.systemRole === 'SUPER_ADMIN' ? 'brand' : 'neutral'} className="max-w-full whitespace-normal">{t(`role.${u.systemRole}`)}</Badge> },
     { key: 'status', header: t('common.status'), width: '128px', cell: (u) => <ActiveBadge status={u.status} /> },
-    { key: 'login', header: t('adminUsers.lastLogin'), width: '148px', cell: (u) => <div className="truncate text-[13px]" title={fmtDateTime(u.lastLoginAt)}>{u.lastLoginAt ? fmtRelative(u.lastLoginAt) : t('adminUsers.never')}</div> },
+    { key: 'login', header: t('adminUsers.lastLogin'), width: '148px', headerClassName: 'whitespace-normal',  cell: (u) => <div className="truncate text-[13px]" title={fmtDateTime(u.lastLoginAt)}>{u.lastLoginAt ? fmtRelative(u.lastLoginAt) : t('adminUsers.never')}</div> },
     {
       key: 'menu',
       header: '',

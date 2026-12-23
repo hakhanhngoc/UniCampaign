@@ -209,7 +209,7 @@ export function ExternalCallsTab() {
     { key: 'operation', header: t('audit.ext.operation'), width: '152px', cell: (c) => <div className="truncate font-mono text-xs" title={c.operation}>{c.operation}</div> },
     { key: 'url', header: 'URL', cell: (c) => <div className="truncate font-mono text-xs text-muted-foreground" title={c.url ?? undefined}>{c.url}</div> },
     { key: 'result', header: t('audit.ext.result'), width: '136px', cell: (c) => <CallOutcome call={c} /> },
-    { key: 'duration', header: t('audit.ext.duration'), align: 'right', width: '96px', cell: (c) => <span className="text-xs whitespace-nowrap tabular">{c.durationMs ?? '—'} ms</span> },
+    { key: 'duration', header: t('audit.ext.duration'), align: 'right', width: '96px', headerClassName: 'whitespace-normal',  cell: (c) => <span className="text-xs whitespace-nowrap tabular">{c.durationMs ?? '—'} ms</span> },
     { key: 'source', header: t('audit.ext.source'), width: '120px', cell: (c) => <div className="truncate text-[13px] text-muted-foreground" title={t(`extSource.${c.source}`)}>{t(`extSource.${c.source}`)}</div> },
     {
       key: 'view',

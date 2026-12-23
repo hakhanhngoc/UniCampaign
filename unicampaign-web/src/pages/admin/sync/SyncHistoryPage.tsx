@@ -128,7 +128,7 @@ export default function SyncHistoryPage() {
     },
     { key: 'duration', header: t('sync.history.col.duration'), align: 'right', headerClassName: SHOW.duration, className: SHOW.duration, width: '128px', cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDuration(r.durationSec, t)}</span> },
     { key: 'rows', header: t('sync.history.col.rows'), align: 'right', headerClassName: SHOW.rows, className: SHOW.rows, width: '108px', cell: (r) => <span className="tabular">{r.rows != null ? fmtNumber(r.rows) : '—'}</span> },
-    { key: 'snapshot', header: t('sync.history.col.snapshot'), headerClassName: SHOW.snapshot, className: SHOW.snapshot, width: '112px', cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(r.snapshotDate)}</span> },
+    { key: 'snapshot', header: t('sync.history.col.snapshot'), headerClassName: `${SHOW.snapshot} whitespace-normal`, className: SHOW.snapshot, width: '112px', cell: (r) => <span className="text-[13px] whitespace-nowrap tabular">{fmtDate(r.snapshotDate)}</span> },
     {
       key: 'by',
       header: t('sync.history.col.runBy'),

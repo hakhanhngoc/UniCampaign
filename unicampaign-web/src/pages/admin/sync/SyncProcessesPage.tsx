@@ -86,7 +86,7 @@ export default function SyncProcessesPage() {
     {
       key: 'target',
       header: t('sync.process.col.target'),
-      width: '22%',
+      width: '200px',
       cell: (p) => (
         <div className="grid min-w-0 justify-items-start gap-1">
           <code className="max-w-full truncate font-mono text-[13px]" title={p.targetTable}>
@@ -96,17 +96,18 @@ export default function SyncProcessesPage() {
         </div>
       ),
     },
-    { key: 'schedule', header: t('sync.process.col.schedule'), width: '208px', cell: (p) => <ScheduleCell process={p} /> },
+    { key: 'schedule', header: t('sync.process.col.schedule'), width: '192px', cell: (p) => <ScheduleCell process={p} /> },
     {
       key: 'enabled',
       header: t('sync.process.col.enabled'),
-      width: '104px',
+      width: '112px',
       cell: (p) => <Badge variant={p.enabled ? 'success' : 'neutral'}>{t(p.enabled ? 'sync.on' : 'sync.off')}</Badge>,
     },
     {
       key: 'last',
       header: t('sync.process.col.lastRun'),
       width: '136px',
+      headerClassName: 'whitespace-normal',
       cell: (p) => (
         <div className="grid justify-items-start gap-1">
           <RunStatusBadge status={p.lastStatus} />
@@ -122,14 +123,14 @@ export default function SyncProcessesPage() {
       key: 'rows',
       header: t('sync.process.col.rows'),
       align: 'right',
-      width: '112px',
+      width: '104px',
       cell: (p) => <span className="tabular">{p.rowsLast != null ? fmtNumber(p.rowsLast) : '—'}</span>,
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('common.actions')}</span>,
       align: 'right',
-      width: '152px',
+      width: '136px',
       cell: (p) => (
         <div className="flex justify-end gap-1" onClick={stop} onKeyDown={stop}>
           {p.archived ? (
@@ -211,7 +212,7 @@ export default function SyncProcessesPage() {
 
       <DataTable
         fixed
-        minWidth="1060px"
+        minWidth="1116px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sync.process.searchPh')} className="w-full sm:w-64" />

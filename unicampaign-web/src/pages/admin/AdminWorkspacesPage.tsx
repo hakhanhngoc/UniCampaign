@@ -50,9 +50,8 @@ export default function AdminWorkspacesPage() {
       ),
     },
     {
-      key: 'desc',
+      key: 'desc', // không đặt width: chia đều phần còn lại với cột Tên workspace
       header: t('segment.description'),
-      width: '32%',
       cell: (w) => (
         <div className="truncate text-[13px] text-muted-foreground" title={w.description ?? undefined}>
           {w.description ?? '—'}

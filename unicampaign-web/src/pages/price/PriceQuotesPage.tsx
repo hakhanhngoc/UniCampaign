@@ -160,7 +160,7 @@ export default function PriceQuotesPage() {
         </div>
       ),
     },
-    { key: 'status', header: t('common.status'), width: '120px', cell: (q) => <PriceStatusBadge status={q.status} /> },
+    { key: 'status', header: t('common.status'), width: '136px', cell: (q) => <PriceStatusBadge status={q.status} /> },
     { key: 'sms', header: t('actionType.NOTIFICATION_SMS'), align: 'right', width: '136px', headerClassName: 'whitespace-normal', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_SMS')?.unitPrice)}</span> },
     { key: 'wa', header: t('actionType.NOTIFICATION_WHATSAPP'), align: 'right', width: '136px', headerClassName: 'whitespace-normal', cell: (q) => <span className="tabular">{fmtKip(q.items.find((i) => i.actionType === 'NOTIFICATION_WHATSAPP')?.unitPrice)}</span> },
     {
@@ -263,7 +263,7 @@ export default function PriceQuotesPage() {
       )}
       <DataTable
         fixed
-        minWidth="1056px"
+        minWidth="1072px"
         columns={columns}
         rows={list.data?.items}
         rowKey={(q) => q.id}

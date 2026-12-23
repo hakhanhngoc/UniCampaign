@@ -51,11 +51,13 @@ export default function SubscriberDataPage() {
       header: t('subscriberData.col.skipped'),
       align: 'right',
       width: '120px',
+      headerClassName: 'whitespace-normal',
       cell: (d) => <span className={cn('tabular', d.skippedRows > 0 ? 'text-warning' : 'text-muted-foreground')}>{fmtNumber(d.skippedRows)}</span>,
     },
     {
       key: 'source',
       header: t('subscriberData.col.source'),
+      headerClassName: 'whitespace-normal',
       cell: (d) => (
         <span className="flex min-w-0 items-center gap-2">
           <Badge variant={d.source === 'SYNC' ? 'info' : 'neutral'} className="shrink-0">{t(`subscriberData.source.${d.source}`)}</Badge>
@@ -117,7 +119,7 @@ export default function SubscriberDataPage() {
           <CardContent>
             <DataTable
               fixed
-              minWidth="840px"
+              minWidth="920px"
               columns={columns}
               rows={q.data?.days}
               rowKey={(d) => d.day}

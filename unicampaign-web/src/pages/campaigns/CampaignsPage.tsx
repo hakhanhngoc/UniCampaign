@@ -139,7 +139,7 @@ export default function CampaignsPage() {
       key: 'group',
       header: t('campaign.col.group'),
       width: '140px',
-      headerClassName: SHOW.group,
+      headerClassName: `${SHOW.group} whitespace-normal`,
       className: SHOW.group,
       cell: (c) =>
         c.groupId && c.groupName ? (
