@@ -171,7 +171,7 @@ function SendersTab() {
     {
       key: 'scope',
       header: t('sending.col.scope'),
-      width: '152px',
+      width: '144px',
       cell: (s) => {
         if (s.allWorkspaces) return <div className="truncate text-sm">{t('sending.scope.allShort')}</div>
         const names = s.workspaceIds.map((id) => wsName.get(id) ?? `#${id}`)
@@ -186,7 +186,7 @@ function SendersTab() {
       key: 'today',
       header: t('sending.col.today'),
       align: 'right',
-      width: '104px',
+      width: '128px', // thanh tiến độ w-24 (96px) + px-4 hai bên
       cell: (s) => (
         <div className="ml-auto grid w-24 gap-1 text-right">
           <span className="text-sm tabular">
@@ -205,7 +205,7 @@ function SendersTab() {
     {
       key: 'policy',
       header: t('sending.col.policy'),
-      width: '112px',
+      width: '104px',
       cell: (s) =>
         hasCustomPolicy(s.policy) ? <Badge variant="brand">{t('sending.policyCustom')}</Badge> : <Badge variant="neutral">{t('sending.policyDefault')}</Badge>,
     },
@@ -276,7 +276,7 @@ function SendersTab() {
       <p className="mb-4 text-sm text-muted-foreground">{copy.desc}</p>
       <DataTable
         fixed
-        minWidth="1100px"
+        minWidth="1108px"
         toolbar={
           <>
             <SearchInput value={query} onChange={setQuery} placeholder={t('sending.searchPh')} className="w-full sm:w-64" />
