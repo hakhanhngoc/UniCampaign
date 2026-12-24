@@ -1120,3 +1120,32 @@ ExternalCallSource  += 'INBOUND'   // §8: hệ thống ngoài gọi vào (webho
 
 **Lưu ý triển khai**: ADA gọi webhook từ Internet — URL phải mở được từ bên ngoài (tên miền / IP công khai qua reverse proxy). Server nội bộ `10.120.x` không nhận được webhook; khi đó tin vẫn gửi bình thường, chỉ `delivered` = 0.
 
+## 31. Trạng thái khách hàng theo số thuê bao (BE có từ 2026-12-24 — migration V33)
+
+Lưu kết quả từng khách thay vì tính lại mỗi lần mở: `LADS_SUBSCRIBER_STATE` (khoá = số thuê bao, tổng hợp hiện tại) và `LADS_SUBSCRIBER_RUN_HISTORY` (lịch sử: một dòng mỗi số × lượt chạy của chiến dịch). Job nền ghi hai bảng này từ tin `SENT` (§23) và điều kiện mục tiêu (§28), mặc định mỗi 30 phút; API chỉ đọc. Chưa có màn hình FE.
+
+| Method + path | Quyền | Ghi chú |
+|---|---|---|
+| GET `/subscriber-states/{isdn}` | REPORT_VIEW + workspace header | `SubscriberStateDto`: chỉ lượt chạy của workspace; `state` tính trên các lượt đó |
+| GET `/admin/subscriber-states/{isdn}` | SUPER_ADMIN | `SubscriberStateDto`: `state` = dòng `LADS_SUBSCRIBER_STATE`, `history` của mọi workspace |
+| GET `/campaigns/{id}/goal-results` | REPORT_VIEW + workspace header | `CampaignGoalCounts`; chiến dịch không thuộc workspace → 404 / 403 |
+
+```ts
+SubscriberStateDto = { isdn /* đã chuẩn hoá 856… */; state: StateDto | null /* null = chưa nhận tin nào */; history: RunDto[] /* mới nhất trước, tối đa 200 */ }
+StateDto = { runCount; campaignCount; goalMetCount; noResponseStreak; goalStatus /* của lượt gần nhất */; lastCampaignId;
+             firstSentAt; lastSentAt; lastConvertedAt; updatedAt }
+RunDto = { id; campaignId; campaignCode; campaignName; workspaceId; runNo; groupKey; channels /* 'SMS,WHATSAPP' */;
+           firstSentAt; lastSentAt; sentCount; failedCount; baselineMet: boolean | null; goalStatus; convertedAt; snapshotDay; evaluatedAt }
+CampaignGoalCounts = { total; pending; converted; notConverted; unmeasurable; evaluatedAt /* lần đánh giá gần nhất */ }
+GoalStatus = 'PENDING' | 'CONVERTED' | 'NOT_CONVERTED' | 'UNMEASURABLE'
+```
+
+- `{isdn}` nhận `+856…`, `00856…`, `020…`; không hợp lệ → 400 `VALIDATION_ERROR` (trường `isdn`).
+- **Lượt chạy** chỉ có cho số có ít nhất một tin `SENT`; mốc = tin `SENT` đầu tiên. `runNo` hiện luôn 1 (chiến dịch lặp chỉ gửi một lần cho mỗi khách).
+- **Trạng thái mục tiêu** của lượt chạy:
+  - `PENDING` khi mới ghi nhận, nếu mục tiêu đo được (`AUTO_OCS` có điều kiện); ngược lại `UNMEASURABLE`.
+  - `CONVERTED` khi thoả điều kiện mục tiêu (cùng cách đo với §28). Giữ nguyên dù dữ liệu sau đó đổi.
+  - `NOT_CONVERTED` khi hết hạn mà chưa thoả: `attributionWindowDays` > 0 thì tính từ tin đầu tiên của khách; = 0 thì khi chiến dịch đã COMPLETED / CANCELLED. Cộng thêm 2 ngày chờ dữ liệu thuê bao về.
+- `baselineMet` = khách đã thoả mục tiêu ở lần đánh giá đầu tiên (≤ 30 phút sau tin đầu tiên). Chỉ lưu, chưa dùng để tính Đạt (chờ PO, `docs/tep_ke_thua_dat_chua_dat.md` mục 1.1).
+- `noResponseStreak` = số lượt `NOT_CONVERTED` liên tiếp kể từ lượt `CONVERTED` gần nhất.
+- Số liệu trễ tối đa một chu kỳ job (`UNICAMPAIGN_SUBSCRIBER_STATE_INTERVAL`, mặc định `PT30M`).

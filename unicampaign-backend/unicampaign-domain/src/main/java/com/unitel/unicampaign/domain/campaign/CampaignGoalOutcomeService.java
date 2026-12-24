@@ -187,7 +187,8 @@ public class CampaignGoalOutcomeService {
         }
     }
 
-    static Unmeasurable unmeasurable(Campaign c) {
+    /** null = đo được (mục tiêu AUTO_OCS có điều kiện). Dùng chung với {@code SubscriberStateService}. */
+    public static Unmeasurable unmeasurable(Campaign c) {
         CampaignGoal g = c.getGoal();
         if (g == null || g.mode() != GoalMode.AUTO_OCS) {
             return Unmeasurable.GOAL_NOT_AUTO;

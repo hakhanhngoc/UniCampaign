@@ -117,6 +117,11 @@ unicampaign:
   # Ảnh chụp thuê bao hằng ngày (V20): số ngày mới nhất được giữ, ngày cũ hơn bị gỡ partition sau mỗi lần nạp
   subscriber-snapshot:
     retention-days: ${UNICAMPAIGN_SUBSCRIBER_RETENTION_DAYS:7}
+  # Trạng thái khách hàng (V33): job ghi lịch sử chạy + đạt / chưa đạt mục tiêu của từng số thuê bao từ tin SENT, chu kỳ
+  # interval (ISO-8601, tối thiểu 1 phút). enabled=false: bảng đứng yên (tra cứu vẫn đọc được dữ liệu cũ).
+  subscriber-state:
+    enabled: ${UNICAMPAIGN_SUBSCRIBER_STATE_ENABLED:true}
+    interval: ${UNICAMPAIGN_SUBSCRIBER_STATE_INTERVAL:PT30M}
   # Nhật ký (V30). mode: PROD = API không trả chi tiết JSON của thao tác và nội dung gọi hệ thống ngoài; DEV = trả cả
   # hai. Cả hai chế độ đều GHI đầy đủ — đổi PROD → DEV thì thấy cả lần gọi cũ. Đổi phải deploy lại (--update-env).
   # external-log: request / response NGUYÊN VĂN (không che mật khẩu / token) mỗi lần gọi SMS gateway, CGGW, U-Money,

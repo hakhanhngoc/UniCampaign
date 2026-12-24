@@ -48,6 +48,8 @@ tags:
   description: Tổng quan
 - name: umoney-gateway
   description: Kết nối ví U-Money
+- name: subscriber-state
+  description: Trạng thái khách hàng
 - name: bccs3-source
   description: Kết nối BCCS3 Audience API
 - name: sync
@@ -4485,6 +4487,45 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListMyWorkspace"
+  /v1/subscriber-states/{isdn}:
+    get:
+      tags:
+      - subscriber-state
+      summary: Trạng thái khách hàng của một số thuê bao (trong workspace)
+      description: "isdn nhận +856…, 0856…, 020…; không hợp lệ → 400 VALIDATION_ERROR.\
+        \ Chỉ lượt chạy thuộc workspace (X-Workspace-Id); state tính trên các lượ\
+        t đó, null khi số chưa nhận tin nào của workspace. Dữ liệu do job cập nhậ\
+        t mỗi 30 phút."
+      operationId: subscriberState
+      parameters:
+      - name: isdn
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSubscriberStateDto"
   /v1/settings/test-whitelist/available:
     get:
       tags:
@@ -5553,6 +5594,45 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseNextSendDto"
+  /v1/campaigns/{id}/goal-results:
+    get:
+      tags:
+      - subscriber-state
+      summary: Số lượt chạy theo trạng thái mục tiêu của chiến dịch (đã lưu)
+      description: "Đếm LADS_SUBSCRIBER_RUN_HISTORY: PENDING / CONVERTED / NOT_CONVERTED\
+        \ / UNMEASURABLE; evaluatedAt = lần đánh giá gần nhất. Không tính lại (khá\
+        c /not-converted). Chiến dịch không thuộc workspace → 404."
+      operationId: campaignGoalResults
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignCounts"
   /v1/campaigns/exclusion-candidates:
     get:
       tags:
@@ -6516,6 +6596,37 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseCronPreviewDto"
+  /v1/admin/subscriber-states/{isdn}:
+    get:
+      tags:
+      - subscriber-state
+      summary: Trạng thái khách hàng của một số thuê bao (mọi workspace)
+      description: "state = dòng LADS_SUBSCRIBER_STATE (null = số chưa từng nhận tin);\
+        \ history = lượt chạy của mọi workspace, mới nhất trước. isdn không hợp lệ\
+        \ → 400 VALIDATION_ERROR."
+      operationId: adminSubscriberState
+      parameters:
+      - name: isdn
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseSubscriberStateDto"
   /v1/admin/subscriber-data:
     get:
       tags:
@@ -10655,6 +10766,116 @@ components:
           type: array
           items:
             type: string
+    ApiResponseSubscriberStateDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/SubscriberStateDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    Run:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        campaignId:
+          type: integer
+          format: int64
+        campaignCode:
+          type: string
+        campaignName:
+          type: string
+        workspaceId:
+          type: integer
+          format: int64
+        runNo:
+          type: integer
+          format: int32
+        groupKey:
+          type: string
+        channels:
+          type: string
+        firstSentAt:
+          type: string
+          format: date-time
+        lastSentAt:
+          type: string
+          format: date-time
+        sentCount:
+          type: integer
+          format: int32
+        failedCount:
+          type: integer
+          format: int32
+        baselineMet:
+          type: boolean
+        goalStatus:
+          type: string
+        convertedAt:
+          type: string
+          format: date-time
+        snapshotDay:
+          type: string
+          format: date
+        evaluatedAt:
+          type: string
+          format: date-time
+    StateDto:
+      type: object
+      properties:
+        runCount:
+          type: integer
+          format: int32
+        campaignCount:
+          type: integer
+          format: int32
+        goalMetCount:
+          type: integer
+          format: int32
+        noResponseStreak:
+          type: integer
+          format: int32
+        goalStatus:
+          type: string
+        lastCampaignId:
+          type: integer
+          format: int64
+        firstSentAt:
+          type: string
+          format: date-time
+        lastSentAt:
+          type: string
+          format: date-time
+        lastConvertedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SubscriberStateDto:
+      type: object
+      properties:
+        isdn:
+          type: string
+        state:
+          $ref: "#/components/schemas/StateDto"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/Run"
     ApiResponseListWhitelistDto:
       type: object
       properties:
@@ -11686,6 +11907,46 @@ components:
         latestDayCount:
           type: integer
           format: int64
+    ApiResponseCampaignCounts:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/CampaignCounts"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    CampaignCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int64
+        pending:
+          type: integer
+          format: int64
+        converted:
+          type: integer
+          format: int64
+        notConverted:
+          type: integer
+          format: int64
+        unmeasurable:
+          type: integer
+          format: int64
+        evaluatedAt:
+          type: string
+          format: date-time
     ApiResponseListCampaignRefDto:
       type: object
       properties:

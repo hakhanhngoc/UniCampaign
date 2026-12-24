@@ -105,6 +105,8 @@ Không dùng chính `LADS_CAMPAIGN_SEND` làm tệp, vì bảng đó không có 
 - cột "Tệp khách hàng = số khách lần chạy gần nhất" ở Chi tiết nhóm;
 - tính năng "Trích xuất khách hàng" (GO-07).
 
+**Đã có từ 2026-12-24 (V33, contract §31):** `LADS_SUBSCRIBER_STATE` (khoá = số thuê bao) và `LADS_SUBSCRIBER_RUN_HISTORY` (số × lượt chạy: trạng thái mục tiêu PENDING / CONVERTED / NOT_CONVERTED / UNMEASURABLE, `BASELINE_MET`, `CONVERTED_AT`), do job ghi mỗi 30 phút. Khi có `LADS_CAMPAIGN_RUN`, `RUN_NO` của bảng lịch sử sẽ thành lần chạy thật; `BASELINE_MET` ở đó là bản đầu của cột cùng tên đề xuất dưới đây.
+
 **Ghi nhận chuyển đổi cho báo cáo** (GO-03…GO-06, tách khỏi kế thừa): bảng `LADS_CAMPAIGN_CONVERSION (RUN_ID, ISDN, CONVERTED_AT, DATA_DAY)`. Mỗi lần có dữ liệu mới, job cộng thêm khách chuyển đổi, cho tới hết `attributionWindowDays`. Kế thừa **không** đọc bảng này: Đạt khi chốt tệp được tính lại tới `dataAsOf`, không giới hạn cửa sổ ghi nhận. Vì vậy số Đạt dùng cho kế thừa có thể lớn hơn số chuyển đổi trên báo cáo của nguồn, như đặc tả đã chấp nhận.
 
 ## 4. Thời điểm chốt tệp

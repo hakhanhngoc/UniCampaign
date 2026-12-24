@@ -1835,6 +1835,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subscriber-states/{isdn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái khách hàng của một số thuê bao (trong workspace)
+         * @description isdn nhận +856…, 0856…, 020…; không hợp lệ → 400 VALIDATION_ERROR. Chỉ lượt chạy thuộc workspace (X-Workspace-Id); state tính trên các lượt đó, null khi số chưa nhận tin nào của workspace. Dữ liệu do job cập nhật mỗi 30 phút.
+         */
+        get: operations["subscriberState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/test-whitelist/available": {
         parameters: {
             query?: never;
@@ -2357,6 +2377,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/campaigns/{id}/goal-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Số lượt chạy theo trạng thái mục tiêu của chiến dịch (đã lưu)
+         * @description Đếm LADS_SUBSCRIBER_RUN_HISTORY: PENDING / CONVERTED / NOT_CONVERTED / UNMEASURABLE; evaluatedAt = lần đánh giá gần nhất. Không tính lại (khác /not-converted). Chiến dịch không thuộc workspace → 404.
+         */
+        get: operations["campaignGoalResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaigns/exclusion-candidates": {
         parameters: {
             query?: never;
@@ -2740,6 +2780,26 @@ export interface paths {
          * @description Cú pháp Quartz: giây phút giờ ngày tháng thứ [năm].
          */
         get: operations["previewCron"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/subscriber-states/{isdn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái khách hàng của một số thuê bao (mọi workspace)
+         * @description state = dòng LADS_SUBSCRIBER_STATE (null = số chưa từng nhận tin); history = lượt chạy của mọi workspace, mới nhất trước. isdn không hợp lệ → 400 VALIDATION_ERROR.
+         */
+        get: operations["adminSubscriberState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4670,6 +4730,71 @@ export interface components {
             role?: "OWNER" | "ADMIN" | "MEMBER";
             permissions?: string[];
         };
+        ApiResponseSubscriberStateDto: {
+            success?: boolean;
+            data?: components["schemas"]["SubscriberStateDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        Run: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: int64 */
+            campaignId?: number;
+            campaignCode?: string;
+            campaignName?: string;
+            /** Format: int64 */
+            workspaceId?: number;
+            /** Format: int32 */
+            runNo?: number;
+            groupKey?: string;
+            channels?: string;
+            /** Format: date-time */
+            firstSentAt?: string;
+            /** Format: date-time */
+            lastSentAt?: string;
+            /** Format: int32 */
+            sentCount?: number;
+            /** Format: int32 */
+            failedCount?: number;
+            baselineMet?: boolean;
+            goalStatus?: string;
+            /** Format: date-time */
+            convertedAt?: string;
+            /** Format: date */
+            snapshotDay?: string;
+            /** Format: date-time */
+            evaluatedAt?: string;
+        };
+        StateDto: {
+            /** Format: int32 */
+            runCount?: number;
+            /** Format: int32 */
+            campaignCount?: number;
+            /** Format: int32 */
+            goalMetCount?: number;
+            /** Format: int32 */
+            noResponseStreak?: number;
+            goalStatus?: string;
+            /** Format: int64 */
+            lastCampaignId?: number;
+            /** Format: date-time */
+            firstSentAt?: string;
+            /** Format: date-time */
+            lastSentAt?: string;
+            /** Format: date-time */
+            lastConvertedAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SubscriberStateDto: {
+            isdn?: string;
+            state?: components["schemas"]["StateDto"];
+            history?: components["schemas"]["Run"][];
+        };
         ApiResponseListWhitelistDto: {
             success?: boolean;
             data?: components["schemas"]["WhitelistDto"][];
@@ -5167,6 +5292,29 @@ export interface components {
             latestSnapshotDay?: string;
             /** Format: int64 */
             latestDayCount?: number;
+        };
+        ApiResponseCampaignCounts: {
+            success?: boolean;
+            data?: components["schemas"]["CampaignCounts"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        CampaignCounts: {
+            /** Format: int64 */
+            total?: number;
+            /** Format: int64 */
+            pending?: number;
+            /** Format: int64 */
+            converted?: number;
+            /** Format: int64 */
+            notConverted?: number;
+            /** Format: int64 */
+            unmeasurable?: number;
+            /** Format: date-time */
+            evaluatedAt?: string;
         };
         ApiResponseListCampaignRefDto: {
             success?: boolean;
@@ -8880,6 +9028,32 @@ export interface operations {
             };
         };
     };
+    subscriberState: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                isdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSubscriberStateDto"];
+                };
+            };
+        };
+    };
     available: {
         parameters: {
             query?: never;
@@ -9586,6 +9760,32 @@ export interface operations {
             };
         };
     };
+    campaignGoalResults: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCampaignCounts"];
+                };
+            };
+        };
+    };
     exclusionCandidates: {
         parameters: {
             query?: {
@@ -10126,6 +10326,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCronPreviewDto"];
+                };
+            };
+        };
+    };
+    adminSubscriberState: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                isdn: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSubscriberStateDto"];
                 };
             };
         };
