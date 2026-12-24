@@ -430,6 +430,37 @@ public class CampaignService {
     }
 
     /**
+     * Chạy lại (SRS BR-08.8): lưu chiến dịch Nháp mới từ {@code src} — kế thừa hành động, nội dung, lịch, mục tiêu như
+     * nhân bản, nhưng dùng tệp {@code segment} (thuê bao gửi lỗi), tên "(chạy lại)", không thuộc chuỗi, trỏ
+     * {@code rerunOfId} về {@code src}. Chiến dịch Thử nghiệm: giới hạn khách = số thuê bao gửi lỗi (trong trần cấu
+     * hình) để không lấy mẫu lại. Lịch sử của {@code src} ghi {@code RERUN}. Người gọi đã kiểm điều kiện.
+     */
+    Campaign saveRerun(Campaign src, Segment segment, long failed, String actor) {
+        Campaign c = copyOf(src, src.getWorkspaceId(), actor,
+                "Chạy lại cho " + failed + " thuê bao gửi lỗi của " + src.getCode());
+        c.setName(suffixedName(src.getWorkspaceId(), src.getName(), "chạy lại"));
+        c.setSegment(segment);
+        c.setRerunOfId(src.getId());
+        c.setInheritType(null);
+        c.setNeedsReview(false);
+        c.setNeedsReviewReasons(null);
+        if (c.getMode() == CampaignMode.TEST) {
+            c.setTestLimit((int) Math.max(1, Math.min(failed, settings.testModeMaxCustomers())));
+        }
+        recompute(c);
+        Campaign saved = repo.save(c);
+        src.addHistory(actor, RERUN, "Tạo chiến dịch chạy lại " + saved.getCode() + " cho " + failed + " thuê bao gửi lỗi");
+        log.info("[CAMPAIGN] {} chạy lại {} → {} ({} thuê bao gửi lỗi)", actor, src.getCode(), saved.getCode(), failed);
+        return saved;
+    }
+
+    /** Hành động lịch sử "Chạy lại" trên chiến dịch gốc. */
+    public static final String RERUN = "RERUN";
+
+    /** Trạng thái cho phép Chạy lại (BR-08.8): đã kết thúc. */
+    public static final Set<CampaignStatus> RERUNNABLE = EnumSet.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED);
+
+    /**
      * Chỉ xoá chiến dịch chưa từng chạy: Nháp / Bị từ chối / Đã huỷ khi chưa chạy lần nào (huỷ lúc chờ duyệt hoặc mới
      * lên lịch). Chiến dịch đã chạy rồi bị huỷ thì giữ lại (yêu cầu bổ sung 18/12/2026, mục 2).
      */
@@ -532,6 +563,42 @@ public class CampaignService {
         if (!c.isInherited()) {                 // chuỗi chỉ báo chuông ở gốc
             notice(c, NotificationType.CAMPAIGN_COMPLETED, SYSTEM_ACTOR, null);
         }
+    }
+
+    /**
+     * Tự dừng do chạm Ngân sách tối đa (SRS BR-06.16, mục 2.4.3; quyết định 24/12/2026): bộ máy gửi tin gọi trước khi
+     * gửi một tin mà Đã chi đã chạm ngân sách, hoặc cộng tin đó sẽ vượt. Đang chạy / Tạm dừng → Hoàn thành (SRS không có
+     * trạng thái "Tự dừng"; tạm dừng thì vô ích vì không sửa được ngân sách khi đang chạy), lịch sử {@code AUTO_STOP} do
+     * {@code system} kèm số liệu (BR-07.6), thông báo người tạo (UC-23). Tin còn chờ bị bỏ qua ở lượt gửi kế tiếp như
+     * chiến dịch hoàn thành. Trạng thái khác → không làm gì.
+     *
+     * @return true nếu vừa dừng
+     */
+    @Transactional
+    public boolean stopOnBudget(long campaignId, BigDecimal spent, BigDecimal budgetMax) {
+        Campaign c = repo.findById(campaignId).orElse(null);
+        if (c == null || (c.getStatus() != CampaignStatus.RUNNING && c.getStatus() != CampaignStatus.PAUSED)) {
+            return false;
+        }
+        String note = budgetStopNote(spent, budgetMax);
+        c.setStatus(CampaignStatus.COMPLETED);
+        c.addHistory(SYSTEM_ACTOR, AUTO_STOP, note);
+        touch(c, SYSTEM_ACTOR);
+        notice(c, NotificationType.CAMPAIGN_AUTO_STOPPED, SYSTEM_ACTOR, note);
+        log.info("[CAMPAIGN] {} tự dừng: {}", c.getCode(), note);
+        return true;
+    }
+
+    /** Hành động lịch sử "Tự dừng do chạm ngân sách tối đa". */
+    public static final String AUTO_STOP = "AUTO_STOP";
+
+    static String budgetStopNote(BigDecimal spent, BigDecimal budgetMax) {
+        return "Tự dừng do chạm ngân sách tối đa: Đã chi " + kip(spent) + " ₭, ngân sách tối đa " + kip(budgetMax) + " ₭";
+    }
+
+    private static String kip(BigDecimal v) {
+        java.text.DecimalFormat f = new java.text.DecimalFormat("#,##0", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT));
+        return f.format((v == null ? BigDecimal.ZERO : v).setScale(0, java.math.RoundingMode.HALF_UP)).replace(',', '.');
     }
 
     // ───────────── chuỗi kế thừa ─────────────
@@ -925,8 +992,13 @@ public class CampaignService {
      * ký tự mà vẫn giữ hậu tố (QA DEV-004).
      */
     String copyName(long workspaceId, String original) {
+        return suffixedName(workspaceId, original, "bản sao");
+    }
+
+    /** Tên chưa dùng trong workspace: "tên (nhãn)", rồi "tên (nhãn 2)"…, cắt bớt tên gốc cho vừa {@code MAX_NAME}. */
+    String suffixedName(long workspaceId, String original, String label) {
         for (int n = 1; ; n++) {
-            String suffix = n == 1 ? " (bản sao)" : " (bản sao " + n + ")";
+            String suffix = n == 1 ? " (" + label + ")" : " (" + label + " " + n + ")";
             String base = original.length() + suffix.length() > MAX_NAME
                     ? original.substring(0, MAX_NAME - suffix.length()) : original;
             String candidate = base + suffix;
@@ -1679,14 +1751,7 @@ public class CampaignService {
     }
 
     private CampaignCostCalculator.PriceTable priceTable() {
-        return priceQuotes.active().map(q -> {
-            Map<ActionType, CampaignCostCalculator.Price> m = new EnumMap<>(ActionType.class);
-            for (PriceQuoteItem it : q.getItems()) {
-                m.put(it.getActionType(), new CampaignCostCalculator.Price(it.getUnitPrice(), it.getTimePrice(),
-                        Boolean.TRUE.equals(it.getTimePricePercentage())));
-            }
-            return new CampaignCostCalculator.PriceTable(q.getId(), q.getName(), m);
-        }).orElse(CampaignCostCalculator.PriceTable.NONE);
+        return CampaignCostCalculator.PriceTable.of(priceQuotes.active());
     }
 
     private static Instant lenientTime(String v) {

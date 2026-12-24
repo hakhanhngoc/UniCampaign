@@ -3,7 +3,7 @@
  * chọn — nên thông báo cũ cũng đổi ngôn ngữ cùng giao diện.
  */
 import type { TFunction } from 'i18next'
-import { CheckCircle2, Clock, Flag, PlayCircle, XCircle, type LucideIcon } from 'lucide-react'
+import { CheckCircle2, CircleStop, Clock, Flag, PlayCircle, XCircle, type LucideIcon } from 'lucide-react'
 import type { AppNotification, NotificationType } from '@/api/types'
 
 export const NOTIFICATION_META: Record<NotificationType, { icon: LucideIcon; tone: string }> = {
@@ -12,6 +12,7 @@ export const NOTIFICATION_META: Record<NotificationType, { icon: LucideIcon; ton
   CAMPAIGN_REJECTED: { icon: XCircle, tone: 'bg-danger-soft text-danger' },
   CAMPAIGN_STARTED: { icon: PlayCircle, tone: 'bg-info-soft text-info' },
   CAMPAIGN_COMPLETED: { icon: Flag, tone: 'bg-muted text-muted-foreground' },
+  CAMPAIGN_AUTO_STOPPED: { icon: CircleStop, tone: 'bg-warning-soft text-warning' },
 }
 
 export function notificationTitle(n: AppNotification, t: TFunction) {
@@ -26,8 +27,9 @@ export function notificationBody(n: AppNotification, t: TFunction) {
   return t(`notif.body.${n.type}`, { name: p.name ?? '', code: p.code ?? '', actor, status })
 }
 
+/** Lý do từ chối, hoặc câu nêu Đã chi / ngân sách khi tự dừng. */
 export function notificationReason(n: AppNotification) {
-  return n.type === 'CAMPAIGN_REJECTED' && n.params.reason ? n.params.reason : null
+  return (n.type === 'CAMPAIGN_REJECTED' || n.type === 'CAMPAIGN_AUTO_STOPPED') && n.params.reason ? n.params.reason : null
 }
 
 /** Chờ duyệt → trang Phê duyệt (UC-09); còn lại → chi tiết chiến dịch (UC-07). */

@@ -3,6 +3,8 @@ package com.unitel.unicampaign.domain.campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.pricing.ActionType;
+import com.unitel.unicampaign.domain.pricing.PriceQuote;
+import com.unitel.unicampaign.domain.pricing.PriceQuoteItem;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -35,7 +37,7 @@ public final class CampaignCostCalculator {
             return timePricePercentage ? unit().multiply(tp).divide(HUNDRED, 4, RoundingMode.HALF_UP) : tp;
         }
 
-        BigDecimal unit() {
+        public BigDecimal unit() {
             return unitPrice == null ? BigDecimal.ZERO : unitPrice;
         }
     }
@@ -44,9 +46,37 @@ public final class CampaignCostCalculator {
     public record PriceTable(Long quoteId, String quoteName, Map<ActionType, Price> prices) {
         public static final PriceTable NONE = new PriceTable(null, null, Map.of());
 
-        Price of(ActionType t) {
+        public Price of(ActionType t) {
             return prices.getOrDefault(t, Price.ZERO);
         }
+
+        /** Bảng giá từ bản LOCKED đang áp dụng; không có → {@link #NONE} (mọi giá 0). */
+        public static PriceTable of(java.util.Optional<PriceQuote> active) {
+            return active.map(q -> {
+                Map<ActionType, Price> m = new java.util.EnumMap<>(ActionType.class);
+                for (PriceQuoteItem it : q.getItems()) {
+                    m.put(it.getActionType(), new Price(it.getUnitPrice(), it.getTimePrice(),
+                            Boolean.TRUE.equals(it.getTimePricePercentage())));
+                }
+                return new PriceTable(q.getId(), q.getName(), m);
+            }).orElse(NONE);
+        }
+    }
+
+    /** Số tin SMS ghép của một hành động: chỉ {@code NOTIFICATION_SMS} đếm theo nội dung (BR-06.4), còn lại 1. */
+    public static int smsParts(CampaignAction a) {
+        return a.type() == ActionType.NOTIFICATION_SMS
+                ? SmsParts.count(MessageParams.displayText(a.content(), a.trackingLinks() == null ? List.of() : a.trackingLinks()))
+                : 1;
+    }
+
+    /**
+     * Chi phí một lượt gửi của hành động cho một thuê bao = đơn giá × số tin SMS ghép — cùng cách tính với chi phí dự
+     * kiến ({@link #estimate}), dùng cho Đã chi (V34). Phí theo thời hạn chỉ áp cho quà viễn thông, chưa được cộng
+     * trong bộ máy gửi tin.
+     */
+    public static BigDecimal messageCost(CampaignAction a, PriceTable table) {
+        return table.of(a.type()).unit().multiply(BigDecimal.valueOf(smsParts(a)));
     }
 
     /** Một hành động: {@code lineCost} = đơn giá × số tin × số kỳ (cho một KH). */
@@ -89,9 +119,7 @@ public final class CampaignCostCalculator {
                     continue;
                 }
                 Price p = table.of(a.type());
-                int parts = a.type() == ActionType.NOTIFICATION_SMS
-                        ? SmsParts.count(MessageParams.displayText(a.content(), a.trackingLinks() == null ? List.of() : a.trackingLinks()))
-                        : 1;
+                int parts = smsParts(a);
                 BigDecimal line = p.unit().multiply(BigDecimal.valueOf((long) parts * runs.count()));
                 BigDecimal fee = p.timeFee();
                 perRecipient = perRecipient.add(line);

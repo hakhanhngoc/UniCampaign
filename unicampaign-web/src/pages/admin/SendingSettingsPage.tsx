@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Coins, FlaskConical, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
+import { Ban, Coins, FlaskConical, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
 import { SENDER_CHANNELS } from '@/api/types'
@@ -29,6 +29,7 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 import { ChargingGatewayCard } from './ChargingGatewayCard'
 import { SenderSheet } from './SenderSheet'
 import { TestWhitelistCard } from './TestWhitelistCard'
+import { ContactPolicyTab } from './ContactPolicyTab'
 import { UMoneyGatewayCard } from './UMoneyGatewayCard'
 import { GoalCategoryCard } from './GoalCategoryCard'
 import { MailSettingsCard } from './MailSettingsCard'
@@ -50,6 +51,10 @@ export default function SendingSettingsPage() {
           <TabsTrigger value="policy">
             <RefreshCcw />
             {t('sending.tabs.policy')}
+          </TabsTrigger>
+          <TabsTrigger value="contact">
+            <Ban />
+            {t('sending.tabs.contact')}
           </TabsTrigger>
           <TabsTrigger value="charging">
             <Coins />
@@ -73,6 +78,9 @@ export default function SendingSettingsPage() {
             <TestWhitelistCard />
             <GoalCategoryCard />
           </div>
+        </TabsContent>
+        <TabsContent value="contact">
+          <ContactPolicyTab />
         </TabsContent>
         <TabsContent value="charging">
           <ChargingGatewayCard />

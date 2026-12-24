@@ -202,7 +202,7 @@ ExternalCall = ExternalCallSummary & { requestHeaders: string | null; requestBod
 - **Chế độ nhật ký** (từ 2026-12-22, migration V30): biến môi trường `UNICAMPAIGN_AUDIT_MODE` = `PROD` (mặc định; profile dev mặc định `DEV`) hoặc `DEV`, đổi phải deploy lại. Cả hai chế độ **ghi** như nhau; PROD chỉ ẩn: `detailJson` và `externalCallCount` trả `null`, Excel không có cột Chi tiết, các endpoint `external-calls` trả 403. Chuyển sang DEV thì thấy cả bản ghi cũ.
 - **Nhật ký gọi hệ thống ngoài** (`LADS_EXTERNAL_CALL`): mỗi lần BE gọi SMS gateway (SOAP sendMT, kiểm tra kết nối SMPP / HTTP / SOAP), CGGW, U-Money, ADA, BCCS3, SMTP, VSA ghi request gửi đi và response nhận về **nguyên văn, không che** (kể cả mật khẩu CGGW, client secret / mật khẩu U-Money, Bearer token, mật khẩu ADA, `x-api-key` BCCS3, AUTH SMTP — quyết định của người dùng 22/12/2026). `source = USER` khi gọi trong một request người dùng: `requestId` trùng `requestId` của dòng audit nên `/audit-logs/{id}/external-calls` tìm ra; `ENGINE` cho bộ máy chạy nền (gửi tin chiến dịch, cảnh báo email, nạp tệp BCCS3…), chỉ xem ở danh sách SUPER_ADMIN. Header request là header BE tự đặt (Host / Content-Length / User-Agent do JDK thêm không có). SMPP ghi PDU dạng hex; SMTP ghi thư MIME làm request và toàn bộ hội thoại SMTP làm response; stream BCCS3 giữ tối đa 1.000.000 byte đầu (`responseLength` = tổng byte). Thân dài hơn `UNICAMPAIGN_EXTERNAL_LOG_MAX_BODY` (mặc định 1.000.000 ký tự) bị cắt, `requestLength` / `responseLength` giữ độ dài thật. Tự xoá sau `UNICAMPAIGN_EXTERNAL_LOG_RETENTION_DAYS` ngày (mặc định 7, 03:40 hằng ngày).
 - `status` (QA DEV-001, migration V4): thao tác `@Auditable` thất bại vẫn được ghi một bản `FAILED` kèm `errorCode` = `statusCode` client nhận — gồm lỗi nghiệp vụ, bị từ chối quyền (`FORBIDDEN`), `@perm` trả 400 (`WORKSPACE_REQUIRED`, `INVALID_PARAM`), đăng nhập sai (`UNAUTHORIZED`, actor = username đã nhập) / tài khoản khoá (`USER_LOCKED`); VSA thất bại actor = `vsa`. Lỗi `@Valid` (400 trước khi vào method) không ghi. Bản ghi cũ trước V4 = `SUCCESS`. `status` sai giá trị → 400 `INVALID_PARAM`.
-- `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT | TEST | TEST_SEND` (`TEST` = kiểm tra kết nối gateway của đầu số; `TEST_SEND` = gửi tin thử qua đầu số §11 **và**, từ 2026-12-18, bắn thử chiến dịch `POST /campaigns/test-send` với entityType `CAMPAIGN`). Nhân bản chiến dịch ghi `CREATE` kèm summary "Nhân bản chiến dịch id=… → mã bản sao" (SRS UniCampaign BR-17.5: nhân bản thuộc nhóm Tạo mới).
+- `actionType` (đúng các mã BE ghi): `LOGIN | CREATE | UPDATE | DELETE | SUBMIT | APPROVE | REJECT | PAUSE | RESUME | CANCEL | LOCK | UNLOCK | CHANGE_ROLE | CHANGE_PASSWORD | RESET_PASSWORD | IMPORT | EXPORT | TEST | TEST_SEND | RERUN` (`TEST` = kiểm tra kết nối gateway của đầu số; `TEST_SEND` = gửi tin thử qua đầu số §11 **và**, từ 2026-12-18, bắn thử chiến dịch `POST /campaigns/test-send` với entityType `CAMPAIGN`). Nhân bản chiến dịch ghi `CREATE` kèm summary "Nhân bản chiến dịch id=… → mã bản sao" (SRS UniCampaign BR-17.5: nhân bản thuộc nhóm Tạo mới).
 - `workspaceId` của bản ghi: chỉ thao tác trong workspace (thành viên, chiến dịch, tệp…) gắn workspace. Thao tác quản trị hệ thống lên workspace (tạo, khoá / mở khoá qua `/admin/workspaces`) **không** gắn `workspaceId` từ 2026-12-18, nên OWNER không thấy chúng trong nhật ký workspace (SRS UniCampaign BR-17.1).
 - `entityType`: `USER | WORKSPACE | MEMBER | ROLE_PERMISSION | PRICE_QUOTE | CAMPAIGN | CAMPAIGN_GROUP | SEGMENT | SENDER_NUMBER | NOTIFICATION_SETTING | AUDIT_LOG | DASHBOARD` (đăng nhập ghi `USER`, sửa ma trận ghi `ROLE_PERMISSION`).
 
@@ -217,6 +217,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | Chiến dịch | GET `/campaigns` (`query,status,mode,groupId`), GET `/campaigns/{id}`, GET `/campaigns/{id}/report?from&to&channel` (khoảng ngày như dashboard, xem dưới bảng) | CAMPAIGN_VIEW / REPORT_VIEW |
 | | POST `/campaigns[?submit=true]`, PUT `/campaigns/{id}[?submit=true]` (chỉ DRAFT/REJECTED, khác → 409 `CAMPAIGN_LOCKED`) | CREATE / UPDATE (+ SUBMIT khi submit) |
 | | POST `/campaigns/{id}/submit` · `/pause` · `/resume` · `/cancel` · `/duplicate`; DELETE `/campaigns/{id}` (DRAFT/REJECTED/CANCELLED **và chưa từng chạy**, xem dưới bảng) | SUBMIT · UPDATE · UPDATE · CANCEL · CREATE · DELETE (MEMBER: chỉ chiến dịch của mình, §2) |
+| | POST `/campaigns/{id}/rerun` — Chạy lại cho thuê bao gửi lỗi (2026-12-24, xem dưới bảng) → `CampaignDetailDto` của Nháp mới; audit `RERUN` CAMPAIGN | CREATE (MEMBER được, Nháp mới là của họ) |
 | | POST `/campaigns/test-send` `{campaignId?, isdns[1..20], actionGroups?[≤10]}` — gửi nội dung đang soạn, SMS gửi thật (§17); mọi số phải nằm trong whitelist bắn thử đang bật (§17), có số sai định dạng hoặc ngoài whitelist → 400 `TEST_ISDN_NOT_ALLOWED` cho cả yêu cầu (message liệt kê các số bị chặn, giữ cách viết của người dùng) | CREATE |
 | | POST `/campaigns/cost-estimate` — chi phí dự kiến của bản nháp đang soạn (không lưu), xem §19 | CREATE hoặc UPDATE |
 | | GET `/campaigns/exclusion-candidates` (`query`, `excludeId`) — chiến dịch Đang chạy của mọi workspace để chọn làm Chiến dịch loại trừ, xem §20 | CREATE hoặc UPDATE |
@@ -258,6 +259,7 @@ Mã lỗi mới: `SENDER_CODE_DUPLICATE`, `SEGMENT_NAME_DUPLICATE`, `GROUP_NAME_
 
 Bổ sung đợt QA 28/11/2026 (migration V5):
 - **Tên chiến dịch** (QA DEV-004): trùng (đã trim, không phân biệt hoa thường) với chiến dịch khác **cùng workspace** → 409 `CAMPAIGN_NAME_DUPLICATE` khi tạo; khi sửa chỉ kiểm nếu tên đổi (giữ nguyên tên thì không chặn, kể cả dữ liệu cũ đã trùng). Workspace khác không chặn. Nhân bản đặt tên `X (bản sao)`, đã có thì `X (bản sao 2)`, `X (bản sao 3)`… (cắt tên gốc để ≤ 255 ký tự, giữ hậu tố).
+- **Chạy lại** (SRS BR-08.8, yêu cầu bổ sung mục 11, V35): chỉ chiến dịch `COMPLETED` / `CANCELLED` có thuê bao gửi lỗi (khác → 409 `INVALID_TRANSITION`, key `rerunStatus` / `rerunNoFailed`). BE tạo tệp `CAMPAIGN_OUTCOME` (source `CAMPAIGN`, `READY`) tên "Thuê bao gửi lỗi – CPxxxxx – dd/MM/yyyy HH:mm:ss" gồm các số có ít nhất một tin `FAILED` (đã hết lần gửi lại; `SKIPPED` không tính), rồi tạo chiến dịch `DRAFT` kế thừa hành động / nội dung / lịch / mục tiêu như Nhân bản, tên "X (chạy lại)", dùng tệp đó, `rerunOf` = chiến dịch gốc; chế độ thử: `testLimit` = min(số thuê bao lỗi, trần). Nháp phải gửi duyệt như thường. Chiến dịch gốc ghi lịch sử `RERUN`. `CampaignSummaryDto.rerunSubscribers` / `CampaignDetailDto.rerunSubscribers` = số thuê bao sẽ được chạy lại (0 khi trạng thái không cho phép — FE ẩn mục "Chạy lại"); `CampaignDetailDto.rerunOf` = `{id, code, name}` hoặc `null`.
 - **Lưu nháp chỉ cần tên** (user 2026-12-22): POST / PUT `/campaigns` không kèm `?submit=true` chỉ bắt buộc `name` ≥ 3 ký tự sau khi trim (thiếu → 400 field `name` `required`, ngắn hơn → 400 `nameMin`); thiếu tệp, hành động, lịch, `testLimit`, `eventTemplate` vẫn lưu được ở trạng thái Nháp. Giá trị đã gửi mà sai (testLimit ngoài khoảng, số thuê bao thử, thời gian, ngân sách âm, chiến dịch loại trừ, nguồn kế thừa…) vẫn 400 ngay khi lưu. Gửi duyệt (`?submit=true` hoặc POST `/campaigns/{id}/submit`) kiểm đủ: tệp READY, hành động, phân bổ, lịch, đầu số, `testLimit` (TEST), `eventTemplate` (EVENT)… → 400 `VALIDATION_ERROR` liệt kê từng `errors[].field`, chiến dịch giữ Nháp.
 - **`testLimit`** (QA DEV-005, `CampaignInput` / `CampaignDetail`): `mode = TEST` cần số nguyên 1..`testModeMaxCustomers` (trần cấu hình ở `/settings/notification`, V27, mặc định 1000 — không còn gán cứng), ngoài khoảng → 400 `VALIDATION_ERROR` `errors[{field: "testLimit"}]` (tham số = trần hiện hành) khi lưu; thiếu chỉ bị chặn khi gửi duyệt; trần mới chỉ kiểm khi lưu lại, chiến dịch đã lưu giữ `testLimit` của mình; `OFFICIAL` → lưu `null`. `targetCount` TEST = min(tổng thuê bao của tệp, `testLimit`), `expectedCost` tính trên `targetCount` đó. Chiến dịch TEST có trước V5 nhận 1000.
 - **`eventTemplate`** (QA DEV-006): `'SIM_ACTIVATION_D0' | 'TOPUP_FIRST_TIME' | 'PACKAGE_EXPIRING_D3' | 'BIRTHDAY'`; `type = EVENT` bắt buộc khi gửi duyệt (thiếu → 400 `errors[{field: "eventTemplate"}]`; nháp lưu được khi chưa chọn), mã ngoài danh mục → 400 `VALIDATION_ERROR` khi lưu, `STATIC` → `null`. `description` độc lập với template. Dữ liệu cũ `description = 'EVT:<mã>'` đã được V5 chuyển sang `eventTemplate`. Danh mục / engine sự kiện thuộc đợt 3.
@@ -577,6 +579,7 @@ SRS UC-23, BR-23.1–23.4. Thông báo lưu bền trong `LADS_NOTIFICATION`, cô
 | Từ chối | `CAMPAIGN_REJECTED` | người tạo | `code`, `name`, `actor`, `reason` |
 | Job: tới giờ chạy (→ RUNNING) | `CAMPAIGN_STARTED` | người tạo | `code`, `name`, `actor = system` |
 | Job: hết hạn (→ COMPLETED) | `CAMPAIGN_COMPLETED` | người tạo | `code`, `name`, `actor = system` |
+| Bộ máy gửi tin: Đã chi chạm Ngân sách tối đa (→ COMPLETED, V34) | `CAMPAIGN_AUTO_STOPPED` | người tạo | `code`, `name`, `actor = system`, `reason` ("Tự dừng do chạm ngân sách tối đa: Đã chi x ₭, ngân sách tối đa y ₭") |
 
 Mỗi người nhận chỉ có một thông báo cho một sự kiện (người tạo cũng là người duyệt không bị trùng — BR-23.2). Thông báo ghi sau khi giao dịch đổi trạng thái commit, trong giao dịch riêng: lỗi ghi thông báo chỉ log cảnh báo, không làm hỏng thao tác chiến dịch. BE chỉ lưu `type` + `params`; FE dịch tiêu đề / nội dung theo ngôn ngữ đang chọn.
 
@@ -629,7 +632,7 @@ CostEstimate = { targetCount; runs; perCycle: boolean; priceQuoteId: number | nu
 - Lưu chiến dịch (POST / PUT, kể cả nháp): BE tính lại bằng cùng hàm và ghi cả `expectedCost` lẫn `budget.expected`. Giá trị `budget.expected` FE gửi lên bị bỏ qua.
 - `budget.max` < 0 → 400 `VALIDATION_ERROR` `errors[{field: "budget.max"}]` (`error.validation.budgetMaxNegative`), kể cả khi lưu nháp.
 - Gửi duyệt (`?submit=true` hoặc `/submit`): `budget.max` > 0 mà nhỏ hơn chi phí dự kiến → 400 `errors[{field: "budget.max"}]`, `error.validation.budgetMax` "Ngân sách tối đa (m ₭) phải lớn hơn hoặc bằng chi phí dự kiến (e ₭)" (BR-06.16). `max` trống hoặc 0 = không giới hạn. Lưu nháp không chặn.
-- Chưa có: tự dừng chiến dịch khi chi phí thực tế chạm `budget.max` — bộ máy gửi tin (§23) chưa ghi chi phí.
+- **Đã chi và tự dừng (V34, 2026-12-24, BR-06.16, mục 2.4.3):** mỗi tin bộ máy gửi tin (§23) đẩy tới gateway ghi `UNIT_PRICE` (đơn giá của loại hành động trong bảng giá LOCKED **lúc gửi**), `SMS_PARTS` (như chi phí dự kiến) và `COST` vào `LADS_CAMPAIGN_SEND`. `COST` = đơn giá × số tin SMS ghép khi gửi thành công; lỗi sau khi hết số lần gửi lại → 0 nếu bật Hoàn tài nguyên (`refundOnFailure`, mặc định bật), ngược lại tính đủ; đang gửi lại, bị bỏ qua, lỗi trước khi tới gateway → `NULL` (không phát sinh chi phí). Đã chi = `SUM(COST)`; `GET /campaigns/{id}/report` trả trong `totals.spent` (cả chiến dịch, không lọc theo khoảng ngày / kênh). **Trước mỗi tin**, chiến dịch có `budget.max` > 0 mà Đã chi ≥ `budget.max`, hoặc Đã chi + chi phí tin này > `budget.max` → chiến dịch **tự dừng**: RUNNING → COMPLETED (SRS không có trạng thái "Tự dừng"; quyết định 24/12/2026), lịch sử `AUTO_STOP` do `system` kèm số liệu, thông báo `CAMPAIGN_AUTO_STOPPED` (§18); tin đó và các tin còn chờ → SKIPPED. Đã chi vì vậy không bao giờ vượt ngân sách. Chưa tính phí theo thời hạn (chỉ áp cho quà viễn thông, bộ máy chưa cộng quà).
 
 ## 20. Phép trừ tệp (A − B) và chiến dịch loại trừ (BE có từ 2026-12-18 — migration V17)
 
@@ -772,7 +775,7 @@ Không có endpoint mới. Mỗi tin là một dòng `LADS_CAMPAIGN_SEND` (chi�
 Giá trị sai → `WHITELIST` kèm cảnh báo trong log.
 
 **Lập danh sách gửi** — job nền một luồng, mỗi 5 giây. Chiến dịch `STATIC` đang `RUNNING` chưa lập (`LADS_CAMPAIGN.SEND_PLANNED_AT` null) được lập **một lần**:
-- Thuê bao = thành viên tệp (`LADS_SEGMENT_MEMBER`) lúc lập. Chiến dịch Thử nghiệm lấy `testLimit` số đầu theo thứ tự ISDN. Thuê bao vào tệp sau lúc lập không nhận tin.
+- Thuê bao = thành viên tệp (`LADS_SEGMENT_MEMBER`) lúc lập. Chiến dịch Thử nghiệm lấy mẫu ngẫu nhiên `testLimit` số: xếp theo `md5(isdn:mau:campaignId)` rồi lấy `testLimit` số đầu — ngẫu nhiên nhưng cố định theo chiến dịch, nên mọi hành động và phần ước tính lần gửi tiếp theo ra cùng tập khách; chiến dịch khác (kể cả bản nhân bản) ra mẫu khác. Thuê bao vào tệp sau lúc lập không nhận tin.
 - Chia nhóm theo `allocationPercent` cộng dồn; thuê bao rơi vào nhóm nào cố định theo `md5(isdn:campaignId)`. Nhóm đối chứng không nhận tin.
 - Mỗi hành động SMS của nhóm một tin. Hạn gửi = lúc lập + `delayMinutes`; nhóm tuần tự cộng dồn các bước trước, nhóm song song tính riêng từng bước. Hành động khác SMS chưa tạo tin.
 
@@ -999,7 +1002,7 @@ NextSendDto = { state: 'UPCOMING' | 'SENT_ALL' | 'ENDED' | 'EVENT_UNSUPPORTED' |
 
 Tính đúng như bộ máy gửi tin (§23):
 - **Đã lập danh sách gửi** (`planned = true`): đợt tiếp theo = các tin `PENDING` có hạn trong 1 phút kể từ hạn sớm nhất; `at` = hạn đó (đã quá thì là bây giờ). Hết tin chờ → `SENT_ALL`.
-- **Chưa lập** (chờ duyệt, chờ tới giờ chạy): chia thành viên tệp vào nhóm như lúc lập (`md5(isdn:campaignId)`, Thử nghiệm lấy `testLimit` số đầu, nhóm đối chứng không nhận), lấy bước SMS / WhatsApp sớm nhất của các nhóm (`NO_SMS` = không nhóm nhận tin nào có hành động thuộc hai kênh này). `at` = bây giờ (đang chạy / tạm dừng) hoặc `startAt` + `delayMinutes` của bước đó, dời qua khung giờ không gửi của chiến dịch; chờ duyệt mà `startAt` đã qua → `null`.
+- **Chưa lập** (chờ duyệt, chờ tới giờ chạy): chia thành viên tệp vào nhóm như lúc lập (`md5(isdn:campaignId)`, Thử nghiệm lấy cùng mẫu ngẫu nhiên `testLimit` số như lúc lập, nhóm đối chứng không nhận), lấy bước SMS / WhatsApp sớm nhất của các nhóm (`NO_SMS` = không nhóm nhận tin nào có hành động thuộc hai kênh này). `at` = bây giờ (đang chạy / tạm dừng) hoặc `startAt` + `delayMinutes` của bước đó, dời qua khung giờ không gửi của chiến dịch; chờ duyệt mà `startAt` đã qua → `null`.
 - Cả hai trừ số thuộc tệp của chiến dịch loại trừ còn `RUNNING` (`excluded`) và — chế độ `WHITELIST` — số ngoài whitelist bắn thử (`notWhitelisted`). `messages` = số tin của các khách hàng còn lại.
 - Tệp lọc theo thuộc tính (QUERY) dựng từ ngày dữ liệu cũ hơn ngày mới nhất: `latestDayCount` = số thuê bao thoả điều kiện tệp trên ngày mới nhất (tệp không tự dựng lại).
 - Không tính: khung giờ không gửi / hạn mức ngày / TPS của đầu số, nên `at` là sớm nhất có thể.
@@ -1149,3 +1152,41 @@ GoalStatus = 'PENDING' | 'CONVERTED' | 'NOT_CONVERTED' | 'UNMEASURABLE'
 - `baselineMet` = khách đã thoả mục tiêu ở lần đánh giá đầu tiên (≤ 30 phút sau tin đầu tiên). Chỉ lưu, chưa dùng để tính Đạt (chờ PO, `docs/tep_ke_thua_dat_chua_dat.md` mục 1.1).
 - `noResponseStreak` = số lượt `NOT_CONVERTED` liên tiếp kể từ lượt `CONVERTED` gần nhất.
 - Số liệu trễ tối đa một chu kỳ job (`UNICAMPAIGN_SUBSCRIBER_STATE_INTERVAL`, mặc định `PT30M`).
+
+## 32. Chống làm phiền khách hàng (BE có từ 2026-12-24 — migration V36)
+
+SRS BR-06.15, BR-06.18, BR-21.6; yêu cầu bổ sung mục 9 và 16(a). Chỉ SUPER_ADMIN. FE: Cài đặt gửi tin → tab "Chống làm phiền". BSD chưa chốt tham số (SRS open issue #6), nên mọi quy tắc mặc định **tắt**.
+
+| Method · Path | Body / query | Trả về |
+|---|---|---|
+| GET `/settings/contact-policy` | — | `{ freqCapDay, freqCapWeek, blockedActStatus: string[], unitelPrefixes: string[], updatedAt, updatedBy }` (null / `[]` = tắt) |
+| PUT `/settings/contact-policy` | `{ freqCapDay?, freqCapWeek? (1–1000 hoặc null), blockedActStatus?, unitelPrefixes? }` — hai trường sau là chuỗi cách nhau dấu phẩy / chấm phẩy / khoảng trắng, trống = tắt | như GET. Sai → 400 `VALIDATION_ERROR` theo field (`error.validation.range` / `actStatus` / `prefix`). Đầu số `020` / `20` / `+856 20` lưu thành `85620`. Audit UPDATE `CONTACT_POLICY` |
+| GET `/settings/contact-blocks` | `page, size, query?` (khớp một phần số hoặc ghi chú), `type?` | trang `ContactBlockDto { id, isdn, type, note, createdAt, createdBy }`, mới thêm trước |
+| GET `/settings/contact-blocks/counts` | — | `{ BLACKLIST: n, VIP: n, INTERNAL: n, ENTERPRISE: n, OPT_OUT: n }` |
+| POST `/settings/contact-blocks` | `{ isdn, type, note? (≤500) }` | `ContactBlockDto`. Số sai → 400 field `isdn`; đã có cùng loại → 409 `CONTACT_BLOCK_DUPLICATE`. Audit CREATE `CONTACT_BLOCK` |
+| POST `/settings/contact-blocks/import` (multipart) | `type`, `note?`, `file` (.xlsx / .xls / .csv, cùng mẫu tệp khách hàng) | `{ totalRows, added, existing, duplicate, invalid }`; không có số hợp lệ → 400 `SEGMENT_FILE_INVALID`. Audit IMPORT |
+| DELETE `/settings/contact-blocks/{id}` | — | `ContactBlockDto` đã xoá; không có → 404. Audit DELETE |
+
+`type` ∈ `BLACKLIST | VIP | INTERNAL | ENTERPRISE | OPT_OUT`; một số có thể nằm ở nhiều loại.
+
+**Áp khi gửi** (bộ máy gửi tin §23, sau whitelist và chiến dịch loại trừ, trước ngân sách): tin bị `SKIPPED` kèm lý do khi số thuộc danh sách không gửi; không khớp đầu số Unitel; `ACT_STATUS` ở ảnh chụp thuê bao ngày mới nhất (§22) nằm trong danh sách mã bị chặn (số không có trong ảnh chụp thì không chặn); hoặc đã nhận đủ `freqCapDay` tin `SENT` từ 00:00 hôm nay / `freqCapWeek` tin từ thứ Hai 00:00 (giờ Lào), đếm trên mọi chiến dịch và workspace. Tin bị bỏ qua không tính phí.
+
+**Áp khi import tệp FILE** (BR-11.7 ý 3): số ngoài đầu số Unitel bị loại trước khi nạp, số có `ACT_STATUS` bị chặn bị xoá sau khi nạp. `Segment.importStats.filtered` = số đã loại; `totalRows = valid + duplicate + invalid + filtered`. Không còn số Unitel nào → 400 `SEGMENT_FILE_INVALID` (`error.SEGMENT_FILE_INVALID.noUnitel`).
+
+**Chưa làm** (chờ PO / BSD): opt-out qua tin nhắn MO, loại trùng thuê bao giữa các workspace, chống tặng ưu đãi lặp trong X ngày.
+
+## 33. Chi phí và hiệu quả trên Dashboard workspace (BE có từ 2026-12-24 — không đổi bảng)
+
+SRS UC-04 trường 12–15, BR-04.5; yêu cầu bổ sung mục 10. GET `/dashboard/effectiveness?from&to` (hoặc `periodDays`, mặc định 7; tối đa 90 ngày như §21), quyền `REPORT_VIEW` + workspace header.
+
+```
+{ spent, sent, failed,
+  best:  CampaignEffect[≤5], worst: CampaignEffect[≤5],
+  byGroup: GroupEffect[], byGoal: GroupEffect[] }
+CampaignEffect = { id, code, name, mode, group, goalCategory, sent, failed, successRate, spent }
+GroupEffect    = { label (null = không có nhóm / chưa chọn mục tiêu), campaigns, sent, failed, spent }
+```
+
+- Chỉ tính tin đã chốt kết quả (`SENT` / `FAILED`) có `updated_at` trong kỳ, gom theo chiến dịch; `spent` = tổng chi phí đã ghi (V34; tin trước V34 không có chi phí).
+- `successRate` = sent ÷ (sent + failed). Top **tạm xếp theo tỷ lệ gửi thành công** (hoà: gửi nhiều hơn, rồi mã), vì ROI cần doanh thu chưa có nguồn. `worst` lấy trong phần còn lại sau `best`, nên hai danh sách không trùng nhau.
+- `byGroup` / `byGoal` sắp theo `spent` giảm dần. Chuyển đổi, doanh thu / ARPU, kích hoạt lại, nâng gói, người dùng app: chưa có nguồn, FE hiện "Chưa có dữ liệu". Excel dashboard (§21) chưa đổi.

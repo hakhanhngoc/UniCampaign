@@ -3,12 +3,15 @@ package com.unitel.unicampaign.domain.campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.contact.ContactGuard;
+import com.unitel.unicampaign.domain.contact.ContactPolicy;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.SilentHours;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore.SendRow;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
 import com.unitel.unicampaign.domain.settings.NotificationSetting;
@@ -21,10 +24,12 @@ import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -42,7 +47,7 @@ import java.util.Objects;
  * Hai bước, đều do job nền ở unicampaign-infra gọi:
  * <ol>
  *   <li>{@link #planDue}: chiến dịch STATIC vừa RUNNING được lập danh sách gửi một lần — thuê bao của tệp (Thử nghiệm:
- *       {@code testLimit} số đầu) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS / WhatsApp của nhóm một
+ *       mẫu ngẫu nhiên {@code testLimit} số, cố định theo chiến dịch) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS / WhatsApp của nhóm một
  *       tin, hạn gửi = lúc lập + "chờ X phút" (nhóm tuần tự cộng dồn các bước trước).</li>
  *   <li>{@link #dispatchDue}: lấy tin tới hạn của chiến dịch đang RUNNING (tạm dừng thì chờ), kiểm rồi gửi, ghi kết quả.</li>
  * </ol>
@@ -53,8 +58,13 @@ import java.util.Objects;
  * không gửi lại (chưa rõ nghĩa mã). WhatsApp: ADA nhận gửi ({@code errorCode 0}) → SENT, lưu mã tin để webhook trạng
  * thái giao tin cập nhật "đã nhận"; ADA từ chối (template chưa duyệt, sai số gửi…) → lỗi, không gửi lại.
  *
+ * <p>Đã chi và tự dừng (V34, SRS BR-06.16): mỗi tin đẩy tới gateway ghi đơn giá × số tin SMS ghép theo Bảng giá đang
+ * áp dụng lúc gửi; lỗi sau khi hết số lần gửi lại tính 0 nếu bật Hoàn tài nguyên. Trước khi gửi, chiến dịch có Ngân sách
+ * tối đa mà Đã chi đã chạm ngân sách, hoặc cộng tin này sẽ vượt → chiến dịch tự dừng ({@link CampaignService#stopOnBudget})
+ * và tin bị bỏ qua — Đã chi không bao giờ vượt ngân sách.
+ *
  * <p>Tạm làm (P10 trong docs/tinh_nang_bo_sung.md): lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động;
- * Email / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu, ngân sách chưa được xử lý.
+ * Email / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu chưa được xử lý.
  */
 @Slf4j
 @Service
@@ -79,27 +89,33 @@ public class CampaignDispatcher {
     private final NotificationSettingService settings;
     private final MtGateway mtGateway;
     private final WhatsAppGateway whatsApp;
+    private final PriceQuoteService priceQuotes;
+    private final CampaignService campaignService;
     private final TransactionTemplate tx;
     private final Mode mode;
     private final int batchSize;
     private final int defaultTps;
     private final Sleeper sleeper;
+    private final ContactGuard guard;
     /** Lần gửi gần nhất của mỗi đầu số (nanoTime) — giữ TPS; job chạy một luồng nên không cần đồng bộ. */
     private final Map<String, Long> lastSend = new HashMap<>();
 
     @Autowired
     public CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                               NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
+                              PriceQuoteService priceQuotes, @Lazy CampaignService campaignService, ContactGuard guard,
                               PlatformTransactionManager txManager,
                               @Value("${unicampaign.dispatch.mode:WHITELIST}") String mode,
                               @Value("${unicampaign.dispatch.batch-size:50}") int batchSize,
                               @Value("${unicampaign.dispatch.default-tps:10}") int defaultTps) {
-        this(campaigns, store, senders, settings, mtGateway, whatsApp, new TransactionTemplate(txManager), parseMode(mode), batchSize,
+        this(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard,
+                new TransactionTemplate(txManager), parseMode(mode), batchSize,
                 defaultTps, Thread::sleep);
     }
 
     CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                        NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
+                       PriceQuoteService priceQuotes, CampaignService campaignService, ContactGuard guard,
                        TransactionTemplate tx, Mode mode,
                        int batchSize, int defaultTps, Sleeper sleeper) {
         this.campaigns = campaigns;
@@ -108,6 +124,9 @@ public class CampaignDispatcher {
         this.settings = settings;
         this.mtGateway = mtGateway;
         this.whatsApp = whatsApp;
+        this.priceQuotes = priceQuotes;
+        this.campaignService = campaignService;
+        this.guard = guard;
         this.tx = tx;
         this.mode = mode;
         this.batchSize = Math.max(1, batchSize);
@@ -210,15 +229,12 @@ public class CampaignDispatcher {
         if (rows.isEmpty()) {
             return 0;
         }
-        NotificationSetting global = settings.get();
+        Round round = new Round(settings.get(), CampaignCostCalculator.PriceTable.of(priceQuotes.active()), guard.policy());
         Map<Long, Campaign> byId = new HashMap<>();
-        Map<String, SmsRoute> routes = new HashMap<>();
-        Map<String, WaRoute> waRoutes = new HashMap<>();
-        Map<String, Long> sentToday = new HashMap<>();
         for (SendRow r : rows) {
             try {
                 Campaign c = byId.computeIfAbsent(r.campaignId(), id -> campaigns.findById(id).orElse(null));
-                process(r, c, global, routes, waRoutes, sentToday);
+                process(r, c, round);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 store.reschedule(r.id(), Instant.now(), r.attempts(), null, null, "BE đang dừng — gửi ở lượt sau", Instant.now());
@@ -232,8 +248,27 @@ public class CampaignDispatcher {
         return rows.size();
     }
 
-    private void process(SendRow r, Campaign c, NotificationSetting global, Map<String, SmsRoute> routes,
-                         Map<String, WaRoute> waRoutes, Map<String, Long> sentToday) throws InterruptedException {
+    /** Dữ liệu dùng chung trong một lượt gửi: cấu hình chung, bảng giá, đầu số, Đã chi của từng chiến dịch. */
+    private static final class Round {
+        final NotificationSetting global;
+        final CampaignCostCalculator.PriceTable prices;
+        final ContactPolicy policy;
+        final Map<String, SmsRoute> routes = new HashMap<>();
+        final Map<String, WaRoute> waRoutes = new HashMap<>();
+        final Map<String, Long> sentToday = new HashMap<>();
+        final Map<Long, BigDecimal> spent = new HashMap<>();
+        /** Chiến dịch vừa tự dừng trong lượt này → mọi tin còn lại của nó bị bỏ qua. */
+        final Map<Long, String> stopped = new HashMap<>();
+
+        Round(NotificationSetting global, CampaignCostCalculator.PriceTable prices, ContactPolicy policy) {
+            this.global = global;
+            this.prices = prices;
+            this.policy = policy;
+        }
+    }
+
+    private void process(SendRow r, Campaign c, Round round) throws InterruptedException {
+        NotificationSetting global = round.global;
         Instant now = Instant.now();
         CampaignAction a = c == null ? null : findAction(c, r.actionId());
         if (a == null) {
@@ -241,8 +276,12 @@ public class CampaignDispatcher {
                     "Hành động không còn trong chiến dịch", null, now);
             return;
         }
+        if (round.stopped.containsKey(c.getId())) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null, round.stopped.get(c.getId()), null, now);
+            return;
+        }
         if (CampaignService.channelOf(a.type()) == Channel.WHATSAPP) {
-            processWhatsApp(r, c, a, global, waRoutes, sentToday, now);
+            processWhatsApp(r, c, a, round, now);
             return;
         }
         SmsComposer.Composed m = SmsComposer.compose(a);
@@ -250,10 +289,14 @@ public class CampaignDispatcher {
             store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, m.problem(), null, now);
             return;
         }
-        if (!eligible(r, c, now)) {
+        if (!eligible(r, c, round, now)) {
             return;
         }
-        SmsRoute route = routes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
+        BigDecimal cost = CampaignCostCalculator.messageCost(a, round.prices);
+        if (!withinBudget(r, c, cost, round, now)) {
+            return;
+        }
+        SmsRoute route = round.routes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
                 k -> senders.smsRoute(c.getWorkspaceId(), m.sender()));
         if (!route.ok()) {
             store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), route.code(), null, route.problem(), null, now);
@@ -261,7 +304,7 @@ public class CampaignDispatcher {
         }
         SenderPolicy p = route.policy() == null ? SenderPolicy.NONE : route.policy();
         String senderKey = Channel.SMS.name() + ":" + route.code().toLowerCase(Locale.ROOT);
-        if (!admit(r, c, now, global, Channel.SMS, route.code(), p, senderKey, sentToday)) {
+        if (!admit(r, c, now, global, Channel.SMS, route.code(), p, senderKey, round.sentToday)) {
             return;
         }
         MtGateway.SendResult res = mtGateway.sendMt(route.target(), route.code(), r.isdn(), m.text());
@@ -271,29 +314,35 @@ public class CampaignDispatcher {
                 res.code(), res.detail());
         if (res.ok() && "0".equals(res.mtResult())) {
             store.finish(r.id(), CampaignSendStore.SENT, attempts, route.code(), res.mtResult(), res.detail(), done, done);
-            sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+            round.sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+            charge(r, c, a, cost, true, round);
         } else if (res.ok()) {
             store.finish(r.id(), CampaignSendStore.FAILED, attempts, route.code(), res.mtResult(),
                     "Gateway trả sendMTResult=" + Objects.requireNonNullElse(res.mtResult(), "(rỗng)")
                             + " (khác 0, chưa rõ nghĩa) — không gửi lại", null, done);
-        } else {
-            failOrRetry(r, attempts, done, route.code(), res.code(), res.code().name(), res.detail(), p, global);
+            charge(r, c, a, cost, false, round);
+        } else if (failOrRetry(r, attempts, done, route.code(), res.code(), res.code().name(), res.detail(), p, global)) {
+            charge(r, c, a, cost, false, round);
         }
     }
 
     /** Tin template WhatsApp qua ADA (V31). */
-    private void processWhatsApp(SendRow r, Campaign c, CampaignAction a, NotificationSetting global,
-                                 Map<String, WaRoute> waRoutes, Map<String, Long> sentToday, Instant now)
+    private void processWhatsApp(SendRow r, Campaign c, CampaignAction a, Round round, Instant now)
             throws InterruptedException {
+        NotificationSetting global = round.global;
         WhatsAppComposer.Composed m = WhatsAppComposer.compose(a);
         if (!m.ok()) {
             store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, m.problem(), null, now);
             return;
         }
-        if (!eligible(r, c, now)) {
+        if (!eligible(r, c, round, now)) {
             return;
         }
-        WaRoute route = waRoutes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
+        BigDecimal cost = CampaignCostCalculator.messageCost(a, round.prices);
+        if (!withinBudget(r, c, cost, round, now)) {
+            return;
+        }
+        WaRoute route = round.waRoutes.computeIfAbsent(c.getWorkspaceId() + "\u0000" + m.sender().toLowerCase(Locale.ROOT),
                 k -> senders.waRoute(c.getWorkspaceId(), m.sender()));
         if (!route.ok()) {
             store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), route.code(), null, route.problem(), null, now);
@@ -301,7 +350,7 @@ public class CampaignDispatcher {
         }
         SenderPolicy p = route.policy() == null ? SenderPolicy.NONE : route.policy();
         String senderKey = Channel.WHATSAPP.name() + ":" + route.code().toLowerCase(Locale.ROOT);
-        if (!admit(r, c, now, global, Channel.WHATSAPP, route.code(), p, senderKey, sentToday)) {
+        if (!admit(r, c, now, global, Channel.WHATSAPP, route.code(), p, senderKey, round.sentToday)) {
             return;
         }
         WhatsAppGateway.SendResult res = whatsApp.sendTemplate(route.target(), m.to(r.isdn()));
@@ -311,15 +360,21 @@ public class CampaignDispatcher {
                 mask(r.isdn()), m.templateName(), res.code(), res.detail());
         if (res.ok()) {
             store.finish(r.id(), CampaignSendStore.SENT, attempts, route.code(), "0", res.detail(), done, res.messageId(), done);
-            sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+            round.sentToday.computeIfPresent(senderKey, (k, v) -> v + 1);
+            charge(r, c, a, cost, true, round);
         } else {
             String resultCode = res.errorCode() != null ? String.valueOf(res.errorCode()) : res.code().name();
-            failOrRetry(r, attempts, done, route.code(), res.code(), resultCode, res.detail(), p, global);
+            if (failOrRetry(r, attempts, done, route.code(), res.code(), resultCode, res.detail(), p, global)) {
+                charge(r, c, a, cost, false, round);
+            }
         }
     }
 
-    /** Whitelist (chế độ WHITELIST) và chiến dịch loại trừ: không được gửi → ghi SKIPPED, trả false. */
-    private boolean eligible(SendRow r, Campaign c, Instant now) {
+    /**
+     * Whitelist (chế độ WHITELIST), chiến dịch loại trừ và quy tắc chống làm phiền ({@link ContactGuard}): không được gửi
+     * → ghi SKIPPED, trả false.
+     */
+    private boolean eligible(SendRow r, Campaign c, Round round, Instant now) {
         if (mode == Mode.WHITELIST && !store.whitelisted(r.isdn())) {
             store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
                     "Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử", null, now);
@@ -329,6 +384,11 @@ public class CampaignDispatcher {
         if (excluded != null) {
             store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
                     "Thuộc tệp của chiến dịch loại trừ " + excluded + " đang chạy", null, now);
+            return false;
+        }
+        String blocked = guard.skipReason(r.isdn(), round.policy, now);
+        if (blocked != null) {
+            store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null, blocked, null, now);
             return false;
         }
         return true;
@@ -361,8 +421,8 @@ public class CampaignDispatcher {
         return true;
     }
 
-    /** Lỗi chưa tới được gateway và còn lượt → gửi lại theo chính sách; còn lại → FAILED. */
-    private void failOrRetry(SendRow r, int attempts, Instant done, String code, ConnectionTestCode resCode, String resultCode,
+    /** Lỗi chưa tới được gateway và còn lượt → gửi lại theo chính sách (trả false); còn lại → FAILED (trả true). */
+    private boolean failOrRetry(SendRow r, int attempts, Instant done, String code, ConnectionTestCode resCode, String resultCode,
                              String detail, SenderPolicy p, NotificationSetting global) {
         int retryMax = Math.max(0, p.retryMax() != null ? p.retryMax() : global.getRetryMaxAttempts());
         int interval = Math.max(1, p.retryIntervalMin() != null ? p.retryIntervalMin() : global.getRetryIntervalMinutes());
@@ -370,9 +430,40 @@ public class CampaignDispatcher {
             Instant next = done.plus(Duration.ofMinutes(interval));
             store.reschedule(r.id(), next, attempts, code, resultCode,
                     detail + " — gửi lại lúc " + hhmm(next) + " (lần " + (attempts + 1) + "/" + (retryMax + 1) + ")", done);
-        } else {
-            store.finish(r.id(), CampaignSendStore.FAILED, attempts, code, resultCode, detail, null, done);
+            return false;
         }
+        store.finish(r.id(), CampaignSendStore.FAILED, attempts, code, resultCode, detail, null, done);
+        return true;
+    }
+
+    /**
+     * Ngân sách tối đa (BR-06.16): chiến dịch có ngân sách &gt; 0 mà Đã chi đã chạm ngân sách, hoặc cộng {@code cost} của
+     * tin này sẽ vượt → tự dừng chiến dịch, tin này bị bỏ qua, trả false.
+     */
+    private boolean withinBudget(SendRow r, Campaign c, BigDecimal cost, Round round, Instant now) {
+        BigDecimal max = c.getBudgetMax();
+        if (max == null || max.signum() <= 0) {
+            return true;
+        }
+        BigDecimal spent = round.spent.computeIfAbsent(c.getId(), store::spent);
+        if (spent.compareTo(max) < 0 && spent.add(cost).compareTo(max) <= 0) {
+            return true;
+        }
+        String note = CampaignService.budgetStopNote(spent, max);
+        round.stopped.put(c.getId(), note);
+        campaignService.stopOnBudget(c.getId(), spent, max);
+        store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null, note, null, now);
+        return false;
+    }
+
+    /**
+     * Ghi chi phí của tin đã đẩy tới gateway (V34): gửi thành công → {@code cost}; lỗi sau khi hết số lần gửi lại → 0 nếu
+     * bật Hoàn tài nguyên, ngược lại {@code cost}. Cộng vào Đã chi của lượt để xét ngân sách cho tin kế tiếp.
+     */
+    private void charge(SendRow r, Campaign c, CampaignAction a, BigDecimal cost, boolean sent, Round round) {
+        BigDecimal charged = sent || !round.global.isRefundOnFailure() ? cost : BigDecimal.ZERO;
+        store.charge(r.id(), round.prices.of(a.type()).unit(), CampaignCostCalculator.smsParts(a), charged);
+        round.spent.computeIfPresent(c.getId(), (k, v) -> v.add(charged));
     }
 
     static CampaignAction findAction(Campaign c, String key) {

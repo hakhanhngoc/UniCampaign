@@ -62,6 +62,8 @@ public enum ErrorCode {
     SENDER_IN_USE(409),
     /** SRS BR-06.17: số đã có trong whitelist bắn thử. */
     TEST_WHITELIST_DUPLICATE(409),
+    /** SRS BR-06.18: số đã có trong danh sách không gửi với cùng loại (V36). */
+    CONTACT_BLOCK_DUPLICATE(409),
     /** SRS BR-06.17: bắn thử tới số sai định dạng hoặc ngoài whitelist đang bật — không gửi số nào. */
     TEST_ISDN_NOT_ALLOWED(400),
     /** Mã hoặc tên danh mục Mục tiêu chuẩn đã có (key {@code .code} / {@code .name}). */

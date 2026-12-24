@@ -6,6 +6,12 @@ import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
+  DashboardEffectiveness,
+  ContactBlock,
+  ContactBlockImportResult,
+  ContactBlockType,
+  ContactPolicy,
+  ContactPolicyInput,
   AudienceAvailability,
   AudienceColumn,
   AudienceRequest,
@@ -83,6 +89,12 @@ export function useDashboardTrend(range: DateRange) {
   return useQuery({
     queryKey: ['dashboard', 'trend', useWs(), range.from, range.to],
     queryFn: () => request<TimePoint[]>({ url: '/dashboard/trend', params: { ...range } }),
+  })
+}
+export function useDashboardEffectiveness(range: DateRange) {
+  return useQuery({
+    queryKey: ['dashboard', 'effectiveness', useWs(), range.from, range.to],
+    queryFn: () => request<DashboardEffectiveness>({ url: '/dashboard/effectiveness', params: { ...range } }),
   })
 }
 export function useDashboardChannels(range: DateRange) {
@@ -317,7 +329,8 @@ export function useSaveCampaign() {
   })
 }
 
-export type CampaignCommand = 'submit' | 'pause' | 'resume' | 'cancel' | 'duplicate'
+/** `rerun` = Chạy lại cho thuê bao gửi lỗi (BR-08.8): trả chiến dịch Nháp mới. */
+export type CampaignCommand = 'submit' | 'pause' | 'resume' | 'cancel' | 'duplicate' | 'rerun'
 export function useCampaignCommand() {
   const inv = useInvalidateCampaigns()
   return useMutation({
@@ -644,6 +657,60 @@ export function useAvailableWhatsappTemplates(sender: string | null | undefined)
     enabled: !!sender,
     staleTime: 5 * 60_000,
     retry: false,
+  })
+}
+// ───── Chống làm phiền (SUPER_ADMIN, V36): ngưỡng chung + danh sách không gửi ─────
+export function useContactPolicy() {
+  return useQuery({ queryKey: ['settings', 'contact-policy'], queryFn: () => request<ContactPolicy>({ url: '/settings/contact-policy' }) })
+}
+/** Ngưỡng ngoài 1–1000, mã / đầu số sai → 400 VALIDATION_ERROR theo field. */
+export function useSaveContactPolicy() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ContactPolicyInput) => request<ContactPolicy>({ url: '/settings/contact-policy', method: 'PUT', data: body }),
+    onSuccess: (data) => qc.setQueryData(['settings', 'contact-policy'], data),
+  })
+}
+export function useContactBlocks(q: { page: number; size: number; query?: string; type?: ContactBlockType }) {
+  return useQuery({
+    queryKey: ['settings', 'contact-blocks', q],
+    queryFn: () => requestPage<ContactBlock>({ url: '/settings/contact-blocks', params: cleanParams({ ...q }) }),
+    placeholderData: keepPreviousData,
+  })
+}
+export function useContactBlockCounts() {
+  return useQuery({
+    queryKey: ['settings', 'contact-blocks', 'counts'],
+    queryFn: () => request<Record<ContactBlockType, number>>({ url: '/settings/contact-blocks/counts' }),
+  })
+}
+/** Đã có cùng loại → 409 CONTACT_BLOCK_DUPLICATE; số sai → 400 field `isdn`. */
+export function useAddContactBlock() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { isdn: string; type: ContactBlockType; note?: string | null }) =>
+      request<ContactBlock>({ url: '/settings/contact-blocks', method: 'POST', data: body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'contact-blocks'] }),
+  })
+}
+export function useImportContactBlocks() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ type, note, file }: { type: ContactBlockType; note?: string; file: File }) => {
+      const form = new FormData()
+      form.append('type', type)
+      if (note) form.append('note', note)
+      form.append('file', file)
+      return request<ContactBlockImportResult>({ url: '/settings/contact-blocks/import', method: 'POST', data: form, timeout: 120_000 })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'contact-blocks'] }),
+  })
+}
+export function useDeleteContactBlock() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => request<ContactBlock>({ url: `/settings/contact-blocks/${id}`, method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'contact-blocks'] }),
   })
 }
 // ───── Whitelist bắn thử (SUPER_ADMIN quản lý; wizard đọc số đang bật) ─────

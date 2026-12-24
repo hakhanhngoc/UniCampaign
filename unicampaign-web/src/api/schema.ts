@@ -174,6 +174,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/contact-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ngưỡng chống làm phiền (null / mảng rỗng = tắt) */
+        get: operations["policy"];
+        /**
+         * Lưu ngưỡng chống làm phiền
+         * @description freqCapDay / freqCapWeek 1–1000 hoặc null; blockedActStatus, unitelPrefixes là chuỗi cách nhau dấu phẩy, trống = tắt; đầu số 020… / 20… được chuẩn hoá về 85620….
+         */
+        put: operations["updatePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/charging-gateway": {
         parameters: {
             query?: never;
@@ -661,6 +682,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/contact-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách không gửi, phân trang; query khớp số hoặc ghi chú; type lọc theo loại */
+        get: operations["blocks"];
+        put?: never;
+        /**
+         * Thêm một số vào danh sách không gửi
+         * @description Sai định dạng → 400 VALIDATION_ERROR; đã có cùng loại → 409 CONTACT_BLOCK_DUPLICATE.
+         */
+        post: operations["add_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/contact-blocks/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import file (.xlsx / .xls / .csv, cùng mẫu tệp khách hàng) vào danh sách không gửi
+         * @description Số đã có cùng loại bỏ qua. Không có số hợp lệ nào → 400 SEGMENT_FILE_INVALID.
+         */
+        post: operations["importFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/charging-gateway/test-connection": {
         parameters: {
             query?: never;
@@ -875,7 +937,7 @@ export interface paths {
          * Tạo tệp FILE từ file tải lên (.xlsx / .xls / .csv, tối đa 10MB)
          * @description Lấy cột có tiêu đề ISDN/phone/sdt…, không có thì cột đầu. Số chuẩn hoá về 856…, trùng bỏ qua. Không có số hợp lệ nào → 400 SEGMENT_FILE_INVALID.
          */
-        post: operations["importFile"];
+        post: operations["importFile_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1095,6 +1157,26 @@ export interface paths {
          * @description Gốc của chuỗi: tiếp tục cả chuỗi.
          */
         post: operations["resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaigns/{id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chạy lại cho thuê bao gửi lỗi (SRS BR-08.8)
+         * @description Chiến dịch Hoàn thành / Đã huỷ có thuê bao gửi lỗi (rerunSubscribers > 0): tạo tệp "Từ kết quả chiến dịch" gồm các thuê bao có tin FAILED và chiến dịch Nháp mới "X (chạy lại)" kế thừa hành động, nội dung, lịch, mục tiêu; trả chiến dịch mới — phải gửi duyệt như thường. Trạng thái khác hoặc không có thuê bao gửi lỗi → 409 INVALID_TRANSITION.
+         */
+        post: operations["rerun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1717,7 +1799,7 @@ export interface paths {
          * Tải file ảnh chụp thuê bao (.csv / .csv.gz, UTF-8, tối đa 10MB)
          * @description Dòng đầu là tên cột như nguồn all_report_stl_new (nhận tiền tố 'bảng.'); bắt buộc cột isdn. Ngày lấy từ cột day (yyyyMMdd); file không có cột day thì cần tham số day (yyyy-MM-dd). Mỗi ngày có trong file được thay toàn bộ; cột không có trong bảng (thông tin định danh…) bị bỏ qua; ISDN không hợp lệ / trùng bị bỏ và đếm vào skipped. Lỗi kiểu dữ liệu → 400 INVALID_PARAM nêu dòng, cột; không ghi gì.
          */
-        post: operations["importFile_1"];
+        post: operations["importFile_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1964,6 +2046,23 @@ export interface paths {
         };
         /** Mục tiêu chuẩn đang bật để chọn ở wizard bước 5 */
         get: operations["available_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/contact-blocks/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Số thuê bao theo từng loại trong danh sách không gửi */
+        get: operations["counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2280,6 +2379,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dashboard/effectiveness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi phí và hiệu quả theo chiến dịch / nhóm / mục tiêu (UC-04 trường 13–15)
+         * @description Tin SENT / FAILED và Đã chi trong kỳ. Top 5 tạm xếp theo tỷ lệ gửi thành công (chưa có doanh thu để tính ROI); best và worst không trùng nhau.
+         */
+        get: operations["effectiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboard/channels": {
         parameters: {
             query?: never;
@@ -2306,7 +2425,7 @@ export interface paths {
         };
         /**
          * Báo cáo chiến dịch
-         * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0. channel (tuỳ chọn) chỉ tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhóm và bảng theo kênh.
+         * @description from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; Đã chi (spent) = tổng chi phí các tin đã đẩy tới gateway (V34, cả chiến dịch, không theo khoảng ngày / kênh); mở, click, chuyển đổi chưa có nguồn = 0. channel (tuỳ chọn) chỉ tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhóm và bảng theo kênh.
          */
         get: operations["report"];
         put?: never;
@@ -2936,6 +3055,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/contact-blocks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Xoá một số khỏi danh sách không gửi */
+        delete: operations["delete_5"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaign-groups/{id}/campaigns/{campaignId}": {
         parameters: {
             query?: never;
@@ -3330,6 +3466,34 @@ export interface components {
             updatedAt?: string;
             updatedBy?: string;
         };
+        ContactPolicyRequest: {
+            /** Format: int32 */
+            freqCapDay?: number;
+            /** Format: int32 */
+            freqCapWeek?: number;
+            blockedActStatus?: string;
+            unitelPrefixes?: string;
+        };
+        ApiResponseContactPolicyDto: {
+            success?: boolean;
+            data?: components["schemas"]["ContactPolicyDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ContactPolicyDto: {
+            /** Format: int32 */
+            freqCapDay?: number;
+            /** Format: int32 */
+            freqCapWeek?: number;
+            blockedActStatus?: string[];
+            unitelPrefixes?: string[];
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
         ChargingGatewayRequest: {
             url?: string;
             username?: string;
@@ -3667,6 +3831,9 @@ export interface components {
             inheritType?: "NOT_CONVERTED" | "CONVERTED" | "FAILED_DELIVERY";
             parentCampaign?: components["schemas"]["CampaignLiteDto"];
             rootCampaign?: components["schemas"]["CampaignLiteDto"];
+            /** Format: int64 */
+            rerunSubscribers?: number;
+            rerunOf?: components["schemas"]["CampaignLiteDto"];
         };
         CampaignLiteDto: {
             /** Format: int64 */
@@ -4079,6 +4246,53 @@ export interface components {
             description?: string;
             enabled?: boolean;
         };
+        ContactBlockRequest: {
+            isdn: string;
+            /** @enum {string} */
+            type: "BLACKLIST" | "VIP" | "INTERNAL" | "ENTERPRISE" | "OPT_OUT";
+            note?: string;
+        };
+        ApiResponseContactBlockDto: {
+            success?: boolean;
+            data?: components["schemas"]["ContactBlockDto"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ContactBlockDto: {
+            /** Format: int64 */
+            id?: number;
+            isdn?: string;
+            /** @enum {string} */
+            type?: "BLACKLIST" | "VIP" | "INTERNAL" | "ENTERPRISE" | "OPT_OUT";
+            note?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+        };
+        ApiResponseBlockImportResult: {
+            success?: boolean;
+            data?: components["schemas"]["BlockImportResult"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        BlockImportResult: {
+            /** Format: int32 */
+            totalRows?: number;
+            /** Format: int32 */
+            added?: number;
+            /** Format: int32 */
+            existing?: number;
+            /** Format: int32 */
+            duplicate?: number;
+            /** Format: int32 */
+            invalid?: number;
+        };
         ChargingTestChargeRequest: {
             isdn: string;
             /** Format: int32 */
@@ -4148,6 +4362,8 @@ export interface components {
             duplicate?: number;
             /** Format: int32 */
             invalid?: number;
+            /** Format: int32 */
+            filtered?: number;
         };
         Ref: {
             /** Format: int64 */
@@ -4316,7 +4532,7 @@ export interface components {
             /** Format: int64 */
             id?: number;
             /** @enum {string} */
-            type?: "CAMPAIGN_PENDING_APPROVAL" | "CAMPAIGN_APPROVED" | "CAMPAIGN_REJECTED" | "CAMPAIGN_STARTED" | "CAMPAIGN_COMPLETED";
+            type?: "CAMPAIGN_PENDING_APPROVAL" | "CAMPAIGN_APPROVED" | "CAMPAIGN_REJECTED" | "CAMPAIGN_STARTED" | "CAMPAIGN_COMPLETED" | "CAMPAIGN_AUTO_STOPPED";
             /** Format: int64 */
             campaignId?: number;
             params?: {
@@ -4925,6 +5141,26 @@ export interface components {
             requestId?: string;
             errors?: components["schemas"]["ApiFieldError"][];
         };
+        ApiResponseListContactBlockDto: {
+            success?: boolean;
+            data?: components["schemas"]["ContactBlockDto"][];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        ApiResponseMapContactBlockTypeLong: {
+            success?: boolean;
+            data?: {
+                [key: string]: number;
+            };
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
         ApiResponseListSegmentDto: {
             success?: boolean;
             data?: components["schemas"]["SegmentDto"][];
@@ -5113,6 +5349,53 @@ export interface components {
             from?: string;
             to?: string;
         };
+        ApiResponseEffectiveness: {
+            success?: boolean;
+            data?: components["schemas"]["Effectiveness"];
+            message?: string;
+            statusCode?: string;
+            metaData?: components["schemas"]["PageMeta"];
+            requestId?: string;
+            errors?: components["schemas"]["ApiFieldError"][];
+        };
+        CampaignEffect: {
+            /** Format: int64 */
+            id?: number;
+            code?: string;
+            name?: string;
+            /** @enum {string} */
+            mode?: "OFFICIAL" | "TEST";
+            group?: string;
+            goalCategory?: string;
+            /** Format: int64 */
+            sent?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: double */
+            successRate?: number;
+            spent?: number;
+        };
+        Effectiveness: {
+            spent?: number;
+            /** Format: int64 */
+            sent?: number;
+            /** Format: int64 */
+            failed?: number;
+            best?: components["schemas"]["CampaignEffect"][];
+            worst?: components["schemas"]["CampaignEffect"][];
+            byGroup?: components["schemas"]["GroupEffect"][];
+            byGoal?: components["schemas"]["GroupEffect"][];
+        };
+        GroupEffect: {
+            label?: string;
+            /** Format: int64 */
+            campaigns?: number;
+            /** Format: int64 */
+            sent?: number;
+            /** Format: int64 */
+            failed?: number;
+            spent?: number;
+        };
         ApiResponseListChannelStat: {
             success?: boolean;
             data?: components["schemas"]["ChannelStat"][];
@@ -5185,6 +5468,8 @@ export interface components {
             uplift?: number;
             deletable?: boolean;
             chain?: components["schemas"]["ChainInfoDto"];
+            /** Format: int64 */
+            rerunSubscribers?: number;
         };
         ApiResponseCampaignReportDto: {
             success?: boolean;
@@ -6173,6 +6458,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseGoalCategoryDto"];
+                };
+            };
+        };
+    };
+    policy: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseContactPolicyDto"];
+                };
+            };
+        };
+    };
+    updatePolicy: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseContactPolicyDto"];
                 };
             };
         };
@@ -7184,6 +7517,91 @@ export interface operations {
             };
         };
     };
+    blocks: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                query?: string;
+                type?: "BLACKLIST" | "VIP" | "INTERNAL" | "ENTERPRISE" | "OPT_OUT";
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListContactBlockDto"];
+                };
+            };
+        };
+    };
+    add_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseContactBlockDto"];
+                };
+            };
+        };
+    };
+    importFile: {
+        parameters: {
+            query: {
+                type: "BLACKLIST" | "VIP" | "INTERNAL" | "ENTERPRISE" | "OPT_OUT";
+                note?: string;
+            };
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseBlockImportResult"];
+                };
+            };
+        };
+    };
     testConnection_3: {
         parameters: {
             query?: never;
@@ -7478,7 +7896,7 @@ export interface operations {
             };
         };
     };
-    importFile: {
+    importFile_1: {
         parameters: {
             query: {
                 name: string;
@@ -7842,6 +8260,32 @@ export interface operations {
         };
     };
     resume: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCampaignDetailDto"];
+                };
+            };
+        };
+    };
+    rerun: {
         parameters: {
             query?: never;
             header: {
@@ -8835,7 +9279,7 @@ export interface operations {
             };
         };
     };
-    importFile_1: {
+    importFile_2: {
         parameters: {
             query?: {
                 day?: string;
@@ -9200,6 +9644,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListAvailableDto"];
+                };
+            };
+        };
+    };
+    counts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMapContactBlockTypeLong"];
                 };
             };
         };
@@ -9614,6 +10080,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    effectiveness: {
+        parameters: {
+            query?: {
+                /** @description Từ ngày yyyy-MM-dd */
+                from?: string;
+                /** @description Đến ngày yyyy-MM-dd */
+                to?: string;
+                /** @description Dùng khi không có from/to */
+                periodDays?: number;
+            };
+            header: {
+                /** @description Workspace hiện hành (bắt buộc) */
+                "X-Workspace-Id": number;
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEffectiveness"];
                 };
             };
         };
@@ -10515,6 +11012,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    delete_5: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: "vi" | "en" | "lo";
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseContactBlockDto"];
                 };
             };
         };

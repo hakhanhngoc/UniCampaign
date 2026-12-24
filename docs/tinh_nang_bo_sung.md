@@ -26,7 +26,7 @@ Ban đầu chỉ làm phần quy tắc đã rõ trong yêu cầu, hoặc là l�
 | 2(c) | PAUSED hết lịch → COMPLETED (logic có từ trước, thêm test). **Theo SRS 2.4.2:** Tiếp tục chiến dịch Tạm dừng đã quá `endAt` thì BE chuyển ngay sang Hoàn thành (lịch sử COMPLETE do `system`) rồi trả 409 (`.resumeExpired`). | Q2.6 (`maxRuns`, thuộc engine). |
 | 3 | Nút "Đổi mật khẩu" chỉ bật khi đủ cả 3 ô; 3 ô có `maxLength=100`. **Theo SRS UC-03:** toast đúng chữ **"Đã đổi mật khẩu"** (trước là "Đổi mật khẩu thành công"). Xoá trắng ô và đăng xuất các phiên khác đã có từ trước. | Tối thiểu 8 ký tự ở BE: SRS vẫn để mở (vấn đề tồn đọng #3). |
 | 4 | Không phải sửa: trang đăng nhập đã khớp SRS UC-01. Có logo, tên hệ thống, lời chào, chọn ngôn ngữ VI / EN / LO, nút con mắt, khung lỗi đỏ ngay trên nút Đăng nhập, nút chỉ bật khi đủ 2 ô, nút VSA mờ kèm tooltip khi chưa cấu hình. | — |
-| 5 | Không phải sửa: `testLimit` để trống, bắt buộc 1..1000 (SRS BR-05.1). | Lấy mẫu ngẫu nhiên thuộc engine. |
+| 5 | `testLimit` để trống, bắt buộc 1..trần cấu hình (SRS BR-05.1). **24/12/2026:** chọn khách hàng **ngẫu nhiên** thay cho `testLimit` số đầu theo ISDN: xếp theo `md5(isdn:mau:campaignId)` rồi lấy `testLimit` số (`CampaignSendStore.memberSql`), cố định theo chiến dịch để mọi hành động và ước tính lần gửi tiếp theo cùng một tập khách; bản nhân bản ra mẫu khác. Câu gợi ý ô giới hạn trên wizard nói rõ là chọn ngẫu nhiên. | Chiến dịch đã lập danh sách gửi trước 24/12 giữ danh sách cũ. |
 | 12 | **Theo SRS UC-05 / UC-07 / UC-08:** mọi thao tác nằm trong menu ⋯. Header trang chi tiết chỉ còn nút ⋯ (viền). Mỗi dòng danh sách chiến dịch có ⋯, thêm "Xem chi tiết". Thứ tự: Chỉnh sửa, Gửi duyệt, Tạm dừng, Tiếp tục, Nhân bản, đường kẻ, Huỷ chiến dịch, Xoá (đỏ). Mục nào hiện vẫn theo quyền và trạng thái. | "Chạy lại" (mục 11). |
 | 13 | Popup Huỷ chiến dịch: nút đóng ghi **"Đóng"** (SRS UC-08). `ConfirmDialog` có thêm prop `cancelLabel`; popup Xoá / Duyệt / Từ chối giữ "Huỷ". | — |
 | 15 | Tệp FAILED: khung Thông tin tệp hiện "Lý do lỗi" (`errorMessage`, hoặc "Hệ thống không ghi nhận lý do lỗi"; SRS BR-12.2). Khung danh sách khách hàng hiện "Dựng tệp thất bại", bỏ spinner; spinner chỉ còn khi BUILDING. | Lưu trữ / Khôi phục / Tạo lại (SRS UC-10, UC-12 đã đặc tả — đợt 2). |
@@ -117,6 +117,17 @@ Chưa làm trong đợt 1: mục 6, 7, 8, 9, 10, 11, 14, 17, 20, mục 15 (thao 
 | 21/12-TT | (Yêu cầu thêm cùng ngày) Tạo tệp khách hàng làm màn riêng, không hiển thị popup. | Trang `/segments/new` (quyền SEGMENT_MANAGE): thông tin tệp, chọn nguồn bằng 3 thẻ (thuộc tính thuê bao / file Excel / phép trừ tệp), thanh Huỷ / Tạo tệp dính đáy; tạo xong mở trang chi tiết tệp. Hộp thoại cũ bị bỏ; link cũ `/segments?create=1` chuyển sang trang mới. | — |
 | 21/12-NC | Đặc tả "Nhóm chiến dịch & Chuỗi chiến dịch kế thừa (trigger tự động)": quản lý nhóm, cây chiến dịch dễ hiểu, chiến dịch kế thừa từ kết quả chiến dịch khác trong nhóm. Người dùng chốt phạm vi: (A) nhóm làm đủ; (B) chuỗi chỉ làm phần thiết kế, chưa làm bộ máy chạy chuỗi. | V23, contract §25. **Nhóm:** mô tả, xoá mềm (chiến dịch về "Không thuộc nhóm"; còn chuỗi chưa kết thúc thì chặn, P-07), tên duy nhất không phân biệt hoa thường / dấu, tìm không dấu; tab "Nhóm chiến dịch" (thanh trạng thái theo màu, sắp xếp, tìm), màn Chi tiết nhóm `/campaigns/groups/:id` với hai chế độ xem **Danh sách** (cây thụt lề, đường nối) và **Cây** (sơ đồ khối, mũi tên nguồn → kế thừa có nhãn đối tượng), thêm chiến dịch có sẵn (≤ 100 / lần), gỡ khỏi nhóm, tạo chiến dịch trong nhóm. Danh sách chiến dịch: lọc nhóm / "Chưa thuộc nhóm", lọc nhiều trạng thái, cột Nhóm, sắp xếp theo bắt đầu / kết thúc / ngày tạo. Wizard: ô Nhóm tìm + tạo nhanh, khoá khi mở từ Chi tiết nhóm hoặc chiến dịch thuộc chuỗi. **Chuỗi:** chiến dịch kế thừa (nguồn, gốc, đối tượng Chưa đạt / Đạt mục tiêu / Gửi WhatsApp lỗi), lịch tương đối "Sau khoảng thời gian" / "Ngày cố định trong kỳ" theo kỳ của gốc với xem trước 4 kỳ và lưới ngày, mục tiêu lấy theo gốc, "Lưu và tạo chiến dịch kế thừa (tiếp)"; gửi duyệt cả chuỗi (P-01), gói duyệt chuỗi ở màn Phê duyệt (duyệt / từ chối cả gói, 409 khi gói vừa đổi), tạm dừng / tiếp tục / dừng / nhân bản chuỗi ở gốc (P-02/03/04/08), khoá sửa khi đã duyệt (P-06), rút chuỗi khi lưu nháp lúc chờ duyệt (P-05), nhãn "Cần sửa" khi nguồn đổi (P-09, "Vẫn lưu" = `confirmAffected`), thẻ "Chuỗi kế thừa" ở Chi tiết chiến dịch. 9 mã audit mới. | **P11 — bộ máy chạy chuỗi (chưa làm):** chốt tệp của chiến dịch kế thừa lúc chạy từ kết quả lần chạy nguồn cùng kỳ (chưa đạt / đạt mục tiêu cần đánh giá mục tiêu — P7; gửi WhatsApp lỗi cần gửi WhatsApp thật — P3), kích hoạt đợt theo kỳ của gốc, bỏ qua kỳ khi tạm dừng, chuyển Hoàn thành khi hết kỳ. Trước khi có P11, chiến dịch kế thừa đã duyệt nằm ở Chờ lịch chạy (không có ngày bắt đầu riêng, không có tệp) tới ngày kết thúc của gốc và không gửi tin nào. **Cần PO trả lời:** (1) nguồn hợp lệ chặt hơn IN-03 — nguồn phải là chiến dịch độc lập Nháp / Bị từ chối hoặc thành viên chuỗi còn sửa được (không lấy chiến dịch đã chạy làm nguồn); (2) nhật ký: ghi một dòng audit cho mỗi thao tác chuỗi (`SUBMIT_CHAIN`, `PAUSE_CHAIN`…) trên gốc, không ghi riêng từng chiến dịch như đặc tả; (3) giới hạn số tầng / số chiến dịch của một chuỗi; (4) TEST trong chuỗi: `testLimit` áp mỗi lần chạy hay cả chuỗi. |
 
+### Checklist 24/12/2026 (đối chiếu SRS)
+
+| # | Yêu cầu | Đã làm | Còn lại |
+|---|---|---|---|
+| 24/12-5 | Chạy thử lấy khách ngẫu nhiên | Mẫu `testLimit` số xếp theo md5(isdn:mau:campaignId): ngẫu nhiên nhưng cố định theo chiến dịch | — |
+| 24/12-7.2 | Đã chi thực tế và tự dừng khi chạm ngân sách (BR-06.16) | V34: mỗi tin ghi đơn giá, số phần SMS, chi phí; báo cáo `totals.spent` thật; kiểm trước mỗi tin, chạm trần → chiến dịch Hoàn thành, lịch sử `AUTO_STOP`, thông báo `CAMPAIGN_AUTO_STOPPED` (contract §19) | Hệ số công thức chi phí dự kiến (Q7.x) |
+| 24/12-11 | Chạy lại chiến dịch (BR-08.8) | V35, contract §6 (dưới bảng chiến dịch): tệp thuê bao gửi lỗi + Nháp "(chạy lại)" phải gửi duyệt; menu ⋯, dòng "Chạy lại từ" | Q11.6 |
+| 24/12-9 | Quy tắc chống làm phiền (BR-06.15, BR-06.18, BR-21.6) | V36, contract §32: danh sách không gửi (5 loại, nhập tay / import), Frequency Cap ngày / tuần, mã ACT_STATUS bị chặn, đầu số Unitel; tab "Chống làm phiền" ở `/admin/sending`. Mặc định tắt hết | Opt-out qua MO, loại trùng liên workspace, chống tặng lặp X ngày; tham số N / M / X (Q9.1–Q9.12) |
+| 24/12-16a | Import tệp: lọc ngoài Unitel / rời mạng / khoá 2 chiều (BR-11.7 ý 3) | Dùng chung cấu hình §32; `importStats.filtered`, chi tiết tệp có dòng "Bị lọc" | File dòng lỗi (16c); danh sách đầu số và mã ACT_STATUS chính thức (Q16.1, Q9.5) |
+| 24/12-10 | Dashboard: chi phí, top chiến dịch, theo nhóm / mục tiêu, doanh thu (UC-04 trường 12–15) | Contract §33: khối Chi phí và hiệu quả, Top 5 (tạm theo tỷ lệ gửi thành công), Hiệu quả theo nhóm / mục tiêu (Đã chi thật), khối Doanh thu và hành vi thuê bao "Chưa có dữ liệu" | Doanh thu / ARPU, kích hoạt lại, nâng gói, app (Q10.2); xếp Top theo ROI (Q10.9); Excel dashboard chưa có Đã chi |
+
 ### Mâu thuẫn cần chốt
 
 Chỗ SRS_UniCampaign khác quyết định đã có, khác code hiện tại, hoặc tự mâu thuẫn. Chưa sửa theo SRS ở các điểm này.
@@ -185,18 +196,18 @@ Chỗ SRS_UniCampaign khác quyết định đã có, khác code hiện tại, h
 | 2 | Vòng đời trạng thái | 🟡 (c) đã có; (a), (b) chưa | — | Q2.1–Q2.6 | M | 1 / 2 |
 | 3 | Đổi mật khẩu | 🟡 nút chưa xét ô "Nhập lại" | — | Q3.1–Q3.2 | S | 1 |
 | 4 | Trang đăng nhập | 🟡 đã gọn một lần (17/12) | — | Q4.1 | S | 1 |
-| 5 | Chạy thử lấy ngẫu nhiên | ❌ chưa có bước chọn người nhận | ⛔ | Q5.1–Q5.3 | S (+ engine) | 3 |
+| 5 | Chạy thử lấy ngẫu nhiên | ✅ (24/12/2026) mẫu ngẫu nhiên cố định theo chiến dịch | — | Q5.1–Q5.3 | S (+ engine) | 3 |
 | 6 | Chiến dịch loại trừ, A−B | ❌ | ⛔ phần đối soát | Q6.1–Q6.6 | M + engine | 2 / 3 |
-| 7 | Chi phí dự kiến, ngân sách tối đa | 🟡 công thức thiếu 3 hệ số; ❌ tự dừng | ⛔ (7.2) | Q7.1–Q7.9 | M + M | 2 / 3 |
+| 7 | Chi phí dự kiến, ngân sách tối đa | 🟡 công thức thiếu 3 hệ số; ✅ Đã chi + tự dừng (V34, 24/12/2026) | — | Q7.1–Q7.9 | M + M | 2 / 3 |
 | 8 | Bắn tin thử chỉ tới whitelist | ❌ | — | Q8.1–Q8.3 | M | 2 |
-| 9 | Quy tắc chống làm phiền | ❌ | ⛔ + nguồn dữ liệu | Q9.1–Q9.8 | L | 3 |
-| 10 | Bổ sung Dashboard tổng quan | ❌ phần lớn | ⛔ + BI | Q10.1–Q10.5 | L | 2 / 3 |
-| 11 | Chạy lại chiến dịch | ❌ | — | Q11.1–Q11.5 | M | 2 |
+| 9 | Quy tắc chống làm phiền | 🟡 (V36, 24/12/2026) danh sách không gửi, Frequency Cap, ACT_STATUS, đầu số; ❌ opt-out MO, liên workspace, tặng lặp | ⛔ tham số BSD + MO | Q9.1–Q9.8 | L | 3 |
+| 10 | Bổ sung Dashboard tổng quan | 🟡 (24/12/2026) chi phí, Top, theo nhóm / mục tiêu; ❌ doanh thu / hành vi thuê bao | ⛔ BI | Q10.1–Q10.5 | L | 2 / 3 |
+| 11 | Chạy lại chiến dịch | ✅ (V35, 24/12/2026) | — | Q11.1–Q11.5 ✅, Q11.6 | M | 2 |
 | 12 | Gom 3 nút vào menu ⋮ | ❌ (đã có `DropdownMenu`) | — | Q12.1–Q12.3 | S | 1 |
 | 13 | Popup huỷ: nút "Đóng" | ❌ (nút đang ghi "Huỷ") | — | — | S | 1 |
 | 14 | Chuông thông báo | 🟡 chuông chỉ liệt kê chiến dịch chờ duyệt | — | Q14.1–Q14.4 | L | 2 |
 | 15 | Lưu trữ tệp KH, tệp thất bại | 🟡 có trạng thái, chưa có thao tác | — | Q15.1–Q15.3 | M | 2 |
-| 16 | Import tệp KH: lọc, thống kê, file lỗi | 🟡 có đếm nội bộ, chưa trả ra | (a) cần dữ liệu thuê bao | Q16.1–Q16.5 | M | 2 |
+| 16 | Import tệp KH: lọc, thống kê, file lỗi | 🟡 (a) lọc đầu số / ACT_STATUS (V36), (b) thống kê; ❌ (c) file lỗi | (a) cần danh sách chính thức | Q16.1–Q16.5 | M | 2 |
 | 17 | Validate workspace | 🟡 | — | Q17.1–Q17.4 | S–M | 2 |
 | 18 | Quản lý thành viên | 🟡 | — | Q18.1–Q18.4 | M | 2 |
 | 19 | Bộ lọc nhật ký | 🟡 phần lớn đã có | — | Q19.1–Q19.3 | S | 1 |
@@ -605,7 +616,9 @@ Không có chỉ số nào trong danh sách bổ sung.
 
 ### Mục 11 — Chạy lại chiến dịch
 
-**Hiện trạng ❌** Không có endpoint hay nút "chạy lại".
+**Hiện trạng ✅ (24/12/2026, V35)** Làm theo SRS BR-08.8: menu ⋯ "Chạy lại" trên chiến dịch Hoàn thành / Đã huỷ có thuê bao gửi lỗi, quyền Tạo chiến dịch. BE tạo tệp "Thuê bao gửi lỗi – CPxxxxx – …" (CAMPAIGN_OUTCOME) và một Nháp "X (chạy lại)" kế thừa cấu hình, phải gửi duyệt. Trang chi tiết bản chạy lại có dòng "Chạy lại từ". Nhãn RESUME trong lịch sử đã đổi thành "Tiếp tục".
+
+- **Q11.6 (mới)** Thuê bao có ít nhất 1 tin lỗi được gửi lại **toàn bộ** hành động (đang làm vậy, vì nháp kế thừa đủ hành động), hay chỉ hành động bị lỗi?
 
 **Lưu ý trùng từ:** lịch sử đang hiển thị hành động RESUME là "Chạy lại" (`vi.json:412`), còn mô tả huỷ ghi "không thể chạy lại" (`vi.json:402`). Khi làm mục này nên đổi nhãn RESUME trong lịch sử thành "Tiếp tục", giống bộ lọc nhật ký.
 
@@ -988,6 +1001,10 @@ Cột "Trả lời" điền ngày 18/12/2026 theo SRS_UniCampaign: ✅ SRS trả
 | Q9.6 | Ưu tiên chiến dịch nào khi trùng giữa các workspace? | ⚪ Chờ BSD. |
 | Q9.7 | "Cùng ưu đãi" xác định thế nào; X ngày ở đâu? | ⚪ Chờ BSD (X ngày là thông số cấu hình). |
 | Q9.8 | SUPER_ADMIN có được bỏ qua quy tắc? | ⚪ Không nói. |
+| Q9.9 | (24/12) Giá trị N tin/ngày, M tin/tuần, X ngày chống tặng lặp? | ⚪ Chờ BSD (SRS vấn đề tồn đọng #6). Đã làm ô cấu hình N, M (mặc định tắt); X chưa làm vì bộ máy chưa thực thi hành động tặng. |
+| Q9.10 | (24/12) Frequency Cap tính mọi tin chiến dịch hay chỉ tin quảng cáo? Có loại tin nào được miễn? | ⚪ SRS: "không tính tin giao dịch / cấu hình miễn trừ" nhưng hệ thống chưa phân loại tin. Tạm làm: tính mọi tin SMS / WhatsApp của chiến dịch. |
+| Q9.11 | (24/12) Danh sách không gửi nạp từ nguồn nào (hệ thống cũ, BI/OCS, hay SA nhập tay)? | ⚪ Tạm làm: SA nhập tay hoặc import file. |
+| Q9.12 | (24/12) Opt-out: gateway nào chuyển tin MO về, cú pháp đăng ký nhận lại? | ⚪ Chưa có luồng nhận MO. |
 | Q10.1 | Danh mục tiêu chuẩn là nhóm, mục tiêu hay cả hai; phạm vi; ai quản lý? | ✅ Danh mục "Mục tiêu chuẩn" do SA quản lý ở UC-21 (thêm / sửa / bật tắt). Đã làm (đợt 2): V18 + thẻ ở tab Chính sách gửi chung, wizard bước 5 chọn từ danh mục. |
 | Q10.2 | Định nghĩa và nguồn BI của từng chỉ số hiệu quả? | 🟡 Quy tắc tính ở BR-04.5 (so với nhóm đối chứng, không có thì so trước / sau); nguồn BI chưa có. |
 | Q10.3 | Tiêu chí và số lượng top hiệu quả? | ✅ Top 5 chiến dịch theo ROI (UC-04, BR-04.6). |
@@ -995,12 +1012,15 @@ Cột "Trả lời" điền ngày 18/12/2026 theo SRS_UniCampaign: ✅ SRS trả
 | Q10.5 | Khối bổ sung đặt ở dashboard nào? | ✅ Dashboard workspace (UC-04). |
 | Q10.6 | Tên mục tiêu chuẩn có cần đủ 3 ngôn ngữ (vi / en / lo)? | ⚪ SRS không nói. Tạm làm: một tên như SA nhập (giống tên nhóm chiến dịch); 4 mục mặc định đặt tên tiếng Việt. |
 | Q10.7 | Chọn mục tiêu chuẩn ở bước 5 có bắt buộc? | ⚪ SRS không ghi bắt buộc. Tạm làm: không bắt buộc; chiến dịch chưa chọn vào dòng "(Chưa chọn mục tiêu)" khi xuất Excel. |
+| Q10.9 | (24/12) Khi chưa có doanh thu, Top 5 xếp theo gì? | ⚪ Tạm làm: tỷ lệ gửi thành công (hoà: gửi nhiều hơn). ROI cần doanh thu tăng thêm và VAT (%) chưa có nguồn. |
+| Q10.10 | (24/12) Nguồn "người dùng app mới" (đăng ký / đăng nhập app lần đầu)? | ⚪ Chưa có nguồn; snapshot chỉ có cờ `LOGIN_SUPERAPP` theo ngày. |
 | Q10.8 | Sheet "Hiệu quả theo Nhóm & Mục tiêu" tính những chiến dịch nào? | ⚪ SRS chỉ nói "phát sinh số liệu trong kỳ" — chưa có số liệu gửi. Tạm làm: chiến dịch có lúc Đang chạy trong khoảng ngày (dựng từ lịch sử). |
 | Q11.1 | Chạy lại: phương án A (bản mới) hay B (tại chỗ)? | ✅ (A) bản mới: chiến dịch mới chỉ gồm thuê bao gửi lỗi của lần chạy gốc, kế thừa cấu hình và nội dung (BR-08.8). |
 | Q11.2 | Trạng thái nào được chạy lại? | ✅ Hoàn thành, hoặc Đã huỷ sau khi chạy, với số gửi lỗi > 0 (BR-08.8, UC-08). |
 | Q11.3 | Có phải duyệt lại? | ✅ Bắt buộc phê duyệt (BR-08.8). |
 | Q11.4 | Tệp KH dựng lại hay dùng tập cũ? | ✅ Tập thuê bao gửi lỗi của lần chạy gốc (BR-08.8). |
 | Q11.5 | Quyền dùng cho chạy lại? | ✅ Quyền Tạo chiến dịch; Thành viên cũng được (sinh chiến dịch mới của chính mình) (UC-08, BR-08.9). |
+| Q11.6 | Chạy lại gửi lại toàn bộ hành động cho thuê bao có ≥ 1 tin lỗi, hay chỉ hành động bị lỗi? | ⚪ SRS chỉ nói "thuê bao gửi lỗi". Tạm làm: toàn bộ hành động (Nháp kế thừa đủ, người dùng tự bớt hành động trước khi gửi duyệt). |
 | Q12.1 | "Dashboard" = header trang chi tiết chiến dịch? | ✅ Header trang Chi tiết chiến dịch và cuối mỗi dòng danh sách (UC-05, UC-07, UC-08). Đã làm. |
 | Q12.2 | Tiếp tục / Chỉnh sửa / Gửi duyệt giữ là nút riêng? | ✅ Không: mọi thao tác nằm trong ⋯ (UC-07, UC-08). Đã làm. |
 | Q12.3 | Icon ⋮ hay ⋯? | ✅ ⋯ (UC-08). |

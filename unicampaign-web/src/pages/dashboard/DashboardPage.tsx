@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress, Skeleton } from '@/components/ui/misc'
 import { EmptyState } from '@/components/common/EmptyState'
 import { DateRangeFilter } from '@/components/common/DateRangeFilter'
+import { EffectSection } from './EffectSection'
 import { lastDays } from '@/lib/dateRange'
 import { fmtCompact, fmtDate, fmtNumber, fmtPercent, fmtRelative, sendSuccessRate } from '@/lib/format'
 import { notifyFail, notifyOk } from '@/lib/notify'
@@ -166,6 +167,9 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Chi phí và hiệu quả (UC-04 trường 12–15) */}
+      <EffectSection range={range} />
 
       {/* Lists */}
       <div className="grid gap-6 xl:grid-cols-3">

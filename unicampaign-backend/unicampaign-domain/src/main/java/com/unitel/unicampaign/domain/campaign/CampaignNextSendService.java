@@ -31,7 +31,7 @@ import java.util.Set;
  *   <li>Đã lập danh sách gửi: đọc các tin còn chờ — đợt tiếp theo = các tin có hạn trong {@value #BATCH_WINDOW_MINUTES}
  *       phút kể từ hạn sớm nhất.</li>
  *   <li>Chưa lập (chưa tới giờ chạy, đang chờ duyệt…): chia thành viên tệp vào các nhóm như lúc lập (Thử nghiệm:
- *       {@code testLimit} số đầu; nhóm đối chứng không nhận), lấy bước SMS sớm nhất.</li>
+ *       cùng mẫu ngẫu nhiên {@code testLimit} số; nhóm đối chứng không nhận), lấy bước SMS sớm nhất.</li>
  * </ul>
  * Cả hai đều trừ số thuộc tệp của chiến dịch loại trừ đang chạy và — ở chế độ WHITELIST — số ngoài whitelist bắn thử.
  * Với tệp lọc theo thuộc tính, kèm số thuê bao thoả điều kiện trên ngày dữ liệu mới nhất: tệp không tự dựng lại, nên

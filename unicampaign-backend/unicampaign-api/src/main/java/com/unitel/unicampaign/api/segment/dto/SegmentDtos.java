@@ -66,10 +66,11 @@ public final class SegmentDtos {
     }
 
     /**
-     * Kết quả import tệp FILE / nạp tệp AUDIENCE (BCCS3): totalRows = valid + duplicate + invalid. Vắng mặt với tệp QUERY,
+     * Kết quả import tệp FILE / nạp tệp AUDIENCE (BCCS3): totalRows = valid + duplicate + invalid + filtered ({@code filtered}
+     * từ V36: số hợp lệ bị loại vì ngoài đầu số Unitel / ACT_STATUS bị chặn, BR-11.7 ý 3). Vắng mặt với tệp QUERY,
      * tệp import trước V13 và tệp AUDIENCE chưa nạp xong.
      */
-    public record ImportStatsDto(int totalRows, long valid, int duplicate, int invalid) {
+    public record ImportStatsDto(int totalRows, long valid, int duplicate, int invalid, int filtered) {
 
         static ImportStatsDto of(Segment s) {
             if (s.getImportTotalRows() == null) {
@@ -77,7 +78,8 @@ public final class SegmentDtos {
             }
             return new ImportStatsDto(s.getImportTotalRows(), s.getTotalUsers(),
                     s.getImportDuplicateRows() == null ? 0 : s.getImportDuplicateRows(),
-                    s.getImportInvalidRows() == null ? 0 : s.getImportInvalidRows());
+                    s.getImportInvalidRows() == null ? 0 : s.getImportInvalidRows(),
+                    s.getImportFilteredRows() == null ? 0 : s.getImportFilteredRows());
         }
     }
 

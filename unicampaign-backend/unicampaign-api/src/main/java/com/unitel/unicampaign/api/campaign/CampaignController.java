@@ -29,6 +29,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignChainService.Preview;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.Channel;
+import com.unitel.unicampaign.domain.campaign.CampaignRerunService;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.campaign.CampaignService.TestSendResult;
@@ -83,6 +84,7 @@ public class CampaignController {
     private final PermissionGuard perm;
     private final CampaignViews views;
     private final CampaignChainService chains;
+    private final CampaignRerunService reruns;
 
     @GetMapping
     @PreAuthorize("@perm.has('CAMPAIGN_VIEW')")
@@ -115,7 +117,8 @@ public class CampaignController {
     @Operation(summary = "Báo cáo chiến dịch",
             description = "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngày gần nhất, tối đa 365 ngày); "
                     + "timeseries mỗi ngày một điểm (số tin SMS gửi thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ "
-                    + "máy gửi SMS; báo nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0. channel (tuỳ chọn) chỉ "
+                    + "máy gửi SMS; Đã chi (spent) = tổng chi phí các tin đã đẩy tới gateway (V34, cả chiến dịch, không theo "
+                    + "khoảng ngày / kênh); mở, click, chuyển đổi chưa có nguồn = 0. channel (tuỳ chọn) chỉ "
                     + "tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhóm và bảng theo kênh.")
     public ApiResponse<CampaignReportDto> report(
             @PathVariable Long id,
@@ -126,7 +129,8 @@ public class CampaignController {
         Campaign c = service.get(ws(), id);
         String ch = channel == null ? null : channel.name();
         return ApiResponse.ok(CampaignReportDto.of(c, dashboard.campaignTrend(c.getId(), range, channel),
-                sends.counts(c.getId(), ch), sends.reachedByGroup(c.getId(), ch), sends.perChannelOfCampaign(c.getId()), channel));
+                sends.counts(c.getId(), ch), sends.reachedByGroup(c.getId(), ch), sends.perChannelOfCampaign(c.getId()), channel,
+                sends.spent(c.getId())));
     }
 
     @PostMapping
@@ -225,6 +229,19 @@ public class CampaignController {
             summary = "'Nhân bản chiến dịch id=' + #id + ' → ' + #result?.code")
     public ApiResponse<CampaignDetailDto> duplicate(@PathVariable Long id) {
         return ApiResponse.ok(detail(service.duplicate(ws(), id, actor())));
+    }
+
+    @PostMapping("/{id}/rerun")
+    @PreAuthorize("@perm.has('CAMPAIGN_CREATE')")
+    @Operation(summary = "Chạy lại cho thuê bao gửi lỗi (SRS BR-08.8)",
+            description = "Chiến dịch Hoàn thành / Đã huỷ có thuê bao gửi lỗi (rerunSubscribers > 0): tạo tệp \"Từ kết quả "
+                    + "chiến dịch\" gồm các thuê bao có tin FAILED và chiến dịch Nháp mới \"X (chạy lại)\" kế thừa hành động, "
+                    + "nội dung, lịch, mục tiêu; trả chiến dịch mới — phải gửi duyệt như thường. Trạng thái khác hoặc không có "
+                    + "thuê bao gửi lỗi → 409 INVALID_TRANSITION.")
+    @Auditable(actionType = "RERUN", entityType = "CAMPAIGN", entityId = "#id", workspaceId = "#workspaceHeader",
+            summary = "'Chạy lại chiến dịch id=' + #id + (#result == null ? '' : ' → ' + #result.code + ' (' + #result.targetCount + ' thuê bao gửi lỗi)')")
+    public ApiResponse<CampaignDetailDto> rerun(@PathVariable Long id) {
+        return ApiResponse.ok(detail(reruns.rerun(ws(), id, actor())));
     }
 
     @PostMapping("/test-send")

@@ -44,6 +44,8 @@ class SegmentAudienceTest {
     @Mock
     SegmentMemberStore members;
     @Mock
+    com.unitel.unicampaign.domain.contact.ContactGuard guard;
+    @Mock
     SubscriberSnapshotService snapshots;
     @Mock
     ApplicationEventPublisher events;
@@ -52,7 +54,7 @@ class SegmentAudienceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SegmentService(repo, members, snapshots, events);
+        service = new SegmentService(repo, members, snapshots, events, guard);
         when(repo.existsName(anyLong(), anyString())).thenReturn(false);
         when(repo.save(any())).thenAnswer(inv -> {
             Segment s = inv.getArgument(0);

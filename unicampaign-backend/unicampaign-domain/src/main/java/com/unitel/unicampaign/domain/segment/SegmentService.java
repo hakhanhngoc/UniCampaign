@@ -14,6 +14,8 @@ import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentStatus;
 import com.unitel.unicampaign.domain.segment.SegmentEnums.SegmentType;
 import com.unitel.unicampaign.domain.segment.SegmentFileParser.ParseResult;
 import com.unitel.unicampaign.domain.segment.SegmentMemberStore.MemberRow;
+import com.unitel.unicampaign.domain.contact.ContactGuard;
+import com.unitel.unicampaign.domain.contact.ContactPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -61,6 +63,7 @@ public class SegmentService {
     private final SegmentMemberStore members;
     private final SubscriberSnapshotService snapshots;
     private final ApplicationEventPublisher events;
+    private final ContactGuard guard;
 
     /** Chiến dịch đã kết thúc — không cản lưu trữ tệp (SRS BR-10.3). */
     static final List<CampaignStatus> FINISHED = List.of(CampaignStatus.COMPLETED, CampaignStatus.CANCELLED);
@@ -138,16 +141,26 @@ public class SegmentService {
             throw UniCampaignException.withKey(ErrorCode.SEGMENT_FILE_INVALID, "error.SEGMENT_FILE_INVALID.noIsdn",
                     "File không có số thuê bao hợp lệ nào (đã đọc " + r.totalRows() + " dòng)", r.totalRows());
         }
+        // BR-11.7 ý 3 (mục 16a): loại số ngoài đầu số Unitel trước khi nạp, số rời mạng / khoá 2 chiều sau khi nạp
+        ContactPolicy policy = guard.policy();
+        List<String> kept = ContactGuard.unitelOnly(r.isdns(), policy);
+        if (kept.isEmpty()) {
+            throw UniCampaignException.withKey(ErrorCode.SEGMENT_FILE_INVALID, "error.SEGMENT_FILE_INVALID.noUnitel",
+                    "File không có số thuê bao Unitel nào (đã đọc " + r.totalRows() + " dòng)", r.totalRows());
+        }
         Segment s = newSegment(workspaceId, n, description, SegmentType.FILE, SegmentSource.FILE, SegmentStatus.READY, actor);
         s.setFileName(Texts.trimToNull(fileName));
-        s.setTotalUsers(r.isdns().size());
         s.setImportTotalRows(r.totalRows());
         s.setImportInvalidRows(r.invalidRows());
         s.setImportDuplicateRows(r.duplicateRows());
         Segment saved = repo.saveAndFlush(s);                 // có ID và dòng cha trước khi nạp thành viên (FK)
-        members.insertAll(saved.getId(), r.isdns());
-        log.info("[SEGMENT] {} import tệp #{} '{}' từ {}: {} dòng, {} thuê bao hợp lệ, {} trùng, {} không hợp lệ", actor,
-                saved.getId(), n, fileName, r.totalRows(), r.isdns().size(), r.duplicateRows(), r.invalidRows());
+        members.insertAll(saved.getId(), kept);
+        int filtered = r.isdns().size() - kept.size() + guard.removeBlockedMembers(saved.getId(), policy);
+        saved.setTotalUsers(r.isdns().size() - filtered);
+        saved.setImportFilteredRows(filtered);
+        log.info("[SEGMENT] {} import tệp #{} '{}' từ {}: {} dòng, {} thuê bao hợp lệ, {} trùng, {} không hợp lệ, {} bị lọc",
+                actor, saved.getId(), n, fileName, r.totalRows(), saved.getTotalUsers(), r.duplicateRows(), r.invalidRows(),
+                filtered);
         return saved;
     }
 

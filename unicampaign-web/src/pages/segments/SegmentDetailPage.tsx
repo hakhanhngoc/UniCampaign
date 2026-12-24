@@ -135,6 +135,7 @@ export default function SegmentDetailPage() {
                       [t('segment.importValid'), s.importStats.valid, 'text-success'],
                       [t('segment.importDuplicate'), s.importStats.duplicate, ''],
                       [t('segment.importInvalid'), s.importStats.invalid, s.importStats.invalid > 0 ? 'text-danger' : ''],
+                      [t('segment.importFiltered'), s.importStats.filtered ?? 0, (s.importStats.filtered ?? 0) > 0 ? 'text-warning' : ''],
                     ] as const
                   ).map(([k, n, tone]) => (
                     <React.Fragment key={k}>

@@ -263,6 +263,10 @@ public class Campaign {
     @Column(name = "NAME_FOLD", nullable = false, length = 300)
     private String nameFold;
 
+    /** Chiến dịch gốc mà chiến dịch này chạy lại cho các thuê bao gửi lỗi (V35, BR-08.8); null = không phải bản chạy lại. */
+    @Column(name = "RERUN_OF_ID")
+    private Long rerunOfId;
+
     // ───── Chuỗi chiến dịch kế thừa (V23) — xem CampaignChainService ─────
 
     /** Chiến dịch nguồn của chiến dịch kế thừa; null = gốc hoặc độc lập. */

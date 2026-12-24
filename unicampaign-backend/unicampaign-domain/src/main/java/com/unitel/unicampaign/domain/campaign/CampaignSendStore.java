@@ -5,10 +5,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,24 +50,51 @@ public class CampaignSendStore {
     }
 
     /**
-     * Thêm các tin của một hành động cho phần thuê bao thuộc nhóm: thành viên tệp (tối đa {@code limit} số đầu theo
-     * thứ tự ISDN — chiến dịch Thử nghiệm), xếp theo md5(isdn:campaignId) để chia nhóm ngẫu nhiên nhưng cố định, lấy
-     * đoạn [{@code loPercent}, {@code hiPercent}) phần trăm. Đã có (chạy lại) → bỏ qua.
+     * Câu SQL lấy thuê bao của tệp đưa vào chiến dịch. {@code limit} null → cả tệp. Có {@code limit} (chiến dịch Thử
+     * nghiệm) → mẫu ngẫu nhiên {@code limit} số: xếp theo md5(isdn:mau:campaignId) rồi lấy {@code limit} số đầu.
+     * Mẫu ngẫu nhiên nhưng cố định theo chiến dịch, vì mỗi hành động lập danh sách riêng ({@link #plan}) và ước tính
+     * lần gửi tiếp theo ({@link #segmentSplit}) phải ra đúng cùng tập khách; chiến dịch khác (kể cả bản nhân bản) ra
+     * mẫu khác. Muối {@code :mau:} khác muối chia nhóm để mẫu không gắn với cách chia nhóm.
+     * Tham số theo thứ tự: segmentId, rồi (nếu có limit) campaignId, limit — thêm bằng {@link #memberArgs}.
+     */
+    static String memberSql(Long limit) {
+        return limit == null
+                ? "SELECT isdn FROM lads_segment_member WHERE segment_id = ?"
+                : "SELECT isdn FROM lads_segment_member WHERE segment_id = ? "
+                        + "ORDER BY md5(isdn || ':mau:' || CAST(? AS TEXT)) LIMIT ?";
+    }
+
+    static void memberArgs(List<Object> args, long campaignId, long segmentId, Long limit) {
+        args.add(segmentId);
+        if (limit != null) {
+            args.add(campaignId);
+            args.add(limit);
+        }
+    }
+
+    /**
+     * Thêm các tin của một hành động cho phần thuê bao thuộc nhóm: thành viên tệp ({@link #memberSql}: cả tệp, hoặc
+     * mẫu ngẫu nhiên {@code limit} số với chiến dịch Thử nghiệm), xếp theo md5(isdn:campaignId) để chia nhóm ngẫu
+     * nhiên nhưng cố định, lấy đoạn [{@code loPercent}, {@code hiPercent}) phần trăm. Đã có (chạy lại) → bỏ qua.
      *
      * @return số dòng thêm mới
      */
     public int plan(long campaignId, long workspaceId, long segmentId, Long limit, int loPercent, int hiPercent,
                     String groupId, String actionId, int actionNo, String channel, Instant dueAt, Instant now) {
+        List<Object> args = new ArrayList<>(List.of(campaignId, workspaceId, groupId, actionId, actionNo, channel,
+                Times.toOffset(dueAt), Times.toOffset(now), campaignId));
+        memberArgs(args, campaignId, segmentId, limit);
+        args.add(loPercent);
+        args.add(hiPercent);
         return jdbc.update("INSERT INTO lads_campaign_send (id, campaign_id, workspace_id, group_id, action_id, action_no, "
                         + "channel, isdn, status, due_at, attempts, created_at) "
                         + "SELECT nextval('lads_campaign_send_seq'), ?, ?, ?, ?, ?, ?, r.isdn, 'PENDING', ?, 0, ? "
                         + "FROM (SELECT m.isdn, row_number() OVER (ORDER BY md5(m.isdn || ':' || CAST(? AS TEXT))) - 1 AS rn, "
                         + "count(*) OVER () AS n "
-                        + "FROM (SELECT isdn FROM lads_segment_member WHERE segment_id = ? ORDER BY isdn LIMIT ?) m) r "
+                        + "FROM (" + memberSql(limit) + ") m) r "
                         + "WHERE r.rn * 100 >= r.n * ? AND r.rn * 100 < r.n * ? "
                         + "ON CONFLICT (campaign_id, action_id, isdn) DO NOTHING",
-                campaignId, workspaceId, groupId, actionId, actionNo, channel, Times.toOffset(dueAt), Times.toOffset(now),
-                campaignId, segmentId, limit == null ? Long.MAX_VALUE : limit, loPercent, hiPercent);
+                args.toArray());
     }
 
     public void markPlanned(long campaignId, Instant now) {
@@ -103,6 +132,63 @@ public class CampaignSendStore {
                         + "sent_at = ?, provider_msg_id = ?, updated_at = ? WHERE id = ?",
                 status, attempts, senderCode, cut(resultCode, 32), cut(detail, 500),
                 sentAt == null ? null : Times.toOffset(sentAt), cut(providerMsgId, 64), Times.toOffset(now), id);
+    }
+
+    /**
+     * Ghi chi phí của một tin đã đẩy tới gateway (V34): đơn giá và số tin SMS ghép lúc gửi, {@code cost} = phần tính
+     * vào Đã chi (0 khi lỗi và bật Hoàn tài nguyên).
+     */
+    public void charge(long id, BigDecimal unitPrice, int smsParts, BigDecimal cost) {
+        jdbc.update("UPDATE lads_campaign_send SET unit_price = ?, sms_parts = ?, cost = ? WHERE id = ?",
+                unitPrice, smsParts, cost, id);
+    }
+
+    /** Số thuê bao có ít nhất một tin gửi lỗi (FAILED) — tập Chạy lại (BR-08.8). */
+    public long failedSubscribers(long campaignId) {
+        Long n = jdbc.queryForObject("SELECT COUNT(DISTINCT isdn) FROM lads_campaign_send WHERE campaign_id = ? AND status = 'FAILED'",
+                Long.class, campaignId);
+        return n == null ? 0 : n;
+    }
+
+    /** {@link #failedSubscribers} theo chiến dịch (chiến dịch không có tin lỗi thì không có trong kết quả). */
+    public Map<Long, Long> failedSubscribersByCampaign(Collection<Long> campaignIds) {
+        Map<Long, Long> out = new HashMap<>();
+        if (campaignIds == null || campaignIds.isEmpty()) {
+            return out;
+        }
+        jdbc.query("SELECT campaign_id, COUNT(DISTINCT isdn) FROM lads_campaign_send WHERE status = 'FAILED' AND campaign_id IN ("
+                        + campaignIds.stream().map(id -> "?").collect(Collectors.joining(",")) + ") GROUP BY campaign_id",
+                rs -> {
+                    out.put(rs.getLong(1), rs.getLong(2));
+                }, campaignIds.toArray());
+        return out;
+    }
+
+    /** Thêm vào tệp {@code segmentId} các thuê bao gửi lỗi của chiến dịch (tệp chạy lại); trả số thuê bao đã thêm. */
+    public int copyFailedSubscribers(long campaignId, long segmentId) {
+        return jdbc.update("INSERT INTO lads_segment_member (segment_id, isdn) SELECT DISTINCT ?, isdn FROM lads_campaign_send "
+                + "WHERE campaign_id = ? AND status = 'FAILED' ON CONFLICT DO NOTHING", segmentId, campaignId);
+    }
+
+    /** Đã chi của chiến dịch = tổng chi phí các tin đã đẩy tới gateway (V34). */
+    public BigDecimal spent(long campaignId) {
+        BigDecimal v = jdbc.queryForObject("SELECT COALESCE(SUM(cost), 0) FROM lads_campaign_send WHERE campaign_id = ?",
+                BigDecimal.class, campaignId);
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** Đã chi theo chiến dịch (chiến dịch chưa có tin nào thì không có trong kết quả). */
+    public Map<Long, BigDecimal> spentByCampaign(Collection<Long> campaignIds) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        if (campaignIds == null || campaignIds.isEmpty()) {
+            return out;
+        }
+        jdbc.query("SELECT campaign_id, COALESCE(SUM(cost), 0) FROM lads_campaign_send WHERE campaign_id IN ("
+                        + campaignIds.stream().map(id -> "?").collect(Collectors.joining(",")) + ") GROUP BY campaign_id",
+                rs -> {
+                    out.put(rs.getLong(1), rs.getBigDecimal(2));
+                }, campaignIds.toArray());
+        return out;
     }
 
     /** Trạng thái giao tin theo webhook, theo thứ tự chỉ tiến (V31); FAILED là trạng thái cuối. */
@@ -279,6 +365,25 @@ public class CampaignSendStore {
         return m;
     }
 
+    /** Số tin gửi thành công / lỗi và Đã chi theo chiến dịch. */
+    public record CampaignSendStats(long sent, long failed, BigDecimal spent) {
+    }
+
+    /**
+     * Tin chốt kết quả (SENT / FAILED) trong [from, to) theo {@code updated_at} như {@link #perChannel}, gom theo chiến
+     * dịch: số gửi thành công, số lỗi, tổng chi phí đã ghi (V34; tin trước V34 không có chi phí).
+     */
+    public Map<Long, CampaignSendStats> perCampaign(long workspaceId, Instant from, Instant to) {
+        Map<Long, CampaignSendStats> m = new HashMap<>();
+        jdbc.query("SELECT campaign_id, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED'), "
+                        + "COALESCE(SUM(cost), 0) FROM lads_campaign_send WHERE workspace_id = ? AND status IN ('SENT', 'FAILED') "
+                        + "AND updated_at >= ? AND updated_at < ? GROUP BY campaign_id",
+                rs -> {
+                    m.put(rs.getLong(1), new CampaignSendStats(rs.getLong(2), rs.getLong(3), rs.getBigDecimal(4)));
+                }, workspaceId, Times.toOffset(from), Times.toOffset(to));
+        return m;
+    }
+
     /** Số thuê bao khác nhau đã nhận tin của workspace trong [from, to). */
     public long reachedCustomers(long workspaceId, Instant from, Instant to) {
         Long n = jdbc.queryForObject("SELECT COUNT(DISTINCT isdn) FROM lads_campaign_send WHERE workspace_id = ? "
@@ -386,8 +491,8 @@ public class CampaignSendStore {
     }
 
     /**
-     * Chia thành viên tệp vào các nhóm y như lúc lập danh sách gửi ({@link #plan}): tối đa {@code limit} số đầu theo
-     * ISDN, xếp theo md5(isdn:campaignId), nhóm {@code i} nhận đoạn phần trăm [{@code bounds[i-1]}, {@code bounds[i]})
+     * Chia thành viên tệp vào các nhóm y như lúc lập danh sách gửi ({@link #plan}): cùng tập khách ({@link #memberSql},
+     * Thử nghiệm = cùng mẫu ngẫu nhiên {@code limit} số), xếp theo md5(isdn:campaignId), nhóm {@code i} nhận đoạn phần trăm [{@code bounds[i-1]}, {@code bounds[i]})
      * ({@code bounds} là mốc trên cộng dồn, không giảm, ≤ 100). Trả về {@link Audience} của từng nhóm.
      */
     public Audience[] segmentSplit(long campaignId, long segmentId, Long limit, int[] bounds, List<Long> excludeCampaignIds) {
@@ -404,11 +509,10 @@ public class CampaignSendStore {
         }
         bucket.append(" ELSE -1 END");
         List<Object> args = new ArrayList<>();
-        args.add(segmentId);
-        args.add(limit == null ? Long.MAX_VALUE : limit);
+        memberArgs(args, campaignId, segmentId, limit);
         args.add(campaignId);
         args.addAll(ids(excludeCampaignIds));
-        jdbc.query("WITH m AS (SELECT isdn FROM lads_segment_member WHERE segment_id = ? ORDER BY isdn LIMIT ?), "
+        jdbc.query("WITH m AS (" + memberSql(limit) + "), "
                         + "r AS (SELECT isdn, row_number() OVER (ORDER BY md5(isdn || ':' || CAST(? AS TEXT))) - 1 AS rn, "
                         + "count(*) OVER () AS n FROM m), "
                         + "b AS (SELECT r.isdn, " + bucket + " AS g FROM r), "

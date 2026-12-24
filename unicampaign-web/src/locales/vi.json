@@ -415,7 +415,53 @@
     "quickApproveDesc": "Yêu cầu đang chờ bạn xử lý",
     "noApprovePerm": "Bạn không có quyền phê duyệt trong workspace này.",
     "allClear": "Không còn yêu cầu nào chờ duyệt",
-    "pendingTotal": "{{n}} chiến dịch đang chờ duyệt"
+    "pendingTotal": "{{n}} chiến dịch đang chờ duyệt",
+    "effect": {
+      "costTitle": "Chi phí và hiệu quả",
+      "costDesc": "Tin đã chốt kết quả trong kỳ và số tiền đã chi",
+      "spent": "Đã chi",
+      "sent": "Gửi thành công",
+      "successRate": "Tỷ lệ gửi thành công",
+      "perMessage": "Chi phí / tin thành công",
+      "noRoi": "Chuyển đổi, doanh thu tăng thêm và ROI: chưa có nguồn dữ liệu.",
+      "topTitle": "Top chiến dịch",
+      "topDesc": "Tạm xếp theo tỷ lệ gửi thành công; xếp theo ROI khi có doanh thu",
+      "best": "Hiệu quả nhất",
+      "worst": "Kém nhất",
+      "topEmpty": "Chưa có chiến dịch nào gửi tin trong kỳ",
+      "byTitle": "Hiệu quả theo nhóm / mục tiêu",
+      "byDesc": "Gộp các chiến dịch có tin trong kỳ, sắp theo số tiền đã chi",
+      "byGroup": "Nhóm chiến dịch",
+      "byGoal": "Mục tiêu chuẩn",
+      "noGroup": "(Không có nhóm)",
+      "noGoal": "(Chưa chọn mục tiêu)",
+      "byEmpty": "Chưa có số liệu gửi tin trong kỳ",
+      "noConversion": "Chưa có nguồn số chuyển đổi",
+      "bizTitle": "Doanh thu và hành vi thuê bao",
+      "bizDesc": "Cần nguồn BI mới — hiện chưa có số liệu",
+      "noData": "Chưa có dữ liệu",
+      "biz": {
+        "revenue": "Doanh thu / ARPU tăng thêm",
+        "reactivated": "Thuê bao kích hoạt lại",
+        "upgraded": "Thuê bao nâng cấp gói",
+        "appUsers": "Người dùng app mới"
+      },
+      "bizWhy": {
+        "revenue": "Chờ PO chốt cách tính (nhóm nhận tin trừ nhóm đối chứng hay trước / sau) và nguồn doanh thu.",
+        "reactivated": "Cần lịch sử trạng thái thuê bao theo ngày và định nghĩa “kích hoạt lại”.",
+        "upgraded": "Cần lịch sử gói cước và quy tắc gói nào là “nâng cấp”.",
+        "appUsers": "Cần nguồn sự kiện đăng ký / đăng nhập app lần đầu."
+      },
+      "col": {
+        "campaign": "Chiến dịch",
+        "sent": "Đã gửi",
+        "successRate": "Tỷ lệ thành công",
+        "spent": "Đã chi",
+        "label": "Nhóm / mục tiêu",
+        "campaigns": "Chiến dịch",
+        "conversions": "Chuyển đổi"
+      }
+    }
   },
   "campaign": {
     "create": "Tạo chiến dịch",
@@ -507,7 +553,10 @@
       "cancelDesc": "Chiến dịch \"{{name}}\" sẽ dừng gửi ngay và không thể chạy lại.",
       "deleteTitle": "Xoá chiến dịch?",
       "deleteDesc": "Chiến dịch \"{{name}}\" sẽ bị xoá vĩnh viễn.",
-      "notOwner": "Thành viên chỉ thao tác được chiến dịch do mình tạo"
+      "notOwner": "Thành viên chỉ thao tác được chiến dịch do mình tạo",
+      "rerun": "Chạy lại",
+      "rerunTitle": "Chạy lại cho thuê bao gửi lỗi?",
+      "rerunDesc": "Hệ thống tạo tệp khách hàng gồm {{n}} thuê bao gửi lỗi của chiến dịch \"{{name}}\" và một chiến dịch Nháp mới với cùng hành động, nội dung. Kiểm tra lại lịch chạy rồi gửi phê duyệt như chiến dịch thường."
     },
     "history": {
       "CREATE": "Tạo chiến dịch",
@@ -515,10 +564,12 @@
       "APPROVE": "Được phê duyệt",
       "REJECT": "Bị từ chối",
       "PAUSE": "Tạm dừng",
-      "RESUME": "Chạy lại",
+      "RESUME": "Tiếp tục",
       "CANCEL": "Huỷ",
       "START": "Bắt đầu chạy",
-      "COMPLETE": "Hoàn thành"
+      "COMPLETE": "Hoàn thành",
+      "AUTO_STOP": "Tự dừng do chạm ngân sách tối đa",
+      "RERUN": "Chạy lại"
     },
     "detail": {
       "tabReport": "Báo cáo",
@@ -778,7 +829,7 @@
         "waHeaderUrl": "Link header WhatsApp phải bắt đầu bằng http:// hoặc https://.",
         "waParams": "Có tham số template WhatsApp chưa nhập."
       },
-      "testLimitHint": "Từ 1 đến {{max}}. Nếu tệp có ít khách hàng hơn số này, cả tệp sẽ nhận tin.",
+      "testLimitHint": "Từ 1 đến {{max}}. Hệ thống chọn ngẫu nhiên số khách hàng này trong tệp; nếu tệp có ít khách hàng hơn, cả tệp sẽ nhận tin.",
       "senderNone": "Không chọn (gateway mặc định)",
       "senderUnavailable": "không còn dùng được",
       "senderUnavailableHint": "Đầu số này đã bị tắt, bị xoá hoặc không còn dùng được cho workspace này. Vui lòng chọn đầu số khác.",
@@ -850,7 +901,8 @@
       "name": "Tên tệp",
       "description": "Mô tả",
       "descriptionHint": "Để trống để dùng mô tả tự động (mã chiến dịch, ngày dữ liệu)."
-    }
+    },
+    "rerunOf": "Chạy lại từ"
   },
   "approval": {
     "desc": "Xem xét nội dung, tệp khách hàng và chi phí trước khi cho phép chiến dịch chạy.",
@@ -958,7 +1010,7 @@
     "importValid": "Hợp lệ",
     "importDuplicate": "Trùng",
     "importInvalid": "Lỗi",
-    "importSummary": "“{{name}}”: {{total}} dòng — {{valid}} hợp lệ, {{duplicate}} trùng, {{invalid}} lỗi",
+    "importSummary": "“{{name}}”: {{total}} dòng — {{valid}} hợp lệ, {{duplicate}} trùng, {{invalid}} lỗi, {{filtered}} bị lọc",
     "downloadTemplate": "Tải file mẫu",
     "viewSql": "Xem SQL",
     "sqlTitle": "Câu lệnh SQL",
@@ -1015,7 +1067,8 @@
         "operator": "Toán tử không áp dụng cho kiểu dữ liệu này",
         "value": "Giá trị không đúng kiểu dữ liệu"
       }
-    }
+    },
+    "importFiltered": "Bị lọc (ngoài Unitel / rời mạng)"
   },
   "workspace": {
     "name": "Tên workspace",
@@ -1166,7 +1219,8 @@
     "STOP_CHAIN": "Dừng chuỗi",
     "CLONE_CHAIN": "Nhân bản chuỗi",
     "ADD_TO_GROUP": "Thêm vào nhóm",
-    "REMOVE_FROM_GROUP": "Gỡ khỏi nhóm"
+    "REMOVE_FROM_GROUP": "Gỡ khỏi nhóm",
+    "RERUN": "Chạy lại"
   },
   "auditEntity": {
     "USER": "Người dùng",
@@ -1256,7 +1310,8 @@
       "policy": "Chính sách gửi chung",
       "charging": "Dịch vụ viễn thông (CGGW)",
       "umoney": "Ví U-Money",
-      "mail": "Email cảnh báo"
+      "mail": "Email cảnh báo",
+      "contact": "Chống làm phiền"
     },
     "searchPh": "Tìm mã hoặc mô tả đầu số",
     "allKinds": "Tất cả loại",
@@ -1953,14 +2008,16 @@
       "CAMPAIGN_APPROVED": "Chiến dịch đã được duyệt",
       "CAMPAIGN_REJECTED": "Chiến dịch bị từ chối",
       "CAMPAIGN_STARTED": "Chiến dịch bắt đầu chạy",
-      "CAMPAIGN_COMPLETED": "Chiến dịch đã hoàn thành"
+      "CAMPAIGN_COMPLETED": "Chiến dịch đã hoàn thành",
+      "CAMPAIGN_AUTO_STOPPED": "Chiến dịch tự dừng"
     },
     "body": {
       "CAMPAIGN_PENDING_APPROVAL": "{{actor}} gửi duyệt chiến dịch {{name}} ({{code}})",
       "CAMPAIGN_APPROVED": "{{actor}} đã duyệt chiến dịch {{name}} ({{code}}) — trạng thái mới: {{status}}",
       "CAMPAIGN_REJECTED": "{{actor}} đã từ chối chiến dịch {{name}} ({{code}})",
       "CAMPAIGN_STARTED": "Chiến dịch {{name}} ({{code}}) đã bắt đầu chạy",
-      "CAMPAIGN_COMPLETED": "Chiến dịch {{name}} ({{code}}) đã hoàn thành"
+      "CAMPAIGN_COMPLETED": "Chiến dịch {{name}} ({{code}}) đã hoàn thành",
+      "CAMPAIGN_AUTO_STOPPED": "Chiến dịch {{name}} ({{code}}) đã tự dừng vì chi phí thực tế chạm ngân sách tối đa"
     }
   },
   "notify": {
@@ -2056,7 +2113,12 @@
       "chainApprove": "Duyệt gói chuỗi",
       "chainReject": "Từ chối gói chuỗi",
       "bccs3Save": "Lưu kết nối BCCS3",
-      "umoneyTestCredit": "Cộng thử tiền U-Money"
+      "umoneyTestCredit": "Cộng thử tiền U-Money",
+      "campaignRerun": "Tạo chiến dịch chạy lại",
+      "contactPolicySave": "Lưu ngưỡng chống làm phiền",
+      "contactBlockAdd": "Thêm số vào danh sách không gửi",
+      "contactBlockImport": "Import danh sách không gửi",
+      "contactBlockDelete": "Xoá số khỏi danh sách không gửi"
     }
   },
   "validation": {
@@ -2559,5 +2621,45 @@
       "desc": "Gửi MỘT tin template thật tới một số qua kết nối ADA đã lưu.",
       "send": "Gửi thử"
     }
+  },
+  "contact": {
+    "policy": "Ngưỡng chống làm phiền",
+    "policyDesc": "Áp cho mọi chiến dịch của mọi workspace, kiểm trước từng tin. Ô để trống là tắt quy tắc đó.",
+    "freqCapDay": "Số tin tối đa mỗi thuê bao / ngày",
+    "freqCapWeek": "Số tin tối đa mỗi thuê bao / tuần",
+    "off": "Tắt",
+    "offHint": "1–1000. Đã nhận đủ thì tin bị bỏ qua. Tuần tính từ thứ Hai.",
+    "actStatus": "Mã ACT_STATUS coi là rời mạng / khoá 2 chiều",
+    "actStatusHint": "Cách nhau dấu phẩy, ví dụ 02, 03. Đối chiếu ảnh chụp thuê bao ngày mới nhất; số không có trong ảnh chụp thì không chặn. Cũng lọc khi import tệp khách hàng.",
+    "prefixes": "Đầu số Unitel",
+    "prefixesHint": "Cách nhau dấu phẩy, ví dụ 020, 030 (lưu thành 85620, 85630). Số không khớp đầu nào bị bỏ qua khi gửi và bị loại khi import tệp.",
+    "pending": "Chưa áp dụng (chờ BSD chốt): opt-out bằng tin nhắn, loại trùng thuê bao giữa các workspace, chống tặng ưu đãi lặp trong X ngày.",
+    "updated": "Cập nhật {{at}} bởi {{by}}",
+    "blocks": "Danh sách không gửi",
+    "blocksDesc": "Blacklist, VIP, nội bộ, doanh nghiệp và số đã từ chối nhận. Tin tới các số này bị bỏ qua ở mọi chiến dịch.",
+    "import": "Import file",
+    "add": "Thêm số",
+    "counts": "Số thuê bao theo loại",
+    "allTypes": "Mọi loại",
+    "type": {
+      "BLACKLIST": "Blacklist",
+      "VIP": "VIP",
+      "INTERNAL": "Nội bộ",
+      "ENTERPRISE": "Doanh nghiệp",
+      "OPT_OUT": "Từ chối nhận (opt-out)"
+    },
+    "col": {
+      "type": "Loại",
+      "created": "Thêm lúc"
+    },
+    "search": "Tìm số hoặc ghi chú",
+    "empty": "Chưa có số nào trong danh sách không gửi",
+    "deleteTitle": "Xoá {{isdn}} khỏi danh sách không gửi?",
+    "deleteDesc": "Các chiến dịch sẽ gửi lại được tới số này (trừ khi số còn ở loại khác).",
+    "importDesc": "File .xlsx, .xls hoặc .csv cùng mẫu tệp khách hàng (cột ISDN). Số đã có cùng loại được bỏ qua.",
+    "importSubmit": "Import",
+    "file": "File",
+    "fileRequired": "Chọn file cần import",
+    "importSummary": "{{total}} dòng — thêm {{added}}, đã có {{existing}}, trùng {{duplicate}}, lỗi {{invalid}}"
   }
 }

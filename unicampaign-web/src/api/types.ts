@@ -320,6 +320,8 @@ export interface CampaignSummary {
   deletable: boolean
   /** Thông tin chuỗi kế thừa; null = chiến dịch độc lập (contract §25). */
   chain: ChainInfo | null
+  /** Số thuê bao gửi lỗi sẽ được Chạy lại (SRS BR-08.8); > 0 chỉ khi chiến dịch Hoàn thành / Đã huỷ có tin lỗi. */
+  rerunSubscribers: number
 }
 
 // ───── Nhóm chiến dịch & chuỗi chiến dịch kế thừa (V23, contract §25) ─────
@@ -554,6 +556,8 @@ export interface CampaignDetail extends CampaignSummary {
   /** Nguồn và gốc (BE tra, chỉ đọc) */
   parentCampaign: CampaignLite | null
   rootCampaign: CampaignLite | null
+  /** Chiến dịch gốc khi đây là bản Chạy lại cho thuê bao gửi lỗi (V35) */
+  rerunOf: CampaignLite | null
 }
 /** Chiến dịch loại trừ / ứng viên (GET /campaigns/exclusion-candidates) — chỉ thông tin nhận diện, kể cả workspace khác. */
 export interface CampaignRef {
@@ -621,6 +625,8 @@ export type CampaignInput = Omit<
   | 'chain'
   | 'parentCampaign'
   | 'rootCampaign'
+  | 'rerunSubscribers'
+  | 'rerunOf'
 >
 
 export interface CampaignGroup {
@@ -721,6 +727,37 @@ export interface Metric {
   total: number
   previousTotal: number | null
   growth: number | null
+}
+/** GET /dashboard/effectiveness (UC-04 trường 13–15): chỉ số đã có nguồn — tin gửi và Đã chi theo chiến dịch trong kỳ. */
+export interface CampaignEffect {
+  id: number
+  code: string
+  name: string
+  mode: CampaignMode
+  group: string | null
+  goalCategory: string | null
+  sent: number
+  failed: number
+  /** sent ÷ (sent + failed); null khi chưa có tin chốt kết quả */
+  successRate: number | null
+  spent: number
+}
+/** label null = không có nhóm / chưa chọn mục tiêu */
+export interface GroupEffect {
+  label: string | null
+  campaigns: number
+  sent: number
+  failed: number
+  spent: number
+}
+export interface DashboardEffectiveness {
+  spent: number
+  sent: number
+  failed: number
+  best: CampaignEffect[]
+  worst: CampaignEffect[]
+  byGroup: GroupEffect[]
+  byGoal: GroupEffect[]
 }
 export interface DashboardSummary {
   runningCampaigns: Metric
@@ -843,6 +880,8 @@ export interface SegmentImportStats {
   valid: number
   duplicate: number
   invalid: number
+  /** V36: số hợp lệ bị loại vì ngoài đầu số Unitel / ACT_STATUS bị chặn (BR-11.7 ý 3) */
+  filtered: number
 }
 /** Nhóm thuộc tính lọc (SegmentEnums.AttributeGroup) — thứ tự hiển thị theo BE. */
 export type AttributeGroup = 'PROFILE' | 'LOCATION' | 'PACKAGE' | 'USAGE' | 'RECHARGE' | 'BALANCE' | 'DEVICE' | 'SERVICE' | 'EVENT'
@@ -1201,6 +1240,40 @@ export interface AvailableSender {
   description: string | null
 }
 /** WhitelistDto — số nội bộ được nhận tin bắn thử (SRS BR-06.17; SUPER_ADMIN quản lý, contract §11). ISDN dạng 856…. */
+// ───── Chống làm phiền (V36, SRS BR-06.15 / BR-06.18 / BR-21.6) ─────
+export type ContactBlockType = 'BLACKLIST' | 'VIP' | 'INTERNAL' | 'ENTERPRISE' | 'OPT_OUT'
+export const CONTACT_BLOCK_TYPES: ContactBlockType[] = ['BLACKLIST', 'VIP', 'INTERNAL', 'ENTERPRISE', 'OPT_OUT']
+/** null / mảng rỗng = quy tắc đó tắt. */
+export interface ContactPolicy {
+  freqCapDay: number | null
+  freqCapWeek: number | null
+  blockedActStatus: string[]
+  unitelPrefixes: string[]
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** Thân PUT: danh sách gửi dạng chuỗi cách nhau dấu phẩy; trống = tắt. */
+export interface ContactPolicyInput {
+  freqCapDay: number | null
+  freqCapWeek: number | null
+  blockedActStatus: string
+  unitelPrefixes: string
+}
+export interface ContactBlock {
+  id: number
+  isdn: string
+  type: ContactBlockType
+  note: string | null
+  createdAt: string
+  createdBy: string | null
+}
+export interface ContactBlockImportResult {
+  totalRows: number
+  added: number
+  existing: number
+  duplicate: number
+  invalid: number
+}
 export interface TestWhitelistEntry {
   id: number
   isdn: string
@@ -1263,6 +1336,8 @@ export type NotificationType =
   | 'CAMPAIGN_REJECTED'
   | 'CAMPAIGN_STARTED'
   | 'CAMPAIGN_COMPLETED'
+  /** Tự dừng do Đã chi chạm Ngân sách tối đa (BR-06.16); `params.reason` nêu Đã chi và ngân sách. */
+  | 'CAMPAIGN_AUTO_STOPPED'
 export type NotificationFilter = 'ALL' | 'UNREAD' | 'READ'
 /**
  * NotificationDto — params do BE ghi lúc tạo: `code`, `name`, `actor` (người gây ra sự kiện, `system` cho job),

@@ -267,6 +267,27 @@ class CampaignServiceTest {
     }
 
     @Test
+    @DisplayName("Tự dừng do chạm ngân sách (BR-06.16): Đang chạy → Hoàn thành, lịch sử AUTO_STOP do system kèm số liệu, báo người tạo; "
+            + "trạng thái khác không đổi")
+    void stopOnBudget() {
+        Campaign c = stored(CampaignStatus.RUNNING);
+        when(repo.findById(1L)).thenReturn(Optional.of(c));
+
+        assertThat(service.stopOnBudget(1L, java.math.BigDecimal.valueOf(1000), java.math.BigDecimal.valueOf(1000))).isTrue();
+
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        CampaignJson.HistoryEntry last = c.getHistory().get(c.getHistory().size() - 1);
+        assertThat(last.action()).isEqualTo(CampaignService.AUTO_STOP);
+        assertThat(last.actor()).isEqualTo(CampaignService.SYSTEM_ACTOR);
+        assertThat(last.note()).isEqualTo("Tự dừng do chạm ngân sách tối đa: Đã chi 1.000 ₭, ngân sách tối đa 1.000 ₭");
+        verify(events).publishEvent(new CampaignNotice(c, NotificationType.CAMPAIGN_AUTO_STOPPED, CampaignService.SYSTEM_ACTOR,
+                last.note()));
+
+        assertThat(service.stopOnBudget(1L, java.math.BigDecimal.TEN, java.math.BigDecimal.ONE)).isFalse();   // đã Hoàn thành
+        assertThat(c.getHistory()).filteredOn(h -> CampaignService.AUTO_STOP.equals(h.action())).hasSize(1);
+    }
+
+    @Test
     @DisplayName("Từ chối cần lý do; sai trạng thái → 409 INVALID_TRANSITION; sửa khi đang chạy → 409 CAMPAIGN_LOCKED")
     void guards() {
         assertCode(() -> service.reject(5L, 1L, "  ", "owner", false), ErrorCode.VALIDATION_ERROR);
@@ -489,6 +510,30 @@ class CampaignServiceTest {
         String longName = "a".repeat(255);
         String copy = service.copyName(5L, longName);
         assertThat(copy).hasSize(255).endsWith(" (bản sao)");
+    }
+
+    @Test
+    @DisplayName("Chạy lại (BR-08.8): Nháp mới '(chạy lại)' dùng tệp thuê bao gửi lỗi, giữ hành động, ghi RERUN_OF và lịch sử "
+            + "RERUN ở chiến dịch gốc; chế độ thử giới hạn theo số thuê bao lỗi")
+    void saveRerun() {
+        Campaign src = stored(CampaignStatus.COMPLETED);
+        src.setName("Khuyến mãi");
+        src.setMode(CampaignMode.TEST);
+        src.setTestLimit(500);
+        when(repo.nextCodeNumber()).thenReturn(9L);
+        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        Segment failed = segment(SegmentStatus.READY, 37);
+        failed.setId(77L);
+
+        Campaign c = service.saveRerun(src, failed, 37, "admin");
+
+        assertThat(c.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(c.getName()).isEqualTo("Khuyến mãi (chạy lại)");
+        assertThat(c.getSegment()).isSameAs(failed);
+        assertThat(c.getRerunOfId()).isEqualTo(1L);
+        assertThat(c.getTestLimit()).isEqualTo(37);
+        assertThat(c.getActionGroups()).hasSize(2);
+        assertThat(src.getHistory().get(src.getHistory().size() - 1).action()).isEqualTo(CampaignService.RERUN);
     }
 
     // ───────────── Lưu nháp chỉ cần tên (user 2026-12-22) ─────────────

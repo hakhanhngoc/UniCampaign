@@ -11,6 +11,7 @@ import {
   Goal,
   Megaphone,
   Rocket,
+  RotateCcw,
   Users2,
   Wallet,
   Zap,
@@ -303,6 +304,18 @@ function ConfigSection({ c }: { c: CampaignDetail }) {
     // QA DEV-006: template sự kiện lưu riêng, mô tả hiển thị cho mọi loại chiến dịch
     ...(c.type === 'EVENT' ? [[Zap, t('campaign.wizard.eventTemplate'), c.eventTemplate ? t(`campaign.event.${c.eventTemplate}`, { defaultValue: c.eventTemplate }) : '—'] as [React.ElementType, string, React.ReactNode]] : []),
     ...(c.description ? [[FileText, t('campaign.wizard.description'), <span className="whitespace-pre-wrap">{c.description}</span>] as [React.ElementType, string, React.ReactNode]] : []),
+    // Bản Chạy lại cho thuê bao gửi lỗi (BR-08.8): link về chiến dịch gốc
+    ...(c.rerunOf
+      ? [
+          [
+            RotateCcw,
+            t('campaign.rerunOf'),
+            <Link className="text-link hover:underline" to={`/campaigns/${c.rerunOf.id}`}>
+              {c.rerunOf.name} ({c.rerunOf.code})
+            </Link>,
+          ] as [React.ElementType, string, React.ReactNode],
+        ]
+      : []),
     [
       Users2,
       t('campaign.wizard.steps.audience'),

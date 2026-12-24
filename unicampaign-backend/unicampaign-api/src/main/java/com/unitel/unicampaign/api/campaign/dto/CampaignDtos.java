@@ -66,25 +66,38 @@ public final class CampaignDtos {
                                      String segmentName, long targetCount, List<Channel> channels, OffsetDateTime startAt,
                                      OffsetDateTime endAt, OffsetDateTime createdAt, String createdBy, BigDecimal expectedCost,
                                      double sentRate, double openRate, double conversionRate, Double uplift,
-                                     boolean deletable, ChainInfoDto chain) {
+                                     boolean deletable, ChainInfoDto chain, long rerunSubscribers) {
 
         public static CampaignSummaryDto from(Campaign c) {
             return from(c, (ChainInfo) null);
         }
 
-        /** {@code chain}: thông tin chuỗi ({@code CampaignChainService.infoFor}); null = độc lập / không cần. */
         public static CampaignSummaryDto from(Campaign c, ChainInfo chain) {
+            return from(c, chain, 0);
+        }
+
+        /**
+         * {@code chain}: thông tin chuỗi ({@code CampaignChainService.infoFor}); null = độc lập / không cần.
+         * {@code failed}: số thuê bao gửi lỗi của chiến dịch ({@code CampaignSendStore.failedSubscribers}) —
+         * {@code rerunSubscribers} chỉ khác 0 khi chiến dịch đã kết thúc (Hoàn thành / Đã huỷ), tức được Chạy lại (BR-08.8).
+         */
+        public static CampaignSummaryDto from(Campaign c, ChainInfo chain, long failed) {
             return new CampaignSummaryDto(c.getId(), c.getCode(), c.getName(), c.getMode(), c.getType(), c.getStatus(),
                     c.getGroup() == null ? null : c.getGroup().getId(), c.getGroup() == null ? null : c.getGroup().getName(),
                     c.getSegment() == null ? null : c.getSegment().getId(),
                     c.getSegment() == null ? null : c.getSegment().getName(), c.getTargetCount(), c.getChannels(),
                     Times.toOffset(c.getStartAt()), Times.toOffset(c.getEndAt()), Times.toOffset(c.getCreatedAt()),
                     c.getCreatedBy(), money(c.getExpectedCost()), 0, 0, 0, null,
-                    CampaignService.deletable(c) && (chain == null || chain.deletableInChain()), ChainInfoDto.from(chain));
+                    CampaignService.deletable(c) && (chain == null || chain.deletableInChain()), ChainInfoDto.from(chain),
+                    CampaignService.RERUNNABLE.contains(c.getStatus()) ? failed : 0);
         }
 
         public static CampaignSummaryDto from(Campaign c, Map<Long, ChainInfo> chains) {
             return from(c, chains.get(c.getId()));
+        }
+
+        public static CampaignSummaryDto from(Campaign c, Map<Long, ChainInfo> chains, Map<Long, Long> failed) {
+            return from(c, chains.get(c.getId()), failed.getOrDefault(c.getId(), 0L));
         }
     }
 
@@ -109,20 +122,23 @@ public final class CampaignDtos {
                                     Integer testLimit, String eventTemplate, List<Long> excludeCampaignIds,
                                     List<CampaignRefDto> excludeCampaigns, GoalCategoryRefDto goalCategory,
                                     ChainInfoDto chain, Long parentCampaignId, InheritType inheritType,
-                                    CampaignLiteDto parentCampaign, CampaignLiteDto rootCampaign) {
+                                    CampaignLiteDto parentCampaign, CampaignLiteDto rootCampaign,
+                                    long rerunSubscribers, CampaignLiteDto rerunOf) {
 
         public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category) {
-            return from(c, excluded, category, null, null, null);
+            return from(c, excluded, category, null, null, null, 0, null);
         }
 
         /**
          * {@code excluded}: Chiến dịch loại trừ đã tra ({@code CampaignService.excludedCampaigns}); {@code category}: Mục
          * tiêu chuẩn đã gắn ({@code CampaignService.goalCategoryOf}), null nếu chưa chọn; {@code chain}, {@code parent},
-         * {@code root}: thông tin chuỗi, nguồn, gốc (null với chiến dịch độc lập).
+         * {@code root}: thông tin chuỗi, nguồn, gốc (null với chiến dịch độc lập); {@code failed}: số thuê bao gửi lỗi
+         * (xem {@link CampaignSummaryDto#from(Campaign, ChainInfo, long)}); {@code rerunOf}: chiến dịch gốc nếu đây là bản
+         * chạy lại.
          */
         public static CampaignDetailDto from(Campaign c, List<CampaignRef> excluded, GoalCategory category, ChainInfo chain,
-                                             Campaign parent, Campaign root) {
-            CampaignSummaryDto s = CampaignSummaryDto.from(c, chain);
+                                             Campaign parent, Campaign root, long failed, Campaign rerunOf) {
+            CampaignSummaryDto s = CampaignSummaryDto.from(c, chain, failed);
             return new CampaignDetailDto(s.id(), s.code(), s.name(), s.mode(), s.type(), s.status(), s.groupId(),
                     s.groupName(), s.segmentId(), s.segmentName(), s.targetCount(), s.channels(), s.startAt(), s.endAt(),
                     s.createdAt(), s.createdBy(), s.expectedCost(), s.sentRate(), s.openRate(), s.conversionRate(),
@@ -132,7 +148,8 @@ public final class CampaignDtos {
                     c.getExcludeCampaignIds() == null ? List.of() : c.getExcludeCampaignIds(),
                     excluded.stream().map(CampaignRefDto::from).toList(),
                     category == null ? null : GoalCategoryRefDto.from(category), s.chain(), c.getParentCampaignId(),
-                    c.getInheritType(), CampaignLiteDto.from(parent), CampaignLiteDto.from(root));
+                    c.getInheritType(), CampaignLiteDto.from(parent), CampaignLiteDto.from(root), s.rerunSubscribers(),
+                    CampaignLiteDto.from(rerunOf));
         }
     }
 
@@ -352,14 +369,15 @@ public final class CampaignDtos {
 
         /**
          * Số tin đã gửi / lỗi và tỉ lệ đã gửi của nhóm (thuê bao đã nhận ≥ 1 tin / KH của nhóm) đọc từ bộ máy gửi SMS
-         * (LADS_CAMPAIGN_SEND). Báo nhận SMS (DLR), mở, click, chuyển đổi, chi phí thực tế chưa có nguồn ⇒ 0.
+         * (LADS_CAMPAIGN_SEND). Đã chi ({@code spent}) = tổng chi phí tin đã đẩy tới gateway (V34) của cả chiến dịch.
+         * Báo nhận SMS (DLR), mở, click, chuyển đổi chưa có nguồn ⇒ 0.
          * {@code timeseries} = số tin gửi thành công mỗi ngày của khoảng đã chọn (đủ ngày, kể cả ngày 0).
          * {@code counts} / {@code reachedByGroup} / {@code timeseries} đã lọc theo {@code channel} (null = mọi kênh);
          * {@code perChannel} (kênh → [đã gửi, lỗi, đã nhận]) cho bảng theo kênh, chỉ giữ kênh đang lọc. "Đã nhận" = webhook
          * trạng thái giao tin báo DELIVERED / READ (hiện chỉ WhatsApp).
          */
         public static CampaignReportDto of(Campaign c, List<TrendPoint> timeseries, Counts counts, Map<String, Long> reachedByGroup,
-                                           Map<String, long[]> perChannel, Channel channel) {
+                                           Map<String, long[]> perChannel, Channel channel, BigDecimal spent) {
             long target = c.getTargetCount();
             List<ReportGroup> groups = c.getActionGroups().stream()
                     .map(g -> {
@@ -379,7 +397,8 @@ public final class CampaignDtos {
                     .filter(e -> channel == null || channel.name().equals(e.getKey()))
                     .mapToLong(e -> delivered(e.getValue()))
                     .sum();
-            return new CampaignReportDto(new ReportTotals(target, counts.sent(), delivered, counts.failed(), 0, 0, 0, BigDecimal.ZERO),
+            return new CampaignReportDto(new ReportTotals(target, counts.sent(), delivered, counts.failed(), 0, 0, 0,
+                    money(spent == null ? BigDecimal.ZERO : spent)),
                     timeseries, channels, groups);
         }
     }

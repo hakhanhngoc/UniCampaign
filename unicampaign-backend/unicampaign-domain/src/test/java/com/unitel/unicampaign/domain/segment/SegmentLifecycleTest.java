@@ -41,6 +41,8 @@ class SegmentLifecycleTest {
     @Mock
     SegmentMemberStore members;
     @Mock
+    com.unitel.unicampaign.domain.contact.ContactGuard guard;
+    @Mock
     SubscriberSnapshotService snapshots;
     @Mock
     ApplicationEventPublisher events;
@@ -49,7 +51,7 @@ class SegmentLifecycleTest {
 
     @BeforeEach
     void setUp() {
-        service = new SegmentService(repo, members, snapshots, events);
+        service = new SegmentService(repo, members, snapshots, events, guard);
         when(repo.findActiveCampaignCodes(anyLong(), anyCollection())).thenReturn(List.of());
     }
 

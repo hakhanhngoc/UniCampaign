@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Ban, Copy, CopyPlus, Eye, MoreHorizontal, Pause, Pencil, Play, Send, Square, Trash2, Unlink } from 'lucide-react'
+import { Ban, Copy, CopyPlus, Eye, MoreHorizontal, Pause, Pencil, Play, RotateCcw, Send, Square, Trash2, Unlink } from 'lucide-react'
 import type { CampaignStatus, CampaignSummary } from '@/api/types'
 import { useCampaignCommand, useDeleteCampaign, useRemoveCampaignFromGroup, type CampaignCommand } from '@/features/campaign/api'
 import { useCan } from '@/features/auth/permissions'
@@ -13,9 +13,9 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 
 export const EDITABLE: CampaignStatus[] = ['DRAFT', 'REJECTED']
 
-export type MenuCampaign = Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable' | 'createdBy' | 'chain' | 'groupId'>
+export type MenuCampaign = Pick<CampaignSummary, 'id' | 'name' | 'status' | 'deletable' | 'createdBy' | 'chain' | 'groupId' | 'rerunSubscribers'>
 
-type Confirm = null | 'cancel' | 'delete' | 'submitChain' | 'pauseChain' | 'resumeChain' | 'stopChain' | 'cloneChain' | 'removeFromGroup'
+type Confirm = null | 'cancel' | 'delete' | 'rerun' | 'submitChain' | 'pauseChain' | 'resumeChain' | 'stopChain' | 'cloneChain' | 'removeFromGroup'
 
 /**
  * Các thao tác hợp lệ theo trạng thái (máy trạng thái chiến dịch) và quy tắc chuỗi kế thừa (đặc tả Nhóm chiến dịch mục
@@ -42,6 +42,7 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
     resume: t('notify.action.chainResume'),
     cancel: t('notify.action.chainStop'),
     duplicate: t('notify.action.chainClone'),
+    rerun: t('notify.action.campaignRerun'),
   }
   const cmdLabel: Record<CampaignCommand, string> = {
     submit: t('notify.action.campaignSubmit'),
@@ -49,6 +50,7 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
     resume: t('notify.action.campaignResume'),
     cancel: t('notify.action.campaignCancel'),
     duplicate: t('notify.action.campaignDuplicate'),
+    rerun: t('notify.action.campaignRerun'),
   }
   const run = (k: CampaignCommand) => {
     // Lệnh ở gốc là thao tác cả chuỗi (gửi duyệt ở mọi chiến dịch của chuỗi cũng vậy)
@@ -57,7 +59,8 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
       { id: c.id, cmd: k },
       {
         onSuccess: (res) => {
-          notifyOk(label, k === 'duplicate' ? res.name : c.name)
+          notifyOk(label, k === 'duplicate' || k === 'rerun' ? res.name : c.name)
+          if (k === 'rerun') return navigate(`/campaigns/${res.id}/edit`)
           if (k !== 'duplicate') return
           // Nhân bản chuỗi: mở Chi tiết nhóm, tô sáng chuỗi mới (mục 11.3); còn lại mở sửa bản sao
           if (res.chain?.role === 'ROOT' && res.groupId) navigate(`/campaigns/groups/${res.groupId}?highlight=${res.id}`)
@@ -70,6 +73,8 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
 
   const s = c.status
   const editableStatus = EDITABLE.includes(s)
+  // Chạy lại (BR-08.8): BE chỉ trả rerunSubscribers > 0 khi chiến dịch Hoàn thành / Đã huỷ có thuê bao gửi lỗi
+  const rerun = (c.rerunSubscribers ?? 0) > 0 && can('CAMPAIGN_CREATE')
   const ops = chain
     ? {
         // Chuỗi Nháp / Bị từ chối / Đang chờ sửa được (Đang chờ: lưu nháp rút cả chuỗi về Nháp — P-05)
@@ -80,6 +85,7 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
         cancel: isRoot && phase === 'ACTIVE' && can('CAMPAIGN_CANCEL') && own,
         duplicate: (isRoot || phase === 'EDITABLE') && can('CAMPAIGN_CREATE'),
         remove: (phase === 'EDITABLE' || phase === 'FINISHED') && can('CAMPAIGN_DELETE') && (c.deletable || chain.childCount > 0),
+        rerun,
       }
     : {
         edit: editableStatus && can('CAMPAIGN_UPDATE') && own,
@@ -90,6 +96,7 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
         duplicate: can('CAMPAIGN_CREATE'),
         // Chỉ xoá chiến dịch chưa từng chạy — BE tính cờ deletable (Nháp / Bị từ chối / Đã huỷ khi chưa chạy lần nào)
         remove: c.deletable && can('CAMPAIGN_DELETE'),
+        rerun,
       }
   /** Xoá mờ: còn chiến dịch kế thừa phía sau (MSG-32) */
   const removeBlocked = !!chain && chain.childCount > 0
@@ -111,6 +118,18 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
         loading={cmd.isPending}
         onConfirm={() => {
           run('cancel')
+          setConfirm(null)
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === 'rerun'}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={t('campaign.ops.rerunTitle')}
+        description={t('campaign.ops.rerunDesc', { name: c.name, n: c.rerunSubscribers ?? 0 })}
+        confirmLabel={t('campaign.ops.rerun')}
+        loading={cmd.isPending}
+        onConfirm={() => {
+          run('rerun')
           setConfirm(null)
         }}
       />
@@ -202,7 +221,7 @@ export function useCampaignOps(c: MenuCampaign, opts: { groupId?: number } = {})
 /**
  * Menu ⋯ thao tác vòng đời (SRS UniCampaign UC-07/UC-08; đặc tả Nhóm chiến dịch mục 4.5): cùng một menu ở cuối mỗi dòng
  * danh sách, ở Chi tiết nhóm và ở góc phải header trang chi tiết. Thứ tự: Xem thông tin, Chỉnh sửa, Gửi duyệt, Tạm dừng
- * / Tiếp tục, Dừng, Nhân bản (chuỗi), Huỷ, Xoá, Gỡ khỏi nhóm. Mục nào hiện theo quyền + trạng thái + chuỗi (`useCampaignOps`).
+ * / Tiếp tục, Dừng, Nhân bản (chuỗi), Chạy lại, Huỷ, Xoá, Gỡ khỏi nhóm. Mục nào hiện theo quyền + trạng thái + chuỗi (`useCampaignOps`).
  */
 export function CampaignMenu({ c, placement = 'row', groupId }: { c: MenuCampaign; placement?: 'row' | 'header'; groupId?: number }) {
   const { t } = useTranslation()
@@ -267,6 +286,12 @@ export function CampaignMenu({ c, placement = 'row', groupId }: { c: MenuCampaig
             <DropdownMenuItem onSelect={() => trigger('duplicate')}>
               {cloneChain ? <CopyPlus /> : <Copy />}
               {cloneChain ? t('chain.ops.clone') : t('campaign.ops.duplicate')}
+            </DropdownMenuItem>
+          )}
+          {ops.rerun && (
+            <DropdownMenuItem onSelect={() => setConfirm('rerun')}>
+              <RotateCcw />
+              {t('campaign.ops.rerun')}
             </DropdownMenuItem>
           )}
           {((ops.cancel && !isRoot) || ops.remove) && <DropdownMenuSeparator />}

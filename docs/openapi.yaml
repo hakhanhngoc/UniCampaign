@@ -40,6 +40,8 @@ tags:
   description: Ảnh chụp thuê bao hằng ngày (nguồn tệp khách hàng Từ thuộc tính)
 - name: mail-settings
   description: "Email cảnh báo chiến dịch: máy chủ SMTP và nhật ký gửi"
+- name: contact-policy
+  description: Chống làm phiền khách hàng
 - name: campaign-approval
   description: Phê duyệt chiến dịch
 - name: notifications
@@ -536,6 +538,60 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseGoalCategoryDto"
+  /v1/settings/contact-policy:
+    get:
+      tags:
+      - contact-policy
+      summary: Ngưỡng chống làm phiền (null / mảng rỗng = tắt)
+      operationId: policy
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseContactPolicyDto"
+    put:
+      tags:
+      - contact-policy
+      summary: Lưu ngưỡng chống làm phiền
+      description: "freqCapDay / freqCapWeek 1–1000 hoặc null; blockedActStatus, unitelPrefixes\
+        \ là chuỗi cách nhau dấu phẩy, trống = tắt; đầu số 020… / 20… được chuẩn hoá\
+        \ về 85620…."
+      operationId: updatePolicy
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactPolicyRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseContactPolicyDto"
   /v1/settings/charging-gateway:
     get:
       tags:
@@ -1854,6 +1910,139 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseGoalCategoryDto"
+  /v1/settings/contact-blocks:
+    get:
+      tags:
+      - contact-policy
+      summary: "Danh sách không gửi, phân trang; query khớp số hoặc ghi chú; type\
+        \ lọc theo loại"
+      operationId: blocks
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - BLACKLIST
+          - VIP
+          - INTERNAL
+          - ENTERPRISE
+          - OPT_OUT
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseListContactBlockDto"
+    post:
+      tags:
+      - contact-policy
+      summary: Thêm một số vào danh sách không gửi
+      description: Sai định dạng → 400 VALIDATION_ERROR; đã có cùng loại → 409 CONTACT_BLOCK_DUPLICATE.
+      operationId: add_1
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactBlockRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseContactBlockDto"
+  /v1/settings/contact-blocks/import:
+    post:
+      tags:
+      - contact-policy
+      summary: "Import file (.xlsx / .xls / .csv, cùng mẫu tệp khách hàng) vào danh\
+        \ sách không gửi"
+      description: Số đã có cùng loại bỏ qua. Không có số hợp lệ nào → 400 SEGMENT_FILE_INVALID.
+      operationId: importFile
+      parameters:
+      - name: type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - BLACKLIST
+          - VIP
+          - INTERNAL
+          - ENTERPRISE
+          - OPT_OUT
+      - name: note
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseBlockImportResult"
   /v1/settings/charging-gateway/test-connection:
     post:
       tags:
@@ -2285,7 +2474,7 @@ paths:
       summary: "Tạo tệp FILE từ file tải lên (.xlsx / .xls / .csv, tối đa 10MB)"
       description: "Lấy cột có tiêu đề ISDN/phone/sdt…, không có thì cột đầu. Số chuẩ\
         n hoá về 856…, trùng bỏ qua. Không có số hợp lệ nào → 400 SEGMENT_FILE_INVALID."
-      operationId: importFile
+      operationId: importFile_1
       parameters:
       - name: name
         in: query
@@ -2849,6 +3038,47 @@ paths:
       summary: Tiếp tục (Tạm dừng → Đang chạy)
       description: "Gốc của chuỗi: tiếp tục cả chuỗi."
       operationId: resume
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseCampaignDetailDto"
+  /v1/campaigns/{id}/rerun:
+    post:
+      tags:
+      - campaign
+      summary: Chạy lại cho thuê bao gửi lỗi (SRS BR-08.8)
+      description: "Chiến dịch Hoàn thành / Đã huỷ có thuê bao gửi lỗi (rerunSubscribers\
+        \ > 0): tạo tệp \"Từ kết quả chiến dịch\" gồm các thuê bao có tin FAILED và\
+        \ chiến dịch Nháp mới \"X (chạy lại)\" kế thừa hành động, nội dung, lịch,\
+        \ mục tiêu; trả chiến dịch mới — phải gửi duyệt như thường. Trạng thái khá\
+        c hoặc không có thuê bao gửi lỗi → 409 INVALID_TRANSITION."
+      operationId: rerun
       parameters:
       - name: id
         in: path
@@ -4232,7 +4462,7 @@ paths:
         c thay toàn bộ; cột không có trong bảng (thông tin định danh…) bị bỏ qua;\
         \ ISDN không hợp lệ / trùng bị bỏ và đếm vào skipped. Lỗi kiểu dữ liệu → 400\
         \ INVALID_PARAM nêu dòng, cột; không ghi gì."
-      operationId: importFile_1
+      operationId: importFile_2
       parameters:
       - name: day
         in: query
@@ -4740,6 +4970,29 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseListAvailableDto"
+  /v1/settings/contact-blocks/counts:
+    get:
+      tags:
+      - contact-policy
+      summary: Số thuê bao theo từng loại trong danh sách không gửi
+      operationId: counts
+      parameters:
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseMapContactBlockTypeLong"
   /v1/segments/{id}:
     get:
       tags:
@@ -5353,6 +5606,62 @@ paths:
               schema:
                 type: string
                 format: byte
+  /v1/dashboard/effectiveness:
+    get:
+      tags:
+      - dashboard
+      summary: Chi phí và hiệu quả theo chiến dịch / nhóm / mục tiêu (UC-04 trường
+        13–15)
+      description: Tin SENT / FAILED và Đã chi trong kỳ. Top 5 tạm xếp theo tỷ lệ
+        gửi thành công (chưa có doanh thu để tính ROI); best và worst không trùng
+        nhau.
+      operationId: effectiveness
+      parameters:
+      - name: from
+        in: query
+        description: Từ ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Đến ngày yyyy-MM-dd
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: periodDays
+        in: query
+        description: Dùng khi không có from/to
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 7
+      - name: X-Workspace-Id
+        in: header
+        description: Workspace hiện hành (bắt buộc)
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseEffectiveness"
   /v1/dashboard/channels:
     get:
       tags:
@@ -5412,10 +5721,11 @@ paths:
       summary: Báo cáo chiến dịch
       description: "from..to như dashboard (giờ Lào, tính cả hai đầu, mặc định 7 ngà\
         y gần nhất, tối đa 365 ngày); timeseries mỗi ngày một điểm (số tin SMS gử\
-        i thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; bá\
-        o nhận, mở, click, chuyển đổi, chi phí thực tế chưa có nguồn = 0. channel\
-        \ (tuỳ chọn) chỉ tính tin của kênh đó: tổng, diễn biến, tỉ lệ gửi của nhó\
-        m và bảng theo kênh."
+        i thành công). Đã gửi / lỗi / tỉ lệ gửi của nhóm lấy từ bộ máy gửi SMS; Đã\
+        \ chi (spent) = tổng chi phí các tin đã đẩy tới gateway (V34, cả chiến dị\
+        ch, không theo khoảng ngày / kênh); mở, click, chuyển đổi chưa có nguồn =\
+        \ 0. channel (tuỳ chọn) chỉ tính tin của kênh đó: tổng, diễn biến, tỉ lệ gử\
+        i của nhóm và bảng theo kênh."
       operationId: report
       parameters:
       - name: id
@@ -6836,6 +7146,35 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ApiResponseVoid"
+  /v1/settings/contact-blocks/{id}:
+    delete:
+      tags:
+      - contact-policy
+      summary: Xoá một số khỏi danh sách không gửi
+      operationId: delete_5
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Accept-Language
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - vi
+          - en
+          - lo
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ApiResponseContactBlockDto"
   /v1/campaign-groups/{id}/campaigns/{campaignId}:
     delete:
       tags:
@@ -7632,6 +7971,64 @@ components:
           format: date-time
         updatedBy:
           type: string
+    ContactPolicyRequest:
+      type: object
+      properties:
+        freqCapDay:
+          type: integer
+          format: int32
+        freqCapWeek:
+          type: integer
+          format: int32
+        blockedActStatus:
+          type: string
+          maxLength: 200
+          minLength: 0
+        unitelPrefixes:
+          type: string
+          maxLength: 500
+          minLength: 0
+    ApiResponseContactPolicyDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ContactPolicyDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ContactPolicyDto:
+      type: object
+      properties:
+        freqCapDay:
+          type: integer
+          format: int32
+        freqCapWeek:
+          type: integer
+          format: int32
+        blockedActStatus:
+          type: array
+          items:
+            type: string
+        unitelPrefixes:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
     ChargingGatewayRequest:
       type: object
       properties:
@@ -8396,6 +8793,11 @@ components:
         parentCampaign:
           $ref: "#/components/schemas/CampaignLiteDto"
         rootCampaign:
+          $ref: "#/components/schemas/CampaignLiteDto"
+        rerunSubscribers:
+          type: integer
+          format: int64
+        rerunOf:
           $ref: "#/components/schemas/CampaignLiteDto"
     CampaignLiteDto:
       type: object
@@ -9306,6 +9708,107 @@ components:
           minLength: 0
         enabled:
           type: boolean
+    ContactBlockRequest:
+      type: object
+      properties:
+        isdn:
+          type: string
+          maxLength: 32
+          minLength: 0
+        type:
+          type: string
+          enum:
+          - BLACKLIST
+          - VIP
+          - INTERNAL
+          - ENTERPRISE
+          - OPT_OUT
+        note:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - isdn
+      - type
+    ApiResponseContactBlockDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/ContactBlockDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ContactBlockDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        isdn:
+          type: string
+        type:
+          type: string
+          enum:
+          - BLACKLIST
+          - VIP
+          - INTERNAL
+          - ENTERPRISE
+          - OPT_OUT
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+    ApiResponseBlockImportResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/BlockImportResult"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    BlockImportResult:
+      type: object
+      properties:
+        totalRows:
+          type: integer
+          format: int32
+        added:
+          type: integer
+          format: int32
+        existing:
+          type: integer
+          format: int32
+        duplicate:
+          type: integer
+          format: int32
+        invalid:
+          type: integer
+          format: int32
     ChargingTestChargeRequest:
       type: object
       properties:
@@ -9474,6 +9977,9 @@ components:
           type: integer
           format: int32
         invalid:
+          type: integer
+          format: int32
+        filtered:
           type: integer
           format: int32
     Ref:
@@ -9861,6 +10367,7 @@ components:
           - CAMPAIGN_REJECTED
           - CAMPAIGN_STARTED
           - CAMPAIGN_COMPLETED
+          - CAMPAIGN_AUTO_STOPPED
         campaignId:
           type: integer
           format: int64
@@ -11157,6 +11664,49 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseListContactBlockDto:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContactBlockDto"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    ApiResponseMapContactBlockTypeLong:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
     ApiResponseListSegmentDto:
       type: object
       properties:
@@ -11557,6 +12107,98 @@ components:
           type: string
         to:
           type: string
+    ApiResponseEffectiveness:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: "#/components/schemas/Effectiveness"
+        message:
+          type: string
+        statusCode:
+          type: string
+        metaData:
+          $ref: "#/components/schemas/PageMeta"
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiFieldError"
+    CampaignEffect:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+          - OFFICIAL
+          - TEST
+        group:
+          type: string
+        goalCategory:
+          type: string
+        sent:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        successRate:
+          type: number
+          format: double
+        spent:
+          type: number
+    Effectiveness:
+      type: object
+      properties:
+        spent:
+          type: number
+        sent:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        best:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignEffect"
+        worst:
+          type: array
+          items:
+            $ref: "#/components/schemas/CampaignEffect"
+        byGroup:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupEffect"
+        byGoal:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupEffect"
+    GroupEffect:
+      type: object
+      properties:
+        label:
+          type: string
+        campaigns:
+          type: integer
+          format: int64
+        sent:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        spent:
+          type: number
     ApiResponseListChannelStat:
       type: object
       properties:
@@ -11709,6 +12351,9 @@ components:
           type: boolean
         chain:
           $ref: "#/components/schemas/ChainInfoDto"
+        rerunSubscribers:
+          type: integer
+          format: int64
     ApiResponseCampaignReportDto:
       type: object
       properties:

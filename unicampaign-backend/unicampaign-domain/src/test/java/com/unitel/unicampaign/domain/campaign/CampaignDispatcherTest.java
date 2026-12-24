@@ -1,6 +1,7 @@
 package com.unitel.unicampaign.domain.campaign;
 
 import com.unitel.unicampaign.domain.campaign.CampaignDispatcher.Mode;
+import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignMode;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.CampaignStatus;
 import com.unitel.unicampaign.domain.campaign.CampaignEnums.GroupMode;
@@ -12,6 +13,9 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore.SendRow;
 import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.pricing.ActionType;
+import com.unitel.unicampaign.domain.pricing.PriceQuote;
+import com.unitel.unicampaign.domain.pricing.PriceQuoteItem;
+import java.math.BigDecimal;
 import com.unitel.unicampaign.domain.segment.Segment;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
@@ -49,6 +53,8 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,6 +70,9 @@ class CampaignDispatcherTest {
     @Mock NotificationSettingService settings;
     @Mock MtGateway mtGateway;
     @Mock WhatsAppGateway whatsApp;
+    @Mock PriceQuoteService priceQuotes;
+    @Mock CampaignService campaignService;
+    @Mock com.unitel.unicampaign.domain.contact.ContactGuard guard;
 
     /** Chạy callback ngay, không cần transaction manager. */
     static final TransactionTemplate TX = new TransactionTemplate() {
@@ -74,7 +83,8 @@ class CampaignDispatcherTest {
     };
 
     CampaignDispatcher dispatcher(Mode mode) {
-        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, TX, mode, 50, 1000, ms -> { });
+        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, TX, mode,
+                50, 1000, ms -> { });
     }
 
     static CampaignAction sms(String id, int delay, String sender, String content, List<TrackingLink> links) {
@@ -284,6 +294,23 @@ class CampaignDispatcherTest {
     }
 
     @Test
+    @DisplayName("Chống làm phiền (BR-06.18): ContactGuard trả lý do → SKIPPED kèm lý do, không gọi gateway, không tính phí")
+    void contactGuardSkips() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        com.unitel.unicampaign.domain.contact.ContactPolicy p = new com.unitel.unicampaign.domain.contact.ContactPolicy(
+                2, null, List.of(), List.of(), null, null);
+        when(guard.policy()).thenReturn(p);
+        when(guard.skipReason(eq(ISDN), eq(p), any())).thenReturn("Đã nhận đủ 2 tin trong ngày (giới hạn tần suất)");
+
+        dispatcher(Mode.ALL).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("giới hạn tần suất"), isNull(), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+        verify(store, never()).charge(anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
     @DisplayName("Đầu số không dùng được / nội dung lỗi → FAILED kèm lý do")
     void routeAndContentProblems() {
         oneDueRow(0);
@@ -399,5 +426,132 @@ class CampaignDispatcherTest {
                 .isEqualTo(ZonedDateTime.of(2026, 12, 19, 17, 30, 0, 0, Times.ZONE).toInstant());
         assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), "", "07:00")).isNull();
         assertThat(CampaignDispatcher.silentUntil(noon.toInstant(), new SilentHours(false, "08:00", "17:30"))).isNull();
+    }
+
+    // ── Đã chi & tự dừng khi chạm ngân sách (V34, BR-06.16) ─────────────────────────────────────────────────────
+
+    static Optional<PriceQuote> smsPrice(long unit) {
+        PriceQuote q = new PriceQuote();
+        q.setId(3L);
+        q.setName("Bảng giá 2026");
+        PriceQuoteItem it = new PriceQuoteItem();
+        it.setActionType(ActionType.NOTIFICATION_SMS);
+        it.setUnitPrice(BigDecimal.valueOf(unit));
+        q.getItems().add(it);
+        return Optional.of(q);
+    }
+
+    static final MtGateway.SendResult MT_OK = new MtGateway.SendResult(ConnectionTestCode.OK, "sendMTResult=0", 20L, "0");
+
+    @Test
+    @DisplayName("Đã chi: gửi thành công ghi đơn giá × số tin SMS ghép theo bảng giá đang áp dụng")
+    void chargesSentMessage() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(priceQuotes.active()).thenReturn(smsPrice(100));
+        when(mtGateway.sendMt(any(), any(), any(), any())).thenReturn(MT_OK);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).charge(100L, BigDecimal.valueOf(100), 1, BigDecimal.valueOf(100));
+        verify(campaignService, never()).stopOnBudget(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Đã chi: lỗi sau khi hết lượt gửi lại tính 0 khi bật Hoàn tài nguyên, tính đủ khi tắt; còn gửi lại thì chưa tính")
+    void chargesFailedByRefundPolicy() {
+        oneDueRow(2);                                   // đã gửi 2 lần, retryMax = 2 → lần này là lần cuối
+        NotificationSetting g = global();
+        g.setRefundOnFailure(true);
+        when(settings.get()).thenReturn(g);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(priceQuotes.active()).thenReturn(smsPrice(100));
+        when(mtGateway.sendMt(any(), any(), any(), any()))
+                .thenReturn(new MtGateway.SendResult(ConnectionTestCode.REFUSED, "Connection refused", 3L, null));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).charge(100L, BigDecimal.valueOf(100), 1, BigDecimal.ZERO);
+
+        g.setRefundOnFailure(false);
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).charge(100L, BigDecimal.valueOf(100), 1, BigDecimal.valueOf(100));
+
+        reset(store);
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 0)));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);  // lần đầu lỗi kết nối → dời gửi lại, chưa phát sinh chi phí
+        verify(store).reschedule(eq(100L), any(), eq(1), any(), any(), contains("gửi lại"), any());
+        verify(store, never()).charge(anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("Tự dừng: Đã chi + tin này vượt Ngân sách tối đa → dừng chiến dịch, bỏ qua tin, không gọi gateway; tin sau cùng lượt cũng bị bỏ qua")
+    void stopsWhenBudgetWouldBeExceeded() {
+        Campaign c = smsCampaign();
+        c.setBudgetMax(BigDecimal.valueOf(1000));
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 0),
+                new SendRow(101L, 7L, 1L, "a1", "8562055510002", 0)));
+        when(settings.get()).thenReturn(global());
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.whitelisted(any())).thenReturn(true);
+        when(priceQuotes.active()).thenReturn(smsPrice(100));
+        when(store.spent(7L)).thenReturn(BigDecimal.valueOf(950));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(campaignService, times(1)).stopOnBudget(7L, BigDecimal.valueOf(950), BigDecimal.valueOf(1000));
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("chạm ngân sách tối đa"), isNull(), any());
+        verify(store).finish(eq(101L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("chạm ngân sách tối đa"), isNull(), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Ngân sách: tin vừa đủ chạm đúng ngân sách vẫn gửi; tin kế tiếp thì chiến dịch tự dừng")
+    void sendsUpToBudgetThenStops() {
+        Campaign c = smsCampaign();
+        c.setBudgetMax(BigDecimal.valueOf(1000));
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 0),
+                new SendRow(101L, 7L, 1L, "a1", "8562055510002", 0)));
+        when(settings.get()).thenReturn(global());
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.whitelisted(any())).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(priceQuotes.active()).thenReturn(smsPrice(100));
+        when(store.spent(7L)).thenReturn(BigDecimal.valueOf(900));
+        when(mtGateway.sendMt(any(), any(), any(), any())).thenReturn(MT_OK);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(mtGateway, times(1)).sendMt(any(), any(), eq(ISDN), any());
+        verify(store).charge(100L, BigDecimal.valueOf(100), 1, BigDecimal.valueOf(100));
+        verify(campaignService).stopOnBudget(7L, BigDecimal.valueOf(1000), BigDecimal.valueOf(1000));
+        verify(store).finish(eq(101L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("chạm ngân sách tối đa"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("Ngân sách trống / 0 = không giới hạn: không đọc Đã chi, không tự dừng")
+    void noBudgetNoStop() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(smsCampaign()));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        route(SenderPolicy.NONE);
+        when(priceQuotes.active()).thenReturn(smsPrice(100));
+        when(mtGateway.sendMt(any(), any(), any(), any())).thenReturn(MT_OK);
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store, never()).spent(anyLong());
+        verify(campaignService, never()).stopOnBudget(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Câu ghi chú tự dừng nêu Đã chi và ngân sách, số có dấu chấm nghìn")
+    void budgetNote() {
+        assertThat(CampaignService.budgetStopNote(new BigDecimal("1250000.0000"), BigDecimal.valueOf(1200000)))
+                .isEqualTo("Tự dừng do chạm ngân sách tối đa: Đã chi 1.250.000 ₭, ngân sách tối đa 1.200.000 ₭");
     }
 }

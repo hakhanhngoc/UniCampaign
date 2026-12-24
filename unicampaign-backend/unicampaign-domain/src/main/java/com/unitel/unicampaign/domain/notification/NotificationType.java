@@ -6,7 +6,8 @@ package com.unitel.unicampaign.domain.notification;
  *   <li>{@link #CAMPAIGN_PENDING_APPROVAL} → người có quyền CAMPAIGN_APPROVE trong workspace;</li>
  *   <li>còn lại → người tạo chiến dịch.</li>
  * </ul>
- * "Tự dừng" do chạm ngân sách / điều kiện dừng thuộc engine gửi tin (đợt 3), chưa có loại ở đây.
+ * "Tự dừng theo điều kiện dừng" (stopOnGoal / maxNoResponse) dừng gửi từng thuê bao, không dừng chiến dịch nên không có
+ * thông báo.
  */
 public enum NotificationType {
     CAMPAIGN_PENDING_APPROVAL,
@@ -17,7 +18,12 @@ public enum NotificationType {
     /** Tới giờ chạy: SCHEDULED → RUNNING (job). */
     CAMPAIGN_STARTED,
     /** Hết lịch: RUNNING / PAUSED → COMPLETED (job, hoặc bấm Tiếp tục khi đã quá giờ kết thúc). */
-    CAMPAIGN_COMPLETED;
+    CAMPAIGN_COMPLETED,
+    /**
+     * Tự dừng do Đã chi chạm Ngân sách tối đa (BR-06.16, V34): RUNNING → COMPLETED; tham số {@code reason} = câu nêu Đã
+     * chi và ngân sách.
+     */
+    CAMPAIGN_AUTO_STOPPED;
 
     /** Gửi cho người duyệt (ngược lại gửi cho người tạo). */
     public boolean toApprovers() {

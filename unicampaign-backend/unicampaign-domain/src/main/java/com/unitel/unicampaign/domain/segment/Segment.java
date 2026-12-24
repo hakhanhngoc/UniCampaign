@@ -147,6 +147,10 @@ public class Segment {
     @Column(name = "IMPORT_INVALID_ROWS")
     private Integer importInvalidRows;
 
+    /** V36: số thuê bao hợp lệ bị loại khi import — ngoài đầu số Unitel / ACT_STATUS bị chặn (BR-11.7 ý 3). */
+    @Column(name = "IMPORT_FILTERED_ROWS")
+    private Integer importFilteredRows;
+
     @Column(name = "IMPORT_DUPLICATE_ROWS")
     private Integer importDuplicateRows;
 

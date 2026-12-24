@@ -142,7 +142,7 @@ export default function CreateSegmentPage() {
         notifyOk(
           action,
           st
-            ? t('segment.importSummary', { name: seg.name, total: fmtNumber(st.totalRows), valid: fmtNumber(st.valid), duplicate: fmtNumber(st.duplicate), invalid: fmtNumber(st.invalid) })
+            ? t('segment.importSummary', { name: seg.name, total: fmtNumber(st.totalRows), valid: fmtNumber(st.valid), duplicate: fmtNumber(st.duplicate), invalid: fmtNumber(st.invalid), filtered: fmtNumber(st.filtered ?? 0) })
             : t('segment.created', { name: name.trim() }),
         )
         navigate(`/segments/${seg.id}`, { replace: true })

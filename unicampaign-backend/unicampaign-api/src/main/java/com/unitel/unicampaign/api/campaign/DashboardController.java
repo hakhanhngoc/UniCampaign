@@ -5,6 +5,7 @@ import com.unitel.unicampaign.api.common.ApiResponse;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
 import com.unitel.unicampaign.domain.audit.Auditable;
+import com.unitel.unicampaign.domain.campaign.DashboardEffectService;
 import com.unitel.unicampaign.domain.campaign.DashboardExcelService;
 import com.unitel.unicampaign.domain.campaign.DashboardService;
 import com.unitel.unicampaign.domain.campaign.DashboardService.ChannelStat;
@@ -47,6 +48,7 @@ public class DashboardController {
 
     private final DashboardService service;
     private final DashboardExcelService excel;
+    private final DashboardEffectService effects;
     private final WorkspaceContext workspace;
 
     @GetMapping("/summary")
@@ -80,6 +82,18 @@ public class DashboardController {
             @Parameter(description = "Dùng khi không có from/to") @RequestParam(defaultValue = "30") int days) {
         Range range = Range.of(from, to, days);
         return ApiResponse.ok(service.channels(workspace.requireWorkspaceId(), range));
+    }
+
+    @GetMapping("/effectiveness")
+    @PreAuthorize("@perm.has('REPORT_VIEW')")
+    @Operation(summary = "Chi phí và hiệu quả theo chiến dịch / nhóm / mục tiêu (UC-04 trường 13–15)",
+            description = "Tin SENT / FAILED và Đã chi trong kỳ. Top 5 tạm xếp theo tỷ lệ gửi thành công (chưa có doanh thu "
+                    + "để tính ROI); best và worst không trùng nhau.")
+    public ApiResponse<DashboardEffectService.Effectiveness> effectiveness(
+            @Parameter(description = "Từ ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+            @Parameter(description = "Đến ngày yyyy-MM-dd") @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
+            @Parameter(description = "Dùng khi không có from/to") @RequestParam(defaultValue = "7") int periodDays) {
+        return ApiResponse.ok(effects.effectiveness(workspace.requireWorkspaceId(), Range.of(from, to, periodDays)));
     }
 
     @GetMapping("/export")

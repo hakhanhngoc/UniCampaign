@@ -45,6 +45,8 @@ class SegmentSubtractTest {
     @Mock
     SegmentMemberStore members;
     @Mock
+    com.unitel.unicampaign.domain.contact.ContactGuard guard;
+    @Mock
     SubscriberSnapshotService snapshots;
     @Mock
     ApplicationEventPublisher events;
@@ -53,7 +55,7 @@ class SegmentSubtractTest {
 
     @BeforeEach
     void setUp() {
-        service = new SegmentService(repo, members, snapshots, events);
+        service = new SegmentService(repo, members, snapshots, events, guard);
         when(repo.findByIdAndWorkspaceId(anyLong(), eq(WS))).thenReturn(Optional.empty());
         when(repo.save(any(Segment.class))).thenAnswer(inv -> {
             Segment s = inv.getArgument(0);

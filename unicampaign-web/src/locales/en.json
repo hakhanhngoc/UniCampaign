@@ -416,7 +416,53 @@
     "quickApproveDesc": "Requests waiting for you",
     "noApprovePerm": "You can't approve campaigns in this workspace.",
     "allClear": "Nothing waiting for approval",
-    "pendingTotal": "{{n}} campaigns awaiting approval"
+    "pendingTotal": "{{n}} campaigns awaiting approval",
+    "effect": {
+      "costTitle": "Cost and results",
+      "costDesc": "Messages finalised in the period and money spent",
+      "spent": "Spent",
+      "sent": "Sent",
+      "successRate": "Send success rate",
+      "perMessage": "Cost per sent message",
+      "noRoi": "Conversions, incremental revenue and ROI: no data source yet.",
+      "topTitle": "Top campaigns",
+      "topDesc": "Ranked by send success rate for now; by ROI once revenue data exists",
+      "best": "Best",
+      "worst": "Worst",
+      "topEmpty": "No campaign sent messages in this period",
+      "byTitle": "Results by group / goal",
+      "byDesc": "Campaigns with messages in the period, sorted by spend",
+      "byGroup": "Campaign group",
+      "byGoal": "Standard goal",
+      "noGroup": "(No group)",
+      "noGoal": "(No goal selected)",
+      "byEmpty": "No sending data in this period",
+      "noConversion": "No conversion data source yet",
+      "bizTitle": "Revenue and subscriber behaviour",
+      "bizDesc": "Needs a new BI source — no data yet",
+      "noData": "No data",
+      "biz": {
+        "revenue": "Incremental revenue / ARPU",
+        "reactivated": "Reactivated subscribers",
+        "upgraded": "Package upgrades",
+        "appUsers": "New app users"
+      },
+      "bizWhy": {
+        "revenue": "Awaiting the PO's formula (treatment minus control or before / after) and revenue source.",
+        "reactivated": "Needs daily subscriber status history and a definition of “reactivated”.",
+        "upgraded": "Needs package history and a rule for what counts as an upgrade.",
+        "appUsers": "Needs a source of first app sign-up / sign-in events."
+      },
+      "col": {
+        "campaign": "Campaign",
+        "sent": "Sent",
+        "successRate": "Success rate",
+        "spent": "Spent",
+        "label": "Group / goal",
+        "campaigns": "Campaigns",
+        "conversions": "Conversions"
+      }
+    }
   },
   "campaign": {
     "create": "Create campaign",
@@ -508,7 +554,10 @@
       "cancelDesc": "\"{{name}}\" will stop sending immediately and cannot be restarted.",
       "deleteTitle": "Delete campaign?",
       "deleteDesc": "\"{{name}}\" will be permanently deleted.",
-      "notOwner": "Members can only act on campaigns they created"
+      "notOwner": "Members can only act on campaigns they created",
+      "rerun": "Re-run",
+      "rerunTitle": "Re-run for failed subscribers?",
+      "rerunDesc": "The system creates a customer list of the {{n}} subscribers whose messages failed in \"{{name}}\" and a new Draft campaign with the same actions and content. Check the schedule, then submit it for approval as usual."
     },
     "history": {
       "CREATE": "Campaign created",
@@ -519,7 +568,9 @@
       "RESUME": "Resumed",
       "CANCEL": "Cancelled",
       "START": "Started",
-      "COMPLETE": "Completed"
+      "COMPLETE": "Completed",
+      "AUTO_STOP": "Auto-stopped: maximum budget reached",
+      "RERUN": "Re-run"
     },
     "detail": {
       "tabReport": "Report",
@@ -779,7 +830,7 @@
         "waHeaderUrl": "The WhatsApp header link must start with http:// or https://.",
         "waParams": "Some WhatsApp template parameters are empty."
       },
-      "testLimitHint": "1 to {{max}}. If the audience is smaller than this, everyone in it receives the message.",
+      "testLimitHint": "1 to {{max}}. The system picks this many customers from the audience at random; if the audience is smaller, everyone in it receives the message.",
       "senderNone": "None (default gateway)",
       "senderUnavailable": "no longer available",
       "senderUnavailableHint": "This sender has been disabled or deleted, or is no longer available to this workspace. Please pick another one.",
@@ -852,7 +903,8 @@
       "name": "Segment name",
       "description": "Description",
       "descriptionHint": "Leave blank for an automatic description (campaign code, data date)."
-    }
+    },
+    "rerunOf": "Re-run of"
   },
   "approval": {
     "desc": "Review content, audience and cost before letting a campaign run.",
@@ -962,7 +1014,7 @@
     "importValid": "Valid",
     "importDuplicate": "Duplicate",
     "importInvalid": "Invalid",
-    "importSummary": "“{{name}}”: {{total}} rows — {{valid}} valid, {{duplicate}} duplicate, {{invalid}} invalid",
+    "importSummary": "“{{name}}”: {{total}} rows — {{valid}} valid, {{duplicate}} duplicate, {{invalid}} invalid, {{filtered}} filtered",
     "downloadTemplate": "Download template",
     "viewSql": "View SQL",
     "sqlTitle": "SQL statement",
@@ -1019,7 +1071,8 @@
         "operator": "This operator does not apply to this data type",
         "value": "The value does not match the data type"
       }
-    }
+    },
+    "importFiltered": "Filtered (non-Unitel / churned)"
   },
   "workspace": {
     "name": "Workspace name",
@@ -1170,7 +1223,8 @@
     "STOP_CHAIN": "Stop chain",
     "CLONE_CHAIN": "Clone chain",
     "ADD_TO_GROUP": "Add to group",
-    "REMOVE_FROM_GROUP": "Remove from group"
+    "REMOVE_FROM_GROUP": "Remove from group",
+    "RERUN": "Re-run"
   },
   "auditEntity": {
     "USER": "User",
@@ -1260,7 +1314,8 @@
       "policy": "Default sending policy",
       "charging": "Telecom services (CGGW)",
       "umoney": "U-Money wallet",
-      "mail": "Alert emails"
+      "mail": "Alert emails",
+      "contact": "Do-not-disturb"
     },
     "searchPh": "Search code or description",
     "allKinds": "All types",
@@ -1959,14 +2014,16 @@
       "CAMPAIGN_APPROVED": "Campaign approved",
       "CAMPAIGN_REJECTED": "Campaign rejected",
       "CAMPAIGN_STARTED": "Campaign started",
-      "CAMPAIGN_COMPLETED": "Campaign completed"
+      "CAMPAIGN_COMPLETED": "Campaign completed",
+      "CAMPAIGN_AUTO_STOPPED": "Campaign auto-stopped"
     },
     "body": {
       "CAMPAIGN_PENDING_APPROVAL": "{{actor}} submitted campaign {{name}} ({{code}}) for approval",
       "CAMPAIGN_APPROVED": "{{actor}} approved campaign {{name}} ({{code}}) — new status: {{status}}",
       "CAMPAIGN_REJECTED": "{{actor}} rejected campaign {{name}} ({{code}})",
       "CAMPAIGN_STARTED": "Campaign {{name}} ({{code}}) has started running",
-      "CAMPAIGN_COMPLETED": "Campaign {{name}} ({{code}}) has completed"
+      "CAMPAIGN_COMPLETED": "Campaign {{name}} ({{code}}) has completed",
+      "CAMPAIGN_AUTO_STOPPED": "Campaign {{name}} ({{code}}) stopped automatically because its actual cost reached the maximum budget"
     }
   },
   "notify": {
@@ -2062,7 +2119,12 @@
       "chainApprove": "Approve chain package",
       "chainReject": "Reject chain package",
       "bccs3Save": "Save BCCS3 connection",
-      "umoneyTestCredit": "U-Money test credit"
+      "umoneyTestCredit": "U-Money test credit",
+      "campaignRerun": "Create re-run campaign",
+      "contactPolicySave": "Save do-not-disturb limits",
+      "contactBlockAdd": "Add number to do-not-contact list",
+      "contactBlockImport": "Import do-not-contact list",
+      "contactBlockDelete": "Remove number from do-not-contact list"
     }
   },
   "validation": {
@@ -2565,5 +2627,45 @@
       "desc": "Sends ONE real template message to a number through the saved ADA connection.",
       "send": "Send test"
     }
+  },
+  "contact": {
+    "policy": "Do-not-disturb limits",
+    "policyDesc": "Applies to every campaign in every workspace and is checked before each message. Leave a field empty to turn that rule off.",
+    "freqCapDay": "Max messages per subscriber per day",
+    "freqCapWeek": "Max messages per subscriber per week",
+    "off": "Off",
+    "offHint": "1–1000. Once reached, further messages are skipped. Weeks start on Monday.",
+    "actStatus": "ACT_STATUS codes treated as churned / two-way blocked",
+    "actStatusHint": "Comma-separated, e.g. 02, 03. Checked against the latest subscriber snapshot; numbers missing from it are not blocked. Also filters customer file imports.",
+    "prefixes": "Unitel prefixes",
+    "prefixesHint": "Comma-separated, e.g. 020, 030 (stored as 85620, 85630). Numbers matching none are skipped when sending and dropped on file import.",
+    "pending": "Not applied yet (awaiting BSD): opt-out by SMS, cross-workspace de-duplication, no repeated gifts within X days.",
+    "updated": "Updated {{at}} by {{by}}",
+    "blocks": "Do-not-contact list",
+    "blocksDesc": "Blacklist, VIP, internal, enterprise and opted-out numbers. Messages to them are skipped in every campaign.",
+    "import": "Import file",
+    "add": "Add number",
+    "counts": "Numbers by type",
+    "allTypes": "All types",
+    "type": {
+      "BLACKLIST": "Blacklist",
+      "VIP": "VIP",
+      "INTERNAL": "Internal",
+      "ENTERPRISE": "Enterprise",
+      "OPT_OUT": "Opted out"
+    },
+    "col": {
+      "type": "Type",
+      "created": "Added"
+    },
+    "search": "Search number or note",
+    "empty": "The do-not-contact list is empty",
+    "deleteTitle": "Remove {{isdn}} from the do-not-contact list?",
+    "deleteDesc": "Campaigns can message this number again (unless it is listed under another type).",
+    "importDesc": ".xlsx, .xls or .csv in the customer-file format (ISDN column). Numbers already listed with the same type are skipped.",
+    "importSubmit": "Import",
+    "file": "File",
+    "fileRequired": "Choose a file to import",
+    "importSummary": "{{total}} rows — {{added}} added, {{existing}} already listed, {{duplicate}} duplicate, {{invalid}} invalid"
   }
 }

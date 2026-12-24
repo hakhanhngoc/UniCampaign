@@ -6,6 +6,7 @@ import com.unitel.unicampaign.api.common.ApiResponse;
 import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignChainService;
 import com.unitel.unicampaign.domain.campaign.CampaignChainService.ChainInfo;
+import com.unitel.unicampaign.domain.campaign.CampaignSendStore;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -26,19 +27,24 @@ public class CampaignViews {
 
     private final CampaignService service;
     private final CampaignChainService chains;
+    private final CampaignSendStore sends;
 
     public CampaignDetailDto detail(Campaign c) {
         ChainInfo info = chains.info(c);
         Campaign parent = c.isInherited() ? service.find(c.getWorkspaceId(), c.getParentCampaignId()).orElse(null) : null;
         Campaign root = c.inChain() && !c.isChainRoot()
                 ? service.find(c.getWorkspaceId(), c.getRootCampaignId()).orElse(null) : null;
+        boolean ended = CampaignService.RERUNNABLE.contains(c.getStatus());
+        Campaign rerunOf = c.getRerunOfId() == null ? null : service.find(c.getWorkspaceId(), c.getRerunOfId()).orElse(null);
         return CampaignDetailDto.from(c, service.excludedCampaigns(c), service.goalCategoryOf(c).orElse(null), info, parent,
-                root);
+                root, ended ? sends.failedSubscribers(c.getId()) : 0, rerunOf);
     }
 
     public ApiResponse<List<CampaignSummaryDto>> page(Page<Campaign> page) {
         Map<Long, ChainInfo> info = chains.infoFor(page.getContent());
-        return ApiResponse.page(page, c -> CampaignSummaryDto.from(c, info));
+        Map<Long, Long> failed = sends.failedSubscribersByCampaign(page.getContent().stream()
+                .filter(c -> CampaignService.RERUNNABLE.contains(c.getStatus())).map(Campaign::getId).toList());
+        return ApiResponse.page(page, c -> CampaignSummaryDto.from(c, info, failed));
     }
 
     /**
