@@ -986,8 +986,8 @@ Cột "Trả lời" điền ngày 18/12/2026 theo SRS_UniCampaign: ✅ SRS trả
 | Q7.3 | Cách tính "phí theo thời hạn" và loại hành động áp dụng? | 🟡 Cộng "Phí theo thời hạn" trong công thức mỗi nhóm, theo bảng giá (cố định Kip hoặc % đơn giá) (BR-06.6). Loại hành động áp dụng: không nói. Đã làm (tạm): `timePricePercentage` ? đơn giá × % : `timePrice`, cộng một lần mỗi hành động của nhóm, mọi loại hành động có giá trong bảng — mâu thuẫn M7. |
 | Q7.4 | Điều kiện journey có làm giảm chi phí dự kiến? | ⚪ Không nói. Không giảm. Đã làm: không giảm. |
 | Q7.5 | Tính lại chi phí cho chiến dịch cũ? | ✅ Chốt lúc tạo / lưu; nhân bản tính lại; gửi duyệt lại hoặc duyệt giữ nguyên (BR-06.6) ⇒ không tính lại chiến dịch cũ. Chưa có bảng giá LOCKED ⇒ 0 ₭, không chặn duyệt. Đã làm: lưu và nhân bản tính lại; gửi duyệt / duyệt không tính lại. |
-| Q7.6 | Chạm ngân sách: Tạm dừng, Hoàn thành hay Huỷ? | 🟡 "Tự động dừng" và báo người tạo "Tự dừng" (BR-06.16, UC-23); không nói trạng thái đích. |
-| Q7.7 | Dừng trước khi vượt hay cho vượt trong lô đang gửi? | ⚪ Chỉ nói "chạm hoặc vượt" thì dừng (BR-06.16). |
+| Q7.6 | Chạm ngân sách: Tạm dừng, Hoàn thành hay Huỷ? | 🟡 "Tự động dừng" và báo người tạo "Tự dừng" (BR-06.16, UC-23); không nói trạng thái đích. **Người dùng chốt 24/12:** chuyển Hoàn thành, lịch sử ghi AUTO_STOP, báo người tạo (đã làm, 0a05c40). |
+| Q7.7 | Dừng trước khi vượt hay cho vượt trong lô đang gửi? | ⚪ Chỉ nói "chạm hoặc vượt" thì dừng (BR-06.16). **Người dùng chốt 24/12:** kiểm trước từng tin, không gửi tin làm vượt ngân sách; đơn giá chốt lúc gửi ghi trên từng tin (đã làm, 0a05c40). |
 | Q7.8 | Ngưỡng cảnh báo sớm và người nhận? | ⚪ Không nói. |
 | Q7.9 | Ngân sách tối đa có bắt buộc? | ✅ Không bắt buộc; nếu > 0 thì phải ≥ chi phí dự kiến (BR-06.16). Đã làm: BE kiểm khi gửi duyệt, âm bị chặn khi lưu. |
 | Q8.1 | Whitelist áp cho đường gửi thử nào? | ✅ Bắn tin thử ở Bước 6 wizard chiến dịch, kể cả hành động cộng ưu đãi (cộng thật) (BR-06.17). Đã làm (đợt 2 việc 6): chỉ chặn `POST /campaigns/test-send`. |
