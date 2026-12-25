@@ -157,6 +157,21 @@ class CggwSoapClientTest {
     }
 
     @Test
+    @DisplayName("CGGW thật: ErrorCode rỗng, mã lỗi nằm ở return (processChargingResponse, return=203) → REJECTED, detail nêu return")
+    void chargeErrorInReturn() {
+        String body = "<?xml version=\"1.0\" ?><S:Envelope xmlns:S=\"http://www.w3.org/2003/05/soap-envelope\"><S:Body>"
+                + "<processChargingResponse xmlns=\"http://vas/com/xsd\"><return>203</return><ErrorCode></ErrorCode>"
+                + "<Description></Description></processChargingResponse></S:Body></S:Envelope>";
+        Result r = CggwSoapClient.interpret(200, body, 1, true);
+        assertThat(r.code()).isEqualTo(ConnectionTestCode.REJECTED);
+        assertThat(r.returnValue()).isEqualTo("203");
+        assertThat(r.errorCode()).isEmpty();
+        assertThat(r.detail()).isEqualTo("CGGW không chấp nhận: return=203, ErrorCode=(rỗng)");
+        // return = 0 mà ErrorCode rỗng vẫn là thất bại (tài liệu: thành công chỉ khi ErrorCode = 0)
+        assertThat(CggwSoapClient.interpret(200, body.replace(">203<", ">0<"), 1, true).code()).isEqualTo(ConnectionTestCode.REJECTED);
+    }
+
+    @Test
     @DisplayName("ErrorCode dạng 0|<số dư> (bảng mã lỗi VCGW) → OK; 01 hay 10 không phải thành công")
     void chargeOkWithBalance() {
         Result r = CggwSoapClient.interpret(200, methodResponse("0", "0|15000", "Success"), 1, true);

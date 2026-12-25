@@ -199,8 +199,11 @@ public class CggwSoapClient implements ChargingGateway {
             }
             // Bảng mã lỗi "VCGW Template connect Charging GW": "0" hoặc "0|<số dư>" là thành công
             boolean success = "0".equals(errorCode) || errorCode.startsWith("0|");
+            // CGGW thật (processChargingResponse) có lúc để ErrorCode rỗng và đặt mã lỗi ở return (vd return=203) —
+            // nêu cả return để người xem thấy mã; thành công vẫn chỉ xét ErrorCode
+            String retPart = errorCode.isEmpty() && ret != null && !ret.isEmpty() ? "return=" + ret + ", " : "";
             return new Result(success ? ConnectionTestCode.OK : ConnectionTestCode.REJECTED,
-                    (success ? "CGGW chấp nhận: " : "CGGW không chấp nhận: ") + "ErrorCode=" + show(errorCode) + desc,
+                    (success ? "CGGW chấp nhận: " : "CGGW không chấp nhận: ") + retPart + "ErrorCode=" + show(errorCode) + desc,
                     latencyMs, ret, errorCode, description);
         }
         if (ret == null) {

@@ -13,7 +13,7 @@ import { Skeleton, Switch } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
-import { cggwError } from './cggwErrors'
+import { cggwError, cggwResultCode } from './cggwErrors'
 
 /**
  * Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên);
@@ -272,7 +272,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
         onSuccess: (r) => {
           setResult(r)
           setConfirming(false)
-          const err = cggwError(r.errorCode)
+          const err = cggwError(cggwResultCode(r))
           if (r.ok) notifyOk(t('notify.action.testCharge'), t('charging.test.done', { receiver: r.receiver }))
           else notifyFail(t('notify.action.testCharge'), err ? t('charging.errLabel', { code: err.code, message: t(err.key) }) : `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`)
         },
@@ -357,7 +357,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
  */
 function ChargeResult({ result }: { result: ChargingTestChargeResult }) {
   const { t } = useTranslation()
-  const err = result.ok ? null : cggwError(result.errorCode)
+  const err = result.ok ? null : cggwError(cggwResultCode(result))
   return (
     <div className={cn('flex items-start gap-1.5 text-sm', result.ok ? 'text-success' : 'text-danger')}>
       {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
@@ -367,7 +367,7 @@ function ChargeResult({ result }: { result: ChargingTestChargeResult }) {
             <p className="font-medium">{t('charging.errLabel', { code: err.code, message: t(err.key) })}</p>
             {err.hintKey && <p className="text-xs whitespace-pre-line text-foreground">{t(err.hintKey)}</p>}
             <p className="text-xs break-all text-muted-foreground">
-              {t('charging.rawResponse')}: {result.detail ?? `ErrorCode=${result.errorCode}`}
+              {t('charging.rawResponse')}: {result.detail ?? `return=${result.returnValue}, ErrorCode=${result.errorCode}`}
             </p>
           </>
         ) : (

@@ -15,3 +15,11 @@ export function cggwError(code: string | null | undefined): { code: string; key:
   const group = /^[6-9]\d\d$/.test(c) ? c[0] : null
   return { code: c, key: group ? `charging.errGroup.${group}` : 'charging.errGroup.unknown', hintKey: null }
 }
+
+/**
+ * Mã lỗi để dịch của một lần Cộng thử thất bại: ErrorCode; CGGW thật có lúc để ErrorCode rỗng và đặt mã ở thẻ return
+ * (processChargingResponse, vd return=203) → dùng return. Không đổi cách xác định thành công (BE chỉ xét ErrorCode).
+ */
+export function cggwResultCode(r: { errorCode: string | null; returnValue: string | null }): string | null {
+  return r.errorCode?.trim() || r.returnValue?.trim() || null
+}
