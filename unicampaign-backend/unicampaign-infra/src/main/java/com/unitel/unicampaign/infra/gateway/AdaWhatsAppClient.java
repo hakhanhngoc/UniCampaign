@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -216,14 +217,24 @@ public class AdaWhatsAppClient implements WhatsAppGateway {
         return max;
     }
 
-    // ───────────── Gửi tin template ─────────────
+    // ───────────── Gửi tin ─────────────
 
     @Override
     public SendResult sendTemplate(Target t, TemplateMessage m) {
+        return postMessage(t, () -> messageBody(t, m));
+    }
+
+    @Override
+    public SendResult sendText(Target t, TextMessage m) {
+        return postMessage(t, () -> textBody(t, m));
+    }
+
+    /** POST {apiUrl}/message với thân dựng sẵn; đăng nhập lại một lần nếu token bị từ chối. */
+    private SendResult postMessage(Target t, Supplier<ObjectNode> bodyOf) {
         long start = System.nanoTime();
         String json;
         try {
-            json = JSON.writeValueAsString(messageBody(t, m));
+            json = JSON.writeValueAsString(bodyOf.get());
         } catch (IOException e) {
             return new SendResult(ConnectionTestCode.ERROR, "Không dựng được thân request: " + e.getMessage(), elapsed(start), null, null);
         }
@@ -242,6 +253,21 @@ public class AdaWhatsAppClient implements WhatsAppGateway {
         } catch (Failure e) {
             return new SendResult(e.code, e.getMessage(), elapsed(start), null, null);
         }
+    }
+
+    /**
+     * Thân POST /message cho tin văn bản (mục "API for Sending Message Non-Template"); {@code channel = FLOW} như ví dụ
+     * của tài liệu ("flag for sending message using API to decrease queue latency").
+     */
+    static ObjectNode textBody(Target t, TextMessage m) {
+        ObjectNode body = JsonNodeFactory.instance.objectNode();
+        body.put("platform", "WA");
+        body.put("from", t.fromNumber());
+        body.put("to", m.to());
+        body.put("type", "text");
+        body.put("text", m.text());
+        body.put("channel", "FLOW");
+        return body;
     }
 
     /** Thân POST /message theo tài liệu (mục "API for Sending Template Message"). */

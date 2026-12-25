@@ -106,6 +106,10 @@ const DYNAMIC = {
   adminWs: ['lockDesc', 'unlockDesc'],
   sync: ['on', 'off'],
   'charging.balType': ['1', '8', '10', '11', '12', '13', '14', '15', '17', '19', '20', '24', '28'],
+  // pages/admin/cggwErrors.ts
+  'charging.err': ['201',  '202',  '203',  '204',  '205',  '401',  '402',  '403',  '404',  '405',  '409',  '440',  '600',  '601',  '700',  '701',  '702',  '703',  '800',  '801',  '803',  '804',  '900'],
+  'charging.errHint': ['201', '203', '204', '401', '404', '405'],
+  'charging.errGroup': ['6', '7', '8', '9', 'unknown'],
   'sync.db': ['testOk', 'testFailed', 'testOkShort', 'testFailedShort'],
   'mail.kind': ['CAMPAIGN_SEND_FAILED', 'CAMPAIGN_COMPLETED'],
   'mail.status': ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],

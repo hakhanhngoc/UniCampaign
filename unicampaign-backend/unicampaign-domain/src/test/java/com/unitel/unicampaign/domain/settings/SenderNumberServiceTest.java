@@ -793,7 +793,7 @@ class SenderNumberServiceTest {
             when(whatsApp.sendTemplate(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.OK,
                     "ADA đã nhận gửi, mã tin m-1", 20L, "m-1", 0));
 
-            var r = service.testSendWhatsApp(1L, new SenderNumberService.WaTestSendInput("020 5555 1234", "promo", "lo",
+            var r = service.testSendWhatsApp(1L, SenderNumberService.WaTestSendInput.template("020 5555 1234", "promo", "lo",
                     List.of(" Anna "), "IMAGE", "https://cdn.la/a.png", null), "sa");
             assertThat(r.ok()).isTrue();
             assertThat(r.messageId()).isEqualTo("m-1");
@@ -801,9 +801,34 @@ class SenderNumberServiceTest {
                     "8562099990000"), new WhatsAppGateway.TemplateMessage("8562055551234", "promo", "lo", List.of("Anna"),
                     "IMAGE", "https://cdn.la/a.png", List.of()));
 
-            assertThatThrownBy(() -> service.testSendWhatsApp(1L, new SenderNumberService.WaTestSendInput("abc", " ", null,
+            assertThatThrownBy(() -> service.testSendWhatsApp(1L, SenderNumberService.WaTestSendInput.template("abc", " ", null,
                     null, null, null, null), "sa"))
                     .satisfies(e -> assertThat(fields(e)).containsExactly("isdn", "templateName", "templateLang"));
+        }
+
+        @Test
+        @DisplayName("gửi thử WhatsApp tin văn bản: gửi type=text qua ADA, không cần template; thiếu / quá dài / loại lạ → lỗi theo trường")
+        void testSendText() {
+            SenderNumber b = waBrand(1, "UnitelWA");
+            when(repo.findById(1L)).thenReturn(java.util.Optional.of(b));
+            when(whatsApp.sendText(any(), any())).thenReturn(new WhatsAppGateway.SendResult(ConnectionTestCode.OK,
+                    "ADA đã nhận gửi, mã tin m-2", 15L, "m-2", 0));
+
+            var r = service.testSendWhatsApp(1L, SenderNumberService.WaTestSendInput.text("02055551234", "  Xin chào\nUnitel  "), "sa");
+            assertThat(r.ok()).isTrue();
+            assertThat(r.messageId()).isEqualTo("m-2");
+            verify(whatsApp).sendText(new WhatsAppGateway.Target("http://ada.local/prod", "ops@example.com", "ada-pw",
+                    "8562099990000"), new WhatsAppGateway.TextMessage("8562055551234", "Xin chào\nUnitel"));
+            verify(whatsApp, org.mockito.Mockito.never()).sendTemplate(any(), any());
+
+            assertThatThrownBy(() -> service.testSendWhatsApp(1L, SenderNumberService.WaTestSendInput.text("02055551234", "  "), "sa"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("text"));
+            assertThatThrownBy(() -> service.testSendWhatsApp(1L, SenderNumberService.WaTestSendInput.text("02055551234",
+                    "a".repeat(SenderNumberService.WA_TEXT_MAX + 1)), "sa"))
+                    .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.maxLength"));
+            assertThatThrownBy(() -> service.testSendWhatsApp(1L, new SenderNumberService.WaTestSendInput("02055551234", "MEDIA",
+                    null, null, null, null, null, null, "x"), "sa"))
+                    .satisfies(e -> assertThat(fields(e)).containsExactly("type"));
         }
     }
 }

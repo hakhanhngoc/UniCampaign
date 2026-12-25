@@ -371,9 +371,27 @@ public class SenderNumberService {
         }
     }
 
-    /** Tin thử WhatsApp: template + ngôn ngữ + tham số (như hành động WhatsApp của chiến dịch). */
-    public record WaTestSendInput(String isdn, String templateName, String templateLang, List<String> params,
-                                  String headerType, String header, List<String> buttonParams) {
+    /** Độ dài tối đa của tin văn bản WhatsApp (giới hạn của WhatsApp: 4096 ký tự). */
+    static final int WA_TEXT_MAX = 4096;
+
+    /**
+     * Tin thử WhatsApp. {@code type} = TEMPLATE (mặc định khi trống: template + ngôn ngữ + tham số như hành động WhatsApp
+     * của chiến dịch) hoặc TEXT ({@code text} = tin văn bản thường, chỉ tới được người đã nhắn tới số doanh nghiệp trong
+     * 24 giờ qua).
+     */
+    public record WaTestSendInput(String isdn, String type, String templateName, String templateLang, List<String> params,
+                                  String headerType, String header, List<String> buttonParams, String text) {
+
+        /** Tin template (như trước khi có tin văn bản). */
+        public static WaTestSendInput template(String isdn, String templateName, String templateLang, List<String> params,
+                                               String headerType, String header, List<String> buttonParams) {
+            return new WaTestSendInput(isdn, "TEMPLATE", templateName, templateLang, params, headerType, header, buttonParams, null);
+        }
+
+        /** Tin văn bản thường. */
+        public static WaTestSendInput text(String isdn, String text) {
+            return new WaTestSendInput(isdn, "TEXT", null, null, null, null, null, null, text);
+        }
     }
 
     /**
@@ -481,19 +499,39 @@ public class SenderNumberService {
             String raw = in.isdn() == null ? "" : in.isdn().trim();
             errors.add(new FieldViolation("isdn", "error.validation.isdn", "Số thuê bao không hợp lệ: " + raw, raw));
         }
-        String template = Texts.trimToNull(in.templateName());
-        String lang = Texts.trimToNull(in.templateLang());
-        if (template == null) {
-            errors.add(required("templateName"));
-        }
-        if (lang == null) {
-            errors.add(required("templateLang"));
-        }
-        List<String> params = waParams(in.params(), "params", errors);
-        List<String> buttons = waParams(in.buttonParams(), "buttonParams", errors);
-        String header = Texts.trimToNull(in.header());
-        if (header != null && header.length() > WA_PARAM_MAX) {
-            errors.add(maxLength("header", WA_PARAM_MAX));
+        String type = Texts.trimToNull(in.type()) == null ? "TEMPLATE" : in.type().strip().toUpperCase(Locale.ROOT);
+        String template = null;
+        String lang = null;
+        List<String> params = List.of();
+        List<String> buttons = List.of();
+        String header = null;
+        String text = null;
+        switch (type) {
+            case "TEMPLATE" -> {
+                template = Texts.trimToNull(in.templateName());
+                lang = Texts.trimToNull(in.templateLang());
+                if (template == null) {
+                    errors.add(required("templateName"));
+                }
+                if (lang == null) {
+                    errors.add(required("templateLang"));
+                }
+                params = waParams(in.params(), "params", errors);
+                buttons = waParams(in.buttonParams(), "buttonParams", errors);
+                header = Texts.trimToNull(in.header());
+                if (header != null && header.length() > WA_PARAM_MAX) {
+                    errors.add(maxLength("header", WA_PARAM_MAX));
+                }
+            }
+            case "TEXT" -> {
+                text = in.text() == null || in.text().isBlank() ? null : in.text().strip();
+                if (text == null) {
+                    errors.add(required("text"));
+                } else if (text.length() > WA_TEXT_MAX) {
+                    errors.add(maxLength("text", WA_TEXT_MAX));
+                }
+            }
+            default -> errors.add(new FieldViolation("type", "error.validation.invalidValue", "Giá trị không hợp lệ"));
         }
         if (!errors.isEmpty()) {
             throw UniCampaignException.validation(errors);
@@ -502,10 +540,12 @@ public class SenderNumberService {
         if (!route.ok()) {
             return new WaTestSendOutcome(ConnectionTestCode.ERROR, route.problem(), null, Instant.now(), receiver.get(), null);
         }
-        WhatsAppGateway.SendResult r = whatsApp.sendTemplate(route.target(), new WhatsAppGateway.TemplateMessage(
-                receiver.get(), template, lang, params, Texts.trimToNull(in.headerType()), header, buttons));
-        log.info("[SENDER] {} gửi thử WhatsApp qua brand {} tới {} (template {}): {} {}", actor, s.getCode(),
-                IsdnNormalizer.mask(receiver.get()), template, r.code(), r.detail());
+        WhatsAppGateway.SendResult r = text != null
+                ? whatsApp.sendText(route.target(), new WhatsAppGateway.TextMessage(receiver.get(), text))
+                : whatsApp.sendTemplate(route.target(), new WhatsAppGateway.TemplateMessage(
+                        receiver.get(), template, lang, params, Texts.trimToNull(in.headerType()), header, buttons));
+        log.info("[SENDER] {} gửi thử WhatsApp qua brand {} tới {} ({}): {} {}", actor, s.getCode(),
+                IsdnNormalizer.mask(receiver.get()), text != null ? "tin văn bản" : "template " + template, r.code(), r.detail());
         return new WaTestSendOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), Instant.now(), receiver.get(),
                 r.messageId());
     }

@@ -48,6 +48,14 @@ public interface WhatsAppGateway {
     }
 
     /**
+     * Tin văn bản thường ({@code type = text}, mục "API for Sending Message Non-Template"): không cần template nhưng
+     * WhatsApp chỉ giao khi người nhận đã nhắn tới số doanh nghiệp trong 24 giờ qua — ADA vẫn nhận gửi, lỗi ngoài phiên
+     * về qua webhook. Chỉ dùng để gửi thử.
+     */
+    record TextMessage(String to, String text) {
+    }
+
+    /**
      * Kết quả gửi. {@code OK} = ADA nhận gửi ({@code status 200, errorCode 0}) — {@code messageId} = data[0], dùng để
      * khớp webhook trạng thái giao tin. {@code REJECTED} = ADA từ chối ({@code errorCode} kèm theo: 11201 template chưa
      * có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số…); {@code AUTH_FAILED} = đăng nhập lỗi. Lỗi mạng như
@@ -63,4 +71,6 @@ public interface WhatsAppGateway {
     TemplatePage templates(Target target, int pageNo);
 
     SendResult sendTemplate(Target target, TemplateMessage message);
+
+    SendResult sendText(Target target, TextMessage message);
 }

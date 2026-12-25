@@ -571,8 +571,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand
-         * @description POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.
+         * Gửi một tin WhatsApp thật (template hoặc văn bản) qua kết nối ADA đã lưu của brand
+         * @description POST {apiUrl}/message: type=TEMPLATE (mặc định) gửi type=template; type=TEXT gửi type=text — WhatsApp chỉ giao khi người nhận đã nhắn tới số doanh nghiệp trong 24 giờ qua, ngoài phiên ADA vẫn nhận gửi và lỗi về qua webhook. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.
          */
         post: operations["whatsappTestSend"];
         delete?: never;
@@ -4185,12 +4185,14 @@ export interface components {
         };
         WhatsAppTestSendRequest: {
             isdn: string;
-            templateName: string;
-            templateLang: string;
+            type?: string;
+            templateName?: string;
+            templateLang?: string;
             params?: string[];
             headerType?: string;
             header?: string;
             buttonParams?: string[];
+            text?: string;
         };
         ApiResponseWhatsAppTestSendResultDto: {
             success?: boolean;

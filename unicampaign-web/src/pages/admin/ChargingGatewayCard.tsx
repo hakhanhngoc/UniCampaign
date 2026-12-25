@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, CircleDashed, Coins, Info, PlugZap, Save, XCircle } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { ChargingGateway, ChargingGatewayInput, ChargingTestChargeResult } from '@/api/types'
@@ -14,6 +13,7 @@ import { Skeleton, Switch } from '@/components/ui/misc'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
+import { cggwError } from './cggwErrors'
 
 /**
  * Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên);
@@ -111,7 +111,10 @@ export function ChargingGatewayCard() {
 
   const onTest = () =>
     test.mutate(undefined, {
-      onSuccess: (r) => (r.ok ? toast.success(t('sending.test.OK')) : toast.error(`${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`)),
+      onSuccess: (r) =>
+        r.ok
+          ? notifyOk(t('notify.action.testConnection'), t('sending.test.OK'))
+          : notifyFail(t('notify.action.testConnection'), `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`),
       onError: (e) => notifyFail(t('notify.action.testConnection'), e),
     })
 
@@ -269,8 +272,9 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
         onSuccess: (r) => {
           setResult(r)
           setConfirming(false)
-          if (r.ok) toast.success(t('charging.test.done', { receiver: r.receiver }))
-          else toast.error(`${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`)
+          const err = cggwError(r.errorCode)
+          if (r.ok) notifyOk(t('notify.action.testCharge'), t('charging.test.done', { receiver: r.receiver }))
+          else notifyFail(t('notify.action.testCharge'), err ? t('charging.errLabel', { code: err.code, message: t(err.key) }) : `${t(`sending.test.${r.code}`)}${r.detail ? ` — ${r.detail}` : ''}`)
         },
         onError: (e) => {
           setConfirming(false)
@@ -326,20 +330,7 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
           </Button>
           {!canCharge && hint && <span className="text-xs text-muted-foreground">{hint}</span>}
         </div>
-        {result && (
-          <p className={cn('flex items-start gap-1.5 text-sm', result.ok ? 'text-success' : 'text-danger')}>
-            {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
-            <span className="min-w-0">
-              {result.ok ? t('charging.test.ok') : t(`sending.test.${result.code}`)}
-              {result.detail && <span className="text-muted-foreground"> — {result.detail}</span>}
-              <span className="block text-xs break-all text-muted-foreground tabular">
-                {fmtDateTime(result.chargedAt)} · <span className="font-mono">{result.receiver}</span> · {t('charging.test.requestId')}{' '}
-                <span className="font-mono">{result.requestId}</span>
-                {result.latencyMs != null && ` · ${t('sending.conn.latency', { ms: result.latencyMs })}`}
-              </span>
-            </span>
-          </p>
-        )}
+        {result && <ChargeResult result={result} />}
       </CardContent>
       <ConfirmDialog
         open={confirming}
@@ -357,5 +348,40 @@ function TestChargeCard({ canCharge, hint }: { canCharge: boolean; hint: string 
         onConfirm={run}
       />
     </Card>
+  )
+}
+
+/**
+ * Kết quả "Cộng thử". CGGW trả ErrorCode khác 0 → dòng chính là nghĩa của mã theo tài liệu VCGW (kèm gợi ý xử lý nếu
+ * có); phản hồi nguyên văn của CGGW vẫn hiện bên dưới để đối chiếu với đội VCGW.
+ */
+function ChargeResult({ result }: { result: ChargingTestChargeResult }) {
+  const { t } = useTranslation()
+  const err = result.ok ? null : cggwError(result.errorCode)
+  return (
+    <div className={cn('flex items-start gap-1.5 text-sm', result.ok ? 'text-success' : 'text-danger')}>
+      {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
+      <div className="grid min-w-0 gap-1">
+        {err ? (
+          <>
+            <p className="font-medium">{t('charging.errLabel', { code: err.code, message: t(err.key) })}</p>
+            {err.hintKey && <p className="text-xs whitespace-pre-line text-foreground">{t(err.hintKey)}</p>}
+            <p className="text-xs break-all text-muted-foreground">
+              {t('charging.rawResponse')}: {result.detail ?? `ErrorCode=${result.errorCode}`}
+            </p>
+          </>
+        ) : (
+          <p>
+            {result.ok ? t('charging.test.ok') : t(`sending.test.${result.code}`)}
+            {result.detail && <span className="text-muted-foreground"> — {result.detail}</span>}
+          </p>
+        )}
+        <p className="text-xs break-all text-muted-foreground tabular">
+          {fmtDateTime(result.chargedAt)} · <span className="font-mono">{result.receiver}</span> · {t('charging.test.requestId')}{' '}
+          <span className="font-mono">{result.requestId}</span>
+          {result.latencyMs != null && ` · ${t('sending.conn.latency', { ms: result.latencyMs })}`}
+        </p>
+      </div>
+    </div>
   )
 }

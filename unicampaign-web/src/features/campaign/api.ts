@@ -642,10 +642,10 @@ export function useSenderWhatsappTemplates(id: number | null, enabled: boolean) 
     retry: false,
   })
 }
-/** Gửi MỘT TIN template WhatsApp thật qua kết nối ADA đã lưu của brand. BE chờ ADA tối đa 15 s mỗi lần gọi — FE chờ 60 s. */
+/** Gửi MỘT TIN WhatsApp thật (template hoặc văn bản) qua kết nối ADA đã lưu của brand. BE chờ ADA tối đa 15 s mỗi lần gọi — FE chờ 60 s. */
 export function useWhatsappTestSend() {
   return useMutation({
-    mutationFn: ({ id, ...data }: WhatsAppTestSendInput & { id: number }) =>
+    mutationFn: ({ id, data }: { id: number; data: WhatsAppTestSendInput }) =>
       request<WhatsAppTestSendResult>({ url: `/settings/sender-numbers/${id}/whatsapp-test-send`, method: 'POST', data, timeout: 60_000 }),
   })
 }

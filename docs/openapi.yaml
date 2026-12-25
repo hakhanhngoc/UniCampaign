@@ -1697,10 +1697,14 @@ paths:
     post:
       tags:
       - sender-number
-      summary: Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand
-      description: "POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode\
-        \ 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang duyệ\
-        t, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail."
+      summary: Gửi một tin WhatsApp thật (template hoặc văn bản) qua kết nối ADA đã
+        lưu của brand
+      description: "POST {apiUrl}/message: type=TEMPLATE (mặc định) gửi type=template;\
+        \ type=TEXT gửi type=text — WhatsApp chỉ giao khi người nhận đã nhắn tới số\
+        \ doanh nghiệp trong 24 giờ qua, ngoài phiên ADA vẫn nhận gửi và lỗi về qua\
+        \ webhook. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ\
+        \ chối (11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiế\
+        u tham số) → ok = false kèm detail."
       operationId: whatsappTestSend
       parameters:
       - name: id
@@ -9551,6 +9555,10 @@ components:
           type: string
           maxLength: 32
           minLength: 0
+        type:
+          type: string
+          maxLength: 16
+          minLength: 0
         templateName:
           type: string
           maxLength: 512
@@ -9573,10 +9581,12 @@ components:
           type: array
           items:
             type: string
+        text:
+          type: string
+          maxLength: 4096
+          minLength: 0
       required:
       - isdn
-      - templateLang
-      - templateName
     ApiResponseWhatsAppTestSendResultDto:
       type: object
       properties:

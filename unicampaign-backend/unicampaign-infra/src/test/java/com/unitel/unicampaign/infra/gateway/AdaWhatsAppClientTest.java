@@ -9,6 +9,7 @@ import com.unitel.unicampaign.domain.settings.WhatsAppGateway.Target;
 import com.unitel.unicampaign.domain.settings.WhatsAppGateway.Template;
 import com.unitel.unicampaign.domain.settings.WhatsAppGateway.TemplateMessage;
 import com.unitel.unicampaign.domain.settings.WhatsAppGateway.TemplatePage;
+import com.unitel.unicampaign.domain.settings.WhatsAppGateway.TextMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,22 @@ class AdaWhatsAppClientTest {
 
     static Object[] ok(String body) {
         return new Object[] {200, body};
+    }
+
+    @Test
+    @DisplayName("gửi tin văn bản: POST /message type=text đúng khuôn tài liệu (tin không template, channel FLOW); ADA nhận → OK kèm mã tin")
+    void sendsText() throws Exception {
+        try (Fake f = new Fake(s -> s.line().endsWith("/user/login") ? ok(LOGIN_OK) : ok(SEND_OK))) {
+            SendResult r = new AdaWhatsAppClient(Duration.ofSeconds(3)).sendText(f.target(),
+                    new TextMessage("8562055551234", "Xin chào \"Unitel\"\nDòng 2"));
+
+            assertThat(r.ok()).isTrue();
+            assertThat(r.messageId()).isEqualTo("63684fe8-a93a-491e-a6f4-b20e5152500e");
+            assertThat(f.seen).extracting(Seen::line).containsExactly("POST /prod/user/login", "POST /prod/message");
+            assertThat(f.seen.get(1).auth()).isEqualTo("Bearer tok-1");
+            assertThat(f.seen.get(1).body()).isEqualTo("{\"platform\":\"WA\",\"from\":\"8562094068888\",\"to\":\"8562055551234\","
+                    + "\"type\":\"text\",\"text\":\"Xin chào \\\"Unitel\\\"\\nDòng 2\",\"channel\":\"FLOW\"}");
+        }
     }
 
     @Test

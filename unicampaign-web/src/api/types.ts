@@ -987,15 +987,22 @@ export interface WhatsAppTemplates {
   detail: string | null
   templates: WhatsAppTemplate[]
 }
-export interface WhatsAppTestSendInput {
-  isdn: string
-  templateName: string
-  templateLang: string
-  params: string[]
-  headerType: string | null
-  header: string | null
-  buttonParams: string[]
-}
+/**
+ * Gửi thử WhatsApp. TEMPLATE: tin template như hành động WhatsApp của chiến dịch. TEXT: tin văn bản thường (tối đa
+ * 4096 ký tự) — WhatsApp chỉ giao khi người nhận đã nhắn tới số doanh nghiệp trong 24 giờ qua.
+ */
+export type WhatsAppTestSendInput =
+  | {
+      type: 'TEMPLATE'
+      isdn: string
+      templateName: string
+      templateLang: string
+      params: string[]
+      headerType: string | null
+      header: string | null
+      buttonParams: string[]
+    }
+  | { type: 'TEXT'; isdn: string; text: string }
 /** Kết quả gửi thử WhatsApp: messageId = mã tin ADA (webhook trạng thái giao tin dùng mã này) */
 export interface WhatsAppTestSendResult {
   ok: boolean

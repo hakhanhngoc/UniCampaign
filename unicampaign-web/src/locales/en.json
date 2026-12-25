@@ -1584,6 +1584,48 @@
       "confirm": "Charge for real",
       "done": "CGGW accepted the request for {{receiver}}",
       "requestId": "requestId"
+    },
+    "errLabel": "CGGW error {{code}}: {{message}}",
+    "rawResponse": "Raw response",
+    "err": {
+      "201": "Invalid request (check the account and the request format)",
+      "202": "VCGW timeout",
+      "203": "The system IP is not in the service IP list",
+      "204": "The number is not in the test number list",
+      "205": "cmd = Deduct (the document gives no more detail)",
+      "401": "Not enough balance",
+      "402": "OCS Homephone: subscriber not registered in the billing server",
+      "403": "OCS Homephone: subscriber does not exist",
+      "404": "OCS: invalid subscriber number",
+      "405": "The subscriber now belongs to another customer",
+      "409": "OCS: subscriber blocked both ways",
+      "440": "CGGW error",
+      "600": "VCGW error",
+      "601": "VCGW timeout or over TPS",
+      "700": "Request error",
+      "701": "Request is missing a parameter",
+      "702": "Request format is incorrect",
+      "703": "Request is missing a required parameter",
+      "800": "OCS error",
+      "801": "OCS: number not active",
+      "803": "OCS: customer not active",
+      "804": "OCS timeout or cannot connect",
+      "900": "General error"
+    },
+    "errHint": {
+      "201": "Check in turn:\n• The number is on the CGGW blacklist\n• The same number, reqTime, providerid, serviceId, cmd and amount were sent within 2 hours\n• The amount must be above 0 and below 1,000,000\n• reqTime is not yyyyMMddHHmmss, or the server clock differs from CGGW by more than 10 minutes\n• contents is missing fields — document: ACTION;Channel;CATE_NAME;ITEM_NAME;ITEM_TYPE\n• providerid + serviceId + cmd + username + password are not registered on CGGW",
+      "203": "Register the UniCampaign server IP with the CGGW administrator.",
+      "204": "Ask the CGGW administrator to add this number to the test list (testBed).",
+      "401": "Try again once the subscriber has enough balance.",
+      "404": "Check the number format (the document says: do not use prefix 95).",
+      "405": "Send a cancel-service command for this number."
+    },
+    "errGroup": {
+      "6": "VCGW-side error (code not in the document)",
+      "7": "Request error (code not in the document)",
+      "8": "OCS-side error (code not in the document)",
+      "9": "General error (code not in the document)",
+      "unknown": "Error code not in the VCGW document"
     }
   },
   "umoney": {
@@ -2624,8 +2666,18 @@
     },
     "testSend": {
       "title": "WhatsApp test send",
-      "desc": "Sends ONE real template message to a number through the saved ADA connection.",
-      "send": "Send test"
+      "desc": "Sends ONE real message to a number through the saved ADA connection to check the sending path. The receiver and content are written to the audit log.",
+      "send": "Send test",
+      "type": "Message type",
+      "typeText": "Text message",
+      "typeTemplate": "Template message",
+      "text": "Content",
+      "sessionNote": "A text message needs no template, but WhatsApp only delivers it if the receiver messaged {{from}} in the last 24 hours. Outside that window ADA still accepts it and the error only comes back through the webhook — message the business number first, or use a template message (how campaigns send).",
+      "loadingTemplates": "Loading templates from ADA…",
+      "noApproved": "The ADA account has no template approved by Meta yet.",
+      "warn": "A real message will be sent to this number through the brand and Meta may charge for it. Only send to your own number or one that agreed to receive test messages.",
+      "sent": "ADA accepted the message to {{receiver}}",
+      "deliveryNote": "ADA accepting the message does not mean it reached the phone: the delivery status comes back through the webhook under the message id above."
     }
   },
   "contact": {

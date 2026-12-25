@@ -157,6 +157,16 @@ class CggwSoapClientTest {
     }
 
     @Test
+    @DisplayName("ErrorCode dạng 0|<số dư> (bảng mã lỗi VCGW) → OK; 01 hay 10 không phải thành công")
+    void chargeOkWithBalance() {
+        Result r = CggwSoapClient.interpret(200, methodResponse("0", "0|15000", "Success"), 1, true);
+        assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
+        assertThat(r.errorCode()).isEqualTo("0|15000");
+        assertThat(CggwSoapClient.interpret(200, methodResponse("0", "01", ""), 1, true).code()).isEqualTo(ConnectionTestCode.REJECTED);
+        assertThat(CggwSoapClient.interpret(200, methodResponse("0", "10", ""), 1, true).code()).isEqualTo(ConnectionTestCode.REJECTED);
+    }
+
+    @Test
     @DisplayName("không có thẻ ErrorCode hoặc ErrorCode rỗng → thất bại (tài liệu: khác 0 hoặc không có thẻ là thất bại)")
     void chargeWithoutErrorCode() {
         Result missing = CggwSoapClient.interpret(200, "<r><return>0</return></r>", 1, true);

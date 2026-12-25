@@ -167,7 +167,7 @@ public class CggwSoapClient implements ChargingGateway {
     /**
      * 401 / 403 → AUTH_FAILED; SOAP Fault (1.1 faultstring / 1.2 Reason) → REJECTED; HTTP khác 200 → REJECTED. Còn lại:
      * <ul>
-     *   <li>processCharging (theo tài liệu): thẻ {@code <ErrorCode>} đầu tiên = {@code 0} → OK; khác 0 → REJECTED kèm
+     *   <li>processCharging (theo tài liệu): thẻ {@code <ErrorCode>} đầu tiên = {@code 0} (hoặc {@code 0|<số dư>}) → OK; khác → REJECTED kèm
      *       nguyên văn; không có thẻ → PROTOCOL_ERROR (cũng là thất bại). Không xét {@code return};</li>
      *   <li>ProcessAuthen: không có {@code return} → PROTOCOL_ERROR; có → OK (CGGW đã trả lời) kèm nguyên văn mã — ý nghĩa
      *       {@code return} chưa được xác nhận.</li>
@@ -197,7 +197,8 @@ public class CggwSoapClient implements ChargingGateway {
                 return new Result(ConnectionTestCode.PROTOCOL_ERROR, "Phản hồi của CGGW không có thẻ ErrorCode"
                         + (ret == null ? "" : " (return=" + show(ret) + ")"), latencyMs, ret, null, description);
             }
-            boolean success = "0".equals(errorCode);
+            // Bảng mã lỗi "VCGW Template connect Charging GW": "0" hoặc "0|<số dư>" là thành công
+            boolean success = "0".equals(errorCode) || errorCode.startsWith("0|");
             return new Result(success ? ConnectionTestCode.OK : ConnectionTestCode.REJECTED,
                     (success ? "CGGW chấp nhận: " : "CGGW không chấp nhận: ") + "ErrorCode=" + show(errorCode) + desc,
                     latencyMs, ret, errorCode, description);

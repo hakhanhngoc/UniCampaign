@@ -1580,6 +1580,48 @@
       "confirm": "Cộng thật",
       "done": "CGGW đã chấp nhận yêu cầu cho {{receiver}}",
       "requestId": "requestId"
+    },
+    "errLabel": "Lỗi CGGW {{code}}: {{message}}",
+    "rawResponse": "Phản hồi gốc",
+    "err": {
+      "201": "Request không hợp lệ (kiểm tra tài khoản và định dạng request)",
+      "202": "VCGW hết thời gian chờ",
+      "203": "IP của hệ thống chưa có trong danh sách IP của dịch vụ",
+      "204": "Số thuê bao không có trong danh sách số test",
+      "205": "Lệnh cmd = Deduct (tài liệu không giải thích thêm)",
+      "401": "Không đủ số dư",
+      "402": "OCS Homephone: thuê bao chưa đăng ký trên hệ thống tính cước",
+      "403": "OCS Homephone: thuê bao không tồn tại",
+      "404": "OCS: số thuê bao không hợp lệ",
+      "405": "Thuê bao đã chuyển sang khách hàng khác",
+      "409": "OCS: thuê bao bị chặn hai chiều",
+      "440": "Lỗi của CGGW",
+      "600": "Lỗi VCGW",
+      "601": "VCGW hết thời gian chờ hoặc vượt TPS",
+      "700": "Lỗi request",
+      "701": "Request thiếu tham số",
+      "702": "Request sai định dạng",
+      "703": "Request thiếu tham số bắt buộc",
+      "800": "Lỗi OCS",
+      "801": "OCS: số thuê bao chưa kích hoạt",
+      "803": "OCS: khách hàng chưa kích hoạt",
+      "804": "OCS hết thời gian chờ hoặc không kết nối được",
+      "900": "Lỗi chung"
+    },
+    "errHint": {
+      "201": "Kiểm tra lần lượt:\n• Số thuê bao nằm trong danh sách đen của CGGW\n• Cùng số, reqTime, providerid, serviceId, cmd và số tiền đã gửi trong vòng 2 giờ\n• Số tiền phải lớn hơn 0 và nhỏ hơn 1.000.000\n• reqTime sai dạng yyyyMMddHHmmss hoặc giờ máy chủ lệch giờ CGGW quá 10 phút\n• Nội dung (contents) thiếu trường — tài liệu: ACTION;Channel;CATE_NAME;ITEM_NAME;ITEM_TYPE\n• providerid + serviceId + cmd + username + mật khẩu chưa được khai trên CGGW",
+      "203": "Đăng ký IP máy chủ UniCampaign với quản trị CGGW.",
+      "204": "Đề nghị quản trị CGGW thêm số này vào danh sách số test (testBed).",
+      "401": "Thử lại khi thuê bao đã đủ số dư.",
+      "404": "Kiểm tra lại định dạng số thuê bao (tài liệu ghi: không dùng đầu 95).",
+      "405": "Gửi lệnh huỷ dịch vụ cho số này."
+    },
+    "errGroup": {
+      "6": "Lỗi phía VCGW (mã chưa có trong tài liệu)",
+      "7": "Lỗi request (mã chưa có trong tài liệu)",
+      "8": "Lỗi phía OCS (mã chưa có trong tài liệu)",
+      "9": "Lỗi chung (mã chưa có trong tài liệu)",
+      "unknown": "Mã lỗi chưa có trong tài liệu VCGW"
     }
   },
   "umoney": {
@@ -2618,8 +2660,18 @@
     },
     "testSend": {
       "title": "Gửi thử WhatsApp",
-      "desc": "Gửi MỘT tin template thật tới một số qua kết nối ADA đã lưu.",
-      "send": "Gửi thử"
+      "desc": "Gửi MỘT tin thật tới một số qua kết nối ADA đã lưu để kiểm tra đường gửi. Số nhận và nội dung được ghi vào nhật ký kiểm toán.",
+      "send": "Gửi thử",
+      "type": "Loại tin",
+      "typeText": "Tin văn bản",
+      "typeTemplate": "Tin template",
+      "text": "Nội dung",
+      "sessionNote": "Tin văn bản không cần template nhưng WhatsApp chỉ giao khi người nhận đã nhắn tới số {{from}} trong 24 giờ qua. Ngoài phiên đó ADA vẫn báo đã nhận và lỗi chỉ về qua webhook — hãy nhắn tới số doanh nghiệp trước, hoặc dùng tin template (cách chiến dịch gửi).",
+      "loadingTemplates": "Đang tải template từ ADA…",
+      "noApproved": "Tài khoản ADA chưa có template nào được Meta duyệt.",
+      "warn": "Tin thật sẽ được gửi tới số này qua brand và có thể bị Meta tính phí. Chỉ gửi tới số của bạn hoặc số đã đồng ý nhận tin thử.",
+      "sent": "ADA đã nhận tin gửi tới {{receiver}}",
+      "deliveryNote": "ADA đã nhận gửi chưa có nghĩa là tin đã tới máy: trạng thái giao tin về qua webhook theo mã tin trên."
     }
   },
   "contact": {

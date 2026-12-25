@@ -114,10 +114,15 @@ public class SenderNumberController {
         }
     }
 
-    /** Gửi thử WhatsApp: template + ngôn ngữ + tham số như hành động WhatsApp của chiến dịch. */
-    public record WhatsAppTestSendRequest(@NotBlank @Size(max = 32) String isdn, @NotBlank @Size(max = 512) String templateName,
-                                          @NotBlank @Size(max = 16) String templateLang, List<String> params,
-                                          @Size(max = 16) String headerType, String header, List<String> buttonParams) {
+    /**
+     * Gửi thử WhatsApp. type = TEMPLATE (mặc định khi trống): templateName + templateLang + tham số như hành động WhatsApp
+     * của chiến dịch; TEXT: text = tin văn bản thường (tối đa 4096 ký tự), chỉ tới được người đã nhắn tới số doanh nghiệp
+     * trong 24 giờ qua. Trường bắt buộc theo loại tin được kiểm ở service (lỗi theo trường).
+     */
+    public record WhatsAppTestSendRequest(@NotBlank @Size(max = 32) String isdn, @Size(max = 16) String type,
+                                          @Size(max = 512) String templateName, @Size(max = 16) String templateLang,
+                                          List<String> params, @Size(max = 16) String headerType, String header,
+                                          List<String> buttonParams, @Size(max = 4096) String text) {
     }
 
     /** Kết quả gửi thử WhatsApp: messageId = mã tin ADA trả (webhook trạng thái giao tin dùng mã này). */
@@ -283,15 +288,17 @@ public class SenderNumberController {
 
     @PostMapping("/{id}/whatsapp-test-send")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    @Operation(summary = "Gửi một tin template WhatsApp thật qua kết nối ADA đã lưu của brand",
-            description = "POST {apiUrl}/message type=template. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối "
-                    + "(11201 template chưa có / đang duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.")
+    @Operation(summary = "Gửi một tin WhatsApp thật (template hoặc văn bản) qua kết nối ADA đã lưu của brand",
+            description = "POST {apiUrl}/message: type=TEMPLATE (mặc định) gửi type=template; type=TEXT gửi type=text — WhatsApp chỉ "
+                    + "giao khi người nhận đã nhắn tới số doanh nghiệp trong 24 giờ qua, ngoài phiên ADA vẫn nhận gửi và lỗi về qua "
+                    + "webhook. ok = ADA đã nhận gửi (errorCode 0), messageId = data[0]; ADA từ chối (11201 template chưa có / đang "
+                    + "duyệt, 10702 sai số gửi, 10202 thiếu tham số) → ok = false kèm detail.")
     @Auditable(actionType = "TEST_SEND", entityType = "SENDER_NUMBER", entityId = "#id",
             summary = "'Gửi thử WhatsApp qua brand id=' + #id + ': ' + #result.code")
     public ApiResponse<WhatsAppTestSendResultDto> whatsappTestSend(@PathVariable Long id,
                                                                     @Valid @RequestBody WhatsAppTestSendRequest req) {
-        WaTestSendOutcome r = service.testSendWhatsApp(id, new WaTestSendInput(req.isdn(), req.templateName(),
-                req.templateLang(), req.params(), req.headerType(), req.header(), req.buttonParams()), user());
+        WaTestSendOutcome r = service.testSendWhatsApp(id, new WaTestSendInput(req.isdn(), req.type(), req.templateName(),
+                req.templateLang(), req.params(), req.headerType(), req.header(), req.buttonParams(), req.text()), user());
         return ApiResponse.ok(new WhatsAppTestSendResultDto(r.ok(), r.code(), r.detail(), r.latencyMs(),
                 Times.toOffset(r.sentAt()), r.receiver(), r.messageId()));
     }
