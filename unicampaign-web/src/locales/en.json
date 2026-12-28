@@ -188,22 +188,17 @@
   },
   "channel": {
     "SMS": "SMS",
-    "EMAIL": "Email",
     "WHATSAPP": "WhatsApp",
     "USSD": "USSD"
   },
   "actionType": {
     "TOP_UP": "Add U-Money balance",
-    "ADD_MONEY": "Add main balance",
-    "ADD_PROMOTION": "Add promo balance",
-    "ADD_DATA": "Gift data",
-    "ADD_SMS": "Gift SMS",
-    "ADD_CALL_MINUTES": "Gift call minutes",
-    "ADD_PACKAGE": "Register package",
-    "REGISTER_CRBT": "Register ringback tone",
-    "REGISTER_LAOTV": "Register LaoTV",
+    "ADD_MONEY": "Add main account balance",
+    "ADD_PROMOTION": "Add promotional account balance",
+    "ADD_DATA": "Add promotional data",
+    "ADD_SMS": "Add SMS",
+    "ADD_CALL_MINUTES": "Add call minutes",
     "NOTIFICATION_SMS": "Send SMS",
-    "NOTIFICATION_EMAIL": "Send Email",
     "NOTIFICATION_WHATSAPP": "Send WhatsApp",
     "NOTIFICATION_USSD": "Send USSD"
   },
@@ -657,7 +652,6 @@
       "delayUnitLabel": "Wait time unit",
       "sender": "Sender",
       "senderPh": "Choose short code / brandname",
-      "subject": "Email subject",
       "waTemplate": "WhatsApp template",
       "waHint": "Only templates approved by Meta can be used.",
       "content": "Content",
@@ -683,7 +677,6 @@
         "remove": "Remove link {{token}} (the text stays in the message)"
       },
       "amount": "Amount",
-      "packageCode": "Package code",
       "schedule": {
         "NOW": "Right now",
         "ONCE": "Schedule",
@@ -800,7 +793,6 @@
         "smsLong": "The SMS is longer than 459 characters (3 messages). Please shorten it.",
         "unknownParam": "The message contains a code with no tracking link.",
         "trackingLink": "There is an invalid tracking link.",
-        "subject": "Email needs a subject.",
         "amount": "Offer actions need an amount greater than 0.",
         "start": "Please choose a start time.",
         "endBeforeStart": "End time must be after start time.",
@@ -828,7 +820,8 @@
         "waTemplate": "A WhatsApp action has no template selected.",
         "waHeader": "The WhatsApp template has an image / video / document header — a public file link is required.",
         "waHeaderUrl": "The WhatsApp header link must start with http:// or https://.",
-        "waParams": "Some WhatsApp template parameters are empty."
+        "waParams": "Some WhatsApp template parameters are empty.",
+        "giftAmount": "Amount credited via CGGW must be a whole number from 1 to 999,999"
       },
       "testLimitHint": "1 to {{max}}. The system picks this many customers from the audience at random; if the audience is smaller, everyone in it receives the message.",
       "senderNone": "None (default gateway)",
@@ -848,7 +841,8 @@
       "conditionCount_other": "{{count}} conditions",
       "goalConditions": "Goal conditions",
       "goalConditionsHint": "Customers who meet the conditions below within the attribution window count as having reached the goal (e.g. registered 10K6S since entering the campaign). The system checks this against subscriber data synced from OCS.",
-      "goalNoCondition": "You have not added any condition yet, so the system cannot tell who reached the goal and “Stop messaging customers who reached the goal” will have no effect."
+      "goalNoCondition": "You have not added any condition yet, so the system cannot tell who reached the goal and “Stop messaging customers who reached the goal” will have no effect.",
+      "cggwBal": "Credited via CGGW · BalTypeID {{id}} ({{name}})"
     },
     "nextSend": {
       "title": "Next send",
@@ -876,7 +870,7 @@
         "SENT_ALL": "The whole send list has been sent — nothing is waiting.",
         "EVENT_UNSUPPORTED": "The sending engine doesn’t support event campaigns yet.",
         "NO_SEGMENT": "No customer segment selected.",
-        "NO_SMS": "The receiving groups have no SMS or WhatsApp action — the engine only sends these two channels for now.",
+        "NO_SMS": "The receiving groups have no action the engine can run (SMS, WhatsApp or a CGGW credit).",
         "DISPATCH_OFF": "The sending engine is off."
       }
     },
@@ -1528,7 +1522,7 @@
   "charging": {
     "title": "CGGW connection",
     "desc": "Charging Gateway — the SOAP processCharging web service that credits / debits subscriber balances (money, promotion, data, SMS, call minutes) for campaign telecom actions.",
-    "engineNote": "There is no campaign execution engine yet (phase 3): for now you can only save the configuration, test the connection and run a test charge. Mapping each action (add data, add SMS…) to a balance type comes with the engine.",
+    "engineNote": "When \"Allow the engine to call CGGW\" is off, campaign credits fail without calling CGGW. In WHITELIST dispatch mode only numbers in the test whitelist are credited. The OCS unit of each account type is awaiting BOIT confirmation. U-Money top-ups go through the U-Money wallet, not CGGW.",
     "url": "Web service URL",
     "urlHint": "CGGW address, may end with ?wsdl — the ?wsdl part is dropped when calling.",
     "username": "Username",
@@ -1549,18 +1543,18 @@
     "testHintNotConfigured": "Save the configuration before testing.",
     "testHintDirty": "Save your changes first — tests and test charges use the saved configuration.",
     "balType": {
-      "1": "From the sample request (name unknown)",
+      "1": "Main account",
       "8": "On-net call minutes",
       "10": "On-net call promotion",
       "11": "5G data",
       "12": "On-net SMS",
       "13": "Data",
-      "14": "On-net call promotion",
+      "14": "Call minutes account",
       "15": "International call minutes",
       "17": "Domestic call minutes",
       "19": "Promotional data",
       "20": "UPOINT",
-      "24": "Promotion",
+      "24": "Promotional account",
       "28": "Roaming data"
     },
     "test": {
@@ -1626,6 +1620,13 @@
       "8": "OCS-side error (code not in the document)",
       "9": "General error (code not in the document)",
       "unknown": "Error code not in the VCGW document"
+    },
+    "map": {
+      "title": "Campaign actions credited via CGGW",
+      "desc": "While a campaign runs, each action below calls processCharging for every subscriber with the matching account type (BalTypeID). The amount sent is exactly the value entered in the campaign.",
+      "action": "Action",
+      "balType": "Account type (BalTypeID)",
+      "unit": "Input unit"
     }
   },
   "umoney": {

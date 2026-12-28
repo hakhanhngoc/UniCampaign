@@ -73,6 +73,7 @@ class CampaignDispatcherTest {
     @Mock PriceQuoteService priceQuotes;
     @Mock CampaignService campaignService;
     @Mock com.unitel.unicampaign.domain.contact.ContactGuard guard;
+    @Mock com.unitel.unicampaign.domain.charging.ChargingGatewayService charging;
 
     /** Chạy callback ngay, không cần transaction manager. */
     static final TransactionTemplate TX = new TransactionTemplate() {
@@ -83,7 +84,7 @@ class CampaignDispatcherTest {
     };
 
     CampaignDispatcher dispatcher(Mode mode) {
-        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, TX, mode,
+        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, charging, TX, mode,
                 50, 1000, ms -> { });
     }
 
@@ -159,6 +160,158 @@ class CampaignDispatcherTest {
         verify(whatsApp, never()).sendTemplate(any(), any());
     }
 
+    // ── Cộng tài nguyên qua CGGW ───────────────────────────────────────────────────────────────────────────────
+
+    static final com.unitel.unicampaign.domain.charging.ChargingGateway.Target CG_TARGET =
+            new com.unitel.unicampaign.domain.charging.ChargingGateway.Target("http://cggw/vcgw", "Unitel_Campaign", "pw",
+                    "unitel", "Unitel_Campaign", Duration.ofSeconds(10), Duration.ofSeconds(10));
+    static final com.unitel.unicampaign.domain.charging.ChargingGatewayService.EngineTarget CG_OK =
+            new com.unitel.unicampaign.domain.charging.ChargingGatewayService.EngineTarget(CG_TARGET, "ModifyBalReturnAllBal", null);
+
+    static CampaignAction gift(String id, ActionType type, String amount, Integer validityDays) {
+        return new CampaignAction(id, type, 0, null, null, null, null, amount == null ? null : new BigDecimal(amount), null,
+                validityDays, null, null);
+    }
+
+    Campaign giftCampaign(CampaignAction... actions) {
+        return campaign(List.of(new ActionGroup("gA", "Nhóm A", 100, false, GroupMode.SEQUENTIAL, List.of(actions))), null);
+    }
+
+    static com.unitel.unicampaign.domain.charging.ChargingGateway.Result cgResult(ConnectionTestCode code, String ret, String err,
+                                                                                  String detail) {
+        return new com.unitel.unicampaign.domain.charging.ChargingGateway.Result(code, detail, 40L, ret, err, null);
+    }
+
+    @Test
+    @DisplayName("CGGW: Cộng data khuyến mại → processCharging BalTypeID 19, AddDays = hạn dùng, contents đủ 5 trường; ErrorCode 0|… → SENT, tính phí")
+    void giftSent() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_DATA, "500", 30))));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(charging.engineTarget()).thenReturn(CG_OK);
+        when(charging.engineCharge(eq(CG_OK), eq(ISDN), eq(19), eq(500L), eq(30), any(), any(), any()))
+                .thenReturn(cgResult(ConnectionTestCode.OK, "0", "0|15000", "CGGW chấp nhận: ErrorCode=0|15000"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        org.mockito.ArgumentCaptor<String> contents = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<String> requestId = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(charging).engineCharge(eq(CG_OK), eq(ISDN), eq(19), eq(500L), eq(30), contents.capture(), requestId.capture(), any());
+        assertThat(contents.getValue()).isEqualTo("GIFT;WEB;UNICAMPAIGN;CP00007;ADD_DATA");
+        assertThat(requestId.getValue()).startsWith(ISDN + "_").endsWith("_100");
+        verify(store).finish(eq(100L), eq("SENT"), eq(1), isNull(), eq("0|15000"), contains("BalTypeID 19"), any(), any());
+        verify(store).charge(eq(100L), any(), eq(1), any());
+        // quà không bị giới hạn tần suất: dùng bản skipReason bỏ Frequency Cap
+        verify(guard).skipReason(eq(ISDN), any(), any(), eq(false));
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("CGGW: Cộng tiền tài khoản chính → BalTypeID 1, AddDays 0; không nhập hạn dùng → AddDays mặc định 7")
+    void giftBalTypeAndAddDays() {
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 0),
+                new SendRow(101L, 7L, 1L, "a2", "8562055510002", 0)));
+        when(settings.get()).thenReturn(global());
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_MONEY, "10000", null),
+                gift("a2", ActionType.ADD_CALL_MINUTES, "30", null))));
+        when(store.whitelisted(any())).thenReturn(true);
+        when(charging.engineTarget()).thenReturn(CG_OK);
+        when(charging.engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any()))
+                .thenReturn(cgResult(ConnectionTestCode.OK, "0", "0", "CGGW chấp nhận: ErrorCode=0"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(charging).engineCharge(eq(CG_OK), eq(ISDN), eq(1), eq(10000L), eq(0), eq("GIFT;WEB;UNICAMPAIGN;CP00007;ADD_MONEY"), any(), any());
+        verify(charging).engineCharge(eq(CG_OK), eq("8562055510002"), eq(14), eq(30L), eq(7), any(), any(), any());
+        verify(charging, org.mockito.Mockito.times(1)).engineTarget();
+    }
+
+    @Test
+    @DisplayName("CGGW: hai lượt cộng liên tiếp cho cùng một số → lượt sau chờ sang giây kế tiếp (CGGW từ chối reqTime trùng)")
+    void giftSameIsdnWaitsNextSecond() {
+        when(store.claimDue(any(), eq(50))).thenReturn(List.of(new SendRow(100L, 7L, 1L, "a1", ISDN, 0),
+                new SendRow(101L, 7L, 1L, "a2", ISDN, 0)));
+        when(settings.get()).thenReturn(global());
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_DATA, "100", null),
+                gift("a2", ActionType.ADD_SMS, "100", null))));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(charging.engineTarget()).thenReturn(CG_OK);
+        when(charging.engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any()))
+                .thenReturn(cgResult(ConnectionTestCode.OK, "0", "0", "ok"));
+        List<Long> sleeps = new java.util.ArrayList<>();
+        CampaignDispatcher d = new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes,
+                campaignService, guard, charging, TX, Mode.WHITELIST, 50, 1000, sleeps::add);
+
+        d.dispatchDue(NOW);
+
+        org.mockito.ArgumentCaptor<Instant> at = org.mockito.ArgumentCaptor.forClass(Instant.class);
+        verify(charging, org.mockito.Mockito.times(2)).engineCharge(any(), eq(ISDN), anyInt(), anyLong(), anyInt(), any(), any(), at.capture());
+        assertThat(at.getAllValues().get(1).getEpochSecond()).isGreaterThan(at.getAllValues().get(0).getEpochSecond());
+    }
+
+    @Test
+    @DisplayName("CGGW: chưa cấu hình / đang tắt → FAILED kèm lý do, không gọi, không tính phí")
+    void giftGatewayOff() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_SMS, "10", null))));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(charging.engineTarget()).thenReturn(new com.unitel.unicampaign.domain.charging.ChargingGatewayService.EngineTarget(
+                null, null, "Kết nối CGGW đang tắt (Cho phép engine gọi CGGW)"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), isNull(), isNull(), contains("đang tắt"), isNull(), any());
+        verify(charging, never()).engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any());
+        verify(store, never()).charge(anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("CGGW: từ chối (mã trong return, ErrorCode rỗng) → FAILED mã 203, không gửi lại; từ chối kết nối → gửi lại")
+    void giftRejectedAndRetry() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_PROMOTION, "5000", 7))));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(charging.engineTarget()).thenReturn(CG_OK);
+        when(charging.engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any())).thenReturn(
+                cgResult(ConnectionTestCode.REJECTED, "203", "", "CGGW không chấp nhận: return=203, ErrorCode=(rỗng)"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(charging).engineCharge(eq(CG_OK), eq(ISDN), eq(24), eq(5000L), eq(7), any(), any(), any());
+        verify(store).finish(eq(100L), eq("FAILED"), eq(1), isNull(), eq("203"), contains("return=203"), isNull(), any());
+
+        when(charging.engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any())).thenReturn(
+                cgResult(ConnectionTestCode.REFUSED, null, null, "Connection refused"));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).reschedule(eq(100L), any(), eq(1), isNull(), eq("REFUSED"), contains("gửi lại"), any());
+    }
+
+    @Test
+    @DisplayName("CGGW: số lượng lẻ / ngoài 1..999999 → FAILED, không gọi CGGW; ngoài whitelist → SKIPPED")
+    void giftInvalidAmountAndWhitelist() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_DATA, "1.5", null))));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), isNull(), isNull(), contains("số nguyên"), isNull(), any());
+
+        when(campaigns.findById(7L)).thenReturn(Optional.of(giftCampaign(gift("a1", ActionType.ADD_DATA, "100", null))));
+        when(store.whitelisted(ISDN)).thenReturn(false);
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("SKIPPED"), eq(0), isNull(), isNull(), contains("whitelist"), isNull(), any());
+        verify(charging, never()).engineCharge(any(), any(), anyInt(), anyLong(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Số lượng quà: số nguyên 1..999999 hợp lệ; 0, số lẻ, 1 000 000, trống → không hợp lệ")
+    void giftAmountRule() {
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, "1", null))).isEqualTo(1L);
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, "999999.00", null))).isEqualTo(999_999L);
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, "0", null))).isNull();
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, "2.5", null))).isNull();
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, "1000000", null))).isNull();
+        assertThat(CampaignDispatcher.giftAmount(gift("a", ActionType.ADD_DATA, null, null))).isNull();
+    }
+
     static Campaign campaign(List<ActionGroup> groups, SilentHours silent) {
         Campaign c = new Campaign();
         c.setId(7L);
@@ -201,13 +354,13 @@ class CampaignDispatcherTest {
     // ── Lập danh sách gửi ──────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động không phải SMS / WhatsApp; tuần tự cộng dồn thời gian chờ, song song tính riêng")
+    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động bộ máy chưa xử lý (USSD); cộng tài nguyên vào kênh CGGW; tuần tự cộng dồn thời gian chờ, song song tính riêng")
     void planSplitsGroupsAndDelays() {
         Campaign c = campaign(List.of(
                 new ActionGroup("gA", "Nhóm A", 60, false, GroupMode.SEQUENTIAL, List.of(
                         sms("a1", 0, "Unitel", "tin 1", null), other("a2", ActionType.ADD_DATA, 30), sms("a3", 60, "Unitel", "tin 3", null))),
                 new ActionGroup("gB", "Nhóm B", 30, false, GroupMode.PARALLEL, List.of(
-                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_EMAIL, 0),
+                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_USSD, 0),
                         wa("b3", 5, "UnitelWA", "promo_v1"))),
                 new ActionGroup("gC", "Đối chứng", 10, true, GroupMode.SEQUENTIAL, List.of(sms("c1", 0, "Unitel", "không gửi", null)))), null);
         c.setMode(CampaignMode.TEST);
@@ -221,7 +374,7 @@ class CampaignDispatcherTest {
         verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a3", 3, "SMS", NOW.plus(Duration.ofMinutes(90)), NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b1", 1, "SMS", NOW.plus(Duration.ofMinutes(10)), NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b3", 3, "WHATSAPP", NOW.plus(Duration.ofMinutes(5)), NOW);
-        verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("a2"), anyInt(), anyString(), any(), any());
+        verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a2", 2, "CGGW", NOW.plus(Duration.ofMinutes(30)), NOW);
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("b2"), anyInt(), anyString(), any(), any());
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), eq("gC"), anyString(), anyInt(), anyString(), any(), any());
         verify(store).markPlanned(7L, NOW);

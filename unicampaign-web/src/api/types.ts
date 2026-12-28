@@ -164,17 +164,12 @@ export type ActionType =
   | 'ADD_DATA'
   | 'ADD_SMS'
   | 'ADD_CALL_MINUTES'
-  | 'ADD_PACKAGE'
-  | 'REGISTER_CRBT'
-  | 'REGISTER_LAOTV'
   | 'NOTIFICATION_SMS'
-  | 'NOTIFICATION_EMAIL'
   | 'NOTIFICATION_WHATSAPP'
   | 'NOTIFICATION_USSD'
 
 export const NOTIFICATION_ACTIONS: ActionType[] = [
   'NOTIFICATION_SMS',
-  'NOTIFICATION_EMAIL',
   'NOTIFICATION_WHATSAPP',
   'NOTIFICATION_USSD',
 ]
@@ -185,9 +180,6 @@ export const TELECOM_ACTIONS: ActionType[] = [
   'ADD_DATA',
   'ADD_SMS',
   'ADD_CALL_MINUTES',
-  'ADD_PACKAGE',
-  'REGISTER_CRBT',
-  'REGISTER_LAOTV',
 ]
 
 export interface PriceItem {
@@ -277,8 +269,8 @@ export interface ExternalCallQuery extends PageQuery {
 }
 
 // ───────────── Đợt 2 (BE đã có từ 2026-11-28) ─────────────
-export type Channel = 'SMS' | 'EMAIL' | 'WHATSAPP' | 'USSD'
-export const CHANNELS: Channel[] = ['SMS', 'EMAIL', 'WHATSAPP', 'USSD']
+export type Channel = 'SMS' | 'WHATSAPP' | 'USSD'
+export const CHANNELS: Channel[] = ['SMS', 'WHATSAPP', 'USSD']
 
 export type CampaignStatus =
   | 'DRAFT'

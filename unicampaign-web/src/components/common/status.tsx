@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { FlaskConical, Mail, MessageCircle, MessageSquareText, Phone, Rocket, Zap } from 'lucide-react'
+import { FlaskConical, MessageCircle, MessageSquareText, Phone, Rocket, Zap, type LucideIcon } from 'lucide-react'
 import { StatusDot, type BadgeVariant } from '@/components/ui/badge'
 import type { CampaignStatus, CampaignSummary, Channel, PriceQuoteStatus, SegmentStatus } from '@/api/types'
 import { cn } from '@/lib/utils'
@@ -58,9 +58,8 @@ export function ActiveBadge({ status }: { status: 'ACTIVE' | 'LOCKED' | 'REVOKED
 }
 
 /** Biểu tượng + màu cố định theo kênh (màu theo entity, không theo thứ hạng). */
-export const CHANNEL_META: Record<Channel, { icon: typeof Mail; color: string }> = {
+export const CHANNEL_META: Record<Channel, { icon: LucideIcon; color: string }> = {
   SMS: { icon: MessageSquareText, color: 'var(--series-1)' },
-  EMAIL: { icon: Mail, color: 'var(--series-2)' },
   WHATSAPP: { icon: MessageCircle, color: 'var(--series-3)' },
   USSD: { icon: Phone, color: 'var(--series-4)' },
 }

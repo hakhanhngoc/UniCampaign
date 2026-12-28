@@ -12,7 +12,8 @@ public final class CampaignEnums {
 
     public enum CampaignType { STATIC, EVENT }
 
-    public enum Channel { SMS, EMAIL, WHATSAPP, USSD }
+    /** Kênh nhắn tin. EMAIL đã bỏ cùng hành động Gửi Email (user 2026-12-28, V37). */
+    public enum Channel { SMS, WHATSAPP, USSD }
 
     public enum GroupMode { SEQUENTIAL, PARALLEL }
 

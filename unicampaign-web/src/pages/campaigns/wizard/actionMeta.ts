@@ -2,14 +2,10 @@ import {
   CircleDollarSign,
   Coins,
   Gift,
-  Mail,
   MessageCircle,
   MessageSquareText,
-  Music,
-  Package,
   Phone,
   PhoneCall,
-  Tv,
   Wallet,
   Wifi,
   type LucideIcon,
@@ -44,7 +40,6 @@ export function groupsForMode(groups: ActionGroup[], mode: CampaignMode): Action
 
 const ICONS: Record<ActionType, LucideIcon> = {
   NOTIFICATION_SMS: MessageSquareText,
-  NOTIFICATION_EMAIL: Mail,
   NOTIFICATION_WHATSAPP: MessageCircle,
   NOTIFICATION_USSD: Phone,
   TOP_UP: Wallet,
@@ -53,9 +48,6 @@ const ICONS: Record<ActionType, LucideIcon> = {
   ADD_DATA: Wifi,
   ADD_SMS: MessageSquareText,
   ADD_CALL_MINUTES: PhoneCall,
-  ADD_PACKAGE: Package,
-  REGISTER_CRBT: Music,
-  REGISTER_LAOTV: Tv,
 }
 export const actionIcon = (t: ActionType): LucideIcon => ICONS[t] ?? Coins
 
@@ -73,19 +65,35 @@ export function splitDelay(minutes: number): { value: number; unit: DelayUnit } 
 
 export const ACTION_CHANNEL: Partial<Record<ActionType, Channel>> = {
   NOTIFICATION_SMS: 'SMS',
-  NOTIFICATION_EMAIL: 'EMAIL',
   NOTIFICATION_WHATSAPP: 'WHATSAPP',
   NOTIFICATION_USSD: 'USSD',
 }
 
 /** Hành động cần nội dung văn bản */
-export const NEEDS_CONTENT: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_EMAIL', 'NOTIFICATION_USSD']
+export const NEEDS_CONTENT: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_USSD']
 /** Hành động viễn thông cần số lượng */
 export const NEEDS_AMOUNT: ActionType[] = ['TOP_UP', 'ADD_MONEY', 'ADD_PROMOTION', 'ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES']
 /** Hành động tặng có hạn dùng (số ngày) — khớp CampaignService.VALIDITY_TYPES (BE). */
 export const VALIDITY_TYPES: ActionType[] = ['ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES', 'ADD_PROMOTION']
 /** Trần hạn dùng — như BE (MAX_VALIDITY_DAYS) và AddDays của cộng thử CGGW. */
 export const MAX_VALIDITY_DAYS = 3650
+/**
+ * Hành động cộng tài nguyên qua CGGW → BalTypeID OCS — khớp CggwGift (BE): bal_01 TK chính, bal_24 TK khuyến mại,
+ * bal_19 data khuyến mại, bal_12 SMS, bal_14 phút gọi. Cộng tiền U-Money đi qua ví U-Money.
+ */
+export const CGGW_BAL_TYPE: Partial<Record<ActionType, number>> = {
+  ADD_MONEY: 1,
+  ADD_PROMOTION: 24,
+  ADD_DATA: 19,
+  ADD_SMS: 12,
+  ADD_CALL_MINUTES: 14,
+}
+/** Trần số lượng CGGW nhận (charging < 1.000.000) — khớp CggwGift.MAX_AMOUNT (BE). */
+export const CGGW_MAX_AMOUNT = 999_999
+/** Số lượng gửi CGGW: số nguyên 1..CGGW_MAX_AMOUNT — như CampaignDispatcher.giftAmount (BE). */
+export function validGiftAmount(v: number | null | undefined): boolean {
+  return v != null && Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= CGGW_MAX_AMOUNT
+}
 export const AMOUNT_UNIT: Partial<Record<ActionType, string>> = {
   TOP_UP: 'Kip',
   ADD_MONEY: 'Kip',
@@ -105,7 +113,7 @@ export const MAX_URL_LENGTH = 2000
 export const MAX_LINK_TEXT = 100
 export const MAX_LINKS = 10
 /** Hành động có nút "Chèn link tracking" (USSD không bấm được link). */
-export const TRACK_LINK_ACTIONS: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_EMAIL']
+export const TRACK_LINK_ACTIONS: ActionType[] = ['NOTIFICATION_SMS']
 
 /** Link của hành động; loại không hỗ trợ link luôn rỗng (BE cũng bỏ khi lưu). */
 export const linksOf = (a: CampaignAction): TrackingLink[] => (TRACK_LINK_ACTIONS.includes(a.type) ? (a.trackingLinks ?? []) : [])

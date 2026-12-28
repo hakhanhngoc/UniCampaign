@@ -3572,7 +3572,7 @@ export interface components {
         };
         PriceItemInput: {
             /** @enum {string} */
-            actionType: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "ADD_PACKAGE" | "REGISTER_CRBT" | "REGISTER_LAOTV" | "NOTIFICATION_SMS" | "NOTIFICATION_EMAIL" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
+            actionType: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "NOTIFICATION_SMS" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
             unitPrice: number;
             timePrice: number;
             timePricePercentage: boolean;
@@ -3626,7 +3626,7 @@ export interface components {
         CampaignAction: {
             id?: string;
             /** @enum {string} */
-            type?: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "ADD_PACKAGE" | "REGISTER_CRBT" | "REGISTER_LAOTV" | "NOTIFICATION_SMS" | "NOTIFICATION_EMAIL" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
+            type?: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "NOTIFICATION_SMS" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
             /** Format: int32 */
             delayMinutes?: number;
             senderId?: string;
@@ -3667,7 +3667,7 @@ export interface components {
             segmentId?: number;
             /** Format: int64 */
             targetCount?: number;
-            channels?: ("SMS" | "EMAIL" | "WHATSAPP" | "USSD")[];
+            channels?: ("SMS" | "WHATSAPP" | "USSD")[];
             startAt?: string;
             endAt?: string;
             /** @enum {string} */
@@ -3790,7 +3790,7 @@ export interface components {
             segmentName?: string;
             /** Format: int64 */
             targetCount?: number;
-            channels?: ("SMS" | "EMAIL" | "WHATSAPP" | "USSD")[];
+            channels?: ("SMS" | "WHATSAPP" | "USSD")[];
             /** Format: date-time */
             startAt?: string;
             /** Format: date-time */
@@ -4609,7 +4609,7 @@ export interface components {
         CostActionDto: {
             actionId?: string;
             /** @enum {string} */
-            type?: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "ADD_PACKAGE" | "REGISTER_CRBT" | "REGISTER_LAOTV" | "NOTIFICATION_SMS" | "NOTIFICATION_EMAIL" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
+            type?: "TOP_UP" | "ADD_MONEY" | "ADD_PROMOTION" | "ADD_DATA" | "ADD_SMS" | "ADD_CALL_MINUTES" | "NOTIFICATION_SMS" | "NOTIFICATION_WHATSAPP" | "NOTIFICATION_USSD";
             unitPrice?: number;
             /** Format: int32 */
             smsParts?: number;
@@ -5409,7 +5409,7 @@ export interface components {
         };
         ChannelStat: {
             /** @enum {string} */
-            channel?: "SMS" | "EMAIL" | "WHATSAPP" | "USSD";
+            channel?: "SMS" | "WHATSAPP" | "USSD";
             /** Format: int64 */
             sent?: number;
             /** Format: int64 */
@@ -5451,7 +5451,7 @@ export interface components {
             segmentName?: string;
             /** Format: int64 */
             targetCount?: number;
-            channels?: ("SMS" | "EMAIL" | "WHATSAPP" | "USSD")[];
+            channels?: ("SMS" | "WHATSAPP" | "USSD")[];
             /** Format: date-time */
             startAt?: string;
             /** Format: date-time */
@@ -10156,7 +10156,7 @@ export interface operations {
                 /** @description Đến ngày yyyy-MM-dd */
                 to?: string;
                 /** @description Chỉ tính tin của kênh này (bỏ trống = mọi kênh) */
-                channel?: "SMS" | "EMAIL" | "WHATSAPP" | "USSD";
+                channel?: "SMS" | "WHATSAPP" | "USSD";
             };
             header: {
                 /** @description Workspace hiện hành (bắt buộc) */

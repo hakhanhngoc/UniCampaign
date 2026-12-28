@@ -259,4 +259,55 @@ class ChargingGatewayServiceTest {
                     .satisfies(e -> assertThat(keys(e)).containsExactly("error.validation.chargingNotConfigured"));
         }
     }
+
+    @Nested
+    @DisplayName("Bộ máy gửi chiến dịch")
+    class Engine {
+
+        @Test
+        @DisplayName("chưa cấu hình / đang tắt → không có đích, nêu lý do; đang bật → đích kèm lệnh đã lưu")
+        void engineTarget() {
+            assertThat(service.engineTarget().problem()).contains("Chưa cấu hình");
+            service.save(input("p@ss"), "sa");
+            assertThat(service.engineTarget().problem()).contains("đang tắt");
+            service.save(new GatewayInput("http://cggw.example:8888/vcgw", "uc_user", null, "uc_provider", "uc_service",
+                    "Deduct", null, null, true), "sa");
+            ChargingGatewayService.EngineTarget t = service.engineTarget();
+            assertThat(t.ok()).isTrue();
+            assertThat(t.cmd()).isEqualTo("Deduct");
+            assertThat(t.target().password()).isEqualTo("p@ss");
+        }
+
+        @Test
+        @DisplayName("engineCharge gửi processCharging với BalTypeID, số lượng, AddDays, contents và reqTime giờ Lào")
+        void engineCharge() {
+            service.save(new GatewayInput("http://cggw.example:8888/vcgw", "uc_user", "p@ss", "uc_provider", "uc_service",
+                    null, null, null, true), "sa");
+            ChargingGatewayService.EngineTarget t = service.engineTarget();
+            when(gateway.charge(any(), any())).thenReturn(new ChargingGateway.Result(
+                    com.unitel.unicampaign.domain.settings.ConnectionTestCode.OK, "ok", 5L, "0", "0", null));
+
+            service.engineCharge(t, "8562055510001", 19, 500, 30, "GIFT;WEB;UNICAMPAIGN;CP00007;ADD_DATA", "rq-1",
+                    java.time.Instant.parse("2026-12-28T03:04:05Z"));
+
+            org.mockito.ArgumentCaptor<ChargingGateway.Charge> c = org.mockito.ArgumentCaptor.forClass(ChargingGateway.Charge.class);
+            verify(gateway).charge(eq(t.target()), c.capture());
+            assertThat(c.getValue()).isEqualTo(new ChargingGateway.Charge("8562055510001", "500", "ModifyBalReturnAllBal", 19,
+                    30, "GIFT;WEB;UNICAMPAIGN;CP00007;ADD_DATA", "rq-1", "20261228100405"));
+        }
+    }
+
+    @Test
+    @DisplayName("Ánh xạ hành động → BalTypeID theo đề xuất BOIT: bal_01, bal_24, bal_19, bal_12, bal_14; U-Money không qua CGGW")
+    void giftMapping() {
+        assertThat(CggwGift.balTypeId(com.unitel.unicampaign.domain.pricing.ActionType.ADD_MONEY)).isEqualTo(1);
+        assertThat(CggwGift.balTypeId(com.unitel.unicampaign.domain.pricing.ActionType.ADD_PROMOTION)).isEqualTo(24);
+        assertThat(CggwGift.balTypeId(com.unitel.unicampaign.domain.pricing.ActionType.ADD_DATA)).isEqualTo(19);
+        assertThat(CggwGift.balTypeId(com.unitel.unicampaign.domain.pricing.ActionType.ADD_SMS)).isEqualTo(12);
+        assertThat(CggwGift.balTypeId(com.unitel.unicampaign.domain.pricing.ActionType.ADD_CALL_MINUTES)).isEqualTo(14);
+        assertThat(CggwGift.isGift(com.unitel.unicampaign.domain.pricing.ActionType.TOP_UP)).isFalse();
+        assertThat(CggwGift.isGift(com.unitel.unicampaign.domain.pricing.ActionType.NOTIFICATION_SMS)).isFalse();
+        assertThat(CggwGift.contents("CP;0\n7", com.unitel.unicampaign.domain.pricing.ActionType.ADD_SMS))
+                .isEqualTo("GIFT;WEB;UNICAMPAIGN;CP07;ADD_SMS");
+    }
 }

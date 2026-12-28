@@ -239,7 +239,7 @@ class CampaignNextSendServiceTest {
         c.setSegment(seg);
 
         c.setActionGroups(List.of(new ActionGroup("A", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
-                new CampaignAction("x", ActionType.ADD_DATA, 0, null, null, null, null, null, null, null, null, null)))));
+                new CampaignAction("x", ActionType.NOTIFICATION_USSD, 0, null, null, null, null, null, null, null, null, null)))));
         assertThat(service.nextSend(7L, 24L, NOW).state()).isEqualTo(State.NO_SMS);
         verify(sends, never()).segmentSplit(anyLong(), anyLong(), any(), any(), any());
     }

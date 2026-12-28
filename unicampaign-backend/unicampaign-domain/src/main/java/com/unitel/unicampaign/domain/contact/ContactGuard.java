@@ -1,5 +1,6 @@
 package com.unitel.unicampaign.domain.contact;
 
+import com.unitel.unicampaign.domain.charging.CggwGift;
 import com.unitel.unicampaign.domain.common.Times;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +22,8 @@ import java.util.List;
  *   <li>Không phải đầu số Unitel.</li>
  *   <li>Rời mạng / khoá 2 chiều: ACT_STATUS của ảnh chụp thuê bao ngày mới nhất nằm trong danh sách mã bị chặn. Số
  *       không có trong ảnh chụp thì không chặn (ảnh chụp có thể chưa nạp).</li>
- *   <li>Frequency Cap ngày / tuần: đếm tin SENT tới số đó trên mọi chiến dịch và workspace.</li>
+ *   <li>Frequency Cap ngày / tuần: đếm tin SENT tới số đó trên mọi chiến dịch và workspace. Chỉ áp cho tin nhắn:
+ *       lượt cộng tài nguyên qua CGGW không bị giới hạn tần suất và không được đếm.</li>
  * </ol>
  * Chưa làm: opt-out qua tin MO (chưa có luồng nhận MO), loại trùng liên workspace (chưa có quy tắc ưu tiên), chống tặng
  * ưu đãi lặp (engine chưa thực thi hành động tặng).
@@ -39,8 +41,16 @@ public class ContactGuard {
         return policies.get();
     }
 
-    /** Lý do không gửi tới {@code isdn} lúc {@code now}, hoặc {@code null} nếu được gửi. */
+    /** Lý do không gửi tin nhắn tới {@code isdn} lúc {@code now}, hoặc {@code null} nếu được gửi. */
     public String skipReason(String isdn, ContactPolicy p, Instant now) {
+        return skipReason(isdn, p, now, true);
+    }
+
+    /**
+     * Như trên; {@code message} = false (lượt cộng tài nguyên qua CGGW) thì bỏ qua Frequency Cap — vẫn chặn danh sách
+     * không gửi, số ngoài Unitel và thuê bao rời mạng / khoá 2 chiều.
+     */
+    public String skipReason(String isdn, ContactPolicy p, Instant now, boolean message) {
         List<String> types = jdbc.queryForList("SELECT block_type FROM lads_contact_block WHERE isdn = ? ORDER BY block_type",
                 String.class, isdn);
         if (!types.isEmpty()) {
@@ -56,6 +66,9 @@ public class ContactGuard {
             if (!st.isEmpty() && st.get(0) != null && p.blockedActStatus().contains(st.get(0).trim())) {
                 return "Thuê bao rời mạng / khoá 2 chiều (ACT_STATUS " + st.get(0).trim() + ")";
             }
+        }
+        if (!message) {
+            return null;
         }
         if (p.freqCapDay() != null && sentSince(isdn, startOfDay(now)) >= p.freqCapDay()) {
             return "Đã nhận đủ " + p.freqCapDay() + " tin trong ngày (giới hạn tần suất)";
@@ -91,7 +104,7 @@ public class ContactGuard {
 
     private long sentSince(String isdn, Instant since) {
         Long n = jdbc.queryForObject("SELECT COUNT(*) FROM lads_campaign_send WHERE isdn = ? AND status = 'SENT' "
-                + "AND sent_at >= ?", Long.class, isdn, OffsetDateTime.ofInstant(since, ZoneOffset.UTC));
+                + "AND channel <> '" + CggwGift.SEND_CHANNEL + "' AND sent_at >= ?", Long.class, isdn, OffsetDateTime.ofInstant(since, ZoneOffset.UTC));
         return n == null ? 0 : n;
     }
 

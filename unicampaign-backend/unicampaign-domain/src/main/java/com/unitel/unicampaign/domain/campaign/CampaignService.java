@@ -19,6 +19,7 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignSchedule;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.ScheduleFrame;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.TrackingLink;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.WhatsAppMessage;
+import com.unitel.unicampaign.domain.charging.CggwGift;
 import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
@@ -1067,14 +1068,13 @@ public class CampaignService {
                 .toList();
     }
 
-    /** Kênh nhắn tin của loại hành động; null với hành động viễn thông (nạp tiền, tặng gói…). */
+    /** Kênh nhắn tin của loại hành động; null với hành động viễn thông (nạp tiền, tặng quà…). */
     static Channel channelOf(ActionType type) {
         if (type == null) {
             return null;
         }
         return switch (type) {
             case NOTIFICATION_SMS -> Channel.SMS;
-            case NOTIFICATION_EMAIL -> Channel.EMAIL;
             case NOTIFICATION_WHATSAPP -> Channel.WHATSAPP;
             case NOTIFICATION_USSD -> Channel.USSD;
             default -> null;
@@ -1172,7 +1172,8 @@ public class CampaignService {
     }
 
     /**
-     * Hạn dùng 1..{@value #MAX_VALIDITY_DAYS} ngày, điều kiện gửi từng bước và điều kiện đạt mục tiêu đúng cú pháp
+     * Số lượng của hành động cộng qua CGGW là số nguyên 1..{@value CggwGift#MAX_AMOUNT} (CGGW từ chối ngoài khoảng này),
+     * hạn dùng 1..{@value #MAX_VALIDITY_DAYS} ngày, điều kiện gửi từng bước và điều kiện đạt mục tiêu đúng cú pháp
      * (thuộc tính trong danh sách trắng, phép so sánh hợp kiểu, giá trị đổi được). Bản nháp lưu được khi chưa đúng.
      */
     private static void validateJourney(List<ActionGroup> groups, CampaignGoal goal, List<FieldViolation> errors) {
@@ -1187,6 +1188,10 @@ public class CampaignService {
                     continue;
                 }
                 String path = "actionGroups[" + i + "].actions[" + j + "]";
+                if (CggwGift.isGift(a.type()) && CampaignDispatcher.giftAmount(a) == null) {
+                    errors.add(new FieldViolation(path + ".amount", "error.validation.giftAmount",
+                            "Số lượng phải là số nguyên từ 1 đến " + CggwGift.MAX_AMOUNT, CggwGift.MAX_AMOUNT));
+                }
                 Integer days = a.validityDays();
                 if (days != null && (days < 1 || days > MAX_VALIDITY_DAYS)) {
                     errors.add(new FieldViolation(path + ".validityDays", "error.validation.validityDays",
@@ -1309,13 +1314,16 @@ public class CampaignService {
         }
     }
 
-    /** Hạn dùng chỉ giữ cho loại cộng quà có hạn; điều kiện gửi null → rỗng; link tracking chỉ giữ cho SMS / Email (đã trim). */
+    /**
+     * Hạn dùng chỉ giữ cho loại cộng quà có hạn; điều kiện gửi null → rỗng; link tracking chỉ giữ cho SMS (đã trim).
+     * Tiêu đề (chỉ Gửi Email dùng) và mã gói (chỉ Đăng ký gói cước / nhạc chờ / LaoTV dùng) luôn null từ V37.
+     */
     static ActionGroup normalizeGroup(ActionGroup g) {
         if (g.actions() == null) {
             return g;
         }
         List<CampaignAction> actions = g.actions().stream().map(a -> a == null ? null : new CampaignAction(a.id(), a.type(),
-                a.delayMinutes(), a.senderId(), a.subject(), a.content(), a.templateId(), a.amount(), a.packageCode(),
+                a.delayMinutes(), a.senderId(), null, a.content(), a.templateId(), a.amount(), null,
                 VALIDITY_TYPES.contains(a.type()) ? a.validityDays() : null,
                 a.sendConditions() == null ? List.of() : a.sendConditions(),
                 normalizeLinks(a), a.type() == ActionType.NOTIFICATION_WHATSAPP ? normalizeWhatsApp(a.whatsapp()) : null))
@@ -1352,7 +1360,7 @@ public class CampaignService {
         return s.length() > max ? s.substring(0, max) : s;
     }
 
-    static final Set<ActionType> TRACK_LINK_TYPES = EnumSet.of(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_EMAIL);
+    static final Set<ActionType> TRACK_LINK_TYPES = EnumSet.of(ActionType.NOTIFICATION_SMS);
 
     private static List<TrackingLink> normalizeLinks(CampaignAction a) {
         if (!TRACK_LINK_TYPES.contains(a.type()) || a.trackingLinks() == null) {
@@ -1402,7 +1410,6 @@ public class CampaignService {
                 String path = "actionGroups[" + i + "].actions[" + j + "]";
                 List<TrackingLink> links = a.trackingLinks() == null ? List.of() : a.trackingLinks();
                 validateLinks(path, links, errors);
-                addUnknownParams(path + ".subject", a.subject(), links, errors);
                 addUnknownParams(path + ".content", a.content(), links, errors);
             }
         }

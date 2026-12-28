@@ -1,6 +1,9 @@
 package com.unitel.unicampaign.domain.pricing;
 
-/** 13 loại hành động tính phí trong bảng giá (contract §7). */
+/**
+ * 9 loại hành động tính phí trong bảng giá (contract §7). Đã bỏ hẳn Đăng ký gói cước, Đăng ký nhạc chờ, Đăng ký
+ * LaoTV và Gửi Email (user 2026-12-28, V37 xoá dữ liệu cũ của bốn loại này).
+ */
 public enum ActionType {
     TOP_UP,
     ADD_MONEY,
@@ -8,11 +11,7 @@ public enum ActionType {
     ADD_DATA,
     ADD_SMS,
     ADD_CALL_MINUTES,
-    ADD_PACKAGE,
-    REGISTER_CRBT,
-    REGISTER_LAOTV,
     NOTIFICATION_SMS,
-    NOTIFICATION_EMAIL,
     NOTIFICATION_WHATSAPP,
     NOTIFICATION_USSD
 }

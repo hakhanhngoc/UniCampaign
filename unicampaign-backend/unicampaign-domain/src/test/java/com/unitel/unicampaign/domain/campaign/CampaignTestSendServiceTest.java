@@ -115,9 +115,9 @@ class CampaignTestSendServiceTest {
     }
 
     @Test
-    @DisplayName("SMS thiếu đầu số / nội dung, WhatsApp chưa chọn brand, Email / USSD (chưa có gateway) → FAILED, không gọi gateway; quà viễn thông bỏ qua")
+    @DisplayName("SMS thiếu đầu số / nội dung, WhatsApp chưa chọn brand, USSD (chưa có gateway) → FAILED, không gọi gateway; quà viễn thông bỏ qua")
     void unsupportedAndIncomplete() {
-        plan(List.of("8562055551234"), sms(" ", "xin chào"), sms("Unitel", "  "), of(ActionType.NOTIFICATION_EMAIL),
+        plan(List.of("8562055551234"), sms(" ", "xin chào"), sms("Unitel", "  "),
                 of(ActionType.NOTIFICATION_WHATSAPP), of(ActionType.NOTIFICATION_USSD), of(ActionType.ADD_DATA));
 
         List<TestSendResult> r = service.send(5L, null, List.of("2055551234"), List.of(), "owner");
@@ -125,7 +125,6 @@ class CampaignTestSendServiceTest {
         assertThat(r).extracting(TestSendResult::channel, TestSendResult::detail).containsExactly(
                 tuple("SMS", "Tin 1/2 · Hành động SMS chưa chọn đầu số"),
                 tuple("SMS", "Tin 2/2 · Hành động SMS chưa có nội dung"),
-                tuple("EMAIL", "Chưa kết nối gateway EMAIL — gửi thử hiện chỉ hỗ trợ SMS"),
                 tuple("WHATSAPP", "Hành động WhatsApp chưa chọn brand"),
                 tuple("USSD", "Chưa kết nối gateway USSD — gửi thử hiện chỉ hỗ trợ SMS"));
         assertThat(r).extracting(TestSendResult::status).containsOnly("FAILED");

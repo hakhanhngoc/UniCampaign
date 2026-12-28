@@ -10,7 +10,11 @@ import com.unitel.unicampaign.domain.campaign.CampaignJson.ActionGroup;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.CampaignAction;
 import com.unitel.unicampaign.domain.campaign.CampaignJson.SilentHours;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore.SendRow;
+import com.unitel.unicampaign.domain.charging.CggwGift;
+import com.unitel.unicampaign.domain.charging.ChargingGateway;
+import com.unitel.unicampaign.domain.charging.ChargingGatewayService;
 import com.unitel.unicampaign.domain.common.Times;
+import com.unitel.unicampaign.domain.pricing.ActionType;
 import com.unitel.unicampaign.domain.pricing.PriceQuoteService;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.MtGateway;
@@ -42,13 +46,14 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Bộ máy gửi tin chiến dịch: SMS qua gateway SOAP sendMT của đầu số ({@link MtGateway}, 19/12/2026) và WhatsApp qua
- * ADA WhatsApp Business API của brand ({@link WhatsAppGateway}, tin template — 23/12/2026); cùng đường bắn tin thử.
+ * Bộ máy gửi tin chiến dịch: SMS qua gateway SOAP sendMT của đầu số ({@link MtGateway}, 19/12/2026), WhatsApp qua
+ * ADA WhatsApp Business API của brand ({@link WhatsAppGateway}, tin template — 23/12/2026) và cộng tài nguyên qua CGGW
+ * {@code processCharging} ({@link ChargingGatewayService}, BalTypeID theo {@link CggwGift} — 28/12/2026).
  * Hai bước, đều do job nền ở unicampaign-infra gọi:
  * <ol>
  *   <li>{@link #planDue}: chiến dịch STATIC vừa RUNNING được lập danh sách gửi một lần — thuê bao của tệp (Thử nghiệm:
- *       mẫu ngẫu nhiên {@code testLimit} số, cố định theo chiến dịch) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS / WhatsApp của nhóm một
- *       tin, hạn gửi = lúc lập + "chờ X phút" (nhóm tuần tự cộng dồn các bước trước).</li>
+ *       mẫu ngẫu nhiên {@code testLimit} số, cố định theo chiến dịch) chia vào các nhóm theo % (nhóm đối chứng không nhận), mỗi hành động SMS / WhatsApp / cộng tài nguyên của nhóm một
+ *       dòng, hạn gửi = lúc lập + "chờ X phút" (nhóm tuần tự cộng dồn các bước trước).</li>
  *   <li>{@link #dispatchDue}: lấy tin tới hạn của chiến dịch đang RUNNING (tạm dừng thì chờ), kiểm rồi gửi, ghi kết quả.</li>
  * </ol>
  * Quy tắc khi gửi: chế độ WHITELIST (mặc định) chỉ gửi số đang bật trong whitelist bắn thử; số thuộc tệp của chiến dịch
@@ -58,13 +63,22 @@ import java.util.Objects;
  * không gửi lại (chưa rõ nghĩa mã). WhatsApp: ADA nhận gửi ({@code errorCode 0}) → SENT, lưu mã tin để webhook trạng
  * thái giao tin cập nhật "đã nhận"; ADA từ chối (template chưa duyệt, sai số gửi…) → lỗi, không gửi lại.
  *
+ * <p>Cộng tài nguyên (CGGW, {@code CHANNEL = 'CGGW'}): cùng whitelist, chiến dịch loại trừ, danh sách không gửi / số ngoài
+ * Unitel / rời mạng và khung giờ không gửi của chiến dịch; không áp Frequency Cap, khung giờ / hạn mức của đầu số.
+ * CGGW tắt hoặc chưa cấu hình → lỗi, không gọi, không tính phí. {@code ErrorCode} 0 / {@code 0|số dư} → SENT; CGGW từ
+ * chối (mã trong {@code ErrorCode}, hoặc {@code return} khi ErrorCode rỗng) → lỗi, không gửi lại; chưa kết nối được
+ * (từ chối kết nối / sai địa chỉ) → gửi lại theo cấu hình chung; hết thời gian chờ → lỗi, không gửi lại (có thể CGGW đã
+ * cộng). AddDays = hạn dùng của hành động (mặc định {@value ChargingGatewayService#DEFAULT_ADD_DAYS}), Cộng tiền TK
+ * chính gửi 0. Hai lượt cộng liên tiếp cho cùng một số cách nhau ít nhất sang giây kế tiếp — CGGW từ chối (201) bộ
+ * (msisdn, reqTime, providerid, serviceId, cmd, charging) trùng trong 2 giờ.
+ *
  * <p>Đã chi và tự dừng (V34, SRS BR-06.16): mỗi tin đẩy tới gateway ghi đơn giá × số tin SMS ghép theo Bảng giá đang
  * áp dụng lúc gửi; lỗi sau khi hết số lần gửi lại tính 0 nếu bật Hoàn tài nguyên. Trước khi gửi, chiến dịch có Ngân sách
  * tối đa mà Đã chi đã chạm ngân sách, hoặc cộng tin này sẽ vượt → chiến dịch tự dừng ({@link CampaignService#stopOnBudget})
  * và tin bị bỏ qua — Đã chi không bao giờ vượt ngân sách.
  *
  * <p>Tạm làm (P10 trong docs/tinh_nang_bo_sung.md): lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động;
- * Email / USSD, quà viễn thông, điều kiện gửi theo hành trình, mục tiêu chưa được xử lý.
+ * USSD, Cộng tiền U-Money, điều kiện gửi theo hành trình, mục tiêu chưa được xử lý.
  */
 @Slf4j
 @Service
@@ -77,6 +91,10 @@ public class CampaignDispatcher {
     public static final java.util.Set<Channel> DISPATCHED = java.util.EnumSet.of(Channel.SMS, Channel.WHATSAPP);
 
     /** Lỗi chắc chắn chưa tới được gateway — gửi lại không làm khách nhận hai lần. */
+    /** Phần thời gian của requestId lượt cộng CGGW (giờ Lào), như cộng thử. */
+    private static final java.time.format.DateTimeFormatter REQ_ID_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").withZone(Times.ZONE);
+
     static final List<ConnectionTestCode> RETRYABLE = List.of(ConnectionTestCode.REFUSED, ConnectionTestCode.UNKNOWN_HOST);
 
     interface Sleeper {
@@ -97,6 +115,7 @@ public class CampaignDispatcher {
     private final int defaultTps;
     private final Sleeper sleeper;
     private final ContactGuard guard;
+    private final ChargingGatewayService charging;
     /** Lần gửi gần nhất của mỗi đầu số (nanoTime) — giữ TPS; job chạy một luồng nên không cần đồng bộ. */
     private final Map<String, Long> lastSend = new HashMap<>();
 
@@ -104,11 +123,11 @@ public class CampaignDispatcher {
     public CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                               NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
                               PriceQuoteService priceQuotes, @Lazy CampaignService campaignService, ContactGuard guard,
-                              PlatformTransactionManager txManager,
+                              ChargingGatewayService charging, PlatformTransactionManager txManager,
                               @Value("${unicampaign.dispatch.mode:WHITELIST}") String mode,
                               @Value("${unicampaign.dispatch.batch-size:50}") int batchSize,
                               @Value("${unicampaign.dispatch.default-tps:10}") int defaultTps) {
-        this(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard,
+        this(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, charging,
                 new TransactionTemplate(txManager), parseMode(mode), batchSize,
                 defaultTps, Thread::sleep);
     }
@@ -116,7 +135,7 @@ public class CampaignDispatcher {
     CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                        NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
                        PriceQuoteService priceQuotes, CampaignService campaignService, ContactGuard guard,
-                       TransactionTemplate tx, Mode mode,
+                       ChargingGatewayService charging, TransactionTemplate tx, Mode mode,
                        int batchSize, int defaultTps, Sleeper sleeper) {
         this.campaigns = campaigns;
         this.store = store;
@@ -127,6 +146,7 @@ public class CampaignDispatcher {
         this.priceQuotes = priceQuotes;
         this.campaignService = campaignService;
         this.guard = guard;
+        this.charging = charging;
         this.tx = tx;
         this.mode = mode;
         this.batchSize = Math.max(1, batchSize);
@@ -196,10 +216,10 @@ public class CampaignDispatcher {
                         if (sequential) {
                             offset = at;
                         }
-                        Channel ch = CampaignService.channelOf(a.type());
-                        if (DISPATCHED.contains(ch)) {
+                        String channel = sendChannel(a.type());
+                        if (channel != null) {
                             rows += store.plan(c.getId(), c.getWorkspaceId(), c.getSegment().getId(), limit, lo, hi,
-                                    g.id(), actionKey(gi, ai, a), ai + 1, ch.name(), now.plus(Duration.ofMinutes(at)),
+                                    g.id(), actionKey(gi, ai, a), ai + 1, channel, now.plus(Duration.ofMinutes(at)),
                                     now);
                         }
                     }
@@ -208,8 +228,22 @@ public class CampaignDispatcher {
             }
         }
         store.markPlanned(c.getId(), now);
-        log.info("[DISPATCH] {} lập danh sách gửi: {} tin SMS / WhatsApp (chế độ {})", c.getCode(), rows, mode);
+        log.info("[DISPATCH] {} lập danh sách gửi: {} lượt SMS / WhatsApp / cộng CGGW (chế độ {})", c.getCode(), rows, mode);
         return rows;
+    }
+
+    /** Kênh ghi vào danh sách gửi của loại hành động: SMS / WHATSAPP, {@code CGGW} với hành động cộng tài nguyên; null = bộ máy chưa xử lý. */
+    static String sendChannel(ActionType type) {
+        Channel ch = CampaignService.channelOf(type);
+        if (DISPATCHED.contains(ch)) {
+            return ch.name();
+        }
+        return CggwGift.isGift(type) ? CggwGift.SEND_CHANNEL : null;
+    }
+
+    /** Hành động bộ máy lập danh sách gửi (tin nhắn hoặc cộng tài nguyên). */
+    public static boolean dispatched(ActionType type) {
+        return sendChannel(type) != null;
     }
 
     /** Khoá hành động trong danh sách gửi: id FE sinh, thiếu thì theo vị trí nhóm / bước. */
@@ -259,6 +293,10 @@ public class CampaignDispatcher {
         final Map<Long, BigDecimal> spent = new HashMap<>();
         /** Chiến dịch vừa tự dừng trong lượt này → mọi tin còn lại của nó bị bỏ qua. */
         final Map<Long, String> stopped = new HashMap<>();
+        /** Cấu hình CGGW đọc một lần mỗi lượt (lượt đầu có hành động cộng tài nguyên). */
+        ChargingGatewayService.EngineTarget cggw;
+        /** Giây (epoch) của lượt cộng CGGW gần nhất cho mỗi số — tránh trùng reqTime. */
+        final Map<String, Long> lastChargeSecond = new HashMap<>();
 
         Round(NotificationSetting global, CampaignCostCalculator.PriceTable prices, ContactPolicy policy) {
             this.global = global;
@@ -282,6 +320,10 @@ public class CampaignDispatcher {
         }
         if (CampaignService.channelOf(a.type()) == Channel.WHATSAPP) {
             processWhatsApp(r, c, a, round, now);
+            return;
+        }
+        if (CggwGift.isGift(a.type())) {
+            processGift(r, c, a, round, now);
             return;
         }
         SmsComposer.Composed m = SmsComposer.compose(a);
@@ -370,11 +412,102 @@ public class CampaignDispatcher {
         }
     }
 
+    /** Cộng tài nguyên qua CGGW {@code processCharging} (28/12/2026) — đổi số dư thật của thuê bao. */
+    private void processGift(SendRow r, Campaign c, CampaignAction a, Round round, Instant now) throws InterruptedException {
+        int balTypeId = CggwGift.balTypeId(a.type());
+        Long amount = giftAmount(a);
+        if (amount == null) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null,
+                    "Số lượng phải là số nguyên từ 1 đến " + CggwGift.MAX_AMOUNT + " (hiện " + plain(a.amount()) + ")", null, now);
+            return;
+        }
+        if (!eligible(r, c, round, now, false)) {
+            return;
+        }
+        Instant quietUntil = silentUntil(now, c.getSchedule() == null ? null : c.getSchedule().silentHours());
+        if (quietUntil != null) {
+            store.reschedule(r.id(), quietUntil, r.attempts(), null, null,
+                    "Khung giờ không gửi của chiến dịch — dời tới " + hhmm(quietUntil), now);
+            return;
+        }
+        if (round.cggw == null) {
+            round.cggw = charging.engineTarget();
+        }
+        if (!round.cggw.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, round.cggw.problem(), null, now);
+            return;
+        }
+        BigDecimal cost = CampaignCostCalculator.messageCost(a, round.prices);
+        if (!withinBudget(r, c, cost, round, now)) {
+            return;
+        }
+        pace(CggwGift.SEND_CHANNEL, defaultTps);
+        Instant at = nextChargeSecond(r.isdn(), round);
+        int addDays = a.type() == ActionType.ADD_MONEY ? 0
+                : a.validityDays() != null && a.validityDays() > 0 ? a.validityDays() : ChargingGatewayService.DEFAULT_ADD_DAYS;
+        String requestId = r.isdn() + "_" + REQ_ID_TIME.format(at) + "_" + r.id();
+        ChargingGateway.Result res = charging.engineCharge(round.cggw, r.isdn(), balTypeId, amount, addDays,
+                CggwGift.contents(c.getCode(), a.type()), requestId, at);
+        int attempts = r.attempts() + 1;
+        Instant done = Instant.now();
+        String code = cggwCode(res);
+        log.info("[DISPATCH] {} lượt {} cộng CGGW {} BalTypeID={} AddDays={} cho {} (requestId={}): {} {}", c.getCode(),
+                r.id(), amount, balTypeId, addDays, mask(r.isdn()), requestId, res.code(), res.detail());
+        String detail = "BalTypeID " + balTypeId + " · " + res.detail();
+        if (res.ok()) {
+            store.finish(r.id(), CampaignSendStore.SENT, attempts, null, code, detail, done, done);
+            charge(r, c, a, cost, true, round);
+        } else if (failOrRetry(r, attempts, done, null, res.code(), code, detail, SenderPolicy.NONE, round.global)) {
+            charge(r, c, a, cost, false, round);
+        }
+    }
+
+    /** Số lượng gửi CGGW: số nguyên 1..{@value CggwGift#MAX_AMOUNT}; sai → null. */
+    static Long giftAmount(CampaignAction a) {
+        BigDecimal v = a.amount();
+        if (v == null || v.signum() <= 0 || v.stripTrailingZeros().scale() > 0
+                || v.compareTo(BigDecimal.valueOf(CggwGift.MAX_AMOUNT)) > 0) {
+            return null;
+        }
+        return v.longValueExact();
+    }
+
+    private static String plain(BigDecimal v) {
+        return v == null ? "trống" : v.stripTrailingZeros().toPlainString();
+    }
+
+    /** Mã kết quả CGGW lưu vào RESULT_CODE (≤ 32 ký tự): ErrorCode, rỗng thì return, không có phản hồi thì mã kết nối. */
+    static String cggwCode(ChargingGateway.Result res) {
+        String v = res.errorCode() != null && !res.errorCode().isBlank() ? res.errorCode().trim()
+                : res.returnValue() != null && !res.returnValue().isBlank() ? res.returnValue().trim() : res.code().name();
+        return v.length() > 32 ? v.substring(0, 32) : v;
+    }
+
+    /** Lúc gửi reqTime cho {@code isdn}: lượt trước cho cùng số rơi cùng giây → chờ sang giây kế tiếp. */
+    private Instant nextChargeSecond(String isdn, Round round) throws InterruptedException {
+        Instant at = Instant.now();
+        Long last = round.lastChargeSecond.get(isdn);
+        if (last != null && at.getEpochSecond() <= last) {
+            long waitMs = (last + 1) * 1000 - at.toEpochMilli() + 5;
+            if (waitMs > 0) {
+                sleeper.sleep(waitMs);
+            }
+            at = Instant.ofEpochSecond(Math.max(last + 1, Instant.now().getEpochSecond()));
+        }
+        round.lastChargeSecond.put(isdn, at.getEpochSecond());
+        return at;
+    }
+
     /**
      * Whitelist (chế độ WHITELIST), chiến dịch loại trừ và quy tắc chống làm phiền ({@link ContactGuard}): không được gửi
      * → ghi SKIPPED, trả false.
      */
     private boolean eligible(SendRow r, Campaign c, Round round, Instant now) {
+        return eligible(r, c, round, now, true);
+    }
+
+    /** {@code message} = false: lượt cộng CGGW — không áp Frequency Cap ({@link ContactGuard#skipReason(String, ContactPolicy, Instant, boolean)}). */
+    private boolean eligible(SendRow r, Campaign c, Round round, Instant now, boolean message) {
         if (mode == Mode.WHITELIST && !store.whitelisted(r.isdn())) {
             store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null,
                     "Chưa bật gửi cho mọi thuê bao — hiện chỉ gửi tới số trong whitelist bắn thử", null, now);
@@ -386,7 +519,7 @@ public class CampaignDispatcher {
                     "Thuộc tệp của chiến dịch loại trừ " + excluded + " đang chạy", null, now);
             return false;
         }
-        String blocked = guard.skipReason(r.isdn(), round.policy, now);
+        String blocked = message ? guard.skipReason(r.isdn(), round.policy, now) : guard.skipReason(r.isdn(), round.policy, now, false);
         if (blocked != null) {
             store.finish(r.id(), CampaignSendStore.SKIPPED, r.attempts(), null, null, blocked, null, now);
             return false;

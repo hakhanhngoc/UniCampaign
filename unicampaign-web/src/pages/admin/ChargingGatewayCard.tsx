@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, CircleDashed, Coins, Info, PlugZap, Save, XCircle } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { ChargingGateway, ChargingGatewayInput, ChargingTestChargeResult } from '@/api/types'
+import { TELECOM_ACTIONS } from '@/api/types'
 import { useChargingGateway, useSaveChargingGateway, useTestCharge, useTestChargingConnection } from '@/features/campaign/api'
 import { ConfirmDialog, Field } from '@/components/common/dialogs'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { fmtDateTime, fmtNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { cggwError, cggwResultCode } from './cggwErrors'
+import { actionIcon, AMOUNT_UNIT, CGGW_BAL_TYPE } from '@/pages/campaigns/wizard/actionMeta'
 
 /**
  * Loại tài khoản OCS (BalTypeID) theo danh sách Unitel gửi; 1 là giá trị trong request mẫu (chưa rõ tên);
@@ -233,13 +235,61 @@ export function ChargingGatewayCard() {
         </CardContent>
       </Card>
 
-      <TestChargeCard canCharge={canTest} hint={testHint} />
+      <GiftMappingCard />
 
-      <p className="flex items-start gap-2 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-3.5 shrink-0" />
-        {t('charging.engineNote')}
-      </p>
+      <TestChargeCard canCharge={canTest} hint={testHint} />
     </div>
+  )
+}
+
+/** Hành động chiến dịch nào cộng qua CGGW với BalTypeID nào — khớp CggwGift (BE); bộ máy gửi dùng đúng bảng này. */
+function GiftMappingCard() {
+  const { t } = useTranslation()
+  const rows = TELECOM_ACTIONS.filter((a) => CGGW_BAL_TYPE[a] != null)
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>{t('charging.map.title')}</CardTitle>
+          <CardDescription>{t('charging.map.desc')}</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3 px-0">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-y bg-muted/50 text-xs text-muted-foreground uppercase">
+              <th className="px-5 py-2 text-left font-medium">{t('charging.map.action')}</th>
+              <th className="px-3 py-2 text-left font-medium">{t('charging.map.balType')}</th>
+              <th className="px-5 py-2 text-left font-medium">{t('charging.map.unit')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => {
+              const id = CGGW_BAL_TYPE[a] as number
+              return (
+                <tr key={a} className="border-b last:border-0">
+                  <td className="px-5 py-2.5">
+                    <span className="flex items-center gap-2">
+                      {React.createElement(actionIcon(a), { className: 'size-4 text-brand-600' })}
+                      {t(`actionType.${a}`)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className="font-mono tabular">{id}</span>
+                    <span className="text-muted-foreground"> — {t(`charging.balType.${id}`)}</span>
+                  </td>
+                  <td className="px-5 py-2.5 text-muted-foreground">{AMOUNT_UNIT[a]}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        <p className="flex items-start gap-2 px-5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          {t('charging.engineNote')}
+        </p>
+      </CardContent>
+    </Card>
   )
 }
 

@@ -17,6 +17,8 @@ import { cn } from '@/lib/utils'
 import {
   actionIcon,
   AMOUNT_UNIT,
+  CGGW_BAL_TYPE,
+  CGGW_MAX_AMOUNT,
   DELAY_FACTOR,
   DELAY_UNITS,
   type DelayUnit,
@@ -40,6 +42,7 @@ import {
   unknownTokens,
   unlinkText,
   usedLinkTexts,
+  validGiftAmount,
   validLinkText,
   VALIDITY_TYPES,
 } from './actionMeta'
@@ -88,11 +91,11 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
       }
       if (NEEDS_CONTENT.includes(a.type) && !a.content?.trim()) return 'campaign.wizard.err.content'
       const links = linksOf(a)
-      if (!g.isControl && (unknownTokens(a.content, links).length || unknownTokens(a.subject, links).length)) return 'campaign.wizard.err.unknownParam'
+      if (!g.isControl && unknownTokens(a.content, links).length) return 'campaign.wizard.err.unknownParam'
       if (!g.isControl && (invalidLinks(links).length || links.length > MAX_LINKS)) return 'campaign.wizard.err.trackingLink'
       if (a.type === 'NOTIFICATION_SMS' && displayText(a.content, links).length > 459) return 'campaign.wizard.err.smsLong'
-      if (a.type === 'NOTIFICATION_EMAIL' && !a.subject?.trim()) return 'campaign.wizard.err.subject'
       if (NEEDS_AMOUNT.includes(a.type) && !(Number(a.amount) > 0)) return 'campaign.wizard.err.amount'
+      if (CGGW_BAL_TYPE[a.type] != null && !validGiftAmount(a.amount)) return 'campaign.wizard.err.giftAmount'
       if (VALIDITY_TYPES.includes(a.type) && a.validityDays != null && !validValidity(a.validityDays)) return 'campaign.wizard.err.validityDays'
       if (!g.isControl && a.sendConditions?.length && !a.sendConditions.every(isComplete)) return 'campaign.wizard.err.condition'
     }
@@ -277,7 +280,7 @@ function ActionEditor({
       const { start, end } = range()
       const replaced = start < end ? null : replaceUrl(content, [link.url, typedUrl], token)
       if (replaced != null && replaced !== content) content = replaced
-      else if (start < end || !(at >= 0 && usedLinkTexts(content, a.subject).has(link.text))) {
+      else if (start < end || !(at >= 0 && usedLinkTexts(content).has(link.text))) {
         const r = splice(content, start, end, token)
         content = r.text
         sel.current = { start: r.caret, end: r.caret }
@@ -286,18 +289,18 @@ function ActionEditor({
     onChange({ ...a, content, trackingLinks: nextLinks })
     setLinkSeed(null)
   }
-  /** Bỏ link: mã trong tiêu đề / nội dung trở lại thành chữ thường. */
+  /** Bỏ link: mã trong nội dung trở lại thành chữ thường. */
   const removeLink = (link: TrackingLink) =>
-    onChange({ ...a, trackingLinks: links.filter((l) => l !== link), content: unlinkText(a.content, link.text), subject: unlinkText(a.subject, link.text) })
-  const usedTexts = usedLinkTexts(a.content, a.subject)
+    onChange({ ...a, trackingLinks: links.filter((l) => l !== link), content: unlinkText(a.content, link.text) })
+  const usedTexts = usedLinkTexts(a.content)
   const contentUnknown = unknownTokens(a.content, links)
   const badLinks = invalidLinks(links)
   const contentError = [
     ...(contentUnknown.length ? [t('campaign.wizard.unknownParams', { list: contentUnknown.join(', ') })] : []),
     ...(badLinks.length ? [t('campaign.wizard.trackLink.invalid', { list: badLinks.map((l) => linkToken(l.text ?? '')).join(', ') })] : []),
   ]
-  const subjectUnknown = unknownTokens(a.subject, links)
-  const subjectError = subjectUnknown.length ? t('campaign.wizard.unknownParams', { list: subjectUnknown.join(', ') }) : null
+  const balTypeId = CGGW_BAL_TYPE[a.type]
+  const giftAmountError = balTypeId != null && a.amount != null && Number(a.amount) !== 0 && !validGiftAmount(a.amount) ? t('campaign.wizard.err.giftAmount') : null
   return (
     <div className="rounded-xl border bg-card">
       <div className="flex items-center gap-3 border-b px-4 py-2.5">
@@ -332,16 +335,11 @@ function ActionEditor({
       </div>
       <div className="grid gap-4 p-4">
         {senderChannel && <SenderSelect a={a} channel={senderChannel} defaultSms={defaultSms} onChange={onChange} />}
-        {a.type === 'NOTIFICATION_EMAIL' && (
-          <Field label={t('campaign.wizard.subject')} required error={subjectError}>
-            <Input value={a.subject ?? ''} onChange={(e) => onChange({ ...a, subject: e.target.value })} aria-invalid={!!subjectError || undefined} />
-          </Field>
-        )}
         {a.type === 'NOTIFICATION_WHATSAPP' && <WhatsAppAction a={a} onChange={onChange} />}
         {NEEDS_CONTENT.includes(a.type) && (
           <Field label={t('campaign.wizard.content')} required>
             <Textarea
-              rows={a.type === 'NOTIFICATION_EMAIL' ? 6 : 3}
+              rows={3}
               value={a.content ?? ''}
               onChange={(e) => onChange({ ...a, content: e.target.value })}
               onBlur={(e) => (sel.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })}
@@ -432,8 +430,22 @@ function ActionEditor({
         )}
         {NEEDS_AMOUNT.includes(a.type) && (
           <div className="flex flex-wrap items-start gap-4">
-            <Field label={`${t('campaign.wizard.amount')} (${AMOUNT_UNIT[a.type]})`} required className="w-48">
-              <Input type="number" min={0} step="any" value={a.amount ?? 0} onChange={(e) => onChange({ ...a, amount: Number(e.target.value) })} />
+            <Field
+              label={`${t('campaign.wizard.amount')} (${AMOUNT_UNIT[a.type]})`}
+              required
+              hint={balTypeId != null ? t('campaign.wizard.cggwBal', { id: balTypeId, name: t(`charging.balType.${balTypeId}`) }) : undefined}
+              error={giftAmountError}
+              className="w-48"
+            >
+              <Input
+                type="number"
+                min={0}
+                max={balTypeId != null ? CGGW_MAX_AMOUNT : undefined}
+                step={balTypeId != null ? 1 : 'any'}
+                value={a.amount ?? 0}
+                onChange={(e) => onChange({ ...a, amount: Number(e.target.value) })}
+                aria-invalid={!!giftAmountError || undefined}
+              />
             </Field>
             {VALIDITY_TYPES.includes(a.type) && (
               <Field
@@ -454,11 +466,6 @@ function ActionEditor({
               </Field>
             )}
           </div>
-        )}
-        {(a.type === 'ADD_PACKAGE' || a.type === 'REGISTER_CRBT' || a.type === 'REGISTER_LAOTV') && (
-          <Field label={t('campaign.wizard.packageCode')}>
-            <Input value={a.packageCode ?? ''} onChange={(e) => onChange({ ...a, packageCode: e.target.value })} className="max-w-60 font-mono" placeholder="M50" />
-          </Field>
         )}
         <SendConditions a={a} onChange={onChange} />
       </div>

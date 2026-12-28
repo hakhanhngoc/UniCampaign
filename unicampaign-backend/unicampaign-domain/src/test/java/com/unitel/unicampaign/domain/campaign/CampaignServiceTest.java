@@ -116,7 +116,8 @@ class CampaignServiceTest {
 
     static ActionGroup group(int pct, boolean control, ActionType... types) {
         List<CampaignAction> actions = java.util.Arrays.stream(types)
-                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null, null, null, null, null, null)).toList();
+                .map(t -> new CampaignAction("a", t, 0, null, null, "nội dung", null,
+                        com.unitel.unicampaign.domain.charging.CggwGift.isGift(t) ? BigDecimal.TEN : null, null, null, null, null)).toList();
         return new ActionGroup("g", control ? "Đối chứng" : "Nhóm A", pct, control, GroupMode.SEQUENTIAL, actions);
     }
 
@@ -160,7 +161,7 @@ class CampaignServiceTest {
         // hành động WhatsApp đủ brand + template + ngôn ngữ (23/12/2026)
         CampaignAction wa = new CampaignAction("w", ActionType.NOTIFICATION_WHATSAPP, 0, "UnitelWA", null, null, "promo_v1",
                 null, null, null, null, null, new CampaignJson.WhatsAppMessage("lo", List.of("Anna"), null, null, List.of()));
-        CampaignAction gift = new CampaignAction("d", ActionType.ADD_DATA, 0, null, null, "nội dung", null, null, null, null, null, null);
+        CampaignAction gift = new CampaignAction("d", ActionType.ADD_DATA, 0, null, null, "nội dung", null, BigDecimal.valueOf(100), null, null, null, null);
         CampaignCommand cmd = new CampaignCommand(" Ưu đãi ", null, CampaignMode.TEST, null, null, 9L, null, null,
                 List.of("020 5555 1234"), List.of(new ActionGroup("g", "Nhóm A", 100, false, GroupMode.SEQUENTIAL, List.of(wa, gift))),
                 null, null, null, null, null, null, 1000, null);
@@ -424,11 +425,11 @@ class CampaignServiceTest {
     void testSendPlanFromDraft() {
         when(whitelist.notAllowed(any())).thenReturn(List.of());
         CampaignService.TestSendPlan plan = service.testSendPlan(5L, null, List.of("2055551234", "02055551235", "8562055551234"),
-                List.of(group(90, false, ActionType.NOTIFICATION_SMS, ActionType.ADD_DATA, ActionType.NOTIFICATION_EMAIL),
+                List.of(group(90, false, ActionType.NOTIFICATION_SMS, ActionType.ADD_DATA, ActionType.NOTIFICATION_USSD),
                         group(10, true, ActionType.NOTIFICATION_WHATSAPP)));
         assertThat(plan.isdns()).containsExactly("8562055551234", "8562055551235");
         assertThat(plan.actions()).extracting(CampaignJson.CampaignAction::type)
-                .containsExactly(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_EMAIL);
+                .containsExactly(ActionType.NOTIFICATION_SMS, ActionType.NOTIFICATION_USSD);
         verify(repo, never()).findInWorkspace(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
     }
 
@@ -880,8 +881,8 @@ class CampaignServiceTest {
                         new CampaignAction("s", ActionType.NOTIFICATION_SMS, 0, "Unitel", null,
                                 "Chào {{name}}, bấm {{Xem ưu đãi}} hoặc {{Xem}} {{name}}", null, null, null, null, null,
                                 List.of(new TrackingLink("Xem ưu đãi", "https://unitel.la/km"))),
-                        new CampaignAction("e", ActionType.NOTIFICATION_EMAIL, 0, null, "Ưu đãi {{promo}}",
-                                "Xem {{ promo }}", null, null, null, null, null,
+                        new CampaignAction("e", ActionType.NOTIFICATION_SMS, 0, "Unitel", null,
+                                "Ưu đãi {{promo}}, xem {{ promo }}", null, null, null, null, null,
                                 List.of(new TrackingLink("promo", "unitel.la/km"), new TrackingLink("promo", "https://a.la"),
                                         new TrackingLink("a{b}", "https://b.la"))))),
                 new ActionGroup("c", "Đối chứng", 0, true, GroupMode.SEQUENTIAL, List.of(
@@ -912,12 +913,12 @@ class CampaignServiceTest {
                         "Ưu đãi tháng 12: {{mtung}} và {{ Xem ưu đãi }}", null, null, null, null, null,
                         List.of(new TrackingLink("mtung", "https://abc.xyz"), new TrackingLink("Xem ưu đãi", "http://u.la/a?x=1"),
                                 new TrackingLink("chưa dùng", "https://c.la"))),
-                new CampaignAction("e", ActionType.NOTIFICATION_EMAIL, 0, null, "Ưu đãi", "Không có mã", null, null, null, null, null, null)))));
+                new CampaignAction("e", ActionType.NOTIFICATION_SMS, 0, "Unitel", null, "Không có mã", null, null, null, null, null, null)))));
         CampaignService.validateForSubmit(c, (code, channel) -> true, 1000);
     }
 
     @Test
-    @DisplayName("Lưu: link tracking chỉ giữ cho SMS / Email và được trim; quá 10 link → 400")
+    @DisplayName("Lưu: link tracking chỉ giữ cho SMS và được trim; quá 10 link → 400")
     void normalizesTrackingLinks() {
         ActionGroup g = CampaignService.normalizeGroup(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
                 new CampaignAction("s", ActionType.NOTIFICATION_SMS, 0, "Unitel", null, "{{link}}", null, null, null, null, null,
@@ -926,6 +927,25 @@ class CampaignServiceTest {
                         List.of(new TrackingLink("link", "https://abc.xyz"))))));
         assertThat(g.actions().get(0).trackingLinks()).containsExactly(new TrackingLink("link", "https://abc.xyz"));
         assertThat(g.actions().get(1).trackingLinks()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Gửi duyệt: số lượng quà CGGW phải là số nguyên 1..999999 (số lẻ, 1 000 000, trống → 400); Cộng tiền U-Money không áp quy tắc này")
+    void submitValidatesGiftAmount() {
+        Campaign c = new Campaign();
+        c.setSegment(segment(SegmentStatus.READY, 10));
+        c.setSchedule(new CampaignSchedule(ScheduleType.NOW, null, null, null, null, null, null, null, null, null));
+        c.setActionGroups(List.of(new ActionGroup("g", "A", 100, false, GroupMode.SEQUENTIAL, List.of(
+                new CampaignAction("d", ActionType.ADD_DATA, 0, null, null, null, null, new BigDecimal("1.5"), null, 7, null, null),
+                new CampaignAction("s", ActionType.ADD_SMS, 0, null, null, null, null, new BigDecimal("1000000"), null, 7, null, null),
+                new CampaignAction("m", ActionType.ADD_MONEY, 0, null, null, null, null, null, null, null, null, null),
+                new CampaignAction("k", ActionType.ADD_PROMOTION, 0, null, null, null, null, new BigDecimal("999999"), null, 7, null, null),
+                new CampaignAction("u", ActionType.TOP_UP, 0, null, null, null, null, new BigDecimal("2.5"), null, null, null, null)))));
+
+        assertFields(() -> CampaignService.validateForSubmit(c, (code, channel) -> true, 1000),
+                "actionGroups[0].actions[0].amount",
+                "actionGroups[0].actions[1].amount",
+                "actionGroups[0].actions[2].amount");
     }
 
     @Test

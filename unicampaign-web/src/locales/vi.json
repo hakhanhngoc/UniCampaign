@@ -187,22 +187,17 @@
   },
   "channel": {
     "SMS": "SMS",
-    "EMAIL": "Email",
     "WHATSAPP": "WhatsApp",
     "USSD": "USSD"
   },
   "actionType": {
     "TOP_UP": "Cộng tiền U-Money",
-    "ADD_MONEY": "Cộng tiền TK chính",
-    "ADD_PROMOTION": "Cộng tiền khuyến mãi",
-    "ADD_DATA": "Tặng data",
-    "ADD_SMS": "Tặng SMS",
-    "ADD_CALL_MINUTES": "Tặng phút gọi",
-    "ADD_PACKAGE": "Đăng ký gói cước",
-    "REGISTER_CRBT": "Đăng ký nhạc chờ",
-    "REGISTER_LAOTV": "Đăng ký LaoTV",
+    "ADD_MONEY": "Cộng tiền tài khoản chính",
+    "ADD_PROMOTION": "Cộng tiền tài khoản khuyến mại",
+    "ADD_DATA": "Cộng data khuyến mại",
+    "ADD_SMS": "Cộng SMS",
+    "ADD_CALL_MINUTES": "Cộng phút gọi",
     "NOTIFICATION_SMS": "Gửi SMS",
-    "NOTIFICATION_EMAIL": "Gửi Email",
     "NOTIFICATION_WHATSAPP": "Gửi WhatsApp",
     "NOTIFICATION_USSD": "Gửi USSD"
   },
@@ -656,7 +651,6 @@
       "delayUnitLabel": "Đơn vị thời gian chờ",
       "sender": "Đầu số gửi",
       "senderPh": "Chọn đầu số / brandname",
-      "subject": "Tiêu đề email",
       "waTemplate": "Template WhatsApp",
       "waHint": "Chỉ dùng được template đã được Meta duyệt.",
       "content": "Nội dung",
@@ -682,7 +676,6 @@
         "remove": "Bỏ link {{token}} (chữ vẫn giữ trong nội dung)"
       },
       "amount": "Số lượng",
-      "packageCode": "Mã gói",
       "schedule": {
         "NOW": "Ngay bây giờ",
         "ONCE": "Theo lịch",
@@ -799,7 +792,6 @@
         "smsLong": "Nội dung SMS dài quá 459 ký tự (tối đa 3 tin). Hãy rút gọn nội dung.",
         "unknownParam": "Nội dung có mã chưa gắn link tracking.",
         "trackingLink": "Có link tracking không hợp lệ.",
-        "subject": "Email cần có tiêu đề.",
         "amount": "Hành động ưu đãi cần số lượng lớn hơn 0.",
         "start": "Vui lòng chọn thời gian bắt đầu.",
         "endBeforeStart": "Thời gian kết thúc phải sau thời gian bắt đầu.",
@@ -827,7 +819,8 @@
         "waTemplate": "Có hành động WhatsApp chưa chọn template.",
         "waHeader": "Template WhatsApp có header ảnh / video / tài liệu — cần link tệp công khai.",
         "waHeaderUrl": "Link header WhatsApp phải bắt đầu bằng http:// hoặc https://.",
-        "waParams": "Có tham số template WhatsApp chưa nhập."
+        "waParams": "Có tham số template WhatsApp chưa nhập.",
+        "giftAmount": "Số lượng cộng qua CGGW phải là số nguyên từ 1 đến 999.999"
       },
       "testLimitHint": "Từ 1 đến {{max}}. Hệ thống chọn ngẫu nhiên số khách hàng này trong tệp; nếu tệp có ít khách hàng hơn, cả tệp sẽ nhận tin.",
       "senderNone": "Không chọn (gateway mặc định)",
@@ -846,7 +839,8 @@
       "conditionCount": "{{count}} điều kiện",
       "goalConditions": "Điều kiện đạt mục tiêu",
       "goalConditionsHint": "Khách hàng thoả các điều kiện dưới đây trong thời gian ghi nhận sẽ được tính là đạt mục tiêu (vd. đăng ký gói 10K6S kể từ khi vào chiến dịch). Hệ thống kiểm tra trên dữ liệu thuê bao đồng bộ từ OCS.",
-      "goalNoCondition": "Bạn chưa thêm điều kiện nào, nên hệ thống chưa thể tự biết ai đạt mục tiêu và tuỳ chọn “Ngừng gửi cho khách hàng đã đạt mục tiêu” sẽ chưa có tác dụng."
+      "goalNoCondition": "Bạn chưa thêm điều kiện nào, nên hệ thống chưa thể tự biết ai đạt mục tiêu và tuỳ chọn “Ngừng gửi cho khách hàng đã đạt mục tiêu” sẽ chưa có tác dụng.",
+      "cggwBal": "Cộng qua CGGW · BalTypeID {{id}} ({{name}})"
     },
     "nextSend": {
       "title": "Lần gửi tin tiếp theo",
@@ -874,7 +868,7 @@
         "SENT_ALL": "Đã gửi hết danh sách — không còn tin nào chờ gửi.",
         "EVENT_UNSUPPORTED": "Bộ máy gửi tin chưa hỗ trợ chiến dịch theo sự kiện.",
         "NO_SEGMENT": "Chưa chọn tệp khách hàng.",
-        "NO_SMS": "Nhóm nhận tin không có hành động SMS hay WhatsApp — bộ máy hiện chỉ gửi hai kênh này.",
+        "NO_SMS": "Nhóm nhận tin không có hành động bộ máy gửi được (SMS, WhatsApp hoặc cộng tài nguyên qua CGGW).",
         "DISPATCH_OFF": "Bộ máy gửi tin đang tắt."
       }
     },
@@ -1524,7 +1518,7 @@
   "charging": {
     "title": "Kết nối CGGW",
     "desc": "Charging Gateway — web service SOAP processCharging để cộng / trừ tài khoản thuê bao (tiền, khuyến mại, data, SMS, phút gọi) cho các hành động viễn thông của chiến dịch.",
-    "engineNote": "Chưa có engine thực thi chiến dịch (đợt 3): hiện chỉ lưu cấu hình, kiểm tra kết nối và cộng thử. Cách ghép từng hành động (cộng data, cộng SMS…) với loại tài khoản sẽ làm cùng engine.",
+    "engineNote": "Tắt \"Cho phép engine gọi CGGW\" thì các lượt cộng của chiến dịch báo lỗi và không gọi CGGW. Ở chế độ gửi WHITELIST chỉ số trong whitelist bắn thử được cộng. Đơn vị OCS của từng loại tài khoản đang chờ BOIT xác nhận. Cộng tiền U-Money đi qua ví U-Money, không qua CGGW.",
     "url": "URL web service",
     "urlHint": "Địa chỉ CGGW, có thể kèm ?wsdl — khi gọi sẽ bỏ phần ?wsdl.",
     "username": "Tài khoản",
@@ -1545,16 +1539,16 @@
     "testHintNotConfigured": "Lưu cấu hình trước rồi mới kiểm tra.",
     "testHintDirty": "Lưu thay đổi trước — kiểm tra và cộng thử dùng cấu hình đã lưu.",
     "balType": {
-      "1": "Theo request mẫu (chưa rõ tên)",
+      "1": "TK chính",
       "8": "TK phút gọi nội mạng",
       "10": "TK khuyến mại gọi nội mạng",
       "11": "TK Data 5G",
       "12": "SMS nội mạng",
       "13": "TK data",
-      "14": "TK khuyến mại gọi nội mạng",
+      "14": "TK phút gọi",
       "15": "TK phút gọi quốc tế",
       "17": "TK phút gọi trong nước",
-      "19": "TK data KM",
+      "19": "TK data khuyến mại",
       "20": "UPOINT",
       "24": "TK khuyến mại",
       "28": "TK data roaming"
@@ -1622,6 +1616,13 @@
       "8": "Lỗi phía OCS (mã chưa có trong tài liệu)",
       "9": "Lỗi chung (mã chưa có trong tài liệu)",
       "unknown": "Mã lỗi chưa có trong tài liệu VCGW"
+    },
+    "map": {
+      "title": "Hành động chiến dịch cộng qua CGGW",
+      "desc": "Khi chiến dịch chạy, mỗi hành động dưới đây gọi processCharging cho từng thuê bao với loại tài khoản (BalTypeID) tương ứng. Số lượng gửi đúng giá trị nhập ở chiến dịch.",
+      "action": "Hành động",
+      "balType": "Loại tài khoản (BalTypeID)",
+      "unit": "Đơn vị nhập"
     }
   },
   "umoney": {

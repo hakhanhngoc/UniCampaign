@@ -163,7 +163,7 @@ public class CampaignNextSendService {
                     if (sequential) {
                         offset = at;
                     }
-                    if (CampaignDispatcher.DISPATCHED.contains(CampaignService.channelOf(a.type()))) {
+                    if (CampaignDispatcher.dispatched(a.type())) {
                         offsets.add(at);
                         earliest = Math.min(earliest, at);
                     }

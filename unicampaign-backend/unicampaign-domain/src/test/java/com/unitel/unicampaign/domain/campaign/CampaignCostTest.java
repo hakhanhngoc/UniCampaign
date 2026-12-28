@@ -163,13 +163,13 @@ class CampaignCostTest {
         String content = "x".repeat(196) + "{{km}}";
         ActionGroup a = new ActionGroup("A", "Nhóm A", 60, false, GroupMode.SEQUENTIAL,
                 List.of(sms(content, List.of(new TrackingLink("km", "https://unitel.la"))), act(ActionType.ADD_DATA)));
-        ActionGroup b = new ActionGroup("B", "Nhóm B", 30, false, GroupMode.SEQUENTIAL, List.of(act(ActionType.NOTIFICATION_EMAIL)));
+        ActionGroup b = new ActionGroup("B", "Nhóm B", 30, false, GroupMode.SEQUENTIAL, List.of(act(ActionType.NOTIFICATION_USSD)));
         ActionGroup ctl = new ActionGroup("C", "Đối chứng", 10, true, GroupMode.SEQUENTIAL, List.of(act(ActionType.ADD_DATA)));
 
         CostEstimate e = CampaignCostCalculator.estimate(1000, List.of(a, b, ctl), new Runs(3, false), PRICES);
 
         // Nhóm A: 600 × (100 × 2 × 3 + 1000 × 1 × 3) + (50 + 10% × 1000) = 600 × 3600 + 150 = 2 160 150
-        // Nhóm B: Email chưa có giá → 0; nhóm đối chứng không tính
+        // Nhóm B: USSD chưa có giá → 0; nhóm đối chứng không tính
         assertThat(e.groups()).extracting(CampaignCostCalculator.GroupCost::groupId).containsExactly("A", "B");
         assertThat(e.groups().get(0).actions()).extracting(CampaignCostCalculator.ActionCost::smsParts).containsExactly(2, 1);
         assertThat(e.groups().get(0).perRecipient()).isEqualByComparingTo("3600");

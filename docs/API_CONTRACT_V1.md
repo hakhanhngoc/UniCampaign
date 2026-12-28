@@ -165,8 +165,9 @@ Member = { id: number; userId: number; username: string; fullName: string | null
 | DELETE | `/price-quotes/{id}` | chỉ `DRAFT` |
 
 ```ts
-ActionType = 'TOP_UP' | 'ADD_MONEY' | 'ADD_PROMOTION' | 'ADD_DATA' | 'ADD_SMS' | 'ADD_CALL_MINUTES' | 'ADD_PACKAGE'
-           | 'REGISTER_CRBT' | 'REGISTER_LAOTV' | 'NOTIFICATION_SMS' | 'NOTIFICATION_EMAIL' | 'NOTIFICATION_WHATSAPP' | 'NOTIFICATION_USSD'
+ActionType = 'TOP_UP' | 'ADD_MONEY' | 'ADD_PROMOTION' | 'ADD_DATA' | 'ADD_SMS' | 'ADD_CALL_MINUTES'
+           | 'NOTIFICATION_SMS' | 'NOTIFICATION_WHATSAPP' | 'NOTIFICATION_USSD'
+// 2026-12-28 (V37): bỏ hẳn ADD_PACKAGE, REGISTER_CRBT, REGISTER_LAOTV, NOTIFICATION_EMAIL — gửi lên → 400; kênh EMAIL bỏ theo (§34)
 PriceItemInput = { actionType: ActionType; unitPrice: number; timePrice: number; timePricePercentage: boolean }
 PriceQuote = { id: number; name: string; note: string | null; status: 'DRAFT' | 'LOCKED' | 'ENDED'; currency: 'LAK';
                items: PriceItemInput[]; lockedAt: string | null; lockedBy: string | null;
@@ -238,7 +239,7 @@ Shape = phần "Đợt 2" của `unicampaign-web/src/api/types.ts`. Mọi endpoi
 | | Đầu số + cấu hình từng đầu số: xem §11 (`/settings/sender-numbers…`; danh sách đầy đủ chỉ SUPER_ADMIN, wizard dùng `/available`) | |
 
 **Khoảng thời gian của dashboard và báo cáo chiến dịch** (2026-12-17): `from`, `to` dạng `yyyy-MM-dd`, ngày theo giờ Lào, **tính cả hai đầu**; FE mặc định 7 ngày gần nhất (`from` = hôm nay − 6, `to` = hôm nay). Mọi bộ lọc thời gian của FE (dashboard, báo cáo chiến dịch, nhật ký, lịch sử đồng bộ) dùng chung một mẫu: nút chọn nhanh 1 / 7 / 30 ngày gần nhất (1 = hôm nay) + ô "Ngày bắt đầu – Ngày kết thúc" mở lịch; lịch không cho chọn ngày tương lai; dashboard không cho khoảng dài quá **90 ngày** (từ 2026-12-18, yêu cầu bổ sung mục 1), báo cáo chiến dịch vẫn 365 ngày.
-- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (`sent` = số tin SMS chiến dịch gửi thành công trong ngày, §23). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ. `channel` (tuỳ chọn, `SMS|EMAIL|WHATSAPP|USSD`, 21/12/2026) chỉ tính tin của kênh đó: `totals.sent/failed`, `timeseries`, `groups[].sentRate` và `channels` (chỉ còn dòng của kênh đó); `totals.target` không đổi. `channels` có một dòng cho mỗi kênh đã có tin `SENT` / `FAILED`, theo thứ tự SMS → Email → WhatsApp → USSD.
+- `/campaigns/{id}/report`: thiếu cả hai → 7 ngày gần nhất; `timeseries` mỗi ngày của khoảng một điểm (`sent` = số tin SMS chiến dịch gửi thành công trong ngày, §23). `totals` và `groups` chưa phụ thuộc khoảng (target theo tệp). Tham số cũ `bucket` (DAY/WEEK/MONTH) đã bỏ. `channel` (tuỳ chọn, `SMS|WHATSAPP|USSD`, 21/12/2026; `EMAIL` bỏ từ V37) chỉ tính tin của kênh đó: `totals.sent/failed`, `timeseries`, `groups[].sentRate` và `channels` (chỉ còn dòng của kênh đó); `totals.target` không đổi. `channels` có một dòng cho mỗi kênh đã có tin `SENT` / `FAILED`, theo thứ tự SMS → WhatsApp → USSD. Lượt cộng CGGW (§34) không có dòng ở `channels`.
 - Thiếu cả hai → `summary` lấy `periodDays` (mặc định 7), `trend` lấy `days` (mặc định 30) ngày kết thúc hôm nay (tham số cũ, giữ cho tương thích). Thiếu `to` → hôm nay; thiếu `from` → `to` − 6.
 - `from > to` → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRange`); dài hơn 90 ngày (`/dashboard/*`) hoặc 365 ngày (`/campaigns/{id}/report`) → 400 `INVALID_PARAM` (`error.INVALID_PARAM.dateRangeTooLong`); ngày sai định dạng → 400 `INVALID_PARAM`.
 - `summary` (`DashboardSummary` thêm `from`, `to` đã áp dụng; `periodDays` = số ngày của khoảng): mỗi chỉ số so **cuối kỳ** với **đầu kỳ** (00:00 ngày `from`), công thức `growth` như §10 (QA DEV-016). Cuối kỳ = 00:00 ngày sau `to`, hoặc hiện tại nếu `to` là hôm nay.
@@ -418,7 +419,7 @@ Mã lỗi mới: `SYNC_NAME_DUPLICATE`, `SYNC_ARCHIVED`, `SYNC_ALREADY_RUNNING`,
 
 ## 13. Kết nối CGGW — cộng / trừ tài khoản thuê bao (BE có từ 2026-12-09 — migration V11)
 
-CGGW (Charging Gateway) là web service SOAP `processCharging` cộng / trừ tài khoản OCS của thuê bao (tiền, khuyến mại, data, SMS, phút gọi) — dùng cho các hành động viễn thông của chiến dịch. Một cấu hình cho cả hệ thống, bảng `LADS_CHARGING_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Chưa có engine thực thi chiến dịch (đợt 3): hiện chỉ lưu cấu hình, kiểm tra kết nối và cộng thử; cách ghép từng `ActionType` với `BalTypeID` / đơn vị làm cùng engine.
+CGGW (Charging Gateway) là web service SOAP `processCharging` cộng / trừ tài khoản OCS của thuê bao (tiền, khuyến mại, data, SMS, phút gọi) — dùng cho các hành động viễn thông của chiến dịch. Một cấu hình cho cả hệ thống, bảng `LADS_CHARGING_GATEWAY` (đúng 1 dòng ID = 1, chưa có dòng = chưa cấu hình). Bộ máy gửi chiến dịch cộng tài nguyên qua cấu hình này từ 2026-12-28 (§34), chỉ khi `enabled`.
 
 | Method + path | Quyền | Ghi chú |
 |---|---|---|
@@ -525,7 +526,7 @@ Nội dung tin chỉ có **một** loại mã động: link tracking (SRS 3.2.3.
 
   | Field | Mã lỗi | Khi nào |
   |---|---|---|
-  | `actionGroups[i].actions[j].content` \| `…subject` | `error.validation.unknownParam` "Nội dung có mã chưa gắn link tracking: {{name}}, {{Xem}}" | Mã không khớp văn bản của link nào; liệt kê các mã không trùng, giữ cách viết của người dùng |
+  | `actionGroups[i].actions[j].content` | `error.validation.unknownParam` "Nội dung có mã chưa gắn link tracking: {{name}}, {{Xem}}" | Mã không khớp văn bản của link nào; liệt kê các mã không trùng, giữ cách viết của người dùng |
   | `…trackingLinks[k].text` | `error.validation.trackingLinkText` | Văn bản trống, quá 100 ký tự, có ngoặc nhọn / xuống dòng |
   | `…trackingLinks[k].text` | `error.validation.trackingLinkDuplicate` "Link {{promo}} bị trùng" | Hai link cùng văn bản |
   | `…trackingLinks[k].url` | `error.validation.trackingLink` "URL của {{promo}} phải bắt đầu bằng http:// hoặc https://…" | URL không hợp lệ |
@@ -1190,3 +1191,38 @@ GroupEffect    = { label (null = không có nhóm / chưa chọn mục tiêu), c
 - Chỉ tính tin đã chốt kết quả (`SENT` / `FAILED`) có `updated_at` trong kỳ, gom theo chiến dịch; `spent` = tổng chi phí đã ghi (V34; tin trước V34 không có chi phí).
 - `successRate` = sent ÷ (sent + failed). Top **tạm xếp theo tỷ lệ gửi thành công** (hoà: gửi nhiều hơn, rồi mã), vì ROI cần doanh thu chưa có nguồn. `worst` lấy trong phần còn lại sau `best`, nên hai danh sách không trùng nhau.
 - `byGroup` / `byGoal` sắp theo `spent` giảm dần. Chuyển đổi, doanh thu / ARPU, kích hoạt lại, nâng gói, người dùng app: chưa có nguồn, FE hiện "Chưa có dữ liệu". Excel dashboard (§21) chưa đổi.
+
+## 34. Cộng tài nguyên qua CGGW trong bộ máy gửi; bỏ 4 loại hành động (BE có từ 2026-12-28 — migration V37)
+
+Không có endpoint mới.
+
+**Bỏ hẳn** `ADD_PACKAGE` (Đăng ký gói cước), `REGISTER_CRBT` (Đăng ký nhạc chờ), `REGISTER_LAOTV` (Đăng ký LaoTV), `NOTIFICATION_EMAIL` (Gửi Email) và kênh `EMAIL`. Gửi các giá trị này trong `ActionType` / `Channel` (chiến dịch, bảng giá, `?channel=` của báo cáo) → 400. V37 xoá dòng bảng giá và hành động chiến dịch cũ của bốn loại, xoá `EMAIL` khỏi danh sách kênh của chiến dịch. `subject` / `packageCode` của hành động vẫn có trong JSON nhưng BE luôn lưu `null`.
+
+**Ánh xạ hành động → `BalTypeID`** (đề xuất gửi BOIT tạo tài khoản kết nối CGGW cho UniCampaign; BE `CggwGift`, FE `CGGW_BAL_TYPE`):
+
+| ActionType | Tên hành động (dịch vụ đã đăng ký) | BalTypeID | Đơn vị nhập |
+|---|---|---|---|
+| `ADD_MONEY` | Cộng tiền tài khoản chính | 1 | Kip |
+| `ADD_PROMOTION` | Cộng tiền tài khoản khuyến mại | 24 | Kip |
+| `ADD_DATA` | Cộng data khuyến mại | 19 | MB |
+| `ADD_SMS` | Cộng SMS | 12 | tin |
+| `ADD_CALL_MINUTES` | Cộng phút gọi | 14 | phút |
+
+BOIT đã tạo tài khoản và whitelist IP server `10.120.252.47` (28/12/2026): cộng thử thật `BalTypeID 1`, `charging 1` trả `ErrorCode 0 Success`.
+
+`TOP_UP` (Cộng tiền U-Money) không qua CGGW và bộ máy chưa thực thi. Số lượng gửi đúng giá trị nhập (`charging` = `amount`), chờ BOIT xác nhận đơn vị OCS của từng BalTypeID.
+
+**Gửi duyệt**: hành động trên ở nhóm không đối chứng có `amount` không phải số nguyên 1..999 999 (CGGW trả 201 khi `charging` ngoài (0, 1 000 000)) → 400 `VALIDATION_ERROR` field `actionGroups[i].actions[j].amount`, key `error.validation.giftAmount` (tham số: trần). Lưu nháp không kiểm.
+
+**Lập danh sách** (§23): mỗi hành động trên của nhóm một dòng `LADS_CAMPAIGN_SEND` với `CHANNEL = 'CGGW'`, cùng cách chia nhóm / thời gian chờ như SMS.
+
+**Thực thi** mỗi dòng, theo thứ tự:
+1. `amount` sai (như trên) → `FAILED`.
+2. Whitelist (chế độ `WHITELIST`), chiến dịch loại trừ, danh sách không gửi / số ngoài Unitel / rời mạng (§32) → `SKIPPED`. **Không** áp Frequency Cap, và lượt cộng không được đếm vào Frequency Cap của tin nhắn.
+3. Khung giờ không gửi **của chiến dịch** → dời tới hết khung. Khung giờ, hạn mức ngày, TPS của đầu số không áp; giữ `default-tps` chung cho CGGW.
+4. CGGW chưa cấu hình / `enabled = false` / không giải mã được mật khẩu → `FAILED` kèm lý do, không gọi, không tính phí.
+5. Ngân sách tối đa (V34) như tin nhắn: chi phí một lượt = đơn giá bảng giá × 1.
+6. Gọi `processCharging`: `BalTypeID` theo bảng trên; `AddDays` = `validityDays` của hành động, trống → 7, `ADD_MONEY` → 0; `contents` = `GIFT;WEB;UNICAMPAIGN;<mã chiến dịch>;<ActionType>` (đủ 5 trường `ACTION;Channel;CATE_NAME;ITEM_NAME;ITEM_TYPE` theo tài liệu VCGW); `requestId` = `<msisdn>_<yyyyMMddHHmmssSSS>_<id dòng>`; `reqTime` giờ Lào. Hai lượt liên tiếp cho cùng một số có `reqTime` khác giây (CGGW từ chối bộ msisdn + reqTime + providerid + serviceId + cmd + charging trùng trong 2 giờ).
+7. Kết quả: `ErrorCode` `0` / `0|<số dư>` → `SENT`, `RESULT_CODE` = ErrorCode. CGGW từ chối → `FAILED`, `RESULT_CODE` = ErrorCode, rỗng thì `return` (vd `203`), không gửi lại. Từ chối kết nối / sai địa chỉ → gửi lại theo `retryIntervalMinutes` / `retryMaxAttempts` của cấu hình chung. Hết thời gian chờ và lỗi khác → `FAILED`, không gửi lại (CGGW có thể đã cộng). `DETAIL` bắt đầu bằng `BalTypeID <n> · `.
+
+**Số liệu**: lượt cộng nằm trong `totals.sent` / `failed`, `timeseries`, `groups[].sentRate` của báo cáo chiến dịch (khi không lọc kênh), trong Đã chi, khách đã tiếp cận và thống kê theo chiến dịch của dashboard. Không có dòng trong `channels` (theo kênh nhắn tin). `nextSend` (§27) tính cả hành động cộng CGGW; trạng thái `NO_SMS` = nhóm nhận không có hành động nào bộ máy thực thi được.

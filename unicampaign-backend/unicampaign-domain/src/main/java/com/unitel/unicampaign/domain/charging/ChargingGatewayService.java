@@ -27,8 +27,8 @@ import java.util.regex.Pattern;
  * Một cấu hình cho cả hệ thống (Super Admin, kiểm tra quyền ở controller); mật khẩu lưu mã hoá, không trả ra ngoài.
  * <p>
  * "Kiểm tra kết nối" gọi {@code ProcessAuthen} (không đổi số dư). "Cộng thử" gọi {@code processCharging} thật cho một
- * số thuê bao — đổi số dư thật, ghi nhật ký thao tác. Engine thực thi hành động viễn thông (đợt 3) sẽ dùng lại port
- * {@link ChargingGateway} và chỉ gọi khi cấu hình đang bật.
+ * số thuê bao — đổi số dư thật, ghi nhật ký thao tác. Bộ máy gửi chiến dịch cộng tài nguyên qua {@link #engineTarget}
+ * / {@link #engineCharge} (BalTypeID theo {@link CggwGift}) và chỉ gọi khi cấu hình đang bật.
  */
 @Service
 @RequiredArgsConstructor
@@ -240,6 +240,43 @@ public class ChargingGatewayService {
                 in.balTypeId(), addDays, IsdnNormalizer.mask(msisdn), requestId, r.code(), r.detail());
         return new ChargeOutcome(r.code(), truncate(r.detail(), 500), r.latencyMs(), now, msisdn, requestId,
                 r.returnValue(), r.errorCode(), r.description());
+    }
+
+    // ───────────── Bộ máy gửi chiến dịch ─────────────
+
+    /** Đích CGGW cho bộ máy gửi: {@code problem} khác null = không gọi được (chưa cấu hình, đang tắt, lỗi mật khẩu). */
+    public record EngineTarget(ChargingGateway.Target target, String cmd, String problem) {
+
+        public boolean ok() {
+            return problem == null;
+        }
+    }
+
+    /** Đọc cấu hình đã lưu cho một lượt gửi của bộ máy (không gọi ra mạng). */
+    public EngineTarget engineTarget() {
+        ChargingGatewaySetting s = repo.findById(ChargingGatewaySetting.SINGLETON_ID).orElse(null);
+        if (s == null) {
+            return new EngineTarget(null, null, "Chưa cấu hình kết nối CGGW (Cấu hình gửi tin → Dịch vụ viễn thông)");
+        }
+        if (!s.isEnabled()) {
+            return new EngineTarget(null, null, "Kết nối CGGW đang tắt (Cho phép engine gọi CGGW)");
+        }
+        try {
+            return new EngineTarget(target(s), s.getCmd(), null);
+        } catch (IllegalStateException e) {
+            return new EngineTarget(null, null, undecryptable().detail());
+        }
+    }
+
+    /**
+     * Một lượt {@code processCharging} của chiến dịch — ĐỔI SỐ DƯ THẬT. Không chạy trong transaction (gọi ra mạng).
+     * {@code reqTime} = {@code now} theo giờ Lào.
+     */
+    public ChargingGateway.Result engineCharge(EngineTarget t, String msisdn, int balTypeId, long amount, int addDays,
+                                               String contents, String requestId, Instant now) {
+        ChargingGateway.Charge charge = new ChargingGateway.Charge(msisdn, Long.toString(amount), t.cmd(), balTypeId,
+                addDays, truncate(contents, CONTENTS_MAX), requestId, REQ_TIME.format(now));
+        return gateway.charge(t.target(), charge);
     }
 
     /** @throws IllegalStateException khi không giải mã được mật khẩu (khoá bí mật đã đổi) */
