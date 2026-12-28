@@ -81,7 +81,7 @@ public class DevDataSeeder {
             List<PriceItemCommand> items = Arrays.stream(ActionType.values())
                     .map(t -> new PriceItemCommand(t, BigDecimal.valueOf(1000), BigDecimal.ZERO, false))
                     .toList();
-            priceQuoteService.create(SAMPLE_QUOTE_NAME, "Dữ liệu demo — đủ 13 loại hành động", items, SEED_ACTOR);
+            priceQuoteService.create(SAMPLE_QUOTE_NAME, "Dữ liệu demo — đủ " + items.size() + " loại hành động", items, SEED_ACTOR);
             log.info("[SEED] Tạo bảng giá DRAFT mẫu ({} dòng)", items.size());
         }
     }
