@@ -471,7 +471,7 @@
     "estCost": "Dự kiến {{v}} ₭",
     "by": "Tạo bởi {{who}}",
     "emptyTitle": "Chưa có chiến dịch nào",
-    "emptyDesc": "Tạo chiến dịch đầu tiên để tiếp cận khách hàng qua SMS, WhatsApp, Email hoặc USSD.",
+    "emptyDesc": "Tạo chiến dịch đầu tiên để tiếp cận khách hàng qua SMS, WhatsApp hoặc USSD.",
     "col": {
       "name": "Chiến dịch",
       "segment": "Tệp khách hàng",
@@ -774,7 +774,7 @@
       "maxBudget": "Ngân sách tối đa (Kip)",
       "maxBudgetHint": "Chiến dịch sẽ tự dừng khi chi phí thực tế vượt mức này.",
       "testSend": "Bắn tin thử",
-      "testSendDesc": "Chọn hoặc nhập tối đa {{max}} số nội bộ trong whitelist để nhận thử nội dung đang soạn trước khi gửi duyệt. Tin SMS được gửi thật qua đầu số đã chọn; Email, WhatsApp, USSD chưa gửi thử được.",
+      "testSendDesc": "Chọn hoặc nhập tối đa {{max}} số nội bộ trong whitelist để nhận thử nội dung đang soạn trước khi gửi duyệt. Tin SMS được gửi thật qua đầu số đã chọn, tin WhatsApp qua số WhatsApp đã cấu hình; USSD chưa gửi thử được.",
       "sendTest": "Gửi thử",
       "testPick": "Số trong whitelist (bấm để chọn)",
       "testNoWhitelist": "Chưa có số nội bộ nào được bật trong whitelist bắn thử. Liên hệ quản trị hệ thống để thêm số.",

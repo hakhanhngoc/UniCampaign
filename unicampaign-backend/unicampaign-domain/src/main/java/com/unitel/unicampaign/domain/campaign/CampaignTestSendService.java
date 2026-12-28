@@ -25,7 +25,7 @@ import java.util.Map;
 /**
  * Bắn tin thử chiến dịch (SRS UC-06 trường 17, BR-06.17). Tin SMS gửi thật qua gateway SOAP sendMT của đầu số đã chọn
  * ({@link MtGateway}, cùng đường "Gửi tin thử" của đầu số); tin WhatsApp gửi thật qua ADA của brand đã chọn
- * ({@link WhatsAppGateway}, tin template — 23/12/2026); Email / USSD chưa có gateway gửi nên báo chưa hỗ trợ; quà viễn thông không bao giờ được cộng. Không chạy trong transaction: mỗi tin là một lần gọi ra mạng (tối đa
+ * ({@link WhatsAppGateway}, tin template — 23/12/2026); USSD chưa có gateway gửi nên báo chưa hỗ trợ; quà viễn thông không bao giờ được cộng. Không chạy trong transaction: mỗi tin là một lần gọi ra mạng (tối đa
  * {@code unicampaign.gateway.send-timeout}), DB chỉ được đọc trước đó.
  *
  * <p>Nội dung dựng bằng {@link SmsComposer} (link tracking tạm thành "văn bản URL") / {@link WhatsAppComposer}, như bộ

@@ -472,7 +472,7 @@
     "estCost": "Est. {{v}} ₭",
     "by": "Created by {{who}}",
     "emptyTitle": "No campaigns yet",
-    "emptyDesc": "Create your first campaign to reach customers via SMS, WhatsApp, Email or USSD.",
+    "emptyDesc": "Create your first campaign to reach customers via SMS, WhatsApp or USSD.",
     "col": {
       "name": "Campaign",
       "segment": "Audience",
@@ -775,7 +775,7 @@
       "maxBudget": "Maximum budget (Kip)",
       "maxBudgetHint": "The campaign stops on its own once the actual cost goes over this amount.",
       "testSend": "Test send",
-      "testSendDesc": "Pick or type up to {{max}} internal whitelist numbers to receive the content you are editing before submitting for approval. SMS is really sent through the selected sender; Email, WhatsApp and USSD cannot be test-sent yet.",
+      "testSendDesc": "Pick or type up to {{max}} internal whitelist numbers to receive the content you are editing before submitting for approval. SMS is really sent through the selected sender and WhatsApp through the configured WhatsApp number; USSD cannot be test-sent yet.",
       "sendTest": "Send test",
       "testPick": "Whitelist numbers (click to pick)",
       "testNoWhitelist": "No internal number is enabled in the test-send whitelist. Ask a system administrator to add one.",
