@@ -901,7 +901,35 @@
       "description": "Description",
       "descriptionHint": "Leave blank for an automatic description (campaign code, data date)."
     },
-    "rerunOf": "Re-run of"
+    "rerunOf": "Re-run of",
+    "actionStats": {
+      "noData": "The campaign has no actions",
+      "col": {
+        "action": "Action",
+        "sendRate": "Send rate",
+        "sent": "Sent",
+        "failed": "Failed",
+        "openRate": "Open rate",
+        "opens": "Opens",
+        "clickRate": "Click rate",
+        "clicks": "Clicks",
+        "conversionRate": "Conversion rate",
+        "conversions": "Conversions",
+        "uplift": "Uplift"
+      },
+      "hint": {
+        "sendRate": "Sent / (Sent + Failed)",
+        "sent": "Attempts accepted by the gateway (messages) or CGGW (credits)",
+        "failed": "Attempts that failed after all retries",
+        "openRate": "Opens / Sent",
+        "opens": "Messages opened — no data source yet",
+        "clickRate": "Clicks / Sent",
+        "clicks": "Tracking-link clicks — no data source yet",
+        "conversionRate": "Conversions / Sent",
+        "conversions": "Customers who reached the goal after the action — no data source yet",
+        "uplift": "Conversion-rate difference against the control group — not calculated yet"
+      }
+    }
   },
   "approval": {
     "desc": "Review content, audience and cost before letting a campaign run.",

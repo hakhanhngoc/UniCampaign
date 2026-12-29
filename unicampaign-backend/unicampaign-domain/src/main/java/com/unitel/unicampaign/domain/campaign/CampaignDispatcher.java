@@ -270,7 +270,7 @@ public class CampaignDispatcher {
     }
 
     /** Khoá hành động trong danh sách gửi: id FE sinh, thiếu thì theo vị trí nhóm / bước. */
-    static String actionKey(int groupIndex, int actionIndex, CampaignAction a) {
+    public static String actionKey(int groupIndex, int actionIndex, CampaignAction a) {
         return a.id() != null && !a.id().isBlank() ? a.id() : "g" + groupIndex + "a" + actionIndex;
     }
 

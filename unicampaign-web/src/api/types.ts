@@ -715,6 +715,29 @@ export interface CampaignReport {
   groups: { groupName: string; isControl: boolean; target: number; sentRate: number; openRate: number; conversionRate: number; uplift: number | null }[]
 }
 
+/** ActionStatDto — GET /campaigns/{id}/action-stats: một dòng mỗi hành động của nhóm không đối chứng, số liệu cả chiến dịch. */
+export interface CampaignActionStat {
+  groupId: string | null
+  groupName: string
+  actionId: string
+  /** thứ tự trong nhóm, từ 1 */
+  step: number
+  type: ActionType
+  /** null với hành động không phải nhắn tin (cộng tài nguyên…) */
+  channel: Channel | null
+  sent: number
+  failed: number
+  pending: number
+  skipped: number
+  delivered: number
+  /** chưa có nguồn ⇒ 0 */
+  opens: number
+  clicks: number
+  conversions: number
+  /** chênh lệch tỷ lệ chuyển đổi so với nhóm đối chứng (điểm %); null = chưa tính */
+  uplift: number | null
+}
+
 export interface Metric {
   total: number
   previousTotal: number | null

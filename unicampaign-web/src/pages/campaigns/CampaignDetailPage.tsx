@@ -45,6 +45,7 @@ import { ChainCard } from './ChainCard'
 import { actionIcon, splitDelay } from './wizard/actionMeta'
 import { UssdActionScript } from '@/features/ussd/components'
 import { UssdReportSection } from './UssdReportSection'
+import { ActionStatsTable } from './ActionStatsTable'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
 
@@ -441,10 +442,12 @@ function HistorySection({ c }: { c: CampaignDetail }) {
   )
 }
 
-// Tab "Thông tin chiến dịch": cấu hình ở trên, lịch sử thao tác ở dưới (trước đây là hai tab Thiết lập / Lịch sử)
+// Tab "Thông tin chiến dịch": hiệu quả theo hành động (cần REPORT_VIEW), cấu hình, rồi lịch sử thao tác
 function InfoTab({ c }: { c: CampaignDetail }) {
+  const canReport = useCan()('REPORT_VIEW')
   return (
     <div className="grid gap-6">
+      {canReport && <ActionStatsTable c={c} />}
       <ConfigSection c={c} />
       <HistorySection c={c} />
     </div>

@@ -6,6 +6,7 @@ import * as React from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, download, request, requestPage } from '@/api/client'
 import type {
+  CampaignActionStat,
   DashboardEffectiveness,
   ContactBlock,
   ContactBlockImportResult,
@@ -158,6 +159,15 @@ export function useCampaignReport(id: number | null, range: DateRange, channel?:
     queryKey: ['campaign', id, 'report', range.from, range.to, channel ?? null],
     queryFn: () => request<CampaignReport>({ url: `/campaigns/${id}/report`, params: cleanParams({ ...range, channel }) }),
     enabled: id != null && Number.isFinite(id),
+  })
+}
+
+// ───── Hiệu quả theo hành động (REPORT_VIEW): ['campaign', id, 'action-stats'] ─────
+export function useCampaignActionStats(id: number | null, enabled = true) {
+  return useQuery({
+    queryKey: ['campaign', id, 'action-stats'],
+    queryFn: () => request<CampaignActionStat[]>({ url: `/campaigns/${id}/action-stats` }),
+    enabled: enabled && id != null && Number.isFinite(id),
   })
 }
 

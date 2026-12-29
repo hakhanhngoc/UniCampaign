@@ -1070,7 +1070,7 @@ public class CampaignService {
     }
 
     /** Kênh nhắn tin của loại hành động; null với hành động viễn thông (nạp tiền, tặng quà…). */
-    static Channel channelOf(ActionType type) {
+    public static Channel channelOf(ActionType type) {
         if (type == null) {
             return null;
         }

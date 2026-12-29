@@ -332,6 +332,21 @@ public class CampaignSendStore {
         return m;
     }
 
+    /**
+     * Đếm theo hành động của một chiến dịch: ACTION_ID → [đã gửi, lỗi, chờ gửi (PENDING + SENDING), bỏ qua, đã nhận].
+     * Hành động chưa có dòng gửi nào thì không có.
+     */
+    public Map<String, long[]> perActionOfCampaign(long campaignId) {
+        Map<String, long[]> m = new HashMap<>();
+        jdbc.query("SELECT action_id, COUNT(*) FILTER (WHERE status = 'SENT'), COUNT(*) FILTER (WHERE status = 'FAILED'), "
+                        + "COUNT(*) FILTER (WHERE status IN ('PENDING', 'SENDING')), COUNT(*) FILTER (WHERE status = 'SKIPPED'), "
+                        + DELIVERED_COUNT + " FROM lads_campaign_send WHERE campaign_id = ? GROUP BY action_id",
+                rs -> {
+                    m.put(rs.getString(1), new long[]{rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)});
+                }, campaignId);
+        return m;
+    }
+
     private static final String DELIVERED_COUNT =
             "COUNT(*) FILTER (WHERE status = 'SENT' AND delivery_status IN ('DELIVERED', 'READ'))";
 

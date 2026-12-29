@@ -20,6 +20,9 @@ const DYNAMIC = {
   activeStatus: ['ACTIVE', 'LOCKED', 'REVOKED'],
   role: ['SUPER_ADMIN', 'USER', 'OWNER', 'ADMIN', 'MEMBER'],
   channel: ['SMS', 'WHATSAPP', 'USSD'],
+  // bảng Hiệu quả theo hành động (tab Thông tin chiến dịch): tiêu đề cột và chú thích ⓘ
+  'campaign.actionStats.col': ['action', 'sendRate', 'sent', 'failed', 'openRate', 'opens', 'clickRate', 'clicks', 'conversionRate', 'conversions', 'uplift'],
+  'campaign.actionStats.hint': ['sendRate', 'sent', 'failed', 'openRate', 'opens', 'clickRate', 'clicks', 'conversionRate', 'conversions', 'uplift'],
   actionType: ['TOP_UP', 'ADD_MONEY', 'ADD_PROMOTION', 'ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES', 'NOTIFICATION_SMS', 'NOTIFICATION_WHATSAPP', 'NOTIFICATION_USSD'],
   perm: ['WORKSPACE_VIEW', 'WORKSPACE_UPDATE', 'MEMBER_ADD', 'MEMBER_MANAGE', 'CAMPAIGN_VIEW', 'CAMPAIGN_CREATE', 'CAMPAIGN_UPDATE', 'CAMPAIGN_SUBMIT', 'CAMPAIGN_APPROVE', 'CAMPAIGN_DELETE', 'SEGMENT_MANAGE', 'SECRET_KEY_MANAGE', 'REPORT_VIEW', 'CAMPAIGN_CANCEL', 'SEGMENT_VIEW', 'AUDIT_VIEW'],
   permGroup: ['WORKSPACE', 'MEMBER', 'CAMPAIGN', 'SEGMENT', 'SECRET_KEY', 'REPORT'],

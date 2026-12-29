@@ -1260,3 +1260,7 @@ Tất cả SUPER_ADMIN, không cần header workspace. Tài khoản USSD cần q
 - `POST /ussd/webservices/{id}/status` body `{ status }`. USSD không cho sửa / tắt Webservice đang được kịch bản bật dùng (`WS_IN_USE`).
 
 **Lỗi**: BE kiểm tối thiểu (bắt buộc, độ dài, HH:mm, status 0/1, timeout 1..120000, SET đủ hai trường). USSD 400 có `field` (`INVALID_SCRIPT`, `INVALID_WEBSERVICE`, `INVALID_SECRET_ALIAS`, `VALIDATION_ERROR`) → 400 `VALIDATION_ERROR`, `errors[0].field` = đường dẫn của USSD (vd `states[2].content`), key `error.validation.ussdRejected` (tham số `<CODE>: <message>`). Thêm mới mà hết thời gian chờ / USSD 5xx → 503 `error.USSD_UNAVAILABLE.createUnknown`: có thể đã tạo, tải lại danh sách trước khi tạo lại. 404 → `error.notFound.ussdScript` / `error.notFound.ussdWebservice`. Mọi thao tác ghi nhật ký kiểm toán (`USSD_SCRIPT`, `USSD_WEBSERVICE`).
+
+## 37. Hiệu quả theo hành động (BE có từ 2026-12-29 — không đổi bảng)
+
+`GET /campaigns/{id}/action-stats` (`REPORT_VIEW`, header workspace) → mảng `{ groupId, groupName, actionId, step, type, channel, sent, failed, pending, skipped, delivered, opens, clicks, conversions, uplift }`: mỗi hành động của nhóm không đối chứng một dòng, theo thứ tự cấu hình, số liệu cả chiến dịch đếm từ `LADS_CAMPAIGN_SEND` theo `ACTION_ID`. `channel` null với hành động không nhắn tin. `opens` / `clicks` / `conversions` chưa có nguồn = 0, `uplift` chưa tính = null. FE: bảng đầu tab Thông tin chiến dịch (ẩn khi không có `REPORT_VIEW`); tỷ lệ gửi = sent / (sent + failed), tỷ lệ mở / click / chuyển đổi chia cho `sent`.

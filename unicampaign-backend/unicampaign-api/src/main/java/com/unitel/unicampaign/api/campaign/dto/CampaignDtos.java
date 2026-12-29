@@ -2,6 +2,8 @@ package com.unitel.unicampaign.api.campaign.dto;
 
 import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignCostCalculator.CostEstimate;
+import com.unitel.unicampaign.domain.campaign.CampaignDispatcher;
+import com.unitel.unicampaign.domain.campaign.CampaignJson;
 import com.unitel.unicampaign.domain.campaign.CampaignRef;
 import com.unitel.unicampaign.domain.campaign.CampaignSendStore.Counts;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
@@ -400,6 +402,39 @@ public final class CampaignDtos {
             return new CampaignReportDto(new ReportTotals(target, counts.sent(), delivered, counts.failed(), 0, 0, 0,
                     money(spent == null ? BigDecimal.ZERO : spent)),
                     timeseries, channels, groups);
+        }
+    }
+
+    /**
+     * Số liệu một hành động (bảng "Hiệu quả theo hành động" ở tab Thông tin chiến dịch). {@code step} = thứ tự trong nhóm
+     * (từ 1). Đếm từ bộ máy gửi (LADS_CAMPAIGN_SEND): đã gửi / lỗi / chờ / bỏ qua / đã nhận (webhook DELIVERED / READ, hiện
+     * chỉ WhatsApp). Mở, click, chuyển đổi chưa có nguồn ⇒ 0; mức tăng hiệu quả (uplift so với nhóm đối chứng) chưa tính ⇒ null.
+     */
+    public record ActionStatDto(String groupId, String groupName, String actionId, int step, ActionType type,
+                                Channel channel, long sent, long failed, long pending, long skipped, long delivered,
+                                long opens, long clicks, long conversions, Double uplift) {
+
+        /** Mỗi hành động của các nhóm không đối chứng, theo thứ tự nhóm / bước như cấu hình. */
+        public static List<ActionStatDto> of(Campaign c, Map<String, long[]> perAction) {
+            List<ActionStatDto> out = new java.util.ArrayList<>();
+            List<CampaignJson.ActionGroup> groups = c.getActionGroups();
+            for (int gi = 0; gi < groups.size(); gi++) {
+                CampaignJson.ActionGroup g = groups.get(gi);
+                if (g == null || g.isControl() || g.actions() == null) {
+                    continue;
+                }
+                for (int ai = 0; ai < g.actions().size(); ai++) {
+                    CampaignJson.CampaignAction a = g.actions().get(ai);
+                    if (a == null) {
+                        continue;
+                    }
+                    String key = CampaignDispatcher.actionKey(gi, ai, a);
+                    long[] v = perAction.getOrDefault(key, new long[5]);
+                    out.add(new ActionStatDto(g.id(), g.name(), key, ai + 1, a.type(), CampaignService.channelOf(a.type()),
+                            v[0], v[1], v[2], v[3], v.length > 4 ? v[4] : 0, 0, 0, 0, null));
+                }
+            }
+            return out;
         }
     }
 

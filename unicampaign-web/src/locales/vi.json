@@ -899,7 +899,35 @@
       "description": "Mô tả",
       "descriptionHint": "Để trống để dùng mô tả tự động (mã chiến dịch, ngày dữ liệu)."
     },
-    "rerunOf": "Chạy lại từ"
+    "rerunOf": "Chạy lại từ",
+    "actionStats": {
+      "noData": "Chiến dịch chưa có hành động nào",
+      "col": {
+        "action": "Hành động",
+        "sendRate": "Tỷ lệ gửi",
+        "sent": "Đã gửi",
+        "failed": "Gửi không thành công",
+        "openRate": "Tỷ lệ mở",
+        "opens": "Lượt mở",
+        "clickRate": "Tỉ lệ Click",
+        "clicks": "Lượt Click",
+        "conversionRate": "Tỷ lệ chuyển đổi",
+        "conversions": "Chuyển đổi",
+        "uplift": "Mức tăng hiệu quả"
+      },
+      "hint": {
+        "sendRate": "Đã gửi / (Đã gửi + Gửi không thành công)",
+        "sent": "Số lượt gửi thành công tới gateway (tin nhắn) hoặc CGGW (cộng tài nguyên)",
+        "failed": "Số lượt gửi lỗi sau khi đã hết số lần gửi lại",
+        "openRate": "Lượt mở / Đã gửi",
+        "opens": "Số lượt khách mở tin — chưa có nguồn dữ liệu",
+        "clickRate": "Lượt Click / Đã gửi",
+        "clicks": "Số lượt click link tracking — chưa có nguồn dữ liệu",
+        "conversionRate": "Chuyển đổi / Đã gửi",
+        "conversions": "Số khách đạt mục tiêu sau hành động — chưa có nguồn dữ liệu",
+        "uplift": "Chênh lệch tỷ lệ chuyển đổi so với nhóm đối chứng — chưa tính"
+      }
+    }
   },
   "approval": {
     "desc": "Xem xét nội dung, tệp khách hàng và chi phí trước khi cho phép chiến dịch chạy.",

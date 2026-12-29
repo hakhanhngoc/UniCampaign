@@ -7,6 +7,7 @@ import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainPreviewRequest;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainPreviewRunDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ChainSourceDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRefDto;
+import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.ActionStatDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignReportDto;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignRequest;
 import com.unitel.unicampaign.api.campaign.dto.CampaignDtos.CampaignSummaryDto;
@@ -131,6 +132,16 @@ public class CampaignController {
         return ApiResponse.ok(CampaignReportDto.of(c, dashboard.campaignTrend(c.getId(), range, channel),
                 sends.counts(c.getId(), ch), sends.reachedByGroup(c.getId(), ch), sends.perChannelOfCampaign(c.getId()), channel,
                 sends.spent(c.getId())));
+    }
+
+    @GetMapping("/{id}/action-stats")
+    @PreAuthorize("@perm.has('REPORT_VIEW')")
+    @Operation(summary = "Hiệu quả theo hành động",
+            description = "Mỗi hành động của các nhóm không đối chứng (theo thứ tự cấu hình): đã gửi / gửi lỗi / chờ / bỏ qua / "
+                    + "đã nhận từ bộ máy gửi, cả chiến dịch. Mở, click, chuyển đổi chưa có nguồn = 0; uplift chưa tính = null.")
+    public ApiResponse<List<ActionStatDto>> actionStats(@PathVariable Long id) {
+        Campaign c = service.get(ws(), id);
+        return ApiResponse.ok(ActionStatDto.of(c, sends.perActionOfCampaign(c.getId())));
     }
 
     @PostMapping
