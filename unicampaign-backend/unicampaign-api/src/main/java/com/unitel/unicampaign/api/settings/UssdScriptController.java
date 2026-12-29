@@ -2,8 +2,10 @@ package com.unitel.unicampaign.api.settings;
 
 import com.unitel.unicampaign.api.common.ApiPaths;
 import com.unitel.unicampaign.api.common.ApiResponse;
+import com.unitel.unicampaign.api.common.CurrentUser;
 import com.unitel.unicampaign.api.common.WorkspaceContext;
 import com.unitel.unicampaign.api.common.WorkspaceScoped;
+import com.unitel.unicampaign.domain.audit.Auditable;
 import com.unitel.unicampaign.domain.campaign.Campaign;
 import com.unitel.unicampaign.domain.campaign.CampaignService;
 import com.unitel.unicampaign.domain.ussd.UssdGateway;
@@ -15,6 +17,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,8 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Kịch bản USSD Push (đợt 1 chỉ đọc — tạo / sửa vẫn làm trên hệ thống USSD) và báo cáo USSD của chiến dịch. UniCampaign
- * gọi USSD thay trình duyệt. Màn quản trị kịch bản: SUPER_ADMIN; ô chọn kịch bản trong wizard: CAMPAIGN_VIEW (chỉ kịch
+ * Kịch bản USSD Push (đọc — đợt 1; thêm / sửa / bật tắt qua API 03 / 04 — đợt 2) và báo cáo USSD của chiến dịch.
+ * UniCampaign gọi USSD thay trình duyệt. Màn quản trị kịch bản: SUPER_ADMIN; ô chọn kịch bản trong wizard: CAMPAIGN_VIEW (chỉ kịch
  * bản đang bật, kết nối phải đang bật); báo cáo: REPORT_VIEW. Lỗi phía USSD → 400 USSD_REJECTED / 503 USSD_UNAVAILABLE,
  * chưa cấu hình → 400 USSD_NOT_CONFIGURED.
  */
@@ -37,6 +42,10 @@ public class UssdScriptController {
     public record UssdReportDto(boolean configured, String campaignCode, long totalPushed, long totalResponded,
                                 long totalRegisterSuccess, long totalRegisterFailed, long totalRegisterUnknown,
                                 List<UssdGateway.ProgramReport> programs) {
+    }
+
+    /** Bật / tắt: 1 bật, 0 tắt. */
+    public record StatusRequest(Integer status) {
     }
 
     private final UssdGatewayService service;
@@ -61,6 +70,41 @@ public class UssdScriptController {
             description = "Tài khoản SCRIPT_ADMIN nhận đủ bước / chuyển bước; CAMPAIGN_RUN chỉ nhận tin mở đầu và khung giờ.")
     public ApiResponse<UssdGateway.ScriptDetail> get(@PathVariable long programId) {
         return ApiResponse.ok(service.script(programId, false));
+    }
+
+    @PostMapping("/ussd/scripts")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(operationId = "ussdCreateScript", summary = "Thêm kịch bản USSD (API 03)",
+            description = "stateId của bước là số âm (-1, -2…); USSD cấp ID thật trong stateIdMap. Lỗi quy tắc bước / nhánh / "
+                    + "khung giờ → 400 VALIDATION_ERROR, field là đường dẫn của USSD (vd states[2].content). Mất kết nối → "
+                    + "503 (createUnknown): tải lại danh sách trước khi tạo lại.")
+    @Auditable(actionType = "CREATE", entityType = "USSD_SCRIPT", entityId = "#result.programId",
+            summary = "'Thêm kịch bản USSD ' + #result.programId + ': ' + #in.name()")
+    public ApiResponse<UssdGateway.ScriptSaveResult> create(@RequestBody UssdGateway.ScriptInput in) {
+        return ApiResponse.ok(service.createScript(in, user()));
+    }
+
+    @PutMapping("/ussd/scripts/{programId}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(operationId = "ussdUpdateScript", summary = "Sửa toàn bộ kịch bản USSD (API 04)",
+            description = "Kịch bản phải đang tắt (409 SCRIPT_IN_USE của USSD → 400 USSD_REJECTED). Bước cũ giữ stateId dương, "
+                    + "bước mới số âm, bước cũ không gửi lên bị xoá.")
+    @Auditable(actionType = "UPDATE", entityType = "USSD_SCRIPT", entityId = "#programId",
+            summary = "'Sửa kịch bản USSD ' + #programId + ': ' + #in.name()")
+    public ApiResponse<UssdGateway.ScriptSaveResult> update(@PathVariable long programId,
+                                                            @RequestBody UssdGateway.ScriptInput in) {
+        return ApiResponse.ok(service.updateScript(programId, in, user()));
+    }
+
+    @PostMapping("/ussd/scripts/{programId}/status")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(operationId = "ussdScriptStatus", summary = "Bật / tắt kịch bản USSD (API 04)",
+            description = "Tắt bỏ mọi thuê bao đang chờ gửi (skippedCount), không khôi phục.")
+    @Auditable(actionType = "UPDATE", entityType = "USSD_SCRIPT", entityId = "#programId",
+            summary = "(#req.status() == 1 ? 'Bật' : 'Tắt') + ' kịch bản USSD ' + #programId"
+                    + " + (#result == null || #result.skippedCount == 0 ? '' : ' (bỏ ' + #result.skippedCount + ' thuê bao đang chờ)')")
+    public ApiResponse<UssdGateway.ScriptSaveResult> status(@PathVariable long programId, @RequestBody StatusRequest req) {
+        return ApiResponse.ok(service.setScriptStatus(programId, req.status(), user()));
     }
 
     @GetMapping("/ussd/scripts/available")
@@ -97,5 +141,9 @@ public class UssdScriptController {
         return ApiResponse.ok(new UssdReportDto(true, c.getCode(), r.totalPushed(), r.totalResponded(),
                 r.totalRegisterSuccess(), r.totalRegisterFailed(), r.totalRegisterUnknown(),
                 r.programs() == null ? List.of() : r.programs()));
+    }
+
+    private static String user() {
+        return CurrentUser.require().username();
     }
 }

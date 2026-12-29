@@ -98,7 +98,8 @@
     "adminUssdScripts": "Kịch bản USSD",
     "systemDashboard": "Tổng quan hệ thống",
     "sync": "Đồng bộ dữ liệu",
-    "subscriberData": "Dữ liệu thuê bao"
+    "subscriberData": "Dữ liệu thuê bao",
+    "adminUssdWebservices": "Webservice USSD"
   },
   "layout": {
     "workspace": "Workspace",
@@ -1723,13 +1724,25 @@
     },
     "actionScript": "Kịch bản USSD #{{id}}",
     "scripts": {
-      "desc": "Kịch bản đọc trực tiếp từ hệ thống USSD Push, chỉ xem. Tạo và sửa kịch bản trên hệ thống USSD.",
+      "desc": "Kịch bản lưu trên hệ thống USSD Push, UniCampaign đọc và ghi qua API. Chỉ sửa được kịch bản đang tắt.",
       "notConfigured": "Chưa cấu hình kết nối USSD Push",
       "notConfiguredDesc": "Khai báo địa chỉ API và tài khoản USSD Push để xem kịch bản.",
       "goConfigure": "Cấu hình kết nối",
       "searchPh": "Tìm theo tên kịch bản",
       "allTypes": "Tất cả loại",
-      "empty": "Không có kịch bản nào"
+      "empty": "Không có kịch bản nào",
+      "add": "Thêm kịch bản",
+      "clone": "Nhân bản",
+      "enable": "Bật",
+      "disable": "Tắt",
+      "disableAndEdit": "Tắt và sửa",
+      "editEnabledTitle": "Phải tắt kịch bản \"{{name}}\" trước khi sửa",
+      "editEnabledDesc": "USSD chỉ cho sửa kịch bản đang tắt. Tắt sẽ bỏ mọi thuê bao đang chờ gửi theo kịch bản này và không khôi phục được. Sửa xong cần bật lại.",
+      "disableTitle": "Tắt kịch bản \"{{name}}\"?",
+      "disableDesc": "Mọi thuê bao đang chờ gửi theo kịch bản này sẽ bị bỏ qua và không khôi phục được. Bật lại chỉ áp dụng cho các lô gửi sau đó.",
+      "enableTitle": "Bật kịch bản \"{{name}}\"?",
+      "enableDesc": "Kịch bản có hiệu lực sau tối đa 30 giây và chọn được trong wizard chiến dịch.",
+      "skipped": "Đã bỏ {{count}} thuê bao đang chờ gửi"
     },
     "script": {
       "id": "ID",
@@ -1779,6 +1792,147 @@
       "subscribers": "Số thuê bao",
       "noChoices": "Chưa có thuê bao nào bấm phím.",
       "key": "Phím {{input}}"
+    },
+    "editor": {
+      "newTitle": "Thêm kịch bản USSD",
+      "editTitle": "Sửa kịch bản #{{id}}",
+      "cloneTitle": "Nhân bản kịch bản USSD",
+      "desc": "Các màn hình thuê bao nhìn thấy, phím nào dẫn tới đâu và gọi Webservice nào để đăng ký. Kịch bản lưu trọn vẹn hoặc không lưu gì.",
+      "loadFailed": "Không tải được kịch bản",
+      "noAdmin": "Tài khoản USSD không có quyền quản trị kịch bản",
+      "noAdminDesc": "Tài khoản chỉ đọc được bản xem trước, không có các bước để sửa. Đề nghị đội USSD cấp quyền SCRIPT_ADMIN.",
+      "mustDisable": "Kịch bản \"{{name}}\" đang bật",
+      "mustDisableDesc": "USSD chỉ cho sửa kịch bản đang tắt. Tắt sẽ bỏ mọi thuê bao đang chờ gửi và không khôi phục được.",
+      "copySuffix": " (bản sao)",
+      "unnamedStep": "Bước chưa đặt tên",
+      "fixErrors": "Còn trường chưa hợp lệ, xem các ô báo đỏ.",
+      "serverErrors": "USSD từ chối kịch bản",
+      "general": "Thông tin chung",
+      "pushTypeHint": {
+        "1": "Chỉ một bước mở đầu, không có menu.",
+        "2": "Thuê bao bấm phím để đi tiếp."
+      },
+      "statusAfterSave": "Trạng thái sau khi lưu",
+      "windowsHint": "Giờ Lào, tính cả phút kết thúc. Khung qua nửa đêm phải tách làm hai (vd 22:00–23:59 và 00:00–06:00). Các khung bật không được giao nhau.",
+      "addWindow": "Thêm khung giờ",
+      "statesHint": "Đúng một bước mở đầu. Bước kết thúc đóng phiên, không có nhánh đi tiếp. Bước gọi Webservice thuê bao không nhìn thấy.",
+      "addState": "Thêm bước",
+      "newState": "Mới",
+      "preview": "Xem trước",
+      "previewWs": "Bước gọi Webservice không hiện gì với thuê bao.",
+      "transitionsHint": "Bước menu rẽ theo phím bấm, bước gọi Webservice rẽ theo mã kết quả. \"*\" khớp mọi giá trị còn lại; số ghi trong nội dung phải khớp phím ở đây.",
+      "whenKey": "phím",
+      "whenCode": "mã",
+      "addTransition": "Thêm nhánh",
+      "create": "Tạo kịch bản",
+      "webservice": "Webservice",
+      "webserviceHint": "Chỉ Webservice đang bật.",
+      "webservicePh": "Chọn Webservice",
+      "charSet": "Bộ ký tự",
+      "charSetHint": "Mặc định 2.",
+      "charSetN": {
+        "1": "1",
+        "2": "2 (mặc định)"
+      },
+      "contentMenuHint": "Xuống dòng để tách từng lựa chọn.",
+      "contentEndHint": "Thông báo cuối, phiên đóng sau tin này.",
+      "defaultNextHint": "Khi phím bấm không khớp nhánh nào. Không được trỏ thẳng tới bước gọi Webservice.",
+      "defaultNextWsHint": "Khi mã kết quả không khớp nhánh nào — nên trỏ tới thông báo thất bại.",
+      "noDefault": "Không có",
+      "err": {
+        "required": "Không được để trống",
+        "maxLength": "Tối đa {{max}} ký tự",
+        "maxItems": "Tối đa {{max}} dòng",
+        "hhmm": "Giờ dạng HH:mm",
+        "windowOrder": "Giờ bắt đầu sau giờ kết thúc — khung qua nửa đêm phải tách làm hai",
+        "windowOverlap": "Trùng hoặc giao với khung khác",
+        "needEnabledWindow": "Kịch bản bật cần ít nhất một khung giờ bật",
+        "noStates": "Cần ít nhất một bước",
+        "oneBegin": "Phải có đúng một bước mở đầu",
+        "notifySingle": "Thông báo một chiều chỉ có một bước mở đầu",
+        "webservice": "Chưa chọn Webservice",
+        "missingState": "Bước không còn trong kịch bản",
+        "endHasNext": "Bước kết thúc không có nhánh đi tiếp",
+        "inputBytes": "Tối đa {{max}} byte",
+        "duplicateInput": "Bước này đã có nhánh cùng phím / mã",
+        "needNext": "Bước này chưa có nhánh đi tiếp"
+      }
+    },
+    "ws": {
+      "desc": "Dịch vụ đăng ký gói mà bước \"Gọi Webservice\" của kịch bản gọi tới. Lưu trên hệ thống USSD; USSD không gọi thử khi lưu.",
+      "id": "ID",
+      "name": "Tên Webservice",
+      "type": "Loại",
+      "url": "Địa chỉ",
+      "timeout": "Thời gian chờ",
+      "add": "Thêm Webservice",
+      "addTitle": "Thêm Webservice",
+      "editTitle": "Sửa Webservice #{{id}}",
+      "addDesc": "Nếu mất kết nối trước khi có kết quả, tải lại danh sách để kiểm tra trước khi tạo lại, tránh tạo trùng.",
+      "editDesc": "Lưu thay thế toàn bộ cấu hình. ID giữ nguyên nên không phải sửa lại kịch bản.",
+      "notConfiguredDesc": "Khai báo địa chỉ API và tài khoản USSD Push để quản lý Webservice.",
+      "searchPh": "Tìm theo tên, địa chỉ hoặc ID",
+      "empty": "Chưa có Webservice nào",
+      "disableTitle": "Tắt Webservice \"{{name}}\"?",
+      "enableTitle": "Bật Webservice \"{{name}}\"?",
+      "disableDesc": "Kịch bản mới không chọn được Webservice đang tắt. USSD từ chối nếu còn kịch bản đang bật dùng Webservice này.",
+      "enableDesc": "Bật lại Webservice không tự bật lại các kịch bản đã tắt. USSD kiểm tra lại cấu hình đang lưu khi bật.",
+      "wsType": {
+        "1": "SOAP",
+        "2": "REST"
+      },
+      "wsTypeDesc": {
+        "1": "Gửi XML, mã kết quả nằm trong một thẻ XML.",
+        "2": "Gửi HTTP, phản hồi JSON hoặc chuỗi mã|thông báo."
+      },
+      "responseType": {
+        "1": "JSON",
+        "2": "Chuỗi"
+      },
+      "responseTypeLabel": "Kiểu phản hồi",
+      "urlHint": "http hoặc https. Không viết tài khoản, mật khẩu trong địa chỉ.",
+      "errorCodeTag": "Thẻ / khoá mã kết quả",
+      "errorCodeTagSoapHint": "Tên thẻ XML, vd responseCode.",
+      "errorCodeTagJsonHint": "Khoá JSON, lồng nhau viết result.code.",
+      "timeoutMs": "Thời gian chờ (ms)",
+      "timeoutHint": "1–120.000 mili giây.",
+      "resultCodeNote": "Mã kết quả lấy được là giá trị so với phím / mã ở nhánh của bước gọi Webservice. HTTP 200 chưa có nghĩa là đăng ký thành công.",
+      "template": "Mẫu nội dung gọi",
+      "variables": "Biến dùng được trong mẫu, header và địa chỉ",
+      "var": {
+        "msisdn": "Số thuê bao có mã nước (8562011111111)",
+        "isdn": "Số thuê bao không có mã nước (2011111111)",
+        "input": "Phím thuê bao vừa bấm",
+        "request_id": "Mã lần gọi, mỗi lần một số",
+        "transaction_id": "Mã phiên USSD",
+        "campaign_id": "Mã chiến dịch",
+        "username": "Tài khoản dịch vụ (giải mã lúc gọi)",
+        "password": "Mật khẩu dịch vụ (giải mã lúc gọi)"
+      },
+      "header": "Header",
+      "headerHint": "Mỗi dòng \"Tên: giá trị\" hoặc một chuỗi JSON. Chỉ nhận: {{list}}.",
+      "credentials": "Tài khoản dịch vụ",
+      "credentialsDesc": "Tài khoản để USSD gọi sang dịch vụ đăng ký, khác tài khoản Basic Auth của API USSD. USSD không bao giờ trả lại tài khoản đã lưu.",
+      "cred": {
+        "NONE": "Không có tài khoản",
+        "KEEP": "Giữ nguyên",
+        "SET": "Đặt mới",
+        "CLEAR": "Xoá tài khoản"
+      },
+      "encryptedNote": "Nhập chuỗi ĐÃ MÃ HOÁ bằng PassTranformer do đội USSD cấp (lệnh encrypt-secret), không nhập tài khoản, mật khẩu thật — USSD sẽ từ chối.",
+      "encUsername": "Tài khoản đã mã hoá",
+      "encPassword": "Mật khẩu đã mã hoá",
+      "needCredentials": "Mẫu, header hoặc địa chỉ dùng #username# / #password# nên cần tài khoản dịch vụ.",
+      "inUseNote": "USSD không cho sửa hoặc tắt Webservice đang được kịch bản bật dùng, hoặc còn phiên chưa kết thúc. Tắt kịch bản trước.",
+      "err": {
+        "url": "Địa chỉ phải là http(s), tối đa 1.000 byte",
+        "urlCredentials": "Không viết tài khoản, mật khẩu trong địa chỉ",
+        "timeout": "Từ 1 đến 120.000 mili giây",
+        "headerFormat": "Mỗi dòng phải dạng \"Tên: giá trị\"",
+        "headerNotAllowed": "Header không được dùng: {{name}}",
+        "headerTwice": "Header khai báo hai lần: {{name}}",
+        "headerJson": "Header JSON không hợp lệ (giá trị phải là chuỗi)"
+      }
     }
   },
   "auditStatus": {
@@ -2269,7 +2423,15 @@
       "contactPolicySave": "Lưu ngưỡng chống làm phiền",
       "contactBlockAdd": "Thêm số vào danh sách không gửi",
       "contactBlockImport": "Import danh sách không gửi",
-      "contactBlockDelete": "Xoá số khỏi danh sách không gửi"
+      "contactBlockDelete": "Xoá số khỏi danh sách không gửi",
+      "ussdScriptCreate": "Thêm kịch bản USSD",
+      "ussdScriptUpdate": "Sửa kịch bản USSD",
+      "ussdScriptEnable": "Bật kịch bản USSD",
+      "ussdScriptDisable": "Tắt kịch bản USSD",
+      "ussdWsCreate": "Thêm Webservice",
+      "ussdWsUpdate": "Sửa Webservice",
+      "ussdWsEnable": "Bật Webservice",
+      "ussdWsDisable": "Tắt Webservice"
     }
   },
   "validation": {

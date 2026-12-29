@@ -186,6 +186,84 @@ class UssdPushRestClientTest {
     }
 
     @Test
+    @DisplayName("API 03: bước bỏ trường null (webserviceId chỉ ở type 3), nhánh rỗng vẫn gửi []; đọc programId và stateIdMap")
+    void createScript() throws IOException {
+        try (Fake f = fake(201, """
+                {"programId":336,"status":1,"stateIdMap":[{"tempId":-1,"stateId":953},{"tempId":-2,"stateId":954}]}""")) {
+            UssdGateway.ScriptSaveResult r = client.createScript(f.target(), new UssdGateway.ScriptInput("Đăng ký", 2, 1,
+                    List.of(new UssdGateway.Window("08:00", "20:00", 1)),
+                    List.of(new UssdGateway.StateInput(-1, "Mời", 0, null, "1. Đăng ký", null, null),
+                            new UssdGateway.StateInput(-2, "Gọi WS", 3, 2, null, 118L, -1L)),
+                    List.of(new UssdGateway.Transition(-1, "1", -2))));
+
+            Seen s = f.seen().get();
+            assertThat(s.method()).isEqualTo("POST");
+            assertThat(s.uri()).isEqualTo(PREFIX + "/v1/scripts");
+            assertThat(s.body()).isEqualTo("{\"name\":\"Đăng ký\",\"pushType\":2,\"status\":1,"
+                    + "\"windows\":[{\"from\":\"08:00\",\"to\":\"20:00\",\"status\":1}],"
+                    + "\"states\":[{\"stateId\":-1,\"name\":\"Mời\",\"type\":0,\"content\":\"1. Đăng ký\"},"
+                    + "{\"stateId\":-2,\"name\":\"Gọi WS\",\"type\":3,\"charSet\":2,\"webserviceId\":118,\"defaultNextStep\":-1}],"
+                    + "\"transitions\":[{\"fromStateId\":-1,\"input\":\"1\",\"toStateId\":-2}]}");
+            assertThat(r.programId()).isEqualTo(336);
+            assertThat(r.stateIdMap()).containsExactly(new UssdGateway.StateIdMap(-1, 953), new UssdGateway.StateIdMap(-2, 954));
+        }
+    }
+
+    @Test
+    @DisplayName("API 04 dạng 1: chỉ gửi {status}; đọc skippedCount. Sửa nội dung gọi /v1/scripts/{id}/update")
+    void scriptStatusAndUpdate() throws IOException {
+        try (Fake f = fake(200, "{\"programId\":334,\"status\":0,\"skippedCount\":2,\"stateIdMap\":[]}")) {
+            UssdGateway.ScriptSaveResult r = client.setScriptStatus(f.target(), 334, 0);
+            assertThat(f.seen().get().uri()).isEqualTo(PREFIX + "/v1/scripts/334/update");
+            assertThat(f.seen().get().body()).isEqualTo("{\"status\":0}");
+            assertThat(r.skippedCount()).isEqualTo(2);
+
+            client.updateScript(f.target(), 334, new UssdGateway.ScriptInput("A", 1, 0, List.of(),
+                    List.of(new UssdGateway.StateInput(939, "Nội dung", 0, null, "Xin chào", null, null)), List.of()));
+            assertThat(f.seen().get().uri()).isEqualTo(PREFIX + "/v1/scripts/334/update");
+            assertThat(f.seen().get().body()).contains("\"stateId\":939").contains("\"transitions\":[]");
+        }
+    }
+
+    @Test
+    @DisplayName("API 07 / 08: KEEP bỏ cả hai trường tài khoản, SET gửi cả hai, CLEAR gửi null; SOAP gửi responseType null")
+    void webserviceBodies() throws IOException {
+        try (Fake f = fake(201, "{\"webserviceId\":118,\"status\":1}")) {
+            UssdGateway.WebserviceSaveResult r = client.createWebservice(f.target(), new UssdGateway.WebserviceInput("Đăng ký 50K", 1,
+                    "http://vas/register", 1, null, "responseCode", 5000, "<r>#msisdn#</r>", null,
+                    UssdGateway.Credentials.SET, "enc-u", "enc-p"));
+            assertThat(f.seen().get().uri()).isEqualTo(PREFIX + "/v1/webservices");
+            assertThat(f.seen().get().body()).isEqualTo("{\"name\":\"Đăng ký 50K\",\"status\":1,\"url\":\"http://vas/register\","
+                    + "\"webserviceType\":1,\"responseType\":null,\"errorCodeTag\":\"responseCode\",\"timeout\":5000,"
+                    + "\"template\":\"<r>#msisdn#</r>\",\"header\":null,\"username\":\"enc-u\",\"password\":\"enc-p\"}");
+            assertThat(r.webserviceId()).isEqualTo(118);
+
+            client.updateWebservice(f.target(), 118, new UssdGateway.WebserviceInput("X", 1, "http://vas/r", 2, 1, "result.code",
+                    3000, null, "Content-Type: application/json", UssdGateway.Credentials.KEEP, "ignored", "ignored"));
+            assertThat(f.seen().get().uri()).isEqualTo(PREFIX + "/v1/webservices/118/update");
+            assertThat(f.seen().get().body()).doesNotContain("username").doesNotContain("password").contains("\"responseType\":1");
+
+            client.updateWebservice(f.target(), 118, new UssdGateway.WebserviceInput("X", 1, "http://vas/r", 1, null, "c", 3000,
+                    null, null, UssdGateway.Credentials.CLEAR, null, null));
+            assertThat(f.seen().get().body()).endsWith("\"username\":null,\"password\":null}");
+
+            client.setWebserviceStatus(f.target(), 118, 0);
+            assertThat(f.seen().get().body()).isEqualTo("{\"status\":0}");
+        }
+    }
+
+    @Test
+    @DisplayName("API 06: đọc đủ cấu hình Webservice (url, loại, mẫu gọi, header)")
+    void listWebservices() throws IOException {
+        try (Fake f = fake(200, """
+                {"items":[{"webserviceId":120,"name":"Tra cứu","status":0,"url":"http://vas/lookup","webserviceType":2,
+                 "responseType":1,"errorCodeTag":"result.code","timeout":3000,"template":"{}","header":"Content-Type: application/json"}]}""")) {
+            assertThat(client.listWebservices(f.target())).containsExactly(new UssdGateway.WebserviceSummary(120, "Tra cứu", 0,
+                    "http://vas/lookup", 2, 1, "result.code", 3000, "{}", "Content-Type: application/json"));
+        }
+    }
+
+    @Test
     @DisplayName("200 nhưng không phải JSON → PROTOCOL; cổng đóng → UNREACHABLE (gửi lại được)")
     void protocolAndUnreachable() throws IOException {
         try (Fake f = fake(200, "<html>proxy</html>")) {

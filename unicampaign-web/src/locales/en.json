@@ -99,7 +99,8 @@
     "adminUssdScripts": "USSD scripts",
     "systemDashboard": "System overview",
     "sync": "Data sync",
-    "subscriberData": "Subscriber data"
+    "subscriberData": "Subscriber data",
+    "adminUssdWebservices": "USSD webservices"
   },
   "layout": {
     "workspace": "Workspace",
@@ -1727,13 +1728,25 @@
     },
     "actionScript": "USSD script #{{id}}",
     "scripts": {
-      "desc": "Scripts are read live from the USSD Push system, view only. Create and edit scripts in the USSD system.",
+      "desc": "Scripts live in the USSD Push system; UniCampaign reads and writes them through its API. Only disabled scripts can be edited.",
       "notConfigured": "USSD Push connection not set up",
       "notConfiguredDesc": "Enter the USSD Push API address and account to view scripts.",
       "goConfigure": "Set up connection",
       "searchPh": "Search by script name",
       "allTypes": "All types",
-      "empty": "No scripts"
+      "empty": "No scripts",
+      "add": "Add script",
+      "clone": "Duplicate",
+      "enable": "Enable",
+      "disable": "Disable",
+      "disableAndEdit": "Disable and edit",
+      "editEnabledTitle": "Disable script \"{{name}}\" before editing",
+      "editEnabledDesc": "USSD only lets you edit disabled scripts. Disabling drops every subscriber still waiting for this script and cannot be undone. Enable it again after editing.",
+      "disableTitle": "Disable script \"{{name}}\"?",
+      "disableDesc": "Every subscriber still waiting for this script is dropped and cannot be restored. Re-enabling only applies to later batches.",
+      "enableTitle": "Enable script \"{{name}}\"?",
+      "enableDesc": "The script takes effect within 30 seconds and can be picked in the campaign wizard.",
+      "skipped": "Dropped {{count}} waiting subscribers"
     },
     "script": {
       "id": "ID",
@@ -1783,6 +1796,147 @@
       "subscribers": "Subscribers",
       "noChoices": "No subscriber has pressed a key yet.",
       "key": "Key {{input}}"
+    },
+    "editor": {
+      "newTitle": "Add USSD script",
+      "editTitle": "Edit script #{{id}}",
+      "cloneTitle": "Duplicate USSD script",
+      "desc": "The screens subscribers see, which key leads where and which webservice registers them. A script is saved whole or not at all.",
+      "loadFailed": "Could not load the script",
+      "noAdmin": "The USSD account cannot manage scripts",
+      "noAdminDesc": "The account only gets a preview without steps to edit. Ask the USSD team for the SCRIPT_ADMIN permission.",
+      "mustDisable": "Script \"{{name}}\" is enabled",
+      "mustDisableDesc": "USSD only lets you edit disabled scripts. Disabling drops every waiting subscriber and cannot be undone.",
+      "copySuffix": " (copy)",
+      "unnamedStep": "Unnamed step",
+      "fixErrors": "Some fields are invalid, see the fields marked in red.",
+      "serverErrors": "USSD rejected the script",
+      "general": "General",
+      "pushTypeHint": {
+        "1": "A single opening step, no menu.",
+        "2": "Subscribers press keys to continue."
+      },
+      "statusAfterSave": "Status after saving",
+      "windowsHint": "Laos time, end minute included. A window crossing midnight must be split in two (e.g. 22:00–23:59 and 00:00–06:00). Enabled windows must not overlap.",
+      "addWindow": "Add window",
+      "statesHint": "Exactly one opening step. An end step closes the session and has no next step. Subscribers do not see webservice steps.",
+      "addState": "Add step",
+      "newState": "New",
+      "preview": "Preview",
+      "previewWs": "A webservice step shows nothing to the subscriber.",
+      "transitionsHint": "Menu steps branch on the key pressed, webservice steps on the result code. \"*\" matches anything else; numbers written in the content must match the keys here.",
+      "whenKey": "key",
+      "whenCode": "code",
+      "addTransition": "Add branch",
+      "create": "Create script",
+      "webservice": "Webservice",
+      "webserviceHint": "Enabled webservices only.",
+      "webservicePh": "Choose a webservice",
+      "charSet": "Character set",
+      "charSetHint": "Default 2.",
+      "charSetN": {
+        "1": "1",
+        "2": "2 (default)"
+      },
+      "contentMenuHint": "Put each option on its own line.",
+      "contentEndHint": "Final message; the session closes after it.",
+      "defaultNextHint": "When the key matches no branch. Must not lead straight to a webservice step.",
+      "defaultNextWsHint": "When the result code matches no branch — point it to a failure message.",
+      "noDefault": "None",
+      "err": {
+        "required": "Required",
+        "maxLength": "At most {{max}} characters",
+        "maxItems": "At most {{max}} rows",
+        "hhmm": "Use HH:mm",
+        "windowOrder": "Start is after end — split a window crossing midnight in two",
+        "windowOverlap": "Duplicates or overlaps another window",
+        "needEnabledWindow": "An enabled script needs at least one enabled window",
+        "noStates": "Add at least one step",
+        "oneBegin": "There must be exactly one opening step",
+        "notifySingle": "A one-way notification has a single opening step",
+        "webservice": "Choose a webservice",
+        "missingState": "The step is no longer in the script",
+        "endHasNext": "An end step has no next step",
+        "inputBytes": "At most {{max}} bytes",
+        "duplicateInput": "This step already has a branch with the same key / code",
+        "needNext": "This step has no next step"
+      }
+    },
+    "ws": {
+      "desc": "Registration services that a script's \"Call webservice\" step calls. Stored in the USSD system; USSD does not test-call on save.",
+      "id": "ID",
+      "name": "Webservice name",
+      "type": "Type",
+      "url": "URL",
+      "timeout": "Timeout",
+      "add": "Add webservice",
+      "addTitle": "Add webservice",
+      "editTitle": "Edit webservice #{{id}}",
+      "addDesc": "If the connection drops before a result, reload the list to check before creating again, so you do not create a duplicate.",
+      "editDesc": "Saving replaces the whole configuration. The ID stays the same, so scripts need no change.",
+      "notConfiguredDesc": "Set up the USSD Push API address and account to manage webservices.",
+      "searchPh": "Search by name, URL or ID",
+      "empty": "No webservices yet",
+      "disableTitle": "Disable webservice \"{{name}}\"?",
+      "enableTitle": "Enable webservice \"{{name}}\"?",
+      "disableDesc": "New scripts cannot use a disabled webservice. USSD refuses while an enabled script still uses it.",
+      "enableDesc": "Enabling a webservice does not re-enable disabled scripts. USSD re-checks the stored configuration.",
+      "wsType": {
+        "1": "SOAP",
+        "2": "REST"
+      },
+      "wsTypeDesc": {
+        "1": "Sends XML; the result code is in an XML tag.",
+        "2": "Sends HTTP; the response is JSON or a code|message string."
+      },
+      "responseType": {
+        "1": "JSON",
+        "2": "Text"
+      },
+      "responseTypeLabel": "Response type",
+      "urlHint": "http or https. Do not put credentials in the URL.",
+      "errorCodeTag": "Result code tag / key",
+      "errorCodeTagSoapHint": "XML tag name, e.g. responseCode.",
+      "errorCodeTagJsonHint": "JSON key; nested keys as result.code.",
+      "timeoutMs": "Timeout (ms)",
+      "timeoutHint": "1–120,000 milliseconds.",
+      "resultCodeNote": "The result code is compared with the key / code of the webservice step's branches. HTTP 200 does not mean the registration succeeded.",
+      "template": "Request template",
+      "variables": "Variables for template, header and URL",
+      "var": {
+        "msisdn": "Number with country code (8562011111111)",
+        "isdn": "Number without country code (2011111111)",
+        "input": "Key just pressed",
+        "request_id": "Call id, different every time",
+        "transaction_id": "USSD session id",
+        "campaign_id": "Campaign code",
+        "username": "Service username (decrypted at call time)",
+        "password": "Service password (decrypted at call time)"
+      },
+      "header": "Header",
+      "headerHint": "One \"Name: value\" per line or a JSON string. Allowed: {{list}}.",
+      "credentials": "Service account",
+      "credentialsDesc": "The account USSD uses to call the registration service, not the Basic Auth account of the USSD API. USSD never returns a stored account.",
+      "cred": {
+        "NONE": "No account",
+        "KEEP": "Keep current",
+        "SET": "Set new",
+        "CLEAR": "Remove account"
+      },
+      "encryptedNote": "Enter the PassTranformer-ENCRYPTED strings from the USSD team (encrypt-secret), not the real username and password — USSD rejects plain values.",
+      "encUsername": "Encrypted username",
+      "encPassword": "Encrypted password",
+      "needCredentials": "The template, header or URL uses #username# / #password#, so a service account is required.",
+      "inUseNote": "USSD refuses to edit or disable a webservice used by an enabled script or an unfinished session. Disable the script first.",
+      "err": {
+        "url": "Must be an http(s) URL of at most 1,000 bytes",
+        "urlCredentials": "Do not put credentials in the URL",
+        "timeout": "From 1 to 120,000 milliseconds",
+        "headerFormat": "Each line must be \"Name: value\"",
+        "headerNotAllowed": "Header not allowed: {{name}}",
+        "headerTwice": "Header declared twice: {{name}}",
+        "headerJson": "Invalid JSON header (values must be strings)"
+      }
     }
   },
   "auditStatus": {
@@ -2275,7 +2429,15 @@
       "contactPolicySave": "Save do-not-disturb limits",
       "contactBlockAdd": "Add number to do-not-contact list",
       "contactBlockImport": "Import do-not-contact list",
-      "contactBlockDelete": "Remove number from do-not-contact list"
+      "contactBlockDelete": "Remove number from do-not-contact list",
+      "ussdScriptCreate": "Add USSD script",
+      "ussdScriptUpdate": "Edit USSD script",
+      "ussdScriptEnable": "Enable USSD script",
+      "ussdScriptDisable": "Disable USSD script",
+      "ussdWsCreate": "Add webservice",
+      "ussdWsUpdate": "Edit webservice",
+      "ussdWsEnable": "Enable webservice",
+      "ussdWsDisable": "Disable webservice"
     }
   },
   "validation": {

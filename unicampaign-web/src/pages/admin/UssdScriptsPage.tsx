@@ -1,24 +1,29 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { ListTree, Settings2 } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Copy, ListTree, Pencil, Plus, Power, Settings2, Webhook } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { UssdScript, UssdScriptDetail, UssdState } from '@/api/types'
 import { USSD_PUSH_TYPES } from '@/api/types'
-import { useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
+import { useSetUssdScriptStatus, useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
 import { UssdPhoneMock, UssdWindows } from '@/features/ussd/components'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { EmptyState } from '@/components/common/EmptyState'
+import { ConfirmDialog } from '@/components/common/dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogDescription, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
+import { notifyFail, notifyOk } from '@/lib/notify'
 
-/** Kịch bản USSD (chỉ xem): đọc thẳng từ hệ thống USSD Push qua BE, không lưu ở UniCampaign. */
+/**
+ * Kịch bản USSD: đọc thẳng từ hệ thống USSD Push qua BE, không lưu ở UniCampaign. Đợt 2: thêm, sửa (kịch bản phải tắt),
+ * bật / tắt, nhân bản — trình soạn ở UssdScriptEditorPage.
+ */
 export default function UssdScriptsPage() {
   const { t } = useTranslation()
   const gateway = useUssdGateway()
@@ -49,11 +54,32 @@ export default function UssdScriptsPage() {
     },
     { key: 'type', header: t('ussd.script.type'), width: '180px', cell: (s) => <Badge variant="outline">{t(`ussd.pushType.${s.pushType}`)}</Badge> },
     { key: 'status', header: t('common.status'), width: '120px', cell: (s) => <Badge variant={s.status === 1 ? 'success' : 'neutral'}>{t(`ussd.status.${s.status}`)}</Badge> },
+    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, width: '132px', cell: (s) => <ScriptActions s={s} compact /> },
   ]
 
   return (
     <>
-      <PageHeader icon={<ListTree />} title={t('nav.adminUssdScripts')} description={t('ussd.scripts.desc')} />
+      <PageHeader
+        icon={<ListTree />}
+        title={t('nav.adminUssdScripts')}
+        description={t('ussd.scripts.desc')}
+        actions={
+          configured && (
+            <>
+              <Button variant="outline" asChild>
+                <Link to="/admin/ussd-webservices">
+                  <Webhook /> {t('nav.adminUssdWebservices')}
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link to="/admin/ussd-scripts/new">
+                  <Plus /> {t('ussd.scripts.add')}
+                </Link>
+              </Button>
+            </>
+          )
+        }
+      />
       {gateway.isLoading ? (
         <Skeleton className="h-80" />
       ) : notConfigured ? (
@@ -72,7 +98,7 @@ export default function UssdScriptsPage() {
       ) : (
         <DataTable
           fixed
-          minWidth="640px"
+          minWidth="760px"
           toolbar={
             <>
               <SearchInput
@@ -143,6 +169,11 @@ function ScriptDetail({ id }: { id: number }) {
         </div>
         {s && <Badge variant={s.status === 1 ? 'success' : 'neutral'}>{t(`ussd.status.${s.status}`)}</Badge>}
       </header>
+      {s && (
+        <div className="flex flex-wrap gap-2 border-b px-6 py-3">
+          <ScriptActions s={s} />
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
         {q.isLoading ? (
           <Skeleton className="h-96" />
@@ -263,6 +294,72 @@ function ScriptBody({ s }: { s: UssdScriptDetail }) {
         )}
         <p className="mt-1.5 text-xs text-muted-foreground">{t('ussd.script.transitionsHint')}</p>
       </section>
+    </div>
+  )
+}
+
+/**
+ * Sửa / nhân bản / bật / tắt một kịch bản. Sửa kịch bản đang bật: USSD đòi tắt trước — hỏi xác nhận, tắt rồi mới mở
+ * trình soạn. Tắt bỏ mọi thuê bao đang chờ gửi và không khôi phục được (skippedCount).
+ */
+function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const setStatus = useSetUssdScriptStatus()
+  const [ask, setAsk] = React.useState<null | 'edit' | 'toggle'>(null)
+  const enabled = s.status === 1
+  const editPath = `/admin/ussd-scripts/${s.programId}/edit`
+  const run = (status: 0 | 1, then?: () => void) => {
+    const action = status === 1 ? t('notify.action.ussdScriptEnable') : t('notify.action.ussdScriptDisable')
+    setStatus.mutate(
+      { id: s.programId, status },
+      {
+        onSuccess: (r) => {
+          notifyOk(action, status === 0 ? `${s.name} — ${t('ussd.scripts.skipped', { count: r.skippedCount })}` : s.name)
+          setAsk(null)
+          then?.()
+        },
+        onError: (e) => notifyFail(action, e),
+      },
+    )
+  }
+  const btn = (label: string, icon: React.ReactNode, onClick: () => void, variant: 'ghost' | 'outline' = compact ? 'ghost' : 'outline') => (
+    <Button
+      type="button"
+      variant={variant}
+      size={compact ? 'icon-sm' : 'sm'}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      {icon}
+      {!compact && label}
+    </Button>
+  )
+  return (
+    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {btn(t('common.edit'), <Pencil />, () => (enabled ? setAsk('edit') : navigate(editPath)))}
+      {btn(t('ussd.scripts.clone'), <Copy />, () => navigate(`/admin/ussd-scripts/new?from=${s.programId}`))}
+      {btn(enabled ? t('ussd.scripts.disable') : t('ussd.scripts.enable'), <Power className={enabled ? 'text-danger' : 'text-success'} />, () => setAsk('toggle'))}
+      <ConfirmDialog
+        open={ask != null}
+        onOpenChange={(o) => !o && setAsk(null)}
+        destructive={enabled}
+        title={
+          ask === 'edit'
+            ? t('ussd.scripts.editEnabledTitle', { name: s.name })
+            : enabled
+              ? t('ussd.scripts.disableTitle', { name: s.name })
+              : t('ussd.scripts.enableTitle', { name: s.name })
+        }
+        description={ask === 'edit' ? t('ussd.scripts.editEnabledDesc') : enabled ? t('ussd.scripts.disableDesc') : t('ussd.scripts.enableDesc')}
+        confirmLabel={ask === 'edit' ? t('ussd.scripts.disableAndEdit') : enabled ? t('ussd.scripts.disable') : t('ussd.scripts.enable')}
+        loading={setStatus.isPending}
+        onConfirm={() => (ask === 'edit' ? run(0, () => navigate(editPath)) : run(enabled ? 0 : 1))}
+      />
     </div>
   )
 }

@@ -181,6 +181,66 @@ class UssdGatewayServiceTest {
     }
 
     @Test
+    @DisplayName("Ghi: USSD 400 có field → 400 VALIDATION_ERROR đúng đường dẫn USSD; tạo mới hết thời gian chờ → createUnknown; 409 → USSD_REJECTED")
+    void failWrite() {
+        UniCampaignException e = UssdGatewayService.failWrite(new UssdException(Kind.REJECTED, 400, "INVALID_SCRIPT",
+                "This state requires content", "states[1].content", "r"), false);
+        assertThat(e.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(e.getErrors()).singleElement().satisfies(v -> {
+            assertThat(v.field()).isEqualTo("states[1].content");
+            assertThat(v.messageKey()).isEqualTo("error.validation.ussdRejected");
+            assertThat(v.args()).containsExactly("INVALID_SCRIPT: This state requires content");
+        });
+        assertThat(UssdGatewayService.failWrite(new UssdException(Kind.TIMEOUT, "t"), true).getMessageKey())
+                .isEqualTo("error.USSD_UNAVAILABLE.createUnknown");
+        assertThat(UssdGatewayService.failWrite(new UssdException(Kind.TIMEOUT, "t"), false).getMessageKey())
+                .isNotEqualTo("error.USSD_UNAVAILABLE.createUnknown");
+        assertThat(UssdGatewayService.failWrite(new UssdException(Kind.REJECTED, 409, "SCRIPT_IN_USE",
+                "Disable the script before editing its content", null, null), false).getCode()).isEqualTo(ErrorCode.USSD_REJECTED);
+    }
+
+    @Test
+    @DisplayName("Kịch bản: kiểm tối thiểu tên, loại, khung giờ HH:mm, bước có tên và stateId khác 0 trước khi gọi USSD")
+    void validateScript() {
+        UssdGateway.ScriptInput bad = new UssdGateway.ScriptInput(" ", 3, 1, List.of(new UssdGateway.Window("8:00", "20:00", 1)),
+                List.of(new UssdGateway.StateInput(0, "x", 0, null, "a", null, null),
+                        new UssdGateway.StateInput(-2, "", 1, null, "b".repeat(1001), null, null)), null);
+        assertThatThrownBy(() -> UssdGatewayService.validateScript(bad)).satisfies(e -> assertThat(fields(e)).containsExactly(
+                "name", "pushType", "windows[0]", "states[0].stateId", "states[1].name", "states[1].content", "transitions"));
+
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        UssdGateway.ScriptInput ok = new UssdGateway.ScriptInput("Thông báo", 1, 1, List.of(new UssdGateway.Window("08:00", "20:00", 1)),
+                List.of(new UssdGateway.StateInput(-1, "Nội dung", 0, null, "Xin chào", null, null)), List.of());
+        when(gateway.createScript(any(), eq(ok))).thenReturn(new UssdGateway.ScriptSaveResult(336, 1, 0, List.of()));
+        assertThat(service().createScript(ok, "admin").programId()).isEqualTo(336);
+    }
+
+    @Test
+    @DisplayName("Webservice: SET cần cả username và password; CLEAR chỉ khi sửa; timeout 1..120000; URL http(s)")
+    void validateWebservice() {
+        UssdGateway.WebserviceInput bad = new UssdGateway.WebserviceInput("A", 1, "ftp://x", 3, null, null, 0, null, null,
+                UssdGateway.Credentials.SET, "u", " ");
+        assertThatThrownBy(() -> UssdGatewayService.validateWebservice(bad, true)).satisfies(e -> assertThat(fields(e))
+                .containsExactly("url", "webserviceType", "timeout", "password"));
+        UssdGateway.WebserviceInput clear = new UssdGateway.WebserviceInput("A", 1, "http://x", 1, null, "c", 10, null, null,
+                UssdGateway.Credentials.CLEAR, null, null);
+        assertThatThrownBy(() -> UssdGatewayService.validateWebservice(clear, true)).satisfies(e -> assertThat(fields(e))
+                .containsExactly("credentials"));
+        UssdGatewayService.validateWebservice(clear, false);
+        assertThat(clear.toString()).doesNotContain("null, null");
+    }
+
+    @Test
+    @DisplayName("Bật / tắt: status chỉ 0 hoặc 1; USSD 404 → 404 của UniCampaign")
+    void statusChanges() {
+        assertThatThrownBy(() -> service().setScriptStatus(5, 2, "admin")).satisfies(e -> assertThat(fields(e)).containsExactly("status"));
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.setWebserviceStatus(any(), eq(9L), eq(0))).thenThrow(new UssdException(Kind.NOT_FOUND, 404, "WS_NOT_FOUND", "nf", null, null));
+        assertThatThrownBy(() -> service().setWebserviceStatus(9, 0, "admin")).isInstanceOfSatisfying(UniCampaignException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("error.notFound.ussdWebservice"));
+    }
+
+    @Test
     @DisplayName("programId trong templateId: số nguyên dương; trống / chữ / 0 → null")
     void programIdOf() {
         assertThat(UssdGatewayService.programIdOf(" 10234 ")).isEqualTo(10234L);

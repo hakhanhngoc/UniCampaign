@@ -4,7 +4,19 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cleanParams, request, requestPage } from '@/api/client'
-import type { UssdGateway, UssdGatewayInput, UssdReport, UssdScript, UssdScriptDetail, UssdTestResult } from '@/api/types'
+import type {
+  UssdGateway,
+  UssdGatewayInput,
+  UssdReport,
+  UssdScript,
+  UssdScriptDetail,
+  UssdScriptInput,
+  UssdScriptSaveResult,
+  UssdTestResult,
+  UssdWebservice,
+  UssdWebserviceInput,
+  UssdWebserviceSaveResult,
+} from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 
 const useWs = () => useUiStore((s) => s.workspaceId)
@@ -52,6 +64,66 @@ export function useUssdScript(id: number | null) {
     queryKey: ['ussd', 'script', id],
     queryFn: () => request<UssdScriptDetail>({ url: `/ussd/scripts/${id}` }),
     enabled: id != null,
+  })
+}
+
+// ───── Soạn kịch bản (Super Admin, API 03/04) ─────
+/** Mọi thay đổi kịch bản / Webservice: làm mới mọi query ['ussd', …] (danh sách, chi tiết, ô chọn của wizard). */
+function useInvalidateUssd() {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: ['ussd'] })
+}
+export function useCreateUssdScript() {
+  const invalidate = useInvalidateUssd()
+  return useMutation({
+    mutationFn: (body: UssdScriptInput) => request<UssdScriptSaveResult>({ url: '/ussd/scripts', method: 'POST', data: body, timeout: 150_000 }),
+    onSuccess: invalidate,
+  })
+}
+export function useUpdateUssdScript() {
+  const invalidate = useInvalidateUssd()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: UssdScriptInput }) =>
+      request<UssdScriptSaveResult>({ url: `/ussd/scripts/${id}`, method: 'PUT', data: body, timeout: 150_000 }),
+    onSuccess: invalidate,
+  })
+}
+/** Bật / tắt kịch bản. Tắt bỏ mọi thuê bao đang chờ gửi (skippedCount), không khôi phục được. */
+export function useSetUssdScriptStatus() {
+  const invalidate = useInvalidateUssd()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: 0 | 1 }) =>
+      request<UssdScriptSaveResult>({ url: `/ussd/scripts/${id}/status`, method: 'POST', data: { status }, timeout: 150_000 }),
+    onSettled: invalidate,
+  })
+}
+
+// ───── Webservice (Super Admin, API 06/07/08): ['ussd','webservices'] ─────
+export function useUssdWebservices(enabled = true) {
+  return useQuery({
+    queryKey: ['ussd', 'webservices'],
+    queryFn: () => request<UssdWebservice[]>({ url: '/ussd/webservices' }),
+    enabled,
+  })
+}
+export function useSaveUssdWebservice() {
+  const invalidate = useInvalidateUssd()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number | null; body: UssdWebserviceInput }) =>
+      request<UssdWebserviceSaveResult>(
+        id == null
+          ? { url: '/ussd/webservices', method: 'POST', data: body, timeout: 150_000 }
+          : { url: `/ussd/webservices/${id}`, method: 'PUT', data: body, timeout: 150_000 },
+      ),
+    onSuccess: invalidate,
+  })
+}
+export function useSetUssdWebserviceStatus() {
+  const invalidate = useInvalidateUssd()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: 0 | 1 }) =>
+      request<UssdWebserviceSaveResult>({ url: `/ussd/webservices/${id}/status`, method: 'POST', data: { status }, timeout: 150_000 }),
+    onSettled: invalidate,
   })
 }
 

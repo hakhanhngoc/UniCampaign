@@ -98,7 +98,8 @@
     "adminUssdScripts": "ສະຄຣິບ USSD",
     "systemDashboard": "ພາບລວມລະບົບ",
     "sync": "ຊິງຂໍ້ມູນ",
-    "subscriberData": "ຂໍ້ມູນເລກໝາຍ"
+    "subscriberData": "ຂໍ້ມູນເລກໝາຍ",
+    "adminUssdWebservices": "Webservice USSD"
   },
   "layout": {
     "workspace": "Workspace",
@@ -1723,13 +1724,25 @@
     },
     "actionScript": "ສະຄຣິບ USSD #{{id}}",
     "scripts": {
-      "desc": "ສະຄຣິບອ່ານໂດຍກົງຈາກລະບົບ USSD Push, ເບິ່ງໄດ້ຢ່າງດຽວ. ສ້າງ ແລະ ແກ້ໄຂສະຄຣິບຢູ່ລະບົບ USSD.",
+      "desc": "ສະຄຣິບເກັບຢູ່ລະບົບ USSD Push, UniCampaign ອ່ານ ແລະ ບັນທຶກຜ່ານ API. ແກ້ໄຂໄດ້ສະເພາະສະຄຣິບທີ່ປິດຢູ່.",
       "notConfigured": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າການເຊື່ອມຕໍ່ USSD Push",
       "notConfiguredDesc": "ປ້ອນທີ່ຢູ່ API ແລະ ບັນຊີ USSD Push ເພື່ອເບິ່ງສະຄຣິບ.",
       "goConfigure": "ຕັ້ງຄ່າການເຊື່ອມຕໍ່",
       "searchPh": "ຄົ້ນຫາຕາມຊື່ສະຄຣິບ",
       "allTypes": "ທຸກປະເພດ",
-      "empty": "ບໍ່ມີສະຄຣິບ"
+      "empty": "ບໍ່ມີສະຄຣິບ",
+      "add": "ເພີ່ມສະຄຣິບ",
+      "clone": "ສຳເນົາ",
+      "enable": "ເປີດ",
+      "disable": "ປິດ",
+      "disableAndEdit": "ປິດ ແລະ ແກ້ໄຂ",
+      "editEnabledTitle": "ຕ້ອງປິດສະຄຣິບ \"{{name}}\" ກ່ອນແກ້ໄຂ",
+      "editEnabledDesc": "USSD ໃຫ້ແກ້ໄຂສະເພາະສະຄຣິບທີ່ປິດຢູ່. ການປິດຈະຍົກເລີກທຸກເບີທີ່ລໍຖ້າສົ່ງ ແລະ ກູ້ຄືນບໍ່ໄດ້. ແກ້ໄຂແລ້ວຕ້ອງເປີດຄືນ.",
+      "disableTitle": "ປິດສະຄຣິບ \"{{name}}\"?",
+      "disableDesc": "ທຸກເບີທີ່ລໍຖ້າສົ່ງຕາມສະຄຣິບນີ້ຈະຖືກຍົກເລີກ ແລະ ກູ້ຄືນບໍ່ໄດ້. ການເປີດຄືນໃຊ້ກັບຊຸດສົ່ງຕໍ່ໄປເທົ່ານັ້ນ.",
+      "enableTitle": "ເປີດສະຄຣິບ \"{{name}}\"?",
+      "enableDesc": "ສະຄຣິບມີຜົນພາຍໃນ 30 ວິນາທີ ແລະ ເລືອກໄດ້ໃນຂັ້ນຕອນສ້າງແຄມເປນ.",
+      "skipped": "ຍົກເລີກ {{count}} ເບີທີ່ລໍຖ້າສົ່ງ"
     },
     "script": {
       "id": "ID",
@@ -1779,6 +1792,147 @@
       "subscribers": "ຈຳນວນຜູ້ໃຊ້",
       "noChoices": "ຍັງບໍ່ມີຜູ້ໃຊ້ກົດປຸ່ມ.",
       "key": "ປຸ່ມ {{input}}"
+    },
+    "editor": {
+      "newTitle": "ເພີ່ມສະຄຣິບ USSD",
+      "editTitle": "ແກ້ໄຂສະຄຣິບ #{{id}}",
+      "cloneTitle": "ສຳເນົາສະຄຣິບ USSD",
+      "desc": "ໜ້າຈໍທີ່ລູກຄ້າເຫັນ, ປຸ່ມໃດໄປໃສ ແລະ ເອີ້ນ Webservice ໃດເພື່ອລົງທະບຽນ. ສະຄຣິບບັນທຶກທັງໝົດ ຫຼື ບໍ່ບັນທຶກເລີຍ.",
+      "loadFailed": "ໂຫຼດສະຄຣິບບໍ່ໄດ້",
+      "noAdmin": "ບັນຊີ USSD ບໍ່ມີສິດຈັດການສະຄຣິບ",
+      "noAdminDesc": "ບັນຊີອ່ານໄດ້ສະເພາະຕົວຢ່າງ, ບໍ່ມີຂັ້ນຕອນໃຫ້ແກ້ໄຂ. ຂໍສິດ SCRIPT_ADMIN ຈາກທີມ USSD.",
+      "mustDisable": "ສະຄຣິບ \"{{name}}\" ເປີດຢູ່",
+      "mustDisableDesc": "USSD ໃຫ້ແກ້ໄຂສະເພາະສະຄຣິບທີ່ປິດຢູ່. ການປິດຈະຍົກເລີກທຸກເບີທີ່ລໍຖ້າສົ່ງ ແລະ ກູ້ຄືນບໍ່ໄດ້.",
+      "copySuffix": " (ສຳເນົາ)",
+      "unnamedStep": "ຂັ້ນຕອນບໍ່ມີຊື່",
+      "fixErrors": "ຍັງມີຊ່ອງບໍ່ຖືກຕ້ອງ, ເບິ່ງຊ່ອງສີແດງ.",
+      "serverErrors": "USSD ປະຕິເສດສະຄຣິບ",
+      "general": "ຂໍ້ມູນທົ່ວໄປ",
+      "pushTypeHint": {
+        "1": "ມີຂັ້ນຕອນເປີດອັນດຽວ, ບໍ່ມີເມນູ.",
+        "2": "ລູກຄ້າກົດປຸ່ມເພື່ອໄປຕໍ່."
+      },
+      "statusAfterSave": "ສະຖານະຫຼັງບັນທຶກ",
+      "windowsHint": "ເວລາລາວ, ນັບລວມນາທີສຸດທ້າຍ. ຊ່ວງເວລາຂ້າມທ່ຽງຄືນຕ້ອງແຍກເປັນສອງ (ເຊັ່ນ 22:00–23:59 ແລະ 00:00–06:00). ຊ່ວງທີ່ເປີດຕ້ອງບໍ່ຊ້ອນກັນ.",
+      "addWindow": "ເພີ່ມຊ່ວງເວລາ",
+      "statesHint": "ມີຂັ້ນຕອນເປີດອັນດຽວ. ຂັ້ນຕອນສິ້ນສຸດປິດເຊດຊັນ, ບໍ່ມີສາຂາຕໍ່. ລູກຄ້າບໍ່ເຫັນຂັ້ນຕອນເອີ້ນ Webservice.",
+      "addState": "ເພີ່ມຂັ້ນຕອນ",
+      "newState": "ໃໝ່",
+      "preview": "ເບິ່ງຕົວຢ່າງ",
+      "previewWs": "ຂັ້ນຕອນເອີ້ນ Webservice ບໍ່ສະແດງຫຍັງໃຫ້ລູກຄ້າ.",
+      "transitionsHint": "ຂັ້ນຕອນເມນູແຍກຕາມປຸ່ມທີ່ກົດ, ຂັ້ນຕອນ Webservice ແຍກຕາມລະຫັດຜົນ. \"*\" ກົງກັບຄ່າອື່ນທັງໝົດ; ເລກໃນເນື້ອໃນຕ້ອງກົງກັບປຸ່ມຢູ່ນີ້.",
+      "whenKey": "ປຸ່ມ",
+      "whenCode": "ລະຫັດ",
+      "addTransition": "ເພີ່ມສາຂາ",
+      "create": "ສ້າງສະຄຣິບ",
+      "webservice": "Webservice",
+      "webserviceHint": "ສະເພາະ Webservice ທີ່ເປີດຢູ່.",
+      "webservicePh": "ເລືອກ Webservice",
+      "charSet": "ຊຸດຕົວອັກສອນ",
+      "charSetHint": "ຄ່າເລີ່ມຕົ້ນ 2.",
+      "charSetN": {
+        "1": "1",
+        "2": "2 (ຄ່າເລີ່ມຕົ້ນ)"
+      },
+      "contentMenuHint": "ຂຶ້ນແຖວໃໝ່ສຳລັບແຕ່ລະທາງເລືອກ.",
+      "contentEndHint": "ຂໍ້ຄວາມສຸດທ້າຍ, ເຊດຊັນປິດຫຼັງຂໍ້ຄວາມນີ້.",
+      "defaultNextHint": "ເມື່ອປຸ່ມບໍ່ກົງກັບສາຂາໃດ. ຫ້າມຊີ້ກົງໄປຂັ້ນຕອນເອີ້ນ Webservice.",
+      "defaultNextWsHint": "ເມື່ອລະຫັດຜົນບໍ່ກົງກັບສາຂາໃດ — ຄວນຊີ້ໄປຂໍ້ຄວາມລົ້ມເຫຼວ.",
+      "noDefault": "ບໍ່ມີ",
+      "err": {
+        "required": "ຫ້າມປ່ອຍຫວ່າງ",
+        "maxLength": "ສູງສຸດ {{max}} ຕົວອັກສອນ",
+        "maxItems": "ສູງສຸດ {{max}} ແຖວ",
+        "hhmm": "ເວລາແບບ HH:mm",
+        "windowOrder": "ເວລາເລີ່ມຫຼັງເວລາສິ້ນສຸດ — ຊ່ວງຂ້າມທ່ຽງຄືນຕ້ອງແຍກເປັນສອງ",
+        "windowOverlap": "ຊ້ຳ ຫຼື ຊ້ອນກັບຊ່ວງອື່ນ",
+        "needEnabledWindow": "ສະຄຣິບທີ່ເປີດຕ້ອງມີຊ່ວງເວລາເປີດຢ່າງໜ້ອຍໜຶ່ງ",
+        "noStates": "ຕ້ອງມີຢ່າງໜ້ອຍໜຶ່ງຂັ້ນຕອນ",
+        "oneBegin": "ຕ້ອງມີຂັ້ນຕອນເປີດອັນດຽວ",
+        "notifySingle": "ແຈ້ງເຕືອນທາງດຽວມີຂັ້ນຕອນເປີດອັນດຽວ",
+        "webservice": "ຍັງບໍ່ໄດ້ເລືອກ Webservice",
+        "missingState": "ຂັ້ນຕອນບໍ່ມີໃນສະຄຣິບແລ້ວ",
+        "endHasNext": "ຂັ້ນຕອນສິ້ນສຸດບໍ່ມີສາຂາຕໍ່",
+        "inputBytes": "ສູງສຸດ {{max}} byte",
+        "duplicateInput": "ຂັ້ນຕອນນີ້ມີສາຂາປຸ່ມ / ລະຫັດດຽວກັນແລ້ວ",
+        "needNext": "ຂັ້ນຕອນນີ້ຍັງບໍ່ມີສາຂາຕໍ່"
+      }
+    },
+    "ws": {
+      "desc": "ບໍລິການລົງທະບຽນແພັກເກັດທີ່ຂັ້ນຕອນ \"ເອີ້ນ Webservice\" ຂອງສະຄຣິບເອີ້ນໄປ. ເກັບຢູ່ລະບົບ USSD; USSD ບໍ່ທົດລອງເອີ້ນເມື່ອບັນທຶກ.",
+      "id": "ID",
+      "name": "ຊື່ Webservice",
+      "type": "ປະເພດ",
+      "url": "ທີ່ຢູ່",
+      "timeout": "ເວລາລໍຖ້າ",
+      "add": "ເພີ່ມ Webservice",
+      "addTitle": "ເພີ່ມ Webservice",
+      "editTitle": "ແກ້ໄຂ Webservice #{{id}}",
+      "addDesc": "ຖ້າຂາດການເຊື່ອມຕໍ່ກ່ອນໄດ້ຜົນ, ໂຫຼດລາຍການຄືນເພື່ອກວດກ່ອນສ້າງໃໝ່, ເພື່ອບໍ່ໃຫ້ສ້າງຊ້ຳ.",
+      "editDesc": "ການບັນທຶກແທນການຕັ້ງຄ່າທັງໝົດ. ID ຄືເກົ່າ ຈຶ່ງບໍ່ຕ້ອງແກ້ສະຄຣິບ.",
+      "notConfiguredDesc": "ຕັ້ງຄ່າທີ່ຢູ່ API ແລະ ບັນຊີ USSD Push ເພື່ອຈັດການ Webservice.",
+      "searchPh": "ຄົ້ນຫາຕາມຊື່, ທີ່ຢູ່ ຫຼື ID",
+      "empty": "ຍັງບໍ່ມີ Webservice",
+      "disableTitle": "ປິດ Webservice \"{{name}}\"?",
+      "enableTitle": "ເປີດ Webservice \"{{name}}\"?",
+      "disableDesc": "ສະຄຣິບໃໝ່ໃຊ້ Webservice ທີ່ປິດບໍ່ໄດ້. USSD ປະຕິເສດຖ້າຍັງມີສະຄຣິບທີ່ເປີດໃຊ້ຢູ່.",
+      "enableDesc": "ການເປີດ Webservice ບໍ່ເປີດສະຄຣິບທີ່ປິດຄືນໃຫ້. USSD ກວດການຕັ້ງຄ່າທີ່ເກັບໄວ້ອີກຄັ້ງ.",
+      "wsType": {
+        "1": "SOAP",
+        "2": "REST"
+      },
+      "wsTypeDesc": {
+        "1": "ສົ່ງ XML, ລະຫັດຜົນຢູ່ໃນແທັກ XML.",
+        "2": "ສົ່ງ HTTP, ຜົນຕອບເປັນ JSON ຫຼື ຂໍ້ຄວາມ ລະຫັດ|ຂໍ້ຄວາມ."
+      },
+      "responseType": {
+        "1": "JSON",
+        "2": "ຂໍ້ຄວາມ"
+      },
+      "responseTypeLabel": "ປະເພດຜົນຕອບ",
+      "urlHint": "http ຫຼື https. ຫ້າມຂຽນບັນຊີ, ລະຫັດຜ່ານໃນທີ່ຢູ່.",
+      "errorCodeTag": "ແທັກ / ຄີລະຫັດຜົນ",
+      "errorCodeTagSoapHint": "ຊື່ແທັກ XML, ເຊັ່ນ responseCode.",
+      "errorCodeTagJsonHint": "ຄີ JSON, ຊ້ອນກັນຂຽນ result.code.",
+      "timeoutMs": "ເວລາລໍຖ້າ (ms)",
+      "timeoutHint": "1–120.000 ມິລລິວິນາທີ.",
+      "resultCodeNote": "ລະຫັດຜົນຖືກປຽບທຽບກັບປຸ່ມ / ລະຫັດຂອງສາຂາຂັ້ນຕອນເອີ້ນ Webservice. HTTP 200 ບໍ່ໄດ້ໝາຍຄວາມວ່າລົງທະບຽນສຳເລັດ.",
+      "template": "ແມ່ແບບເນື້ອໃນການເອີ້ນ",
+      "variables": "ຕົວແປທີ່ໃຊ້ໄດ້ໃນແມ່ແບບ, header ແລະ ທີ່ຢູ່",
+      "var": {
+        "msisdn": "ເບີມີລະຫັດປະເທດ (8562011111111)",
+        "isdn": "ເບີບໍ່ມີລະຫັດປະເທດ (2011111111)",
+        "input": "ປຸ່ມທີ່ລູກຄ້າຫາກໍກົດ",
+        "request_id": "ລະຫັດການເອີ້ນ, ແຕ່ລະເທື່ອຕ່າງກັນ",
+        "transaction_id": "ລະຫັດເຊດຊັນ USSD",
+        "campaign_id": "ລະຫັດແຄມເປນ",
+        "username": "ບັນຊີບໍລິການ (ຖອດລະຫັດຕອນເອີ້ນ)",
+        "password": "ລະຫັດຜ່ານບໍລິການ (ຖອດລະຫັດຕອນເອີ້ນ)"
+      },
+      "header": "Header",
+      "headerHint": "ແຕ່ລະແຖວ \"ຊື່: ຄ່າ\" ຫຼື ຂໍ້ຄວາມ JSON. ຮັບສະເພາະ: {{list}}.",
+      "credentials": "ບັນຊີບໍລິການ",
+      "credentialsDesc": "ບັນຊີທີ່ USSD ໃຊ້ເອີ້ນບໍລິການລົງທະບຽນ, ບໍ່ແມ່ນບັນຊີ Basic Auth ຂອງ API USSD. USSD ບໍ່ສົ່ງບັນຊີທີ່ເກັບໄວ້ຄືນ.",
+      "cred": {
+        "NONE": "ບໍ່ມີບັນຊີ",
+        "KEEP": "ຄືເກົ່າ",
+        "SET": "ຕັ້ງໃໝ່",
+        "CLEAR": "ລຶບບັນຊີ"
+      },
+      "encryptedNote": "ໃສ່ຂໍ້ຄວາມທີ່ເຂົ້າລະຫັດດ້ວຍ PassTranformer ຈາກທີມ USSD (encrypt-secret), ບໍ່ແມ່ນບັນຊີ ແລະ ລະຫັດຜ່ານແທ້ — USSD ຈະປະຕິເສດ.",
+      "encUsername": "ບັນຊີທີ່ເຂົ້າລະຫັດ",
+      "encPassword": "ລະຫັດຜ່ານທີ່ເຂົ້າລະຫັດ",
+      "needCredentials": "ແມ່ແບບ, header ຫຼື ທີ່ຢູ່ໃຊ້ #username# / #password# ຈຶ່ງຕ້ອງມີບັນຊີບໍລິການ.",
+      "inUseNote": "USSD ບໍ່ໃຫ້ແກ້ໄຂ ຫຼື ປິດ Webservice ທີ່ສະຄຣິບເປີດໃຊ້ຢູ່ ຫຼື ຍັງມີເຊດຊັນບໍ່ສິ້ນສຸດ. ປິດສະຄຣິບກ່ອນ.",
+      "err": {
+        "url": "ທີ່ຢູ່ຕ້ອງເປັນ http(s), ສູງສຸດ 1.000 byte",
+        "urlCredentials": "ຫ້າມຂຽນບັນຊີ, ລະຫັດຜ່ານໃນທີ່ຢູ່",
+        "timeout": "ຈາກ 1 ຫາ 120.000 ມິລລິວິນາທີ",
+        "headerFormat": "ແຕ່ລະແຖວຕ້ອງເປັນ \"ຊື່: ຄ່າ\"",
+        "headerNotAllowed": "Header ໃຊ້ບໍ່ໄດ້: {{name}}",
+        "headerTwice": "Header ປະກາດສອງເທື່ອ: {{name}}",
+        "headerJson": "Header JSON ບໍ່ຖືກຕ້ອງ (ຄ່າຕ້ອງເປັນຂໍ້ຄວາມ)"
+      }
     }
   },
   "auditStatus": {
@@ -2269,7 +2423,15 @@
       "contactPolicySave": "ບັນທຶກເກນກັນລົບກວນ",
       "contactBlockAdd": "ເພີ່ມເບີເຂົ້າລາຍຊື່ຫ້າມສົ່ງ",
       "contactBlockImport": "ນຳເຂົ້າລາຍຊື່ຫ້າມສົ່ງ",
-      "contactBlockDelete": "ລຶບເບີອອກຈາກລາຍຊື່ຫ້າມສົ່ງ"
+      "contactBlockDelete": "ລຶບເບີອອກຈາກລາຍຊື່ຫ້າມສົ່ງ",
+      "ussdScriptCreate": "ເພີ່ມສະຄຣິບ USSD",
+      "ussdScriptUpdate": "ແກ້ໄຂສະຄຣິບ USSD",
+      "ussdScriptEnable": "ເປີດສະຄຣິບ USSD",
+      "ussdScriptDisable": "ປິດສະຄຣິບ USSD",
+      "ussdWsCreate": "ເພີ່ມ Webservice",
+      "ussdWsUpdate": "ແກ້ໄຂ Webservice",
+      "ussdWsEnable": "ເປີດ Webservice",
+      "ussdWsDisable": "ປິດ Webservice"
     }
   },
   "validation": {

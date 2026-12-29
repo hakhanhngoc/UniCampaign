@@ -1228,6 +1228,78 @@ export interface UssdReport {
   programs: UssdReportProgram[]
 }
 
+// ───── USSD Push đợt 2: soạn kịch bản (API 03/04) và Webservice (API 06/07/08) ─────
+/** Một bước khi lưu: stateId âm = bước mới (số tạm), dương = giữ bước cũ lấy từ chi tiết kịch bản. */
+export interface UssdStateInput {
+  stateId: number
+  name: string
+  type: UssdStateType
+  /** 1 hoặc 2, null = mặc định 2 */
+  charSet: 1 | 2 | null
+  /** bắt buộc với type 0, 1, 2; ≤ 1000 ký tự */
+  content: string | null
+  /** chỉ type 3, Webservice đang bật */
+  webserviceId: number | null
+  defaultNextStep: number | null
+}
+/** Body thêm (POST /ussd/scripts) / sửa toàn bộ (PUT /ussd/scripts/{id} — kịch bản phải đang tắt). */
+export interface UssdScriptInput {
+  name: string
+  pushType: UssdPushType
+  status: 0 | 1
+  windows: UssdWindow[]
+  states: UssdStateInput[]
+  transitions: UssdTransition[]
+}
+export interface UssdScriptSaveResult {
+  programId: number
+  status: 0 | 1
+  /** số thuê bao đang chờ bị bỏ khi tắt */
+  skippedCount: number
+  stateIdMap: { tempId: number; stateId: number }[]
+}
+/** 1 SOAP, 2 REST */
+export type UssdWsType = 1 | 2
+export const USSD_WS_TYPES: UssdWsType[] = [1, 2]
+/** 1 JSON, 2 chuỗi mã|thông báo; null với SOAP */
+export type UssdWsResponseType = 1 | 2
+export const USSD_WS_RESPONSE_TYPES: UssdWsResponseType[] = [1, 2]
+/** Webservice (API 06) — không bao giờ có tài khoản dịch vụ. */
+export interface UssdWebservice {
+  webserviceId: number
+  name: string
+  status: 0 | 1
+  url: string
+  webserviceType: UssdWsType
+  responseType: UssdWsResponseType | null
+  errorCodeTag: string | null
+  /** mili giây */
+  timeout: number
+  template: string | null
+  header: string | null
+}
+/** KEEP: giữ tài khoản đang lưu (thêm mới = không có); SET: đặt mới (cả hai, chuỗi đã mã hoá PassTranformer); CLEAR: xoá (chỉ khi sửa). */
+export type UssdWsCredentials = 'KEEP' | 'SET' | 'CLEAR'
+export const USSD_WS_CREDENTIALS: UssdWsCredentials[] = ['KEEP', 'SET', 'CLEAR']
+export interface UssdWebserviceInput {
+  name: string
+  status: 0 | 1
+  url: string
+  webserviceType: UssdWsType
+  responseType: UssdWsResponseType | null
+  errorCodeTag: string | null
+  timeout: number
+  template: string | null
+  header: string | null
+  credentials: UssdWsCredentials
+  username: string | null
+  password: string | null
+}
+export interface UssdWebserviceSaveResult {
+  webserviceId: number
+  status: 0 | 1
+}
+
 /** Bccs3SourceDto — kết nối BCCS3 Audience API (nguồn tệp AUDIENCE), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
 export interface Bccs3Source {
   configured: boolean

@@ -1245,3 +1245,18 @@ Nguồn: tài liệu "Đặc tả API USSD Push" v1.2 (28/12/2026, docx của đ
 **Hành động `NOTIFICATION_USSD`**: chọn kịch bản, `programId` lưu dạng chuỗi trong `templateId`; không còn dùng đầu số / nội dung. Gửi duyệt khi chưa chọn → 400 field `actionGroups[i].actions[j].templateId`, key `error.validation.ussdScript`.
 
 **Bộ máy gửi** (§23): hành động USSD được lập danh sách với `CHANNEL = 'USSD'`. Mỗi dòng: whitelist / loại trừ / chống làm phiền như SMS → kết nối chưa cấu hình / tắt → `FAILED` → ngân sách → khung giờ không gửi của chiến dịch và cấu hình chung (khung giờ của kịch bản do USSD tự chờ) → API 09 với `isdns = [số]`, `campaignId` = mã chiến dịch, `batchId` = `UC-<id dòng>`, `expiresAt` = ngày kết thúc chiến dịch (trống / đã qua → +24 giờ). `INSERTED` / `DUPLICATE` → `SENT` (`SENDER_CODE = P<programId>`, `RESULT_CODE` = kết quả, `DETAIL` có queueId). USSD 4xx → `FAILED`, không gửi lại. Hết thời gian chờ / không kết nối được / 5xx → gửi lại theo cấu hình chung, cùng `batchId` nên USSD không gửi hai lần. Bắn thử USSD chưa hỗ trợ.
+
+## 36. USSD Push — đợt 2: soạn kịch bản và Webservice (BE có từ 2026-12-29 — không đổi bảng)
+
+Tất cả SUPER_ADMIN, không cần header workspace. Tài khoản USSD cần quyền SCRIPT_ADMIN (kịch bản) / WEBSERVICE_ADMIN (Webservice); thiếu quyền → 503 `USSD_UNAVAILABLE.forbidden`. Body mirror tài liệu USSD; BE bỏ trường tuỳ chọn null của bước khi gửi.
+
+**Kịch bản** (API 03 / 04):
+- `POST /ussd/scripts`, `PUT /ussd/scripts/{programId}` body `{ name, pushType, status, windows[{from,to,status}], states[{stateId,name,type,charSet?,content?,webserviceId?,defaultNextStep?}], transitions[{fromStateId,input,toStateId}] }` → `{ programId, status, skippedCount, stateIdMap[{tempId,stateId}] }`. Bước mới stateId âm; sửa: bước cũ giữ stateId dương, bước cũ không gửi lên bị xoá, kịch bản phải đang tắt (USSD 409 `SCRIPT_IN_USE` → 400 `USSD_REJECTED`).
+- `POST /ussd/scripts/{programId}/status` body `{ status }` → cùng kết quả. Tắt bỏ mọi thuê bao đang chờ gửi (`skippedCount`), không khôi phục.
+
+**Webservice** (API 06 / 07 / 08):
+- `GET /ussd/webservices` → `[{ webserviceId, name, status, url, webserviceType, responseType, errorCodeTag, timeout, template, header }]` (không phân trang, cả bản tắt, không có tài khoản dịch vụ).
+- `POST /ussd/webservices`, `PUT /ussd/webservices/{id}` body `{ name, status, url, webserviceType, responseType, errorCodeTag, timeout, template, header, credentials: KEEP|SET|CLEAR, username, password }` → `{ webserviceId, status }`. `credentials`: KEEP bỏ cả hai trường (thêm mới = không có tài khoản; sửa = giữ), SET gửi cả hai (bản đã mã hoá PassTranformer do đội USSD cấp — UniCampaign không lưu), CLEAR xoá (chỉ khi sửa).
+- `POST /ussd/webservices/{id}/status` body `{ status }`. USSD không cho sửa / tắt Webservice đang được kịch bản bật dùng (`WS_IN_USE`).
+
+**Lỗi**: BE kiểm tối thiểu (bắt buộc, độ dài, HH:mm, status 0/1, timeout 1..120000, SET đủ hai trường). USSD 400 có `field` (`INVALID_SCRIPT`, `INVALID_WEBSERVICE`, `INVALID_SECRET_ALIAS`, `VALIDATION_ERROR`) → 400 `VALIDATION_ERROR`, `errors[0].field` = đường dẫn của USSD (vd `states[2].content`), key `error.validation.ussdRejected` (tham số `<CODE>: <message>`). Thêm mới mà hết thời gian chờ / USSD 5xx → 503 `error.USSD_UNAVAILABLE.createUnknown`: có thể đã tạo, tải lại danh sách trước khi tạo lại. 404 → `error.notFound.ussdScript` / `error.notFound.ussdWebservice`. Mọi thao tác ghi nhật ký kiểm toán (`USSD_SCRIPT`, `USSD_WEBSERVICE`).

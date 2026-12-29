@@ -6,8 +6,9 @@ import java.util.List;
 
 /**
  * Port gọi USSD Push API ("Đặc tả API USSD Push" v1.2, 28/12/2026) — cài đặt thật ở unicampaign-infra. Basic Auth,
- * JSON UTF-8, chỉ GET / POST. Đợt 1 chỉ dùng các API đọc kịch bản (01, 02), danh mục Webservice (06, chỉ để dò quyền),
- * gửi lô thuê bao (09) và báo cáo (10). Gọi ra mạng — không gọi trong transaction. Lỗi → {@link UssdException}.
+ * JSON UTF-8, chỉ GET / POST. Đợt 1: đọc kịch bản (01, 02), gửi lô thuê bao (09), báo cáo (10). Đợt 2: thêm / sửa /
+ * bật tắt kịch bản (03, 04) và Webservice (06, 07, 08). Gọi ra mạng — không gọi trong transaction. Lỗi →
+ * {@link UssdException}.
  */
 public interface UssdGateway {
 
@@ -48,8 +49,45 @@ public interface UssdGateway {
                         List<State> states, List<Transition> transitions) {
     }
 
-    /** Một dòng của API 06 — chỉ dùng để dò quyền ở đợt 1. */
-    record WebserviceSummary(long webserviceId, String name, int status) {
+    /** Một dòng của API 06 (không bao giờ có tài khoản dịch vụ). webserviceType 1 SOAP, 2 REST; responseType 1 JSON, 2 chuỗi. */
+    record WebserviceSummary(long webserviceId, String name, int status, String url, Integer webserviceType,
+                             Integer responseType, String errorCodeTag, Integer timeout, String template, String header) {
+    }
+
+    // ───── Ghi (đợt 2) ─────
+
+    /** Một bước gửi lên API 03 / 04: stateId âm = bước mới, dương = bước cũ (chỉ API 04). Trường null không được gửi. */
+    record StateInput(long stateId, String name, int type, Integer charSet, String content, Long webserviceId,
+                      Long defaultNextStep) {
+    }
+
+    /** Body đầy đủ của API 03 / API 04 dạng 2. */
+    record ScriptInput(String name, int pushType, int status, List<Window> windows, List<StateInput> states,
+                       List<Transition> transitions) {
+    }
+
+    record StateIdMap(long tempId, long stateId) {
+    }
+
+    /** Kết quả API 03 / 04. skippedCount: số thuê bao đang chờ bị bỏ khi tắt (0 khi tạo). */
+    record ScriptSaveResult(long programId, int status, int skippedCount, List<StateIdMap> stateIdMap) {
+    }
+
+    /** Tài khoản dịch vụ khi gửi API 07 / 08: KEEP bỏ cả hai trường, SET gửi cả hai (bản đã mã hoá), CLEAR gửi cả hai = null. */
+    enum Credentials { KEEP, SET, CLEAR }
+
+    /** Body đầy đủ của API 07 / API 08 dạng 2. */
+    record WebserviceInput(String name, int status, String url, int webserviceType, Integer responseType,
+                           String errorCodeTag, int timeout, String template, String header, Credentials credentials,
+                           String username, String password) {
+
+        @Override
+        public String toString() {
+            return "WebserviceInput[" + name + ", " + url + ", credentials=" + credentials + "]";
+        }
+    }
+
+    record WebserviceSaveResult(long webserviceId, int status) {
     }
 
     record PushItem(int index, Long queueId, String result) {
@@ -99,4 +137,22 @@ public interface UssdGateway {
 
     /** API 10 {@code GET /v1/ussd/reports?campaignId=}. */
     Report report(Target target, String campaignId);
+
+    /** API 03 {@code POST /v1/scripts}. Mất kết nối trước khi có phản hồi → có thể đã tạo, kiểm tra bằng API 01 trước khi gửi lại. */
+    ScriptSaveResult createScript(Target target, ScriptInput input);
+
+    /** API 04 dạng 2 — thay toàn bộ nội dung; kịch bản phải đang tắt. */
+    ScriptSaveResult updateScript(Target target, long programId, ScriptInput input);
+
+    /** API 04 dạng 1 — chỉ {@code status}. Tắt bỏ mọi thuê bao đang chờ, không khôi phục. */
+    ScriptSaveResult setScriptStatus(Target target, long programId, int status);
+
+    /** API 07 {@code POST /v1/webservices}. */
+    WebserviceSaveResult createWebservice(Target target, WebserviceInput input);
+
+    /** API 08 dạng 2. */
+    WebserviceSaveResult updateWebservice(Target target, long webserviceId, WebserviceInput input);
+
+    /** API 08 dạng 1. */
+    WebserviceSaveResult setWebserviceStatus(Target target, long webserviceId, int status);
 }

@@ -291,6 +291,248 @@ public class UssdGatewayService {
         }
     }
 
+    // ───────────── Soạn kịch bản (API 03 / 04, đợt 2) ─────────────
+
+    /** Thêm kịch bản. USSD kiểm toàn bộ quy tắc bước / nhánh / khung giờ; lỗi có field → 400 theo từng ô. */
+    public UssdGateway.ScriptSaveResult createScript(UssdGateway.ScriptInput in, String actor) {
+        validateScript(in);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.ScriptSaveResult r = gateway.createScript(t, in);
+            log.info("[USSD] {} thêm kịch bản {} \"{}\" ({} bước)", actor, r.programId(), in.name(), in.states().size());
+            return r;
+        } catch (UssdException e) {
+            throw failWrite(e, true);
+        }
+    }
+
+    /** Sửa toàn bộ nội dung kịch bản — USSD đòi kịch bản đang tắt (409 SCRIPT_IN_USE). */
+    public UssdGateway.ScriptSaveResult updateScript(long programId, UssdGateway.ScriptInput in, String actor) {
+        requirePositive(programId);
+        validateScript(in);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.ScriptSaveResult r = gateway.updateScript(t, programId, in);
+            log.info("[USSD] {} sửa kịch bản {} \"{}\" ({} bước)", actor, programId, in.name(), in.states().size());
+            return r;
+        } catch (UssdException e) {
+            if (e.kind() == UssdException.Kind.NOT_FOUND) {
+                throw notFound(programId);
+            }
+            throw failWrite(e, false);
+        }
+    }
+
+    /** Bật / tắt kịch bản. Tắt bỏ mọi thuê bao đang chờ gửi (skippedCount), không khôi phục. */
+    public UssdGateway.ScriptSaveResult setScriptStatus(long programId, Integer status, String actor) {
+        requirePositive(programId);
+        int st = requireStatus("status", status);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.ScriptSaveResult r = gateway.setScriptStatus(t, programId, st);
+            log.info("[USSD] {} {} kịch bản {} (bỏ {} thuê bao đang chờ)", actor, st == 1 ? "bật" : "tắt", programId,
+                    r.skippedCount());
+            return r;
+        } catch (UssdException e) {
+            if (e.kind() == UssdException.Kind.NOT_FOUND) {
+                throw notFound(programId);
+            }
+            throw failWrite(e, false);
+        }
+    }
+
+    // ───────────── Webservice (API 06 / 07 / 08, đợt 2) ─────────────
+
+    /** Toàn bộ Webservice (cả bản đang tắt). Không bao giờ có tài khoản dịch vụ. */
+    public List<UssdGateway.WebserviceSummary> webservices() {
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            return gateway.listWebservices(t);
+        } catch (UssdException e) {
+            throw fail(e);
+        }
+    }
+
+    public UssdGateway.WebserviceSaveResult createWebservice(UssdGateway.WebserviceInput in, String actor) {
+        validateWebservice(in, true);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.WebserviceSaveResult r = gateway.createWebservice(t, in);
+            log.info("[USSD] {} thêm Webservice {} \"{}\" ({})", actor, r.webserviceId(), in.name(), in.url());
+            return r;
+        } catch (UssdException e) {
+            throw failWrite(e, true);
+        }
+    }
+
+    public UssdGateway.WebserviceSaveResult updateWebservice(long webserviceId, UssdGateway.WebserviceInput in, String actor) {
+        requirePositive(webserviceId);
+        validateWebservice(in, false);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.WebserviceSaveResult r = gateway.updateWebservice(t, webserviceId, in);
+            log.info("[USSD] {} sửa Webservice {} \"{}\" (tài khoản: {})", actor, webserviceId, in.name(), in.credentials());
+            return r;
+        } catch (UssdException e) {
+            if (e.kind() == UssdException.Kind.NOT_FOUND) {
+                throw notFoundWs(webserviceId);
+            }
+            throw failWrite(e, false);
+        }
+    }
+
+    public UssdGateway.WebserviceSaveResult setWebserviceStatus(long webserviceId, Integer status, String actor) {
+        requirePositive(webserviceId);
+        int st = requireStatus("status", status);
+        UssdGateway.Target t = configuredTarget(false);
+        try {
+            UssdGateway.WebserviceSaveResult r = gateway.setWebserviceStatus(t, webserviceId, st);
+            log.info("[USSD] {} {} Webservice {}", actor, st == 1 ? "bật" : "tắt", webserviceId);
+            return r;
+        } catch (UssdException e) {
+            if (e.kind() == UssdException.Kind.NOT_FOUND) {
+                throw notFoundWs(webserviceId);
+            }
+            throw failWrite(e, false);
+        }
+    }
+
+    /**
+     * Kiểm tra tối thiểu trước khi gọi (tránh gửi body hỏng); quy tắc nghiệp vụ của bước / nhánh / khung giờ để USSD
+     * kiểm — lỗi trả về đúng đường dẫn trường nên FE hiện cạnh dòng tương ứng.
+     */
+    static void validateScript(UssdGateway.ScriptInput in) {
+        List<FieldViolation> errors = new ArrayList<>();
+        if (in == null) {
+            throw UniCampaignException.validation(List.of(required("name")));
+        }
+        String name = Texts.trimToNull(in.name());
+        if (name == null) {
+            errors.add(required("name"));
+        } else if (name.length() > 255) {
+            errors.add(maxLength("name", 255));
+        }
+        if (in.pushType() != 1 && in.pushType() != 2) {
+            errors.add(invalid("pushType"));
+        }
+        if (in.status() != 0 && in.status() != 1) {
+            errors.add(invalid("status"));
+        }
+        if (in.windows() == null || in.windows().size() > 100) {
+            errors.add(in.windows() == null ? required("windows") : invalid("windows"));
+        } else {
+            for (int i = 0; i < in.windows().size(); i++) {
+                UssdGateway.Window w = in.windows().get(i);
+                if (w == null || !hhmm(w.from()) || !hhmm(w.to())) {
+                    errors.add(new FieldViolation("windows[" + i + "]", "error.validation.ussdTime", "Giờ phải có dạng HH:mm"));
+                }
+            }
+        }
+        if (in.states() == null || in.states().isEmpty() || in.states().size() > 500) {
+            errors.add(in.states() == null || in.states().isEmpty() ? required("states") : invalid("states"));
+        } else {
+            for (int i = 0; i < in.states().size(); i++) {
+                UssdGateway.StateInput st = in.states().get(i);
+                if (st == null || st.stateId() == 0) {
+                    errors.add(invalid("states[" + i + "].stateId"));
+                    continue;
+                }
+                if (Texts.trimToNull(st.name()) == null) {
+                    errors.add(required("states[" + i + "].name"));
+                }
+                if (st.content() != null && st.content().length() > 1000) {
+                    errors.add(maxLength("states[" + i + "].content", 1000));
+                }
+            }
+        }
+        if (in.transitions() == null || in.transitions().size() > 5000) {
+            errors.add(in.transitions() == null ? required("transitions") : invalid("transitions"));
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+    }
+
+    static void validateWebservice(UssdGateway.WebserviceInput in, boolean creating) {
+        List<FieldViolation> errors = new ArrayList<>();
+        if (in == null) {
+            throw UniCampaignException.validation(List.of(required("name")));
+        }
+        String name = Texts.trimToNull(in.name());
+        if (name == null) {
+            errors.add(required("name"));
+        } else if (name.length() > 255) {
+            errors.add(maxLength("name", 255));
+        }
+        if (in.status() != 0 && in.status() != 1) {
+            errors.add(invalid("status"));
+        }
+        String url = Texts.trimToNull(in.url());
+        if (url == null) {
+            errors.add(required("url"));
+        } else if (!SenderNumberService.validHttpUrl(url)) {
+            errors.add(new FieldViolation("url", "error.validation.urlInvalid", "URL phải bắt đầu bằng http:// hoặc https://"));
+        }
+        if (in.webserviceType() != 1 && in.webserviceType() != 2) {
+            errors.add(invalid("webserviceType"));
+        }
+        if (in.timeout() < 1 || in.timeout() > 120_000) {
+            errors.add(new FieldViolation("timeout", "error.validation.range", "Giá trị phải từ 1 đến 120000", 1, 120_000));
+        }
+        UssdGateway.Credentials c = in.credentials() == null ? UssdGateway.Credentials.KEEP : in.credentials();
+        if (c == UssdGateway.Credentials.SET) {
+            if (Texts.trimToNull(in.username()) == null) {
+                errors.add(required("username"));
+            }
+            if (Texts.trimToNull(in.password()) == null) {
+                errors.add(required("password"));
+            }
+        } else if (c == UssdGateway.Credentials.CLEAR && creating) {
+            errors.add(invalid("credentials"));
+        }
+        if (!errors.isEmpty()) {
+            throw UniCampaignException.validation(errors);
+        }
+    }
+
+    private static boolean hhmm(String s) {
+        return s != null && s.matches("([01]\\d|2[0-3]):[0-5]\\d");
+    }
+
+    private static void requirePositive(long id) {
+        if (id <= 0) {
+            throw UniCampaignException.validation(List.of(invalid("id")));
+        }
+    }
+
+    private static int requireStatus(String field, Integer status) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw UniCampaignException.validation(List.of(invalid(field)));
+        }
+        return status;
+    }
+
+    /**
+     * Lỗi khi ghi: USSD chỉ ra trường sai (INVALID_SCRIPT / INVALID_WEBSERVICE / INVALID_SECRET_ALIAS / VALIDATION_ERROR
+     * có field) → 400 VALIDATION_ERROR với đúng đường dẫn trường của USSD; tạo mới mà mất kết nối → có thể đã tạo, báo
+     * kiểm tra danh sách trước khi tạo lại; còn lại như {@link #fail}.
+     */
+    static UniCampaignException failWrite(UssdException e, boolean creating) {
+        if (e.kind() == UssdException.Kind.REJECTED && e.field() != null && !e.field().isBlank()
+                && e.httpStatus() != null && e.httpStatus() == 400) {
+            log.warn("[USSD] USSD từ chối dữ liệu: {}", e.describe());
+            String msg = (e.code() == null ? "" : e.code() + ": ") + Objects.requireNonNullElse(e.getMessage(), "");
+            return UniCampaignException.validation(List.of(new FieldViolation(e.field(), "error.validation.ussdRejected",
+                    "USSD từ chối: " + msg, msg)));
+        }
+        if (creating && (e.kind() == UssdException.Kind.TIMEOUT || e.kind() == UssdException.Kind.SERVER_ERROR)) {
+            log.warn("[USSD] tạo mới không rõ kết quả: {}", e.describe());
+            return UniCampaignException.withKey(ErrorCode.USSD_UNAVAILABLE, "error.USSD_UNAVAILABLE.createUnknown",
+                    "Không rõ USSD đã tạo hay chưa ({0}) — tải lại danh sách để kiểm tra trước khi tạo lại", e.describe());
+        }
+        return fail(e);
+    }
+
     // ───────────── Báo cáo (API 10) ─────────────
 
     /** Báo cáo theo mã chiến dịch; null = chưa cấu hình kết nối (không phải lỗi — màn báo cáo hiện "chưa cấu hình"). */
@@ -383,6 +625,11 @@ public class UssdGatewayService {
     private static UniCampaignException notFound(long programId) {
         return UniCampaignException.notFound("error.notFound.ussdScript", "Không tìm thấy kịch bản USSD (id=" + programId + ")",
                 programId);
+    }
+
+    private static UniCampaignException notFoundWs(long webserviceId) {
+        return UniCampaignException.notFound("error.notFound.ussdWebservice",
+                "Không tìm thấy Webservice USSD (id=" + webserviceId + ")", webserviceId);
     }
 
     private static FieldViolation invalid(String field) {

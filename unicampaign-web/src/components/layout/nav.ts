@@ -15,6 +15,7 @@ import {
   Users,
   UsersRound,
   Wallet,
+  Webhook,
   type LucideIcon,
 } from 'lucide-react'
 import type { Permission } from '@/api/types'
@@ -63,6 +64,7 @@ export const NAV: NavGroup[] = [
       { key: 'adminRoles', to: '/admin/roles', icon: ShieldCheck, superAdmin: true },
       { key: 'adminSending', to: '/admin/sending', icon: Send, superAdmin: true },
       { key: 'adminUssdScripts', to: '/admin/ussd-scripts', icon: ListTree, superAdmin: true },
+      { key: 'adminUssdWebservices', to: '/admin/ussd-webservices', icon: Webhook, superAdmin: true },
       { key: 'sync', to: '/admin/sync', icon: DatabaseZap, superAdmin: true },
       { key: 'subscriberData', to: '/admin/subscriber-data', icon: Contact, superAdmin: true },
     ],

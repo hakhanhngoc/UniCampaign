@@ -114,7 +114,9 @@ public class UssdPushRestClient implements UssdGateway {
         JsonNode root = get(t, "/v1/webservices", "webservices.list");
         List<WebserviceSummary> out = new ArrayList<>();
         for (JsonNode n : array(root, "items")) {
-            out.add(new WebserviceSummary(n.path("webserviceId").asLong(), text(n, "name"), n.path("status").asInt()));
+            out.add(new WebserviceSummary(n.path("webserviceId").asLong(), text(n, "name"), n.path("status").asInt(),
+                    text(n, "url"), intOrNull(n, "webserviceType"), intOrNull(n, "responseType"), text(n, "errorCodeTag"),
+                    intOrNull(n, "timeout"), text(n, "template"), text(n, "header")));
         }
         return out;
     }
@@ -157,6 +159,119 @@ public class UssdPushRestClient implements UssdGateway {
         return new Report(text(root, "campaignId"), root.path("totalPushed").asLong(), root.path("totalResponded").asLong(),
                 root.path("totalRegisterSuccess").asLong(), root.path("totalRegisterFailed").asLong(),
                 root.path("totalRegisterUnknown").asLong(), programs);
+    }
+
+    // ───────────── Ghi (đợt 2) ─────────────
+
+    @Override
+    public ScriptSaveResult createScript(Target t, ScriptInput in) {
+        return scriptResult(post(t, "/v1/scripts", scriptBody(in).toString(), "scripts.create"), 0);
+    }
+
+    @Override
+    public ScriptSaveResult updateScript(Target t, long programId, ScriptInput in) {
+        return scriptResult(post(t, "/v1/scripts/" + programId + "/update", scriptBody(in).toString(), "scripts.update"),
+                programId);
+    }
+
+    @Override
+    public ScriptSaveResult setScriptStatus(Target t, long programId, int status) {
+        ObjectNode body = JSON.createObjectNode().put("status", status);
+        return scriptResult(post(t, "/v1/scripts/" + programId + "/update", body.toString(), "scripts.status"), programId);
+    }
+
+    @Override
+    public WebserviceSaveResult createWebservice(Target t, WebserviceInput in) {
+        return wsResult(post(t, "/v1/webservices", webserviceBody(in).toString(), "webservices.create"), 0);
+    }
+
+    @Override
+    public WebserviceSaveResult updateWebservice(Target t, long webserviceId, WebserviceInput in) {
+        return wsResult(post(t, "/v1/webservices/" + webserviceId + "/update", webserviceBody(in).toString(),
+                "webservices.update"), webserviceId);
+    }
+
+    @Override
+    public WebserviceSaveResult setWebserviceStatus(Target t, long webserviceId, int status) {
+        ObjectNode body = JSON.createObjectNode().put("status", status);
+        return wsResult(post(t, "/v1/webservices/" + webserviceId + "/update", body.toString(), "webservices.status"),
+                webserviceId);
+    }
+
+    /** Body API 03 / 04 dạng 2: đúng các trường của tài liệu, trường tuỳ chọn null thì bỏ (USSD từ chối webserviceId ở bước khác type 3). */
+    static ObjectNode scriptBody(ScriptInput in) {
+        ObjectNode b = JSON.createObjectNode();
+        b.put("name", in.name());
+        b.put("pushType", in.pushType());
+        b.put("status", in.status());
+        ArrayNode windows = b.putArray("windows");
+        for (Window w : in.windows() == null ? List.<Window>of() : in.windows()) {
+            windows.addObject().put("from", w.from()).put("to", w.to()).put("status", w.status());
+        }
+        ArrayNode states = b.putArray("states");
+        for (StateInput st : in.states() == null ? List.<StateInput>of() : in.states()) {
+            ObjectNode n = states.addObject();
+            n.put("stateId", st.stateId());
+            n.put("name", st.name());
+            n.put("type", st.type());
+            if (st.charSet() != null) {
+                n.put("charSet", st.charSet());
+            }
+            if (st.content() != null) {
+                n.put("content", st.content());
+            }
+            if (st.webserviceId() != null) {
+                n.put("webserviceId", st.webserviceId());
+            }
+            if (st.defaultNextStep() != null) {
+                n.put("defaultNextStep", st.defaultNextStep());
+            }
+        }
+        ArrayNode transitions = b.putArray("transitions");
+        for (Transition tr : in.transitions() == null ? List.<Transition>of() : in.transitions()) {
+            transitions.addObject().put("fromStateId", tr.fromStateId()).put("input", tr.input()).put("toStateId", tr.toStateId());
+        }
+        return b;
+    }
+
+    /** Body API 07 / 08 dạng 2. responseType / errorCodeTag / template / header null gửi null (tài liệu: SOAP để null, bỏ trống = xoá). */
+    static ObjectNode webserviceBody(WebserviceInput in) {
+        ObjectNode b = JSON.createObjectNode();
+        b.put("name", in.name());
+        b.put("status", in.status());
+        b.put("url", in.url());
+        b.put("webserviceType", in.webserviceType());
+        if (in.responseType() == null) {
+            b.putNull("responseType");
+        } else {
+            b.put("responseType", in.responseType());
+        }
+        b.put("errorCodeTag", in.errorCodeTag());
+        b.put("timeout", in.timeout());
+        b.put("template", in.template());
+        b.put("header", in.header());
+        Credentials c = in.credentials() == null ? Credentials.KEEP : in.credentials();
+        if (c == Credentials.SET) {
+            b.put("username", in.username());
+            b.put("password", in.password());
+        } else if (c == Credentials.CLEAR) {
+            b.putNull("username");
+            b.putNull("password");
+        }
+        return b;
+    }
+
+    private static ScriptSaveResult scriptResult(JsonNode root, long programId) {
+        List<StateIdMap> map = new ArrayList<>();
+        for (JsonNode n : array(root, "stateIdMap")) {
+            map.add(new StateIdMap(n.path("tempId").asLong(), n.path("stateId").asLong()));
+        }
+        return new ScriptSaveResult(root.path("programId").asLong(programId), root.path("status").asInt(),
+                root.path("skippedCount").asInt(0), map);
+    }
+
+    private static WebserviceSaveResult wsResult(JsonNode root, long webserviceId) {
+        return new WebserviceSaveResult(root.path("webserviceId").asLong(webserviceId), root.path("status").asInt());
     }
 
     // ───────────── HTTP ─────────────
