@@ -579,11 +579,9 @@
       "trend": "Over time",
       "funnel": "Conversion funnel",
       "funnelDesc": "% of target customers",
-      "byChannel": "Performance by channel",
       "byGroup": "Action group comparison",
       "byGroupDesc": "Uplift = group conversion rate minus control group",
       "group": "Group",
-      "smsNoOpen": "SMS opens aren't tracked",
       "summary": "Summary",
       "rejected": "Campaign rejected",
       "pendingNote": "This campaign is pending approval — it can't be edited right now.",
@@ -903,6 +901,8 @@
     },
     "rerunOf": "Re-run of",
     "actionStats": {
+      "title": "Performance by action",
+      "scope": "Whole-campaign figures, one row per action; not affected by the channel and date filters above",
       "noData": "The campaign has no actions",
       "col": {
         "action": "Action",

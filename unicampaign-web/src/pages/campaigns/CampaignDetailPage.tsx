@@ -26,8 +26,8 @@ import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 import { useCan } from '@/features/auth/permissions'
 import { PageHeader } from '@/components/common/PageHeader'
 import { ChartCard } from '@/components/common/ChartCard'
-import { CampaignStatusBadge, CHANNEL_META } from '@/components/common/status'
-import { FunnelBars, RateBar, TrendArea } from '@/components/charts/charts'
+import { CampaignStatusBadge } from '@/components/common/status'
+import { FunnelBars, TrendArea } from '@/components/charts/charts'
 import { EmptyState } from '@/components/common/EmptyState'
 import { DateRangeFilter } from '@/components/common/DateRangeFilter'
 import { lastDays } from '@/lib/dateRange'
@@ -167,44 +167,10 @@ function ReportTab({ c }: { c: CampaignDetail }) {
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('campaign.detail.byChannel')}</CardTitle>
-          </CardHeader>
-          <CardContent className="overflow-x-auto px-0">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y bg-muted/50 text-xs text-muted-foreground uppercase">
-                  <th className="px-5 py-2 text-left font-medium">{t('campaign.col.channels')}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('metric.sent')}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('metric.deliveryRate')}</th>
-                  <th className="px-5 py-2 text-left font-medium">{t('metric.openRate')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {r.data?.channels.map((ch) => {
-                  const M = CHANNEL_META[ch.channel]
-                  return (
-                    <tr key={ch.channel} className="border-b last:border-0">
-                      <td className="px-5 py-3">
-                        <span className="flex items-center gap-2">
-                          <M.icon className="size-4" style={{ color: M.color }} />
-                          {t(`channel.${ch.channel}`)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right tabular">{fmtNumber(ch.sent)}</td>
-                      <td className="px-3 py-3">
-                        <RateBar value={sendSuccessRate(ch.sent, ch.failed)} color={M.color} />
-                      </td>
-                      <td className="px-5 py-3">{ch.channel === 'SMS' ? <span className="text-xs text-muted-foreground">{t('campaign.detail.smsNoOpen')}</span> : <RateBar value={ch.delivered ? ch.opened / ch.delivered : 0} color={M.color} />}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+      {/* Hiệu quả theo hành động (thay thẻ Hiệu quả theo kênh): 12 cột, dàn hết chiều ngang */}
+      <ActionStatsTable c={c} />
+
+      <div className="grid gap-6">
         <Card>
           <CardHeader>
             <div>
@@ -442,12 +408,10 @@ function HistorySection({ c }: { c: CampaignDetail }) {
   )
 }
 
-// Tab "Thông tin chiến dịch": hiệu quả theo hành động (cần REPORT_VIEW), cấu hình, rồi lịch sử thao tác
+// Tab "Thông tin chiến dịch": cấu hình rồi lịch sử thao tác
 function InfoTab({ c }: { c: CampaignDetail }) {
-  const canReport = useCan()('REPORT_VIEW')
   return (
     <div className="grid gap-6">
-      {canReport && <ActionStatsTable c={c} />}
       <ConfigSection c={c} />
       <HistorySection c={c} />
     </div>

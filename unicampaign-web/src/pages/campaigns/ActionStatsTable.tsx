@@ -29,7 +29,7 @@ function Head({ col }: { col: Col }) {
 }
 
 /**
- * Bảng "Hiệu quả theo hành động" ở tab Thông tin chiến dịch: mỗi hành động của nhóm không đối chứng một dòng, số liệu cả
+ * Bảng "Hiệu quả theo hành động" ở tab Báo cáo (thay thẻ Hiệu quả theo kênh): mỗi hành động của nhóm không đối chứng một dòng, số liệu cả
  * chiến dịch từ bộ máy gửi. Mở / click / chuyển đổi chưa có nguồn nên BE trả 0, mức tăng hiệu quả chưa tính hiện "-".
  */
 export function ActionStatsTable({ c }: { c: CampaignDetail }) {
@@ -78,6 +78,12 @@ export function ActionStatsTable({ c }: { c: CampaignDetail }) {
       loading={q.isLoading}
       error={q.isError ? errorMessage(q.error) : undefined}
       empty={t('campaign.actionStats.noData')}
+      toolbar={
+        <div>
+          <div className="font-semibold">{t('campaign.actionStats.title')}</div>
+          <div className="text-xs text-muted-foreground">{t('campaign.actionStats.scope')}</div>
+        </div>
+      }
     />
   )
 }

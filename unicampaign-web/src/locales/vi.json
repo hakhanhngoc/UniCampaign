@@ -578,11 +578,9 @@
       "trend": "Diễn biến theo thời gian",
       "funnel": "Phễu chuyển đổi",
       "funnelDesc": "% tính trên số khách hàng mục tiêu",
-      "byChannel": "Hiệu quả theo kênh",
       "byGroup": "So sánh nhóm hành động",
       "byGroupDesc": "Uplift = tỷ lệ chuyển đổi của nhóm trừ nhóm đối chứng",
       "group": "Nhóm",
-      "smsNoOpen": "SMS không đo lượt mở",
       "summary": "Tóm tắt",
       "rejected": "Chiến dịch bị từ chối",
       "pendingNote": "Chiến dịch đang chờ phê duyệt — không thể chỉnh sửa trong lúc này.",
@@ -901,6 +899,8 @@
     },
     "rerunOf": "Chạy lại từ",
     "actionStats": {
+      "title": "Hiệu quả theo hành động",
+      "scope": "Số liệu cả chiến dịch, mỗi hành động một dòng; không theo bộ lọc kênh và thời gian ở trên",
       "noData": "Chiến dịch chưa có hành động nào",
       "col": {
         "action": "Hành động",
