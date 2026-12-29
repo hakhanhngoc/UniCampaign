@@ -20,6 +20,7 @@ import { fmtDate, fmtDateTime, fmtKip, fmtNumber, fmtRelative, fmtTime } from '@
 import { cn } from '@/lib/utils'
 import { notifyFail, notifyOk } from '@/lib/notify'
 import { actionIcon } from '@/pages/campaigns/wizard/actionMeta'
+import { UssdActionScript } from '@/features/ussd/components'
 import { ExcludedCampaigns } from '@/pages/campaigns/wizard/ExcludeCampaignsField'
 import { goalCategoryLabel } from '@/features/campaign/goalCategory'
 import { ChainPackageSheet } from './ChainPackageSheet'
@@ -113,7 +114,11 @@ function Preview({ id, onDecide, onOpenChain }: { id: number; onDecide: (d: Revi
                       {a.content}
                     </div>
                   )}
-                  {a.templateId && <div className="mt-2 font-mono text-xs text-muted-foreground">template: {a.templateId}</div>}
+                  {a.type === 'NOTIFICATION_USSD' ? (
+                    <UssdActionScript a={a} className="mt-2" />
+                  ) : (
+                    a.templateId && <div className="mt-2 font-mono text-xs text-muted-foreground">template: {a.templateId}</div>
+                  )}
                 </div>
               )
             })}

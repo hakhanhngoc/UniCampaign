@@ -43,6 +43,8 @@ import { NotConvertedCard } from './NotConvertedCard'
 import { PendingApprovalBar } from './PendingApprovalBar'
 import { ChainCard } from './ChainCard'
 import { actionIcon, splitDelay } from './wizard/actionMeta'
+import { UssdActionScript } from '@/features/ussd/components'
+import { UssdReportSection } from './UssdReportSection'
 import { ConditionSummary } from '@/components/common/ConditionEditor'
 import { ExcludedCampaigns } from './wizard/ExcludeCampaignsField'
 
@@ -85,6 +87,7 @@ function ReportTab({ c }: { c: CampaignDetail }) {
       </Card>
     )
   const tot = r.data?.totals
+  const hasUssd = c.actionGroups.some((g) => g.actions.some((a) => a.type === 'NOTIFICATION_USSD'))
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -237,6 +240,9 @@ function ReportTab({ c }: { c: CampaignDetail }) {
           </CardContent>
         </Card>
       </div>
+
+      {/* USSD Push: báo cáo đọc từ hệ thống USSD, chỉ khi chiến dịch có hành động USSD (tab Báo cáo đã cần REPORT_VIEW) */}
+      {hasUssd && <UssdReportSection c={c} />}
     </div>
   )
 }
@@ -272,6 +278,7 @@ function GroupBlock({ g }: { g: ActionGroup }) {
                     {a.delayMinutes > 0 && <span className="text-xs font-normal text-muted-foreground">{t('campaign.wizard.waitAfter')} {delayText(a.delayMinutes, t)}</span>}
                   </div>
                   {a.content && <p className="mt-1 rounded-lg bg-muted/60 px-3 py-2 text-[13px] whitespace-pre-wrap text-foreground/85">{a.content}</p>}
+                  <UssdActionScript a={a} className="mt-1" />
                   {a.amount != null && (
                     <p className="mt-1 text-[13px] text-muted-foreground">
                       {t('campaign.wizard.amount')}: {fmtNumber(a.amount)}

@@ -95,6 +95,7 @@
     "adminUsers": "ຜູ້ໃຊ້",
     "adminRoles": "ການກຳນົດສິດ",
     "adminSending": "ຕັ້ງຄ່າການສົ່ງຂໍ້ຄວາມ",
+    "adminUssdScripts": "ສະຄຣິບ USSD",
     "systemDashboard": "ພາບລວມລະບົບ",
     "sync": "ຊິງຂໍ້ມູນ",
     "subscriberData": "ຂໍ້ມູນເລກໝາຍ"
@@ -820,7 +821,8 @@
         "waHeader": "ແມ່ແບບ WhatsApp ມີສ່ວນຫົວເປັນຮູບ / ວິດີໂອ / ເອກະສານ — ຕ້ອງມີລິ້ງໄຟລ໌ສາທາລະນະ.",
         "waHeaderUrl": "ລິ້ງສ່ວນຫົວ WhatsApp ຕ້ອງເລີ່ມດ້ວຍ http:// ຫຼື https://.",
         "waParams": "ຍັງມີພາລາມິເຕີແມ່ແບບ WhatsApp ທີ່ບໍ່ໄດ້ປ້ອນ.",
-        "giftAmount": "ຈຳນວນທີ່ເຕີມຜ່ານ CGGW ຕ້ອງເປັນຈຳນວນເຕັມແຕ່ 1 ຫາ 999.999"
+        "giftAmount": "ຈຳນວນທີ່ເຕີມຜ່ານ CGGW ຕ້ອງເປັນຈຳນວນເຕັມແຕ່ 1 ຫາ 999.999",
+        "ussdScript": "ເລືອກສະຄຣິບ USSD ສຳລັບການກະທຳ USSD Push"
       },
       "testLimitHint": "1 ຫາ {{max}}. ລະບົບຈະສຸ່ມເລືອກລູກຄ້າຕາມຈຳນວນນີ້ຈາກກຸ່ມ; ຖ້າກຸ່ມລູກຄ້າມີໜ້ອຍກວ່ານີ້, ທຸກຄົນໃນກຸ່ມຈະໄດ້ຮັບຂໍ້ຄວາມ.",
       "senderNone": "ບໍ່ເລືອກ (gateway ເລີ່ມຕົ້ນ)",
@@ -1304,6 +1306,7 @@
       "policy": "ນະໂຍບາຍການສົ່ງທົ່ວໄປ",
       "charging": "ບໍລິການໂທລະຄົມ (CGGW)",
       "umoney": "ກະເປົາ U-Money",
+      "ussd": "USSD Push",
       "mail": "ອີເມວແຈ້ງເຕືອນ",
       "contact": "ກັນລົບກວນ"
     },
@@ -1440,7 +1443,7 @@
     },
     "sub": {
       "smsDesc": "ເລກສັ້ນ ແລະ brandname ສຳລັບສົ່ງ SMS. ແຕ່ລະເລກຜູ້ສົ່ງມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ (SMPP, HTTP API ຫຼື SOAP sendMT).",
-      "ussdDesc": "ເລກສັ້ນສຳລັບຂໍ້ຄວາມ USSD. USSD ຍັງບໍ່ມີການເຊື່ອມຕໍ່ gateway ຂອງຕົນ: ບັນທຶກສະເພາະຂໍ້ມູນ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
+      "ussdDesc": "ເລກສັ້ນສຳລັບຂໍ້ຄວາມ USSD. ການເຊື່ອມຕໍ່ USSD Push ຕັ້ງຄ່າຢູ່ແຖບ USSD Push; ແຄມເປນ USSD ສົ່ງຕາມສະຄຣິບຂອງລະບົບ USSD.",
       "whatsappDesc": "ແບຣນ WhatsApp (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ), ສົ່ງຜ່ານ ADA WhatsApp Business API."
     },
     "addSms": "ເພີ່ມເລກຜູ້ສົ່ງ SMS",
@@ -1450,7 +1453,7 @@
     "channelFixedHint": "ຊ່ອງທາງປ່ຽນບໍ່ໄດ້ຫຼັງຈາກສ້າງ. ຖ້າຕ້ອງການໃຊ້ລະຫັດດຽວກັນໃນຊ່ອງທາງອື່ນ, ໃຫ້ເພີ່ມບັນທຶກໃນແຖບຂອງຊ່ອງທາງນັ້ນ.",
     "kindFixedUssd": "USSD ໃຊ້ເລກສັ້ນສະເໝີ.",
     "kindFixedWhatsapp": "WhatsApp ໃຊ້ແບຣນສະເໝີ (ບັນຊີ WhatsApp Business ທີ່ຢືນຢັນແລ້ວ).",
-    "ussdNoConn": "USSD ຍັງບໍ່ຮອງຮັບການຕັ້ງຄ່າການເຊື່ອມຕໍ່ຂອງຕົນ. ບັນທຶກນີ້ເກັບສະເພາະເລກ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
+    "ussdNoConn": "ການເຊື່ອມຕໍ່ USSD Push ໃຊ້ຮ່ວມກັນທົ່ວລະບົບ, ຕັ້ງຄ່າຢູ່ແຖບ USSD Push. ບັນທຶກນີ້ເກັບສະເພາະເລກ, ຂອບເຂດ workspace ແລະ ນະໂຍບາຍການສົ່ງ.",
     "wa": {
       "intro": "ການເຊື່ອມຕໍ່ ADA WhatsApp Business API. ບັນຊີເຂົ້າສູ່ລະບົບ ADA BMP (ອີເມວ + ລະຫັດຜ່ານ) ໃຊ້ເພື່ອຮັບ token ສົ່ງຂໍ້ຄວາມ (token ໝົດອາຍຸຫຼັງ 24 ຊົ່ວໂມງ).",
       "apiUrl": "ທີ່ຢູ່ API ຂອງ ADA",
@@ -1672,6 +1675,110 @@
         "FAILED": "ເຕີມເງິນບໍ່ໄດ້",
         "UNKNOWN": "ບໍ່ຮູ້ຜົນ — ກວດສອບກັບ U-Money ດ້ວຍ merchantTransId ກ່ອນລອງໃໝ່"
       }
+    }
+  },
+  "ussd": {
+    "gateway": {
+      "title": "ການເຊື່ອມຕໍ່ USSD Push",
+      "desc": "API USSD Push (Basic Auth). ເຊີບເວີ UniCampaign ເອີ້ນເພື່ອອ່ານສະຄຣິບ, ສົ່ງ USSD ໃຫ້ແຄມເປນ ແລະ ດຶງລາຍງານ.",
+      "baseUrl": "ທີ່ຢູ່ API",
+      "baseUrlHint": "ລວມທັງ /ussd-push-api, ບໍ່ມີ / ທ້າຍ. ລະບົບຈິງໃຊ້ HTTPS ເທົ່ານັ້ນ.",
+      "account": "ບັນຊີ API",
+      "username": "ຊື່ຜູ້ໃຊ້",
+      "caseHint": "ແຍກຕົວພິມໃຫຍ່ ແລະ ພິມນ້ອຍ.",
+      "password": "ລະຫັດຜ່ານ",
+      "timeout": "ເວລາລໍຖ້າ (ວິນາທີ)",
+      "enabled": "ເປີດການເຊື່ອມຕໍ່ USSD Push",
+      "enabledHint": "ເມື່ອປິດ, wizard ເລືອກສະຄຣິບບໍ່ໄດ້ ແລະ ແຄມເປນ USSD ສົ່ງບໍ່ໄດ້.",
+      "testHintNotConfigured": "ບັນທຶກການຕັ້ງຄ່າກ່ອນກວດການເຊື່ອມຕໍ່.",
+      "testHintDirty": "ບັນທຶກການປ່ຽນແປງກ່ອນກວດການເຊື່ອມຕໍ່.",
+      "testDesc": "ເອີ້ນລາຍການສະຄຣິບ ແລະ ລາຍການ Webservice ເພື່ອຮູ້ວ່າບັນຊີມີສິດຫຍັງ.",
+      "permissions": "ສິດທີ່ກວດພົບ:",
+      "ipNote": "API ຖືກເອີ້ນຈາກເຊີບເວີ UniCampaign; ທີມ USSD ຕ້ອງລົງທະບຽນ IP ຂອງເຊີບເວີນັ້ນ.",
+      "scriptsNote": "ເບິ່ງສະຄຣິບທີ່ມີຢູ່ໃນໜ້າ"
+    },
+    "perm": {
+      "SCRIPT_VIEW": "ເບິ່ງສະຄຣິບ",
+      "WEBSERVICE_VIEW": "ເບິ່ງ Webservice"
+    },
+    "pushType": {
+      "1": "ແຈ້ງການທາງດຽວ",
+      "2": "ມີເມນູກົດປຸ່ມ"
+    },
+    "stateType": {
+      "0": "ເລີ່ມຕົ້ນ",
+      "1": "ສິ້ນສຸດ",
+      "2": "ເມນູຍ່ອຍ",
+      "3": "ເອີ້ນ Webservice"
+    },
+    "status": {
+      "0": "ປິດ",
+      "1": "ເປີດ"
+    },
+    "noContent": "ສະຄຣິບນີ້ຍັງບໍ່ມີເນື້ອໃນ.",
+    "noWindows": "ສະຄຣິບນີ້ຍັງບໍ່ມີຊ່ວງເວລາສົ່ງ.",
+    "phone": {
+      "cancel": "ຍົກເລີກ",
+      "send": "ສົ່ງ"
+    },
+    "actionScript": "ສະຄຣິບ USSD #{{id}}",
+    "scripts": {
+      "desc": "ສະຄຣິບອ່ານໂດຍກົງຈາກລະບົບ USSD Push, ເບິ່ງໄດ້ຢ່າງດຽວ. ສ້າງ ແລະ ແກ້ໄຂສະຄຣິບຢູ່ລະບົບ USSD.",
+      "notConfigured": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າການເຊື່ອມຕໍ່ USSD Push",
+      "notConfiguredDesc": "ປ້ອນທີ່ຢູ່ API ແລະ ບັນຊີ USSD Push ເພື່ອເບິ່ງສະຄຣິບ.",
+      "goConfigure": "ຕັ້ງຄ່າການເຊື່ອມຕໍ່",
+      "searchPh": "ຄົ້ນຫາຕາມຊື່ສະຄຣິບ",
+      "allTypes": "ທຸກປະເພດ",
+      "empty": "ບໍ່ມີສະຄຣິບ"
+    },
+    "script": {
+      "id": "ID",
+      "name": "ຊື່ສະຄຣິບ",
+      "type": "ປະເພດ",
+      "title": "ສະຄຣິບ #{{id}}",
+      "windows": "ຊ່ວງເວລາສົ່ງ",
+      "windowsHint": "ເວລາລາວ. ຊ່ວງທີ່ຂີດຂ້າແມ່ນປິດຢູ່.",
+      "firstMessage": "ຂໍ້ຄວາມທຳອິດ",
+      "states": "ຂັ້ນຕອນ",
+      "noStates": "ສະຄຣິບນີ້ບໍ່ມີຂັ້ນຕອນ.",
+      "stepName": "ຊື່ຂັ້ນຕອນ",
+      "stepType": "ປະເພດຂັ້ນຕອນ",
+      "stepContent": "ເນື້ອໃນ",
+      "defaultNext": "ຂັ້ນຕອນຕໍ່ໄປເລີ່ມຕົ້ນ",
+      "transitions": "ການແຍກທາງ",
+      "noTransitions": "ສະຄຣິບນີ້ບໍ່ມີການແຍກທາງ.",
+      "fromStep": "ຈາກຂັ້ນຕອນ",
+      "input": "ປຸ່ມ / ຜົນ",
+      "toStep": "ໄປຂັ້ນຕອນ",
+      "anyInput": "ອື່ນໆ",
+      "transitionsHint": "ຂັ້ນຕອນເມນູແຍກຕາມປຸ່ມທີ່ຜູ້ໃຊ້ກົດ; ຂັ້ນຕອນ Webservice ແຍກຕາມລະຫັດຜົນທີ່ສົ່ງກັບ."
+    },
+    "wizard": {
+      "script": "ສະຄຣິບ USSD",
+      "scriptHint": "ເນື້ອໃນ, ເມນູ ແລະ ຊ່ວງເວລາສົ່ງມາຈາກສະຄຣິບຂອງລະບົບ USSD. ສະແດງສະເພາະສະຄຣິບທີ່ເປີດຢູ່.",
+      "noScripts": "ຍັງບໍ່ມີສະຄຣິບ USSD ທີ່ເປີດຢູ່.",
+      "searchPh": "ຄົ້ນຫາສະຄຣິບ",
+      "scriptPh": "ເລືອກສະຄຣິບ",
+      "loadFailed": "ໂຫຼດລາຍການສະຄຣິບບໍ່ໄດ້: {{reason}}",
+      "legacy": "ການກະທຳນີ້ສ້າງກ່ອນມີສະຄຣິບ USSD, ເນື້ອໃນເກົ່າຂ້າງລຸ່ມຈະບໍ່ຖືກສົ່ງ. ກະລຸນາເລືອກສະຄຣິບ.",
+      "windowNote": "ສົ່ງສະເພາະໃນຊ່ວງເວລາຂອງສະຄຣິບ; ສ່ວນທີ່ຍັງບໍ່ໄດ້ສົ່ງເມື່ອຮອດເວລາສິ້ນສຸດແຄມເປນຈະຖືກຍົກເລີກ."
+    },
+    "report": {
+      "title": "ລາຍງານ USSD Push",
+      "distinctNote": "ຈຳນວນຜູ້ໃຊ້ທີ່ແຕກຕ່າງກັນ, ບໍ່ຄວນລວມປຸ່ມເພື່ອເປັນຍອດລວມ.",
+      "notConfigured": "ຍັງບໍ່ໄດ້ຕັ້ງຄ່າການເຊື່ອມຕໍ່ USSD Push ຈຶ່ງຍັງບໍ່ມີຂໍ້ມູນ USSD.",
+      "pushed": "ສົ່ງ USSD ແລ້ວ",
+      "responded": "ມີການຕອບກັບ",
+      "registerSuccess": "ລົງທະບຽນສຳເລັດ",
+      "registerFailed": "ລົງທະບຽນບໍ່ສຳເລັດ",
+      "registerUnknown": "ຍັງບໍ່ຮູ້ຜົນ",
+      "noMenus": "ສະຄຣິບບໍ່ມີເມນູກົດປຸ່ມ.",
+      "menuDesc": "ຂັ້ນຕອນ #{{id}} · ຈຳນວນຜູ້ໃຊ້ຕາມປຸ່ມ",
+      "input": "ປຸ່ມ",
+      "nextStep": "ຂັ້ນຕອນຕໍ່ໄປ",
+      "subscribers": "ຈຳນວນຜູ້ໃຊ້",
+      "noChoices": "ຍັງບໍ່ມີຜູ້ໃຊ້ກົດປຸ່ມ.",
+      "key": "ປຸ່ມ {{input}}"
     }
   },
   "auditStatus": {
@@ -2157,6 +2264,7 @@
       "chainReject": "ປະຕິເສດຊຸດລະບົບ",
       "bccs3Save": "ບັນທຶກການເຊື່ອມຕໍ່ BCCS3",
       "umoneyTestCredit": "ທົດລອງເຕີມເງິນ U-Money",
+      "ussdSave": "ບັນທຶກການເຊື່ອມຕໍ່ USSD Push",
       "campaignRerun": "ສ້າງແຄມເປນແລ່ນຄືນ",
       "contactPolicySave": "ບັນທຶກເກນກັນລົບກວນ",
       "contactBlockAdd": "ເພີ່ມເບີເຂົ້າລາຍຊື່ຫ້າມສົ່ງ",
@@ -2597,6 +2705,7 @@
     "CGGW": "CGGW",
     "UMONEY": "U-Money",
     "ADA_WHATSAPP": "ADA WhatsApp",
+    "USSD_PUSH": "USSD Push",
     "BCCS3": "BCCS3",
     "SMTP": "ເຊີເວີອີເມວ (SMTP)",
     "VSA": "VSA (SSO)"

@@ -1,0 +1,191 @@
+package com.unitel.unicampaign.domain.ussd;
+
+import com.unitel.unicampaign.domain.common.ErrorCode;
+import com.unitel.unicampaign.domain.common.FieldViolation;
+import com.unitel.unicampaign.domain.common.SecretCipher;
+import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
+import com.unitel.unicampaign.domain.ussd.UssdException.Kind;
+import com.unitel.unicampaign.domain.ussd.UssdGatewayService.GatewayInput;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class UssdGatewayServiceTest {
+
+    static final String BASE = "http://10.0.0.1:8081/ussd-push-api";
+
+    @Mock UssdGatewaySettingRepository repo;
+    @Mock UssdGateway gateway;
+    final SecretCipher cipher = new SecretCipher("test-secrets-key-0123456789abcdef", "");
+
+    UssdGatewayService service() {
+        return new UssdGatewayService(repo, cipher, gateway);
+    }
+
+    UssdGatewaySetting stored(boolean enabled) {
+        UssdGatewaySetting s = new UssdGatewaySetting();
+        s.setId(UssdGatewaySetting.SINGLETON_ID);
+        s.setBaseUrl(BASE);
+        s.setUsername("campaign");
+        s.setPasswordEnc(cipher.encrypt("pw"));
+        s.setTimeoutSeconds(15);
+        s.setEnabled(enabled);
+        s.setUpdatedAt(Instant.parse("2026-12-29T01:00:00Z"));
+        return s;
+    }
+
+    static List<String> fields(Throwable e) {
+        return ((UniCampaignException) e).getErrors().stream().map(FieldViolation::field).toList();
+    }
+
+    @Test
+    @DisplayName("Địa chỉ gốc: bỏ / cuối; thiếu /ussd-push-api hoặc có hai / liền nhau → lỗi; không phải http(s) → lỗi")
+    void baseUrlRules() {
+        List<FieldViolation> errors = new ArrayList<>();
+        assertThat(UssdGatewayService.normalizeBaseUrl(errors, " " + BASE + "/ ")).isEqualTo(BASE);
+        assertThat(errors).isEmpty();
+        UssdGatewayService.normalizeBaseUrl(errors, "http://10.0.0.1:8081");
+        UssdGatewayService.normalizeBaseUrl(errors, "http://10.0.0.1:8081//ussd-push-api");
+        UssdGatewayService.normalizeBaseUrl(errors, "ftp://x/ussd-push-api");
+        assertThat(errors).extracting(FieldViolation::messageKey).containsExactly("error.validation.ussdBaseUrl",
+                "error.validation.ussdBaseUrl", "error.validation.urlInvalid");
+    }
+
+    @Test
+    @DisplayName("Lưu lần đầu: bắt buộc mật khẩu; tên đăng nhập không có dấu ':'; thời gian chờ 1..120")
+    void saveValidation() {
+        when(repo.findById(1L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service().save(new GatewayInput(BASE, "a:b", null, 500, true), "admin"))
+                .satisfies(e -> assertThat(fields(e)).containsExactly("username", "password", "timeoutSeconds"));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Lưu: mật khẩu mã hoá; đổi địa chỉ xoá kết quả kiểm tra và quyền cũ; bỏ trống mật khẩu = giữ")
+    void saveKeepsPasswordAndClearsTest() {
+        UssdGatewaySetting s = stored(true);
+        String enc = s.getPasswordEnc();
+        s.setTestAt(Instant.now());
+        s.setTestCode(ConnectionTestCode.OK);
+        s.setPermissions("SCRIPT_VIEW");
+        when(repo.findById(1L)).thenReturn(Optional.of(s));
+        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        UssdGatewaySetting saved = service().save(new GatewayInput(BASE, "campaign", "", 20, true), "admin");
+        assertThat(saved.getPasswordEnc()).isEqualTo(enc);
+        assertThat(saved.getPermissions()).as("không đổi địa chỉ → giữ kết quả").isEqualTo("SCRIPT_VIEW");
+
+        saved = service().save(new GatewayInput("http://10.0.0.2:8081/ussd-push-api", "campaign", null, null, true), "admin");
+        assertThat(saved.getTimeoutSeconds()).isEqualTo(15);
+        assertThat(saved.getPermissions()).isNull();
+        assertThat(saved.getTestAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("Kiểm tra kết nối: đọc được kịch bản → OK + SCRIPT_VIEW; API 06 bị 403 → không có WEBSERVICE_VIEW; lưu quyền dò được")
+    void testConnectionPermissions() {
+        UssdGatewaySetting s = stored(false);
+        when(repo.findById(1L)).thenReturn(Optional.of(s));
+        when(gateway.listScripts(any(), isNull(), isNull(), isNull(), eq(1), eq(1)))
+                .thenReturn(new UssdGateway.ScriptPage(1, 1, 12, List.of()));
+        when(gateway.listWebservices(any())).thenThrow(new UssdException(Kind.FORBIDDEN, 403, "FORBIDDEN", "No permission", null, null));
+
+        UssdGatewayService.TestOutcome r = service().testConnection("admin");
+
+        assertThat(r.code()).isEqualTo(ConnectionTestCode.OK);
+        assertThat(r.permissions()).containsExactly("SCRIPT_VIEW");
+        assertThat(r.detail()).contains("12 kịch bản").contains("không có quyền xem Webservice");
+        assertThat(s.getPermissions()).isEqualTo("SCRIPT_VIEW");
+        assertThat(s.getTestOk()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Kiểm tra kết nối: 401 → AUTH_FAILED, không dò tiếp API 06; sai host → UNKNOWN_HOST")
+    void testConnectionFailures() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.listScripts(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenThrow(new UssdException(Kind.UNAUTHORIZED, 401, "UNAUTHORIZED", "Bad credentials", null, "r1"));
+        assertThat(service().testConnection("admin").code()).isEqualTo(ConnectionTestCode.AUTH_FAILED);
+        verify(gateway, never()).listWebservices(any());
+
+        assertThat(UssdGatewayService.testCode(new UssdException(Kind.UNREACHABLE, null, "UNKNOWN_HOST", "x", null, null)))
+                .isEqualTo(ConnectionTestCode.UNKNOWN_HOST);
+        assertThat(UssdGatewayService.testCode(new UssdException(Kind.UNREACHABLE, "x"))).isEqualTo(ConnectionTestCode.REFUSED);
+    }
+
+    @Test
+    @DisplayName("Danh sách kịch bản: page FE từ 0 → USSD từ 1, size kẹp 1..100; wizard chỉ lấy kịch bản đang bật và cần kết nối đang bật")
+    void scriptsPaging() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.listScripts(any(), eq("data"), isNull(), eq(2), eq(3), eq(100)))
+                .thenReturn(new UssdGateway.ScriptPage(3, 100, 350, List.of(new UssdGateway.ScriptSummary(1, "A", 2, 1))));
+        var page = service().scripts(" data ", null, 2, 2, 500);
+        assertThat(page.getTotalElements()).isEqualTo(350);
+        assertThat(page.getNumber()).isEqualTo(2);
+
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(false)));
+        assertThatThrownBy(() -> service().availableScripts(null, 0, 50))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_NOT_CONFIGURED);
+                    assertThat(e.getMessageKey()).isEqualTo("error.USSD_NOT_CONFIGURED.disabled");
+                });
+    }
+
+    @Test
+    @DisplayName("Chi tiết kịch bản: USSD 404 → 404 của UniCampaign; 409 → USSD_REJECTED; mất kết nối → USSD_UNAVAILABLE")
+    void scriptErrors() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.getScript(any(), eq(9L))).thenThrow(new UssdException(Kind.NOT_FOUND, 404, "SCRIPT_NOT_FOUND", "nf", null, null));
+        assertThatThrownBy(() -> service().script(9, false)).isInstanceOfSatisfying(UniCampaignException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("error.notFound.ussdScript"));
+
+        assertThat(UssdGatewayService.fail(new UssdException(Kind.REJECTED, 409, "SCRIPT_INACTIVE", "off", null, null)).getCode())
+                .isEqualTo(ErrorCode.USSD_REJECTED);
+        assertThat(UssdGatewayService.fail(new UssdException(Kind.TIMEOUT, "t")).getCode()).isEqualTo(ErrorCode.USSD_UNAVAILABLE);
+        assertThat(UssdGatewayService.fail(new UssdException(Kind.UNAUTHORIZED, "u")).getMessageKey())
+                .isEqualTo("error.USSD_UNAVAILABLE.unauthorized");
+    }
+
+    @Test
+    @DisplayName("Bộ máy gửi tin: chưa cấu hình / đang tắt → problem; bật → target có mật khẩu đã giải mã")
+    void engineTarget() {
+        when(repo.findById(1L)).thenReturn(Optional.empty());
+        assertThat(service().engineTarget().problem()).contains("Chưa cấu hình");
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(false)));
+        assertThat(service().engineTarget().problem()).contains("đang tắt");
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        UssdGateway.Target t = service().engineTarget().target();
+        assertThat(t.password()).isEqualTo("pw");
+        assertThat(t.timeout()).isEqualTo(Duration.ofSeconds(15));
+        assertThat(t.toString()).doesNotContain("pw");
+    }
+
+    @Test
+    @DisplayName("programId trong templateId: số nguyên dương; trống / chữ / 0 → null")
+    void programIdOf() {
+        assertThat(UssdGatewayService.programIdOf(" 10234 ")).isEqualTo(10234L);
+        assertThat(UssdGatewayService.programIdOf(null)).isNull();
+        assertThat(UssdGatewayService.programIdOf("abc")).isNull();
+        assertThat(UssdGatewayService.programIdOf("0")).isNull();
+    }
+}

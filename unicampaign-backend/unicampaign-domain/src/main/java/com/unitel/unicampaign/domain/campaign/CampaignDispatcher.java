@@ -25,6 +25,9 @@ import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.WaRoute;
 import com.unitel.unicampaign.domain.settings.WhatsAppGateway;
+import com.unitel.unicampaign.domain.ussd.UssdException;
+import com.unitel.unicampaign.domain.ussd.UssdGateway;
+import com.unitel.unicampaign.domain.ussd.UssdGatewayService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
@@ -77,8 +81,16 @@ import java.util.Objects;
  * tối đa mà Đã chi đã chạm ngân sách, hoặc cộng tin này sẽ vượt → chiến dịch tự dừng ({@link CampaignService#stopOnBudget})
  * và tin bị bỏ qua — Đã chi không bao giờ vượt ngân sách.
  *
+ * <p>USSD Push (đợt 1, "Đặc tả API USSD Push" v1.2): mỗi lượt một lần gọi API 09 với đúng một số, {@code programId} =
+ * kịch bản của hành động (lưu ở templateId), {@code campaignId} = mã chiến dịch (báo cáo API 10 theo mã này),
+ * {@code batchId} = {@code UC-<id dòng gửi>} — USSD coi cùng batchId là một lô, nên gửi lại sau khi hết thời gian chờ /
+ * mất kết nối / USSD lỗi 5xx không làm thuê bao nhận hai lần; {@code expiresAt} = ngày kết thúc chiến dịch (chưa có
+ * hoặc đã qua → sau {@value #USSD_DEFAULT_TTL_HOURS} giờ). Cùng whitelist, chiến dịch loại trừ, chống làm phiền và
+ * khung giờ không gửi của chiến dịch / cấu hình chung; khung giờ của kịch bản do USSD tự chờ. INSERTED / DUPLICATE →
+ * SENT (đã vào hàng chờ USSD); USSD từ chối (4xx) → lỗi, không gửi lại.
+ *
  * <p>Tạm làm (P10 trong docs/tinh_nang_bo_sung.md): lịch Theo chu kỳ chỉ gửi một lần cho mỗi thuê bao × hành động;
- * USSD, Cộng tiền U-Money, điều kiện gửi theo hành trình, mục tiêu chưa được xử lý.
+ * Cộng tiền U-Money, điều kiện gửi theo hành trình, mục tiêu chưa được xử lý.
  */
 @Slf4j
 @Service
@@ -88,7 +100,12 @@ public class CampaignDispatcher {
     public enum Mode { OFF, WHITELIST, ALL }
 
     /** Kênh bộ máy đã gửi được — hành động kênh khác chưa được lập danh sách gửi. */
-    public static final java.util.Set<Channel> DISPATCHED = java.util.EnumSet.of(Channel.SMS, Channel.WHATSAPP);
+    public static final java.util.Set<Channel> DISPATCHED = java.util.EnumSet.of(Channel.SMS, Channel.WHATSAPP, Channel.USSD);
+
+    /** Hạn gửi USSD khi chiến dịch không có ngày kết thúc (hoặc đã qua). */
+    static final int USSD_DEFAULT_TTL_HOURS = 24;
+    /** Khoá TPS của USSD Push (không có đầu số). */
+    static final String USSD_SENDER_KEY = "USSD:push";
 
     /** Lỗi chắc chắn chưa tới được gateway — gửi lại không làm khách nhận hai lần. */
     /** Phần thời gian của requestId lượt cộng CGGW (giờ Lào), như cộng thử. */
@@ -116,6 +133,8 @@ public class CampaignDispatcher {
     private final Sleeper sleeper;
     private final ContactGuard guard;
     private final ChargingGatewayService charging;
+    private final UssdGatewayService ussdService;
+    private final UssdGateway ussd;
     /** Lần gửi gần nhất của mỗi đầu số (nanoTime) — giữ TPS; job chạy một luồng nên không cần đồng bộ. */
     private final Map<String, Long> lastSend = new HashMap<>();
 
@@ -123,19 +142,21 @@ public class CampaignDispatcher {
     public CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                               NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
                               PriceQuoteService priceQuotes, @Lazy CampaignService campaignService, ContactGuard guard,
-                              ChargingGatewayService charging, PlatformTransactionManager txManager,
+                              ChargingGatewayService charging, UssdGatewayService ussdService, UssdGateway ussd,
+                              PlatformTransactionManager txManager,
                               @Value("${unicampaign.dispatch.mode:WHITELIST}") String mode,
                               @Value("${unicampaign.dispatch.batch-size:50}") int batchSize,
                               @Value("${unicampaign.dispatch.default-tps:10}") int defaultTps) {
         this(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, charging,
-                new TransactionTemplate(txManager), parseMode(mode), batchSize,
+                ussdService, ussd, new TransactionTemplate(txManager), parseMode(mode), batchSize,
                 defaultTps, Thread::sleep);
     }
 
     CampaignDispatcher(CampaignRepository campaigns, CampaignSendStore store, SenderNumberService senders,
                        NotificationSettingService settings, MtGateway mtGateway, WhatsAppGateway whatsApp,
                        PriceQuoteService priceQuotes, CampaignService campaignService, ContactGuard guard,
-                       ChargingGatewayService charging, TransactionTemplate tx, Mode mode,
+                       ChargingGatewayService charging, UssdGatewayService ussdService, UssdGateway ussd,
+                       TransactionTemplate tx, Mode mode,
                        int batchSize, int defaultTps, Sleeper sleeper) {
         this.campaigns = campaigns;
         this.store = store;
@@ -147,6 +168,8 @@ public class CampaignDispatcher {
         this.campaignService = campaignService;
         this.guard = guard;
         this.charging = charging;
+        this.ussdService = ussdService;
+        this.ussd = ussd;
         this.tx = tx;
         this.mode = mode;
         this.batchSize = Math.max(1, batchSize);
@@ -228,7 +251,7 @@ public class CampaignDispatcher {
             }
         }
         store.markPlanned(c.getId(), now);
-        log.info("[DISPATCH] {} lập danh sách gửi: {} lượt SMS / WhatsApp / cộng CGGW (chế độ {})", c.getCode(), rows, mode);
+        log.info("[DISPATCH] {} lập danh sách gửi: {} lượt SMS / WhatsApp / USSD / cộng CGGW (chế độ {})", c.getCode(), rows, mode);
         return rows;
     }
 
@@ -295,6 +318,8 @@ public class CampaignDispatcher {
         final Map<Long, String> stopped = new HashMap<>();
         /** Cấu hình CGGW đọc một lần mỗi lượt (lượt đầu có hành động cộng tài nguyên). */
         ChargingGatewayService.EngineTarget cggw;
+        /** Cấu hình USSD Push đọc một lần mỗi lượt (lượt đầu có hành động USSD). */
+        UssdGatewayService.EngineTarget ussd;
         /** Giây (epoch) của lượt cộng CGGW gần nhất cho mỗi số — tránh trùng reqTime. */
         final Map<String, Long> lastChargeSecond = new HashMap<>();
 
@@ -324,6 +349,10 @@ public class CampaignDispatcher {
         }
         if (CggwGift.isGift(a.type())) {
             processGift(r, c, a, round, now);
+            return;
+        }
+        if (CampaignService.channelOf(a.type()) == Channel.USSD) {
+            processUssd(r, c, a, round, now);
             return;
         }
         SmsComposer.Composed m = SmsComposer.compose(a);
@@ -462,6 +491,87 @@ public class CampaignDispatcher {
         }
     }
 
+    /** USSD Push API 09 (đợt 1) — một số mỗi lượt, batchId theo dòng gửi nên gửi lại không trùng. */
+    private void processUssd(SendRow r, Campaign c, CampaignAction a, Round round, Instant now) throws InterruptedException {
+        Long programId = UssdGatewayService.programIdOf(a.templateId());
+        if (programId == null) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, "Hành động USSD chưa chọn kịch bản",
+                    null, now);
+            return;
+        }
+        if (!eligible(r, c, round, now)) {
+            return;
+        }
+        if (round.ussd == null) {
+            round.ussd = ussdService.engineTarget();
+        }
+        if (!round.ussd.ok()) {
+            store.finish(r.id(), CampaignSendStore.FAILED, r.attempts(), null, null, round.ussd.problem(), null, now);
+            return;
+        }
+        BigDecimal cost = CampaignCostCalculator.messageCost(a, round.prices);
+        if (!withinBudget(r, c, cost, round, now)) {
+            return;
+        }
+        if (!admit(r, c, now, round.global, Channel.USSD, null, SenderPolicy.NONE, USSD_SENDER_KEY, round.sentToday)) {
+            return;
+        }
+        String batchId = ussdBatchId(r.id());
+        OffsetDateTime expiresAt = ussdExpiresAt(c, Instant.now());
+        int attempts = r.attempts() + 1;
+        String code = "P" + programId;
+        try {
+            UssdGateway.PushResult res = ussd.push(round.ussd.target(), c.getCode(), programId, batchId, expiresAt,
+                    List.of(r.isdn()));
+            Instant done = Instant.now();
+            UssdGateway.PushItem item = res.items() == null || res.items().isEmpty() ? null : res.items().get(0);
+            String result = item == null || item.result() == null
+                    ? (res.insertedCount() > 0 ? "INSERTED" : res.duplicateCount() > 0 ? "DUPLICATE" : null) : item.result();
+            log.info("[DISPATCH] {} lượt {} USSD kịch bản {} tới {} (batchId={}): {}", c.getCode(), r.id(), programId,
+                    mask(r.isdn()), batchId, result);
+            if ("INSERTED".equals(result) || "DUPLICATE".equals(result)) {
+                String detail = "Đã vào hàng chờ USSD (kịch bản " + programId + ", batchId " + batchId
+                        + (item != null && item.queueId() != null ? ", queueId " + item.queueId() : "") + ")"
+                        + ("DUPLICATE".equals(result) ? " — lô đã gửi từ trước" : "");
+                store.finish(r.id(), CampaignSendStore.SENT, attempts, code, result, detail, done, done);
+                charge(r, c, a, cost, true, round);
+            } else {
+                store.finish(r.id(), CampaignSendStore.FAILED, attempts, code, result,
+                        "USSD không nhận số (" + Objects.requireNonNullElse(result, "không có kết quả") + ") — không gửi lại",
+                        null, done);
+                charge(r, c, a, cost, false, round);
+            }
+        } catch (UssdException e) {
+            Instant done = Instant.now();
+            String resultCode = e.code() != null ? e.code() : e.httpStatus() != null ? "HTTP " + e.httpStatus() : e.kind().name();
+            resultCode = resultCode.length() > 32 ? resultCode.substring(0, 32) : resultCode;
+            log.info("[DISPATCH] {} lượt {} USSD kịch bản {} tới {} (batchId={}) lỗi: {}", c.getCode(), r.id(), programId,
+                    mask(r.isdn()), batchId, e.describe());
+            if (failOrRetry(r, attempts, done, code, ussdRetryable(e), resultCode, e.describe(), SenderPolicy.NONE,
+                    round.global)) {
+                charge(r, c, a, cost, false, round);
+            }
+        }
+    }
+
+    /** batchId gửi USSD: theo dòng gửi — gửi lại cùng dòng là cùng lô (USSD trả DUPLICATE, không gửi thêm). */
+    static String ussdBatchId(long sendRowId) {
+        return "UC-" + sendRowId;
+    }
+
+    /** Hạn gửi USSD: ngày kết thúc chiến dịch nếu còn ở tương lai, ngược lại {@code now} + {@value #USSD_DEFAULT_TTL_HOURS} giờ. */
+    static OffsetDateTime ussdExpiresAt(Campaign c, Instant now) {
+        Instant end = c.getEndAt();
+        Instant at = end != null && end.isAfter(now.plusSeconds(60)) ? end : now.plus(Duration.ofHours(USSD_DEFAULT_TTL_HOURS));
+        return at.atZone(Times.ZONE).toOffsetDateTime().withNano(0);
+    }
+
+    /** Lỗi USSD gửi lại được: hết thời gian chờ, không kết nối được, USSD lỗi 5xx — batchId giữ nguyên nên không trùng. */
+    static boolean ussdRetryable(UssdException e) {
+        return e.kind() == UssdException.Kind.TIMEOUT || e.kind() == UssdException.Kind.UNREACHABLE
+                || e.kind() == UssdException.Kind.SERVER_ERROR;
+    }
+
     /** Số lượng gửi CGGW: số nguyên 1..{@value CggwGift#MAX_AMOUNT}; sai → null. */
     static Long giftAmount(CampaignAction a) {
         BigDecimal v = a.amount();
@@ -557,9 +667,14 @@ public class CampaignDispatcher {
     /** Lỗi chưa tới được gateway và còn lượt → gửi lại theo chính sách (trả false); còn lại → FAILED (trả true). */
     private boolean failOrRetry(SendRow r, int attempts, Instant done, String code, ConnectionTestCode resCode, String resultCode,
                              String detail, SenderPolicy p, NotificationSetting global) {
+        return failOrRetry(r, attempts, done, code, RETRYABLE.contains(resCode), resultCode, detail, p, global);
+    }
+
+    private boolean failOrRetry(SendRow r, int attempts, Instant done, String code, boolean retryable, String resultCode,
+                             String detail, SenderPolicy p, NotificationSetting global) {
         int retryMax = Math.max(0, p.retryMax() != null ? p.retryMax() : global.getRetryMaxAttempts());
         int interval = Math.max(1, p.retryIntervalMin() != null ? p.retryIntervalMin() : global.getRetryIntervalMinutes());
-        if (RETRYABLE.contains(resCode) && attempts <= retryMax) {
+        if (retryable && attempts <= retryMax) {
             Instant next = done.plus(Duration.ofMinutes(interval));
             store.reschedule(r.id(), next, attempts, code, resultCode,
                     detail + " — gửi lại lúc " + hhmm(next) + " (lần " + (attempts + 1) + "/" + (retryMax + 1) + ")", done);

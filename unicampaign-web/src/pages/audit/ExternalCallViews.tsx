@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Skeleton } from '@/components/ui/misc'
 import { fmtDateTime } from '@/lib/format'
 
-const EXT_SYSTEMS: ExternalSystem[] = ['SMS_SOAP', 'SMPP', 'SMS_HTTP', 'CGGW', 'UMONEY', 'ADA_WHATSAPP', 'BCCS3', 'SMTP', 'VSA']
+const EXT_SYSTEMS: ExternalSystem[] = ['SMS_SOAP', 'SMPP', 'SMS_HTTP', 'CGGW', 'UMONEY', 'ADA_WHATSAPP', 'USSD_PUSH', 'BCCS3', 'SMTP', 'VSA']
 const EXT_SOURCES: ExternalCallSource[] = ['USER', 'ENGINE', 'INBOUND']
 
 /** Lỗi mạng hoặc HTTP ≥ 400 là thất bại — khớp bộ lọc failed của BE. */

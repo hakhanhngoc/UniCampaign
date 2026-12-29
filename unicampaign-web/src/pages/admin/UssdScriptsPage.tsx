@@ -1,0 +1,268 @@
+import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { ListTree, Settings2 } from 'lucide-react'
+import { ApiError, errorMessage } from '@/api/client'
+import type { UssdScript, UssdScriptDetail, UssdState } from '@/api/types'
+import { USSD_PUSH_TYPES } from '@/api/types'
+import { useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
+import { UssdPhoneMock, UssdWindows } from '@/features/ussd/components'
+import { PageHeader } from '@/components/common/PageHeader'
+import { DataTable, type Column } from '@/components/common/DataTable'
+import { SearchInput } from '@/components/common/SearchInput'
+import { EmptyState } from '@/components/common/EmptyState'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Dialog, DialogDescription, DialogTitle, SheetContent } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/misc'
+import { Select } from '@/components/ui/select'
+
+/** Kịch bản USSD (chỉ xem): đọc thẳng từ hệ thống USSD Push qua BE, không lưu ở UniCampaign. */
+export default function UssdScriptsPage() {
+  const { t } = useTranslation()
+  const gateway = useUssdGateway()
+  const configured = gateway.data?.configured ?? false
+  const [page, setPage] = React.useState(0)
+  const [size, setSize] = React.useState(20)
+  const [keyword, setKeyword] = React.useState('')
+  const [status, setStatus] = React.useState('')
+  const [pushType, setPushType] = React.useState('')
+  const [openId, setOpenId] = React.useState<number | null>(null)
+
+  const list = useUssdScripts(
+    { keyword: keyword || undefined, status: status === '' ? undefined : Number(status), pushType: pushType === '' ? undefined : Number(pushType), page, size },
+    configured,
+  )
+  const notConfigured = (gateway.data && !configured) || (list.error instanceof ApiError && list.error.statusCode === 'USSD_NOT_CONFIGURED')
+
+  const columns: Column<UssdScript>[] = [
+    { key: 'id', header: t('ussd.script.id'), width: '96px', cell: (s) => <span className="font-mono tabular">{s.programId}</span> },
+    {
+      key: 'name',
+      header: t('ussd.script.name'),
+      cell: (s) => (
+        <span className="block truncate font-medium" title={s.name}>
+          {s.name}
+        </span>
+      ),
+    },
+    { key: 'type', header: t('ussd.script.type'), width: '180px', cell: (s) => <Badge variant="outline">{t(`ussd.pushType.${s.pushType}`)}</Badge> },
+    { key: 'status', header: t('common.status'), width: '120px', cell: (s) => <Badge variant={s.status === 1 ? 'success' : 'neutral'}>{t(`ussd.status.${s.status}`)}</Badge> },
+  ]
+
+  return (
+    <>
+      <PageHeader icon={<ListTree />} title={t('nav.adminUssdScripts')} description={t('ussd.scripts.desc')} />
+      {gateway.isLoading ? (
+        <Skeleton className="h-80" />
+      ) : notConfigured ? (
+        <Card>
+          <EmptyState
+            icon={<Settings2 />}
+            title={t('ussd.scripts.notConfigured')}
+            description={t('ussd.scripts.notConfiguredDesc')}
+            action={
+              <Button asChild>
+                <Link to="/admin/sending?tab=ussd">{t('ussd.scripts.goConfigure')}</Link>
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <DataTable
+          fixed
+          minWidth="640px"
+          toolbar={
+            <>
+              <SearchInput
+                value={keyword}
+                onChange={(v) => {
+                  setKeyword(v)
+                  setPage(0)
+                }}
+                placeholder={t('ussd.scripts.searchPh')}
+              />
+              <Select
+                className="ml-auto w-44"
+                value={pushType}
+                onValueChange={(v) => {
+                  setPushType(v)
+                  setPage(0)
+                }}
+                allLabel={t('ussd.scripts.allTypes')}
+                options={USSD_PUSH_TYPES.map((n) => ({ value: String(n), label: t(`ussd.pushType.${n}`) }))}
+              />
+              <Select
+                className="w-40"
+                value={status}
+                onValueChange={(v) => {
+                  setStatus(v)
+                  setPage(0)
+                }}
+                allLabel={t('common.allStatus')}
+                options={[1, 0].map((n) => ({ value: String(n), label: t(`ussd.status.${n}`) }))}
+              />
+            </>
+          }
+          columns={columns}
+          rows={list.data?.items}
+          rowKey={(s) => s.programId}
+          loading={list.isLoading}
+          error={list.isError ? errorMessage(list.error) : undefined}
+          empty={<EmptyState icon={<ListTree />} title={t('ussd.scripts.empty')} />}
+          meta={list.data?.meta}
+          onPageChange={setPage}
+          onPageSizeChange={(n) => {
+            setSize(n)
+            setPage(0)
+          }}
+          onRowClick={(s) => setOpenId(s.programId)}
+        />
+      )}
+      <Dialog open={openId != null} onOpenChange={(o) => !o && setOpenId(null)}>
+        <SheetContent className="max-w-3xl">{openId != null && <ScriptDetail id={openId} />}</SheetContent>
+      </Dialog>
+    </>
+  )
+}
+
+function ScriptDetail({ id }: { id: number }) {
+  const { t } = useTranslation()
+  const q = useUssdScript(id)
+  const s = q.data
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex items-center gap-3 border-b px-6 py-5 pr-14">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+          <ListTree className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <DialogTitle className="truncate">{s?.name ?? t('ussd.script.title', { id })}</DialogTitle>
+          <DialogDescription className="font-mono">#{id}</DialogDescription>
+        </div>
+        {s && <Badge variant={s.status === 1 ? 'success' : 'neutral'}>{t(`ussd.status.${s.status}`)}</Badge>}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 scrollbar-thin">
+        {q.isLoading ? (
+          <Skeleton className="h-96" />
+        ) : q.isError ? (
+          <p className="text-sm text-danger">{errorMessage(q.error)}</p>
+        ) : s ? (
+          <ScriptBody s={s} />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function ScriptBody({ s }: { s: UssdScriptDetail }) {
+  const { t } = useTranslation()
+  const byId = new Map<number, UssdState>(s.states.map((st) => [st.stateId, st]))
+  const stepName = (stateId: number | null) => {
+    if (stateId == null) return '—'
+    const st = byId.get(stateId)
+    return st ? `${st.name} (#${stateId})` : `#${stateId}`
+  }
+  return (
+    <div className="grid gap-6">
+      <section className="grid gap-5 sm:grid-cols-[1fr_auto]">
+        <div className="grid content-start gap-4">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">{t('ussd.script.id')}</dt>
+            <dd className="font-mono">{s.programId}</dd>
+            <dt className="text-muted-foreground">{t('ussd.script.name')}</dt>
+            <dd className="break-words">{s.name}</dd>
+            <dt className="text-muted-foreground">{t('ussd.script.type')}</dt>
+            <dd>{t(`ussd.pushType.${s.pushType}`)}</dd>
+            <dt className="text-muted-foreground">{t('common.status')}</dt>
+            <dd>{t(`ussd.status.${s.status}`)}</dd>
+          </dl>
+          <div>
+            <h4 className="mb-2 text-sm font-semibold">{t('ussd.script.windows')}</h4>
+            <UssdWindows windows={s.windows} />
+            <p className="mt-1.5 text-xs text-muted-foreground">{t('ussd.script.windowsHint')}</p>
+          </div>
+        </div>
+        <div>
+          <h4 className="mb-2 text-sm font-semibold">{t('ussd.script.firstMessage')}</h4>
+          <UssdPhoneMock content={s.content} className="sm:w-[240px]" />
+        </div>
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold">
+          {t('ussd.script.states')} <span className="font-normal text-muted-foreground tabular">({s.states.length})</span>
+        </h4>
+        {s.states.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('ussd.script.noStates')}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border scrollbar-thin">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+                  <th className="px-3 py-2 font-medium">ID</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.stepName')}</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.stepType')}</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.stepContent')}</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.defaultNext')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {s.states.map((st) => (
+                  <tr key={st.stateId} className="align-top">
+                    <td className="px-3 py-2 font-mono tabular">{st.stateId}</td>
+                    <td className="px-3 py-2">{st.name}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <Badge variant={st.type === 3 ? 'info' : st.type === 1 ? 'neutral' : 'outline'}>{t(`ussd.stateType.${st.type}`)}</Badge>
+                      {st.type === 3 && st.webserviceId != null && <div className="mt-1 font-mono text-xs text-muted-foreground">WS #{st.webserviceId}</div>}
+                    </td>
+                    <td className="max-w-[260px] px-3 py-2">
+                      <span className="whitespace-pre-wrap break-words font-mono text-xs">{st.content || '—'}</span>
+                    </td>
+                    <td className="px-3 py-2 text-xs">{stepName(st.defaultNextStep)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold">
+          {t('ussd.script.transitions')} <span className="font-normal text-muted-foreground tabular">({s.transitions.length})</span>
+        </h4>
+        {s.transitions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('ussd.script.noTransitions')}</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border scrollbar-thin">
+            <table className="w-full min-w-[480px] text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.fromStep')}</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.input')}</th>
+                  <th className="px-3 py-2 font-medium">{t('ussd.script.toStep')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {s.transitions.map((tr, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2">{stepName(tr.fromStateId)}</td>
+                    <td className="px-3 py-2">
+                      <Badge variant="outline" className="font-mono">
+                        {tr.input === '*' ? t('ussd.script.anyInput') : tr.input}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2">{stepName(tr.toStateId)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-muted-foreground">{t('ussd.script.transitionsHint')}</p>
+      </section>
+    </div>
+  )
+}

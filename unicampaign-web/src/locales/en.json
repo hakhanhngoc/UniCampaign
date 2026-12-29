@@ -96,6 +96,7 @@
     "adminUsers": "Users",
     "adminRoles": "Permissions",
     "adminSending": "Sending settings",
+    "adminUssdScripts": "USSD scripts",
     "systemDashboard": "System overview",
     "sync": "Data sync",
     "subscriberData": "Subscriber data"
@@ -821,7 +822,8 @@
         "waHeader": "The WhatsApp template has an image / video / document header — a public file link is required.",
         "waHeaderUrl": "The WhatsApp header link must start with http:// or https://.",
         "waParams": "Some WhatsApp template parameters are empty.",
-        "giftAmount": "Amount credited via CGGW must be a whole number from 1 to 999,999"
+        "giftAmount": "Amount credited via CGGW must be a whole number from 1 to 999,999",
+        "ussdScript": "Choose a USSD script for the USSD Push action"
       },
       "testLimitHint": "1 to {{max}}. The system picks this many customers from the audience at random; if the audience is smaller, everyone in it receives the message.",
       "senderNone": "None (default gateway)",
@@ -1308,6 +1310,7 @@
       "policy": "Default sending policy",
       "charging": "Telecom services (CGGW)",
       "umoney": "U-Money wallet",
+      "ussd": "USSD Push",
       "mail": "Alert emails",
       "contact": "Do-not-disturb"
     },
@@ -1444,7 +1447,7 @@
     },
     "sub": {
       "smsDesc": "Short codes and brandnames for SMS. Each sender has its own gateway connection (SMPP, HTTP API or SOAP sendMT).",
-      "ussdDesc": "Short codes for USSD messages. USSD has no gateway connection of its own yet: only the details, workspace scope and sending policy are stored.",
+      "ussdDesc": "Short codes for USSD messages. The USSD Push connection is set up once in the USSD Push tab; USSD campaigns send a script from the USSD system.",
       "whatsappDesc": "WhatsApp brands (verified WhatsApp Business accounts), sending through the ADA WhatsApp Business API."
     },
     "addSms": "Add SMS sender",
@@ -1454,7 +1457,7 @@
     "channelFixedHint": "The channel cannot change after creation. To use the same code on another channel, add a record in that channel’s tab.",
     "kindFixedUssd": "USSD always uses a short code.",
     "kindFixedWhatsapp": "WhatsApp always uses a brand (verified WhatsApp Business account).",
-    "ussdNoConn": "USSD does not support its own connection yet. This record only stores the code, workspace scope and sending policy.",
+    "ussdNoConn": "The USSD Push connection is shared by the whole system and is set up in the USSD Push tab. This record only stores the code, workspace scope and sending policy.",
     "wa": {
       "intro": "Connection to the ADA WhatsApp Business API. The ADA BMP login (email + password) is used to get the sending token (tokens expire after 24 hours).",
       "apiUrl": "ADA API address",
@@ -1676,6 +1679,110 @@
         "FAILED": "Not credited",
         "UNKNOWN": "Result unknown — reconcile with U-Money by merchantTransId before retrying"
       }
+    }
+  },
+  "ussd": {
+    "gateway": {
+      "title": "USSD Push connection",
+      "desc": "USSD Push API (Basic Auth). The UniCampaign server calls it to read scripts, push USSD for campaigns and fetch reports.",
+      "baseUrl": "API address",
+      "baseUrlHint": "Include /ussd-push-api, no trailing /. Production uses HTTPS only.",
+      "account": "API account",
+      "username": "Username",
+      "caseHint": "Case-sensitive.",
+      "password": "Password",
+      "timeout": "Timeout (seconds)",
+      "enabled": "Enable USSD Push connection",
+      "enabledHint": "When off, the wizard cannot pick scripts and USSD campaigns cannot send.",
+      "testHintNotConfigured": "Save the settings before testing the connection.",
+      "testHintDirty": "Save your changes before testing the connection.",
+      "testDesc": "Calls the script list and the Webservice catalogue to find out what the account may access.",
+      "permissions": "Detected permissions:",
+      "ipNote": "The API is called from the UniCampaign server; the USSD team must register that server IP.",
+      "scriptsNote": "See the available scripts on the page"
+    },
+    "perm": {
+      "SCRIPT_VIEW": "View scripts",
+      "WEBSERVICE_VIEW": "View Webservices"
+    },
+    "pushType": {
+      "1": "One-way notice",
+      "2": "Menu with key input"
+    },
+    "stateType": {
+      "0": "Start",
+      "1": "End",
+      "2": "Sub-menu",
+      "3": "Webservice call"
+    },
+    "status": {
+      "0": "Off",
+      "1": "On"
+    },
+    "noContent": "This script has no content.",
+    "noWindows": "This script has no sending windows.",
+    "phone": {
+      "cancel": "Cancel",
+      "send": "Send"
+    },
+    "actionScript": "USSD script #{{id}}",
+    "scripts": {
+      "desc": "Scripts are read live from the USSD Push system, view only. Create and edit scripts in the USSD system.",
+      "notConfigured": "USSD Push connection not set up",
+      "notConfiguredDesc": "Enter the USSD Push API address and account to view scripts.",
+      "goConfigure": "Set up connection",
+      "searchPh": "Search by script name",
+      "allTypes": "All types",
+      "empty": "No scripts"
+    },
+    "script": {
+      "id": "ID",
+      "name": "Script name",
+      "type": "Type",
+      "title": "Script #{{id}}",
+      "windows": "Sending windows",
+      "windowsHint": "Laos time. Struck-through windows are off.",
+      "firstMessage": "First message",
+      "states": "Steps",
+      "noStates": "This script has no steps.",
+      "stepName": "Step name",
+      "stepType": "Step type",
+      "stepContent": "Content",
+      "defaultNext": "Default next step",
+      "transitions": "Branches",
+      "noTransitions": "This script has no branches.",
+      "fromStep": "From step",
+      "input": "Key / result",
+      "toStep": "To step",
+      "anyInput": "Any other",
+      "transitionsHint": "Menu steps branch on the key the subscriber presses; Webservice steps branch on the returned result code."
+    },
+    "wizard": {
+      "script": "USSD script",
+      "scriptHint": "Content, menus and sending windows come from the USSD system script. Only enabled scripts are listed.",
+      "noScripts": "No USSD script is enabled.",
+      "searchPh": "Search scripts",
+      "scriptPh": "Choose a script",
+      "loadFailed": "Could not load scripts: {{reason}}",
+      "legacy": "This action was created before USSD scripts existed; the old content below will not be sent. Choose a script.",
+      "windowNote": "Sends only within the script windows; anything not sent by the campaign end time is dropped."
+    },
+    "report": {
+      "title": "USSD Push report",
+      "distinctNote": "Distinct subscribers; do not add the keys up to get a total.",
+      "notConfigured": "The USSD Push connection is not set up, so there are no USSD figures.",
+      "pushed": "USSD pushed",
+      "responded": "Responded",
+      "registerSuccess": "Registered",
+      "registerFailed": "Registration failed",
+      "registerUnknown": "Result unknown",
+      "noMenus": "The script has no key-input menus.",
+      "menuDesc": "Step #{{id}} · subscribers per key",
+      "input": "Key",
+      "nextStep": "Next step",
+      "subscribers": "Subscribers",
+      "noChoices": "No subscriber has pressed a key yet.",
+      "key": "Key {{input}}"
     }
   },
   "auditStatus": {
@@ -2163,6 +2270,7 @@
       "chainReject": "Reject chain package",
       "bccs3Save": "Save BCCS3 connection",
       "umoneyTestCredit": "U-Money test credit",
+      "ussdSave": "Save USSD Push connection",
       "campaignRerun": "Create re-run campaign",
       "contactPolicySave": "Save do-not-disturb limits",
       "contactBlockAdd": "Add number to do-not-contact list",
@@ -2603,6 +2711,7 @@
     "CGGW": "CGGW",
     "UMONEY": "U-Money",
     "ADA_WHATSAPP": "ADA WhatsApp",
+    "USSD_PUSH": "USSD Push",
     "BCCS3": "BCCS3",
     "SMTP": "Mail server (SMTP)",
     "VSA": "VSA (SSO)"

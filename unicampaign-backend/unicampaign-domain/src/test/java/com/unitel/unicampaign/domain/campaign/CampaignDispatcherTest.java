@@ -27,6 +27,9 @@ import com.unitel.unicampaign.domain.settings.NotificationSettingService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SenderPolicy;
 import com.unitel.unicampaign.domain.settings.SenderNumberService.SmsRoute;
+import com.unitel.unicampaign.domain.ussd.UssdException;
+import com.unitel.unicampaign.domain.ussd.UssdGateway;
+import com.unitel.unicampaign.domain.ussd.UssdGatewayService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,6 +77,8 @@ class CampaignDispatcherTest {
     @Mock CampaignService campaignService;
     @Mock com.unitel.unicampaign.domain.contact.ContactGuard guard;
     @Mock com.unitel.unicampaign.domain.charging.ChargingGatewayService charging;
+    @Mock UssdGatewayService ussdService;
+    @Mock UssdGateway ussd;
 
     /** Chạy callback ngay, không cần transaction manager. */
     static final TransactionTemplate TX = new TransactionTemplate() {
@@ -84,7 +89,8 @@ class CampaignDispatcherTest {
     };
 
     CampaignDispatcher dispatcher(Mode mode) {
-        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, charging, TX, mode,
+        return new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes, campaignService, guard, charging,
+                ussdService, ussd, TX, mode,
                 50, 1000, ms -> { });
     }
 
@@ -158,6 +164,115 @@ class CampaignDispatcherTest {
 
         verify(store).finish(eq(100L), eq("FAILED"), eq(0), eq("unitelwa"), isNull(), contains("chưa cấu hình"), isNull(), any());
         verify(whatsApp, never()).sendTemplate(any(), any());
+    }
+
+    // ── USSD Push (API 09) ─────────────────────────────────────────────────────────────────────────────────────
+
+    static CampaignAction ussdAction(String id, int delay, String programId) {
+        return new CampaignAction(id, ActionType.NOTIFICATION_USSD, delay, null, null, null, programId, null, null, null,
+                null, null);
+    }
+
+    static final UssdGateway.Target USSD_TARGET = new UssdGateway.Target("http://ussd/ussd-push-api", "campaign", "pw",
+            Duration.ofSeconds(15));
+    static final UssdGatewayService.EngineTarget USSD_OK = new UssdGatewayService.EngineTarget(USSD_TARGET, null);
+
+    Campaign ussdCampaign(String programId) {
+        return campaign(List.of(new ActionGroup("gA", "Nhóm A", 100, false, GroupMode.SEQUENTIAL,
+                List.of(ussdAction("a1", 0, programId)))), null);
+    }
+
+    static UssdGateway.PushResult pushed(String result) {
+        return new UssdGateway.PushResult("CP00007", 42, "UC-100", 1, "INSERTED".equals(result) ? 1 : 0,
+                "DUPLICATE".equals(result) ? 1 : 0, List.of(new UssdGateway.PushItem(0, 9001L, result)));
+    }
+
+    @Test
+    @DisplayName("USSD: gọi API 09 một số, campaignId = mã chiến dịch, batchId = UC-<id dòng>, hạn gửi = ngày kết thúc; INSERTED → SENT, tính phí")
+    void ussdSent() {
+        oneDueRow(0);
+        Campaign c = ussdCampaign("42");
+        // bộ máy so với giờ thật lúc gửi, không phải NOW của lượt
+        Instant end = Instant.now().plus(Duration.ofDays(3)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        c.setEndAt(end);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(ussdService.engineTarget()).thenReturn(USSD_OK);
+        when(ussd.push(any(), any(), anyLong(), any(), any(), any())).thenReturn(pushed("INSERTED"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(ussd).push(USSD_TARGET, "CP00007", 42L, "UC-100", end.atZone(Times.ZONE).toOffsetDateTime(), List.of(ISDN));
+        verify(store).finish(eq(100L), eq("SENT"), eq(1), eq("P42"), eq("INSERTED"), contains("queueId 9001"), any(), any());
+        verify(store).charge(eq(100L), any(), eq(1), any());
+        verify(mtGateway, never()).sendMt(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("USSD: lô đã gửi từ trước (DUPLICATE) vẫn là SENT; không có ngày kết thúc → hạn gửi sau 24 giờ")
+    void ussdDuplicateAndDefaultExpiry() {
+        Campaign c = ussdCampaign("42");
+        assertThat(CampaignDispatcher.ussdExpiresAt(c, NOW).toInstant()).isEqualTo(NOW.plus(Duration.ofHours(24)));
+        assertThat(CampaignDispatcher.ussdExpiresAt(c, NOW).getOffset().getTotalSeconds()).isEqualTo(7 * 3600);
+        c.setEndAt(NOW.minusSeconds(10));
+        assertThat(CampaignDispatcher.ussdExpiresAt(c, NOW).toInstant()).isEqualTo(NOW.plus(Duration.ofHours(24)));
+
+        oneDueRow(1);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(c));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(ussdService.engineTarget()).thenReturn(USSD_OK);
+        when(ussd.push(any(), any(), anyLong(), any(), any(), any())).thenReturn(pushed("DUPLICATE"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+
+        verify(store).finish(eq(100L), eq("SENT"), eq(2), eq("P42"), eq("DUPLICATE"), contains("đã gửi từ trước"), any(), any());
+    }
+
+    @Test
+    @DisplayName("USSD: USSD từ chối (409 SCRIPT_INACTIVE) → FAILED, không gửi lại; hết thời gian chờ / 5xx → gửi lại cùng batchId")
+    void ussdRejectedAndRetry() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(ussdCampaign("42")));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(ussdService.engineTarget()).thenReturn(USSD_OK);
+        when(ussd.push(any(), any(), anyLong(), any(), any(), any())).thenThrow(new UssdException(UssdException.Kind.REJECTED,
+                409, "SCRIPT_INACTIVE", "Script is disabled", "programId", "rid-1"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(1), eq("P42"), eq("SCRIPT_INACTIVE"), contains("rid-1"), isNull(), any());
+
+        reset(ussd);
+        when(ussd.push(any(), any(), anyLong(), any(), any(), any())).thenThrow(new UssdException(UssdException.Kind.TIMEOUT,
+                "Quá 15 giây không phản hồi"));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).reschedule(eq(100L), any(), eq(1), eq("P42"), eq("TIMEOUT"), contains("gửi lại"), any());
+    }
+
+    @Test
+    @DisplayName("USSD: kết nối chưa cấu hình / đang tắt hoặc hành động chưa chọn kịch bản → FAILED kèm lý do, không gọi USSD")
+    void ussdNotConfiguredOrNoScript() {
+        oneDueRow(0);
+        when(campaigns.findById(7L)).thenReturn(Optional.of(ussdCampaign("42")));
+        when(store.whitelisted(ISDN)).thenReturn(true);
+        when(ussdService.engineTarget()).thenReturn(new UssdGatewayService.EngineTarget(null, "Kết nối USSD Push đang tắt"));
+
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), isNull(), isNull(), eq("Kết nối USSD Push đang tắt"), isNull(), any());
+
+        when(campaigns.findById(7L)).thenReturn(Optional.of(ussdCampaign(null)));
+        dispatcher(Mode.WHITELIST).dispatchDue(NOW);
+        verify(store).finish(eq(100L), eq("FAILED"), eq(0), isNull(), isNull(), contains("chưa chọn kịch bản"), isNull(), any());
+        verify(ussd, never()).push(any(), any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("USSD: lỗi gửi lại được chỉ gồm hết thời gian chờ, không kết nối được và USSD lỗi 5xx")
+    void ussdRetryableKinds() {
+        for (UssdException.Kind k : UssdException.Kind.values()) {
+            boolean expected = k == UssdException.Kind.TIMEOUT || k == UssdException.Kind.UNREACHABLE
+                    || k == UssdException.Kind.SERVER_ERROR;
+            assertThat(CampaignDispatcher.ussdRetryable(new UssdException(k, "x"))).as(k.name()).isEqualTo(expected);
+        }
     }
 
     // ── Cộng tài nguyên qua CGGW ───────────────────────────────────────────────────────────────────────────────
@@ -240,7 +355,7 @@ class CampaignDispatcherTest {
                 .thenReturn(cgResult(ConnectionTestCode.OK, "0", "0", "ok"));
         List<Long> sleeps = new java.util.ArrayList<>();
         CampaignDispatcher d = new CampaignDispatcher(campaigns, store, senders, settings, mtGateway, whatsApp, priceQuotes,
-                campaignService, guard, charging, TX, Mode.WHITELIST, 50, 1000, sleeps::add);
+                campaignService, guard, charging, ussdService, ussd, TX, Mode.WHITELIST, 50, 1000, sleeps::add);
 
         d.dispatchDue(NOW);
 
@@ -354,14 +469,14 @@ class CampaignDispatcherTest {
     // ── Lập danh sách gửi ──────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động bộ máy chưa xử lý (USSD); cộng tài nguyên vào kênh CGGW; tuần tự cộng dồn thời gian chờ, song song tính riêng")
+    @DisplayName("Lập danh sách: chia nhóm theo %, bỏ nhóm đối chứng và hành động bộ máy chưa xử lý (nạp tiền U-Money); USSD vào kênh USSD, cộng tài nguyên vào kênh CGGW; tuần tự cộng dồn thời gian chờ, song song tính riêng")
     void planSplitsGroupsAndDelays() {
         Campaign c = campaign(List.of(
                 new ActionGroup("gA", "Nhóm A", 60, false, GroupMode.SEQUENTIAL, List.of(
                         sms("a1", 0, "Unitel", "tin 1", null), other("a2", ActionType.ADD_DATA, 30), sms("a3", 60, "Unitel", "tin 3", null))),
                 new ActionGroup("gB", "Nhóm B", 30, false, GroupMode.PARALLEL, List.of(
-                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.NOTIFICATION_USSD, 0),
-                        wa("b3", 5, "UnitelWA", "promo_v1"))),
+                        sms("b1", 10, "Unitel", "tin B", null), other("b2", ActionType.TOP_UP, 0),
+                        wa("b3", 5, "UnitelWA", "promo_v1"), ussdAction("b4", 0, "42"))),
                 new ActionGroup("gC", "Đối chứng", 10, true, GroupMode.SEQUENTIAL, List.of(sms("c1", 0, "Unitel", "không gửi", null)))), null);
         c.setMode(CampaignMode.TEST);
         c.setTestLimit(5);
@@ -375,6 +490,7 @@ class CampaignDispatcherTest {
         verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b1", 1, "SMS", NOW.plus(Duration.ofMinutes(10)), NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b3", 3, "WHATSAPP", NOW.plus(Duration.ofMinutes(5)), NOW);
         verify(store).plan(7L, 1L, 17L, 5L, 0, 60, "gA", "a2", 2, "CGGW", NOW.plus(Duration.ofMinutes(30)), NOW);
+        verify(store).plan(7L, 1L, 17L, 5L, 60, 90, "gB", "b4", 4, "USSD", NOW, NOW);
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), anyString(), eq("b2"), anyInt(), anyString(), any(), any());
         verify(store, never()).plan(anyLong(), anyLong(), anyLong(), any(), anyInt(), anyInt(), eq("gC"), anyString(), anyInt(), anyString(), any(), any());
         verify(store).markPlanned(7L, NOW);

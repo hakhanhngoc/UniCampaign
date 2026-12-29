@@ -24,6 +24,7 @@ import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.Language;
 import com.unitel.unicampaign.domain.common.Texts;
+import com.unitel.unicampaign.domain.ussd.UssdGatewayService;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
 import com.unitel.unicampaign.domain.notification.CampaignNotice;
 import com.unitel.unicampaign.domain.notification.NotificationType;
@@ -1470,6 +1471,11 @@ public class CampaignService {
                 }
                 if (a.type() == ActionType.NOTIFICATION_WHATSAPP) {
                     validateWhatsApp(a, "actionGroups[" + i + "].actions[" + j + "]", errors);
+                }
+                if (a.type() == ActionType.NOTIFICATION_USSD && UssdGatewayService.programIdOf(a.templateId()) == null) {
+                    // USSD Push (đợt 1): hành động gửi theo kịch bản dựng sẵn trên hệ thống USSD, programId lưu ở templateId
+                    errors.add(new FieldViolation("actionGroups[" + i + "].actions[" + j + "].templateId",
+                            "error.validation.ussdScript", "Chưa chọn kịch bản USSD"));
                 }
             }
         }

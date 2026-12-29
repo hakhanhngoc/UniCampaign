@@ -46,6 +46,7 @@ export const router = createBrowserRouter([
           { path: '/admin/users', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/AdminUsersPage'))}</RequirePermission> },
           { path: '/admin/roles', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/RolesPage'))}</RequirePermission> },
           { path: '/admin/sending', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/SendingSettingsPage'))}</RequirePermission> },
+          { path: '/admin/ussd-scripts', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/UssdScriptsPage'))}</RequirePermission> },
           { path: '/admin/subscriber-data', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/SubscriberDataPage'))}</RequirePermission> },
           { path: '/admin/sync', element: <Navigate to="/admin/sync/processes" replace /> },
           { path: '/admin/sync/processes', element: <RequirePermission superAdmin>{L(() => import('@/pages/admin/sync/SyncProcessesPage'))}</RequirePermission> },

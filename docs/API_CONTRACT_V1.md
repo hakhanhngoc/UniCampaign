@@ -1226,3 +1226,22 @@ BOIT đã tạo tài khoản và whitelist IP server `10.120.252.47` (28/12/2026
 7. Kết quả: `ErrorCode` `0` / `0|<số dư>` → `SENT`, `RESULT_CODE` = ErrorCode. CGGW từ chối → `FAILED`, `RESULT_CODE` = ErrorCode, rỗng thì `return` (vd `203`), không gửi lại. Từ chối kết nối / sai địa chỉ → gửi lại theo `retryIntervalMinutes` / `retryMaxAttempts` của cấu hình chung. Hết thời gian chờ và lỗi khác → `FAILED`, không gửi lại (CGGW có thể đã cộng). `DETAIL` bắt đầu bằng `BalTypeID <n> · `.
 
 **Số liệu**: lượt cộng nằm trong `totals.sent` / `failed`, `timeseries`, `groups[].sentRate` của báo cáo chiến dịch (khi không lọc kênh), trong Đã chi, khách đã tiếp cận và thống kê theo chiến dịch của dashboard. Không có dòng trong `channels` (theo kênh nhắn tin). `nextSend` (§27) tính cả hành động cộng CGGW; trạng thái `NO_SMS` = nhóm nhận không có hành động nào bộ máy thực thi được.
+
+## 35. USSD Push — đợt 1 (BE có từ 2026-12-29 — migration V38)
+
+Nguồn: tài liệu "Đặc tả API USSD Push" v1.2 (28/12/2026, docx của đội USSD — không commit vì có IP nội bộ). BE gọi USSD thay FE (Basic Auth, IP server phải được đội USSD đăng ký). Đợt 1 chỉ **đọc** kịch bản; tạo / sửa kịch bản vẫn làm trên hệ thống USSD.
+
+**Kết nối** (SUPER_ADMIN, một cấu hình, `LADS_USSD_GATEWAY` ID = 1, mật khẩu mã hoá, không trả về):
+- `GET /settings/ussd-gateway` → `{ configured, baseUrl, username, hasPassword, timeoutSeconds, enabled, permissions[], lastTest, updatedAt, updatedBy }`.
+- `PUT /settings/ussd-gateway` body `{ baseUrl, username, password, timeoutSeconds, enabled }`. `baseUrl` phải là http(s), kết thúc bằng `/ussd-push-api`, không có hai `/` liền nhau (`error.validation.ussdBaseUrl`); `password` trống = giữ (lần đầu bắt buộc); `timeoutSeconds` 1..120, trống = 15. Đổi địa chỉ / tài khoản / mật khẩu → xoá kết quả kiểm tra và quyền dò được.
+- `POST /settings/ussd-gateway/test-connection` → `{ ok, code, detail, latencyMs, testedAt, permissions[] }`. Gọi API 01 (1 dòng) → `SCRIPT_VIEW`, rồi API 06 → `WEBSERVICE_VIEW`. `code` là `ConnectionTestCode` (401/403 → `AUTH_FAILED`).
+
+**Kịch bản**: `GET /ussd/scripts?keyword&status&pushType&page&size` (SUPER_ADMIN, page từ 0, size ≤ 100) và `GET /ussd/scripts/{programId}`; cho wizard: `GET /ussd/scripts/available?keyword&page&size` (chỉ status = 1) và `GET /ussd/scripts/available/{programId}` (`CAMPAIGN_VIEW`, header workspace; kết nối phải đang bật, ngược lại 400 `USSD_NOT_CONFIGURED`). Trường như tài liệu USSD: `{ programId, name, pushType, status }`, chi tiết thêm `content, windows[], states[], transitions[]`.
+
+**Báo cáo**: `GET /campaigns/{id}/ussd-report` (`REPORT_VIEW`) → API 10 theo mã chiến dịch: `{ configured, campaignCode, totalPushed, totalResponded, totalRegisterSuccess, totalRegisterFailed, totalRegisterUnknown, programs[{ programId, programName, menus[{ stateId, stateName, choices[{ input, nextStateName, totalSubscribers }] }] }] }`. Chưa cấu hình → `configured = false`, số 0.
+
+**Lỗi**: chưa cấu hình / đang tắt → 400 `USSD_NOT_CONFIGURED`; kịch bản không có → 404; USSD từ chối (4xx) → 400 `USSD_REJECTED` kèm mã + message + `X-Request-Id` của USSD; sai tài khoản / IP chưa đăng ký / mất kết nối / USSD 5xx → 503 `USSD_UNAVAILABLE`. Mọi lần gọi ghi vào nhật ký gọi ngoài, hệ thống `USSD_PUSH`.
+
+**Hành động `NOTIFICATION_USSD`**: chọn kịch bản, `programId` lưu dạng chuỗi trong `templateId`; không còn dùng đầu số / nội dung. Gửi duyệt khi chưa chọn → 400 field `actionGroups[i].actions[j].templateId`, key `error.validation.ussdScript`.
+
+**Bộ máy gửi** (§23): hành động USSD được lập danh sách với `CHANNEL = 'USSD'`. Mỗi dòng: whitelist / loại trừ / chống làm phiền như SMS → kết nối chưa cấu hình / tắt → `FAILED` → ngân sách → khung giờ không gửi của chiến dịch và cấu hình chung (khung giờ của kịch bản do USSD tự chờ) → API 09 với `isdns = [số]`, `campaignId` = mã chiến dịch, `batchId` = `UC-<id dòng>`, `expiresAt` = ngày kết thúc chiến dịch (trống / đã qua → +24 giờ). `INSERTED` / `DUPLICATE` → `SENT` (`SENDER_CODE = P<programId>`, `RESULT_CODE` = kết quả, `DETAIL` có queueId). USSD 4xx → `FAILED`, không gửi lại. Hết thời gian chờ / không kết nối được / 5xx → gửi lại theo cấu hình chung, cùng `batchId` nên USSD không gửi hai lần. Bắn thử USSD chưa hỗ trợ.

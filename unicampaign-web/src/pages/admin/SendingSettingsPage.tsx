@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { Ban, Coins, FlaskConical, Hash, Mail, MessageCircle, MessageSquareText, MoonStar, Pencil, Plus, RefreshCcw, Send, Smartphone, Tag, Trash2, Wallet } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import type { NotificationSettings, SenderChannel, SenderNumber } from '@/api/types'
@@ -31,18 +32,24 @@ import { SenderSheet } from './SenderSheet'
 import { TestWhitelistCard } from './TestWhitelistCard'
 import { ContactPolicyTab } from './ContactPolicyTab'
 import { UMoneyGatewayCard } from './UMoneyGatewayCard'
+import { UssdGatewayCard } from './UssdGatewayCard'
 import { GoalCategoryCard } from './GoalCategoryCard'
 import { MailSettingsCard } from './MailSettingsCard'
 import { hasConnection, hasCustomPolicy } from './senderForm'
 
 const CHANNEL_ICON = { SMS: MessageSquareText, USSD: Smartphone, WHATSAPP: MessageCircle } as const
 
+const TAB_KEYS = ['senders', 'policy', 'contact', 'charging', 'umoney', 'ussd', 'mail']
+
 export default function SendingSettingsPage() {
   const { t } = useTranslation()
+  // ?tab=ussd mở thẳng một tab (vd từ màn Kịch bản USSD khi chưa cấu hình kết nối)
+  const [params] = useSearchParams()
+  const initialTab = TAB_KEYS.includes(params.get('tab') ?? '') ? (params.get('tab') as string) : 'senders'
   return (
     <>
       <PageHeader icon={<Send />} title={t('nav.adminSending')} description={t('sending.desc')} />
-      <Tabs defaultValue="senders">
+      <Tabs defaultValue={initialTab}>
         <TabsList className="mb-5 max-w-full overflow-x-auto scrollbar-thin">
           <TabsTrigger value="senders">
             <Hash />
@@ -63,6 +70,10 @@ export default function SendingSettingsPage() {
           <TabsTrigger value="umoney">
             <Wallet />
             {t('sending.tabs.umoney')}
+          </TabsTrigger>
+          <TabsTrigger value="ussd">
+            <Smartphone />
+            {t('sending.tabs.ussd')}
           </TabsTrigger>
           <TabsTrigger value="mail">
             <Mail />
@@ -87,6 +98,9 @@ export default function SendingSettingsPage() {
         </TabsContent>
         <TabsContent value="umoney">
           <UMoneyGatewayCard />
+        </TabsContent>
+        <TabsContent value="ussd">
+          <UssdGatewayCard />
         </TabsContent>
         <TabsContent value="mail">
           <MailSettingsCard />

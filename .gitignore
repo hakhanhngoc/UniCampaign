@@ -1,6 +1,8 @@
 # ── Tài liệu gốc từ khách hàng / dự án (nặng hoặc chứa thông tin nhạy cảm) — KHÔNG commit ──
 # SRS_LAOADS.docx ~67MB; file Quản lý dự án chứa URL ticket VSA + chuỗi giống mật khẩu.
 /*.docx
+# Đặc tả từ đối tác (vd USSD_Dac_ta_API_v1.2.docx) chứa IP nội bộ
+docs/*.docx
 /*.xlsx
 ~$*
 

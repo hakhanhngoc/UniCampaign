@@ -109,7 +109,16 @@ public enum ErrorCode {
     /** Chưa cấu hình kết nối BCCS3 Audience hoặc nguồn đang tắt (key {@code .disabled}). */
     BCCS3_NOT_CONFIGURED(400),
     /** API key sai (key {@code .unauthorized}), không giải mã được API key ({@code .decrypt}), mất kết nối / service lỗi. */
-    BCCS3_UNAVAILABLE(503);
+    BCCS3_UNAVAILABLE(503),
+
+    // ===== USSD Push API (V38) =====
+    /** Chưa cấu hình kết nối USSD Push hoặc kết nối đang tắt (key {@code .disabled}). */
+    USSD_NOT_CONFIGURED(400),
+    /** USSD từ chối request (4xx): tham số sai, kịch bản đang tắt… — kèm mã + message của USSD. */
+    USSD_REJECTED(400),
+    /** Sai tài khoản ({@code .unauthorized}), IP / quyền bị chặn ({@code .forbidden}), không giải mã được mật khẩu
+     *  ({@code .decrypt}), mất kết nối / USSD lỗi. */
+    USSD_UNAVAILABLE(503);
 
     private final int httpStatus;
 

@@ -68,6 +68,7 @@ class RepositoryQueryValidationTest {
             com.unitel.unicampaign.domain.settings.NotificationSettingRepository.class,
             com.unitel.unicampaign.domain.charging.ChargingGatewaySettingRepository.class,
             com.unitel.unicampaign.domain.wallet.UMoneyGatewaySettingRepository.class,
+            com.unitel.unicampaign.domain.ussd.UssdGatewaySettingRepository.class,
             com.unitel.unicampaign.domain.audience.Bccs3SourceSettingRepository.class,
             com.unitel.unicampaign.domain.mail.MailSettingRepository.class,
             com.unitel.unicampaign.domain.mail.MailOutboxRepository.class,

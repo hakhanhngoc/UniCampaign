@@ -95,6 +95,7 @@
     "adminUsers": "Người dùng",
     "adminRoles": "Phân quyền",
     "adminSending": "Cấu hình gửi tin",
+    "adminUssdScripts": "Kịch bản USSD",
     "systemDashboard": "Tổng quan hệ thống",
     "sync": "Đồng bộ dữ liệu",
     "subscriberData": "Dữ liệu thuê bao"
@@ -820,7 +821,8 @@
         "waHeader": "Template WhatsApp có header ảnh / video / tài liệu — cần link tệp công khai.",
         "waHeaderUrl": "Link header WhatsApp phải bắt đầu bằng http:// hoặc https://.",
         "waParams": "Có tham số template WhatsApp chưa nhập.",
-        "giftAmount": "Số lượng cộng qua CGGW phải là số nguyên từ 1 đến 999.999"
+        "giftAmount": "Số lượng cộng qua CGGW phải là số nguyên từ 1 đến 999.999",
+        "ussdScript": "Chọn kịch bản USSD cho hành động USSD Push"
       },
       "testLimitHint": "Từ 1 đến {{max}}. Hệ thống chọn ngẫu nhiên số khách hàng này trong tệp; nếu tệp có ít khách hàng hơn, cả tệp sẽ nhận tin.",
       "senderNone": "Không chọn (gateway mặc định)",
@@ -1304,6 +1306,7 @@
       "policy": "Chính sách gửi chung",
       "charging": "Dịch vụ viễn thông (CGGW)",
       "umoney": "Ví U-Money",
+      "ussd": "USSD Push",
       "mail": "Email cảnh báo",
       "contact": "Chống làm phiền"
     },
@@ -1440,7 +1443,7 @@
     },
     "sub": {
       "smsDesc": "Đầu số ngắn và brandname gửi SMS. Mỗi đầu số có kết nối gateway riêng (SMPP, HTTP API hoặc SOAP sendMT).",
-      "ussdDesc": "Đầu số ngắn dùng cho tin USSD. USSD chưa có kết nối gateway riêng: chỉ lưu thông tin, phạm vi workspace và chính sách gửi.",
+      "ussdDesc": "Đầu số ngắn dùng cho tin USSD. Kết nối USSD Push cấu hình chung ở tab USSD Push; chiến dịch USSD gửi theo kịch bản của hệ thống USSD.",
       "whatsappDesc": "Brand WhatsApp (tài khoản WhatsApp Business đã xác minh), gửi tin qua ADA WhatsApp Business API."
     },
     "addSms": "Thêm đầu số SMS",
@@ -1450,7 +1453,7 @@
     "channelFixedHint": "Kênh cố định sau khi tạo. Muốn dùng cùng mã cho kênh khác, thêm một bản ghi ở tab của kênh đó.",
     "kindFixedUssd": "USSD luôn dùng đầu số ngắn.",
     "kindFixedWhatsapp": "WhatsApp luôn dùng brand (tài khoản WhatsApp Business đã xác minh).",
-    "ussdNoConn": "USSD chưa hỗ trợ cấu hình kết nối riêng. Bản ghi này chỉ lưu đầu số, phạm vi workspace và chính sách gửi.",
+    "ussdNoConn": "Kết nối USSD Push dùng chung cho cả hệ thống, cấu hình ở tab USSD Push. Bản ghi này chỉ lưu đầu số, phạm vi workspace và chính sách gửi.",
     "wa": {
       "intro": "Kết nối ADA WhatsApp Business API. Tài khoản đăng nhập ADA BMP (email + mật khẩu) dùng để lấy token gửi tin (token hết hạn sau 24 giờ).",
       "apiUrl": "Địa chỉ API ADA",
@@ -1672,6 +1675,110 @@
         "FAILED": "Không cộng được",
         "UNKNOWN": "Không rõ kết quả — đối soát với U-Money bằng merchantTransId trước khi thử lại"
       }
+    }
+  },
+  "ussd": {
+    "gateway": {
+      "title": "Kết nối USSD Push",
+      "desc": "API USSD Push (Basic Auth). Máy chủ UniCampaign gọi để đọc kịch bản, đẩy USSD cho chiến dịch và lấy báo cáo.",
+      "baseUrl": "Địa chỉ API",
+      "baseUrlHint": "Gồm cả /ussd-push-api, không có dấu / ở cuối. Môi trường thật chỉ dùng HTTPS.",
+      "account": "Tài khoản API",
+      "username": "Tên đăng nhập",
+      "caseHint": "Phân biệt chữ hoa, chữ thường.",
+      "password": "Mật khẩu",
+      "timeout": "Thời gian chờ (giây)",
+      "enabled": "Bật kết nối USSD Push",
+      "enabledHint": "Tắt thì wizard không chọn được kịch bản và chiến dịch USSD không gửi được.",
+      "testHintNotConfigured": "Lưu cấu hình trước khi kiểm tra kết nối.",
+      "testHintDirty": "Lưu thay đổi trước khi kiểm tra kết nối.",
+      "testDesc": "Gọi thử danh sách kịch bản và danh mục Webservice để biết tài khoản có quyền gì.",
+      "permissions": "Quyền dò được:",
+      "ipNote": "Gọi API từ máy chủ UniCampaign; IP máy chủ phải được đội USSD đăng ký.",
+      "scriptsNote": "Xem các kịch bản đang có ở trang"
+    },
+    "perm": {
+      "SCRIPT_VIEW": "Xem kịch bản",
+      "WEBSERVICE_VIEW": "Xem Webservice"
+    },
+    "pushType": {
+      "1": "Thông báo một chiều",
+      "2": "Có menu bấm phím"
+    },
+    "stateType": {
+      "0": "Mở đầu",
+      "1": "Kết thúc",
+      "2": "Menu con",
+      "3": "Gọi Webservice"
+    },
+    "status": {
+      "0": "Tắt",
+      "1": "Bật"
+    },
+    "noContent": "Kịch bản chưa có nội dung.",
+    "noWindows": "Kịch bản chưa có khung giờ gửi.",
+    "phone": {
+      "cancel": "Huỷ",
+      "send": "Gửi"
+    },
+    "actionScript": "Kịch bản USSD #{{id}}",
+    "scripts": {
+      "desc": "Kịch bản đọc trực tiếp từ hệ thống USSD Push, chỉ xem. Tạo và sửa kịch bản trên hệ thống USSD.",
+      "notConfigured": "Chưa cấu hình kết nối USSD Push",
+      "notConfiguredDesc": "Khai báo địa chỉ API và tài khoản USSD Push để xem kịch bản.",
+      "goConfigure": "Cấu hình kết nối",
+      "searchPh": "Tìm theo tên kịch bản",
+      "allTypes": "Tất cả loại",
+      "empty": "Không có kịch bản nào"
+    },
+    "script": {
+      "id": "ID",
+      "name": "Tên kịch bản",
+      "type": "Loại",
+      "title": "Kịch bản #{{id}}",
+      "windows": "Khung giờ gửi",
+      "windowsHint": "Giờ Lào. Khung bị gạch là đang tắt.",
+      "firstMessage": "Tin đầu tiên",
+      "states": "Các bước",
+      "noStates": "Kịch bản không có bước nào.",
+      "stepName": "Tên bước",
+      "stepType": "Loại bước",
+      "stepContent": "Nội dung",
+      "defaultNext": "Bước mặc định tiếp theo",
+      "transitions": "Rẽ nhánh",
+      "noTransitions": "Kịch bản không có rẽ nhánh.",
+      "fromStep": "Từ bước",
+      "input": "Phím / kết quả",
+      "toStep": "Sang bước",
+      "anyInput": "Còn lại",
+      "transitionsHint": "Bước menu rẽ theo phím thuê bao bấm; bước gọi Webservice rẽ theo mã kết quả trả về."
+    },
+    "wizard": {
+      "script": "Kịch bản USSD",
+      "scriptHint": "Nội dung, menu và khung giờ gửi lấy từ kịch bản của hệ thống USSD. Chỉ hiện kịch bản đang bật.",
+      "noScripts": "Chưa có kịch bản USSD nào đang bật.",
+      "searchPh": "Tìm kịch bản",
+      "scriptPh": "Chọn kịch bản",
+      "loadFailed": "Không tải được danh sách kịch bản: {{reason}}",
+      "legacy": "Hành động này được tạo trước khi có kịch bản USSD, nội dung cũ bên dưới sẽ không được gửi. Hãy chọn một kịch bản.",
+      "windowNote": "Chỉ gửi trong các khung giờ của kịch bản; quá thời gian kết thúc chiến dịch mà chưa gửi được thì bỏ."
+    },
+    "report": {
+      "title": "Báo cáo USSD Push",
+      "distinctNote": "Số thuê bao khác nhau, không cộng các phím để ra tổng.",
+      "notConfigured": "Chưa cấu hình kết nối USSD Push nên chưa có số liệu USSD.",
+      "pushed": "Đã đẩy USSD",
+      "responded": "Có phản hồi",
+      "registerSuccess": "Đăng ký thành công",
+      "registerFailed": "Đăng ký thất bại",
+      "registerUnknown": "Chưa rõ kết quả",
+      "noMenus": "Kịch bản không có menu bấm phím.",
+      "menuDesc": "Bước #{{id}} · số thuê bao theo phím bấm",
+      "input": "Phím",
+      "nextStep": "Bước tiếp theo",
+      "subscribers": "Số thuê bao",
+      "noChoices": "Chưa có thuê bao nào bấm phím.",
+      "key": "Phím {{input}}"
     }
   },
   "auditStatus": {
@@ -2157,6 +2264,7 @@
       "chainReject": "Từ chối gói chuỗi",
       "bccs3Save": "Lưu kết nối BCCS3",
       "umoneyTestCredit": "Cộng thử tiền U-Money",
+      "ussdSave": "Lưu kết nối USSD Push",
       "campaignRerun": "Tạo chiến dịch chạy lại",
       "contactPolicySave": "Lưu ngưỡng chống làm phiền",
       "contactBlockAdd": "Thêm số vào danh sách không gửi",
@@ -2597,6 +2705,7 @@
     "CGGW": "CGGW",
     "UMONEY": "U-Money",
     "ADA_WHATSAPP": "ADA WhatsApp",
+    "USSD_PUSH": "USSD Push",
     "BCCS3": "BCCS3",
     "SMTP": "Máy chủ email (SMTP)",
     "VSA": "VSA (SSO)"

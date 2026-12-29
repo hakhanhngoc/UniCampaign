@@ -12,8 +12,11 @@ import {
 } from 'lucide-react'
 import type { ActionGroup, ActionType, CampaignAction, CampaignMode, Channel, EventTemplate, SenderChannel, TrackingLink } from '@/api/types'
 
-/** Kênh đầu số của hành động: SMS / USSD chọn đầu số, WhatsApp chọn brand. */
-export const SENDER_CHANNEL_OF: Partial<Record<ActionType, SenderChannel>> = { NOTIFICATION_SMS: 'SMS', NOTIFICATION_USSD: 'USSD', NOTIFICATION_WHATSAPP: 'WHATSAPP' }
+/**
+ * Kênh đầu số của hành động: SMS chọn đầu số, WhatsApp chọn brand. USSD không chọn đầu số / nội dung — gửi theo kịch bản
+ * của hệ thống USSD Push (programId lưu trong templateId).
+ */
+export const SENDER_CHANNEL_OF: Partial<Record<ActionType, SenderChannel>> = { NOTIFICATION_SMS: 'SMS', NOTIFICATION_WHATSAPP: 'WHATSAPP' }
 
 /** Mã trong danh sách khớp `id` — không phân biệt hoa thường, như BE đối chiếu khi gửi duyệt; null nếu không có. */
 export function matchSender(codes: string[], id: string | null | undefined): string | null {
@@ -69,8 +72,8 @@ export const ACTION_CHANNEL: Partial<Record<ActionType, Channel>> = {
   NOTIFICATION_USSD: 'USSD',
 }
 
-/** Hành động cần nội dung văn bản */
-export const NEEDS_CONTENT: ActionType[] = ['NOTIFICATION_SMS', 'NOTIFICATION_USSD']
+/** Hành động cần nội dung văn bản (USSD lấy nội dung từ kịch bản) */
+export const NEEDS_CONTENT: ActionType[] = ['NOTIFICATION_SMS']
 /** Hành động viễn thông cần số lượng */
 export const NEEDS_AMOUNT: ActionType[] = ['TOP_UP', 'ADD_MONEY', 'ADD_PROMOTION', 'ADD_DATA', 'ADD_SMS', 'ADD_CALL_MINUTES']
 /** Hành động tặng có hạn dùng (số ngày) — khớp CampaignService.VALIDITY_TYPES (BE). */

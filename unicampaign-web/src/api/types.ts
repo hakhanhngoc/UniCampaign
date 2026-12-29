@@ -229,7 +229,7 @@ export interface AuditLog {
 
 /** V30: chế độ nhật ký (UNICAMPAIGN_AUDIT_MODE) — PROD không trả detailJson / nội dung gọi ngoài */
 export type AuditMode = 'PROD' | 'DEV'
-export type ExternalSystem = 'SMS_SOAP' | 'SMPP' | 'SMS_HTTP' | 'CGGW' | 'UMONEY' | 'ADA_WHATSAPP' | 'BCCS3' | 'SMTP' | 'VSA'
+export type ExternalSystem = 'SMS_SOAP' | 'SMPP' | 'SMS_HTTP' | 'CGGW' | 'UMONEY' | 'ADA_WHATSAPP' | 'USSD_PUSH' | 'BCCS3' | 'SMTP' | 'VSA'
 /** USER = trong request của người dùng (nối với dòng audit); ENGINE = bộ máy chạy nền */
 export type ExternalCallSource = 'USER' | 'ENGINE' | 'INBOUND'
 export interface ExternalCallSummary {
@@ -1132,6 +1132,102 @@ export interface UMoneyCreditAttempt {
   message: string | null
   detail: string | null
 }
+// ───── USSD Push (đặc tả API USSD Push v1.2) — BE gọi thay FE, đợt 1 chỉ đọc kịch bản ─────
+/** Quyền dò được ở lần kiểm tra kết nối gần nhất. */
+export type UssdPermission = 'SCRIPT_VIEW' | 'WEBSERVICE_VIEW'
+export const USSD_PERMISSIONS: UssdPermission[] = ['SCRIPT_VIEW', 'WEBSERVICE_VIEW']
+/** UssdGatewayDto — một cấu hình cho cả hệ thống; mật khẩu không bao giờ trả về. configured = false: chưa lưu lần nào. */
+export interface UssdGateway {
+  configured: boolean
+  /** địa chỉ gốc, gồm /ussd-push-api, vd http://host:8081/ussd-push-api */
+  baseUrl: string | null
+  username: string | null
+  hasPassword: boolean
+  timeoutSeconds: number
+  enabled: boolean
+  permissions: UssdPermission[]
+  lastTest: ConnectionTestResult | null
+  updatedAt: string | null
+  updatedBy: string | null
+}
+/** password rỗng = giữ giá trị đã lưu (lần đầu bắt buộc); timeoutSeconds null = 15. */
+export interface UssdGatewayInput {
+  baseUrl: string
+  username: string
+  password: string
+  timeoutSeconds: number | null
+  enabled: boolean
+}
+export interface UssdTestResult extends ConnectionTestResult {
+  permissions: UssdPermission[]
+}
+/** 1 thông báo một chiều, 2 có menu bấm phím */
+export type UssdPushType = 1 | 2
+export const USSD_PUSH_TYPES: UssdPushType[] = [1, 2]
+/** 0 mở đầu, 1 kết thúc, 2 menu con, 3 gọi Webservice */
+export type UssdStateType = 0 | 1 | 2 | 3
+export interface UssdScript {
+  programId: number
+  name: string
+  pushType: UssdPushType
+  /** 0 tắt, 1 bật */
+  status: 0 | 1
+}
+export interface UssdWindow {
+  /** HH:mm giờ Lào */
+  from: string
+  to: string
+  status: 0 | 1
+}
+export interface UssdState {
+  stateId: number
+  name: string
+  type: UssdStateType
+  charSet: number | null
+  content: string | null
+  webserviceId: number | null
+  defaultNextStep: number | null
+}
+export interface UssdTransition {
+  fromStateId: number
+  /** phím bấm (bước menu) hoặc mã kết quả Webservice (bước type 3); "*" = mọi giá trị còn lại */
+  input: string
+  toStateId: number
+}
+export interface UssdScriptDetail extends UssdScript {
+  /** tin đầu tiên thuê bao nhận được */
+  content: string | null
+  windows: UssdWindow[]
+  states: UssdState[]
+  transitions: UssdTransition[]
+}
+export interface UssdReportChoice {
+  input: string
+  nextStateName: string | null
+  totalSubscribers: number
+}
+export interface UssdReportMenu {
+  stateId: number
+  stateName: string
+  choices: UssdReportChoice[]
+}
+export interface UssdReportProgram {
+  programId: number
+  programName: string
+  menus: UssdReportMenu[]
+}
+/** Báo cáo USSD của chiến dịch (API 10) — mọi số là số thuê bao khác nhau. configured = false: chưa cấu hình kết nối (số 0). */
+export interface UssdReport {
+  configured: boolean
+  campaignCode: string
+  totalPushed: number
+  totalResponded: number
+  totalRegisterSuccess: number
+  totalRegisterFailed: number
+  totalRegisterUnknown: number
+  programs: UssdReportProgram[]
+}
+
 /** Bccs3SourceDto — kết nối BCCS3 Audience API (nguồn tệp AUDIENCE), một cấu hình cho cả hệ thống. configured = false: chưa lưu lần nào. */
 export interface Bccs3Source {
   configured: boolean

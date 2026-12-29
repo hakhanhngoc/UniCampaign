@@ -47,6 +47,8 @@ import {
   VALIDITY_TYPES,
 } from './actionMeta'
 import { WhatsAppAction } from './WhatsAppAction'
+import { UssdScriptPicker } from './UssdScriptPicker'
+import { ussdProgramId } from '@/features/ussd/api'
 import { waMessageError } from '@/features/campaign/whatsapp'
 
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -80,11 +82,12 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
         const list = available[channel]
         const ok = !!id && (list == null || matchSender(list, id) != null)
         // QA DEV-014: SMS bắt buộc chọn đầu số; WhatsApp bắt buộc brand (gửi qua ADA của brand — 23/12/2026);
-        // USSD không bắt buộc nhưng đã chọn thì phải còn dùng được
         if (channel === 'SMS' && !ok) return 'campaign.wizard.err.sender'
         if (channel === 'WHATSAPP' && !id) return 'campaign.wizard.err.brand'
         if (channel !== 'SMS' && id && !ok) return 'campaign.wizard.err.senderUnavailable'
       }
+      // USSD Push: bắt buộc chọn kịch bản (programId trong templateId) — BE kiểm lại kịch bản còn bật khi gửi duyệt
+      if (!g.isControl && a.type === 'NOTIFICATION_USSD' && ussdProgramId(a.templateId) == null) return 'campaign.wizard.err.ussdScript'
       if (!g.isControl && a.type === 'NOTIFICATION_WHATSAPP') {
         const waErr = waMessageError(a.templateId, a.whatsapp)
         if (waErr) return waErr
@@ -104,7 +107,7 @@ export function validateActions(groups: ActionGroup[], available: AvailableSende
 
 const validValidity = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_VALIDITY_DAYS
 
-/** Chọn đầu số cho hành động SMS (bắt buộc) / USSD, brand WhatsApp (bắt buộc) — chỉ đầu số workspace được dùng. */
+/** Chọn đầu số cho hành động SMS (bắt buộc), brand WhatsApp (bắt buộc) — chỉ đầu số workspace được dùng. */
 function SenderSelect({ a, channel, defaultSms, onChange }: { a: CampaignAction; channel: SenderChannel; defaultSms: string | null; onChange: (a: CampaignAction) => void }) {
   const { t } = useTranslation()
   const list = useAvailableSenders(channel)
@@ -336,6 +339,7 @@ function ActionEditor({
       <div className="grid gap-4 p-4">
         {senderChannel && <SenderSelect a={a} channel={senderChannel} defaultSms={defaultSms} onChange={onChange} />}
         {a.type === 'NOTIFICATION_WHATSAPP' && <WhatsAppAction a={a} onChange={onChange} />}
+        {a.type === 'NOTIFICATION_USSD' && <UssdScriptPicker a={a} onChange={onChange} />}
         {NEEDS_CONTENT.includes(a.type) && (
           <Field label={t('campaign.wizard.content')} required>
             <Textarea

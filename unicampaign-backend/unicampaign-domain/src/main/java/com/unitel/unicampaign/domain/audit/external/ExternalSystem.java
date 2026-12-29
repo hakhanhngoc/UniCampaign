@@ -13,5 +13,7 @@ public enum ExternalSystem {
     ADA_WHATSAPP,
     BCCS3,
     SMTP,
-    VSA
+    VSA,
+    /** USSD Push API của đội USSD (đọc kịch bản, gửi lô thuê bao, báo cáo — V38) */
+    USSD_PUSH
 }
