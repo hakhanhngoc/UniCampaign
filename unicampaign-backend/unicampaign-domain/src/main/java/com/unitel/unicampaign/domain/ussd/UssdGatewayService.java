@@ -274,7 +274,11 @@ public class UssdGatewayService {
         int sz = Math.max(1, Math.min(MAX_PAGE_SIZE, size));
         try {
             UssdGateway.ScriptPage r = gateway.listScripts(t, Texts.trimToNull(keyword), 1, null, p + 1, sz);
-            return new PageImpl<>(r.items(), PageRequest.of(p, sz), r.total());
+            // bản sao test (gửi thử ngoài khung giờ) không cho chiến dịch thật chọn
+            List<UssdGateway.ScriptSummary> items = r.items() == null ? List.of()
+                    : r.items().stream().filter(x -> !isTestCopy(x.name())).toList();
+            long hidden = (r.items() == null ? 0 : r.items().size()) - items.size();
+            return new PageImpl<>(items, PageRequest.of(p, sz), Math.max(items.size(), r.total() - hidden));
         } catch (UssdException e) {
             throw fail(e);
         }
@@ -550,35 +554,166 @@ public class UssdGatewayService {
     /** Hạn gửi của lần thử: ngoài khung giờ kịch bản thì USSD chờ, quá hạn này thì bỏ. */
     static final Duration TEST_TTL = Duration.ofHours(1);
 
-    /** Kết quả gửi thử: result INSERTED (vào hàng chờ) / DUPLICATE; isdn dạng 856…, isdnMasked dùng cho nhật ký. */
+    /**
+     * Kết quả gửi thử: result INSERTED (vào hàng chờ) / DUPLICATE; isdn dạng 856…, isdnMasked dùng cho nhật ký.
+     * {@code viaProgramId}: kịch bản thực sự nhận lô — chính kịch bản gốc khi đang trong khung giờ, ngược lại là bản sao
+     * test (khung giờ 00:00–23:59); {@code viaCopy} = true khi đi qua bản sao.
+     */
     public record TestPushOutcome(long programId, String isdn, String isdnMasked, String campaignId, String batchId,
-                                  String result, Long queueId, OffsetDateTime expiresAt) {
+                                  String result, Long queueId, OffsetDateTime expiresAt, long viaProgramId,
+                                  boolean viaCopy) {
+    }
+
+    /** Khoá chống gửi trùng do FE sinh cho mỗi lần mở hộp gửi thử. */
+    static final Pattern TEST_KEY = Pattern.compile("^[A-Za-z0-9-]{8,64}$");
+    /** Tên bản sao test: "[TEST] #&lt;programId gốc&gt; &lt;dấu vân tay 8 ký tự&gt; &lt;tên gốc&gt;". */
+    public static final String TEST_COPY_PREFIX = "[TEST] #";
+    /** Khung giờ của bản sao test: cả ngày (giờ Lào, tính cả phút cuối). */
+    static final UssdGateway.Window ALL_DAY = new UssdGateway.Window("00:00", "23:59", 1);
+
+    /** Tên có phải bản sao test do UniCampaign tạo — ẩn khỏi ô chọn kịch bản của wizard. */
+    public static boolean isTestCopy(String name) {
+        return name != null && name.startsWith(TEST_COPY_PREFIX);
     }
 
     /**
-     * Gửi thử kịch bản tới đúng một số: kiểm tra định dạng trước, sai thì không gọi USSD. Kết nối phải đang bật; kịch bản
-     * đang tắt → USSD trả 409 SCRIPT_INACTIVE (400 USSD_REJECTED). Không tự gửi lại khi lỗi: mỗi lần bấm một batchId mới.
+     * Gửi thử kịch bản tới đúng một số, ở bất kỳ giờ nào: kiểm tra định dạng trước, sai thì không gọi USSD. Kết nối phải
+     * đang bật, kịch bản gốc phải đang bật. Đang trong khung giờ của kịch bản → gửi thẳng; ngoài giờ → gửi qua bản sao test
+     * (cùng bước / nhánh / Webservice, khung giờ cả ngày) — tạo lần đầu, dùng lại sau đó, cập nhật khi kịch bản gốc đổi
+     * nội dung. Bản sao cần tài khoản USSD có SCRIPT_ADMIN. {@code requestKey}: FE gửi cùng khoá khi gửi lại (lỗi mạng,
+     * bấm lại) → cùng batchId, USSD trả DUPLICATE thay vì push lần nữa; null → batchId mới.
      */
-    public TestPushOutcome testPush(long programId, String rawIsdn, String actor) {
+    public TestPushOutcome testPush(long programId, String rawIsdn, String requestKey, String actor) {
+        return testPush(programId, rawIsdn, requestKey, actor, Instant.now());
+    }
+
+    TestPushOutcome testPush(long programId, String rawIsdn, String requestKey, String actor, Instant now) {
         requirePositive(programId);
         String isdn = testIsdn(rawIsdn);
+        String key = Texts.trimToNull(requestKey);
+        if (key != null && !TEST_KEY.matcher(key).matches()) {
+            throw UniCampaignException.validation(List.of(invalid("requestKey")));
+        }
         UssdGateway.Target t = configuredTarget(true);
-        Instant now = Instant.now();
+        UssdGateway.ScriptDetail original = script(programId, true);
+        if (original.status() != 1) {
+            throw UniCampaignException.withKey(ErrorCode.USSD_REJECTED, "error.USSD_REJECTED.testScriptDisabled",
+                    "Kịch bản đang tắt — bật kịch bản trước khi gửi thử");
+        }
+        boolean open = windowOpen(original.windows(), now);
+        long via = open ? programId : testCopy(t, original, actor);
         OffsetDateTime expiresAt = now.plus(TEST_TTL).atZone(Times.ZONE).toOffsetDateTime().withNano(0);
-        String batchId = "UCT-" + programId + "-" + now.toEpochMilli();
+        String batchId = "UCT-" + programId + "-" + (key != null ? key : Long.toString(now.toEpochMilli()));
         try {
-            UssdGateway.PushResult r = gateway.push(t, TEST_CAMPAIGN_ID, programId, batchId, expiresAt, List.of(isdn));
+            UssdGateway.PushResult r = gateway.push(t, TEST_CAMPAIGN_ID, via, batchId, expiresAt, List.of(isdn));
             UssdGateway.PushItem item = r.items() == null || r.items().isEmpty() ? null : r.items().get(0);
             String result = item != null && item.result() != null ? item.result() : (r.insertedCount() > 0 ? "INSERTED" : "DUPLICATE");
-            log.info("[USSD] {} gửi thử kịch bản {} tới {} (batchId={}): {}", actor, programId, IsdnNormalizer.mask(isdn),
-                    batchId, result);
+            log.info("[USSD] {} gửi thử kịch bản {}{} tới {} (batchId={}): {}", actor, programId,
+                    open ? "" : " qua bản sao " + via, IsdnNormalizer.mask(isdn), batchId, result);
             return new TestPushOutcome(programId, isdn, IsdnNormalizer.mask(isdn), TEST_CAMPAIGN_ID, batchId, result,
-                    item == null ? null : item.queueId(), expiresAt);
+                    item == null ? null : item.queueId(), expiresAt, via, !open);
         } catch (UssdException e) {
             if (e.kind() == UssdException.Kind.NOT_FOUND) {
-                throw notFound(programId);
+                throw notFound(via);
             }
             throw fail(e);
+        }
+    }
+
+    /** Giờ Lào hiện tại có nằm trong một khung đang bật không (HH:mm, tính cả phút kết thúc). */
+    static boolean windowOpen(List<UssdGateway.Window> windows, Instant now) {
+        if (windows == null) {
+            return false;
+        }
+        java.time.LocalTime t = now.atZone(Times.ZONE).toLocalTime();
+        String hhmm = String.format("%02d:%02d", t.getHour(), t.getMinute());
+        for (UssdGateway.Window w : windows) {
+            if (w != null && w.status() == 1 && w.from() != null && w.to() != null
+                    && hhmm.compareTo(w.from()) >= 0 && hhmm.compareTo(w.to()) <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * programId của bản sao test, khớp nội dung hiện tại của kịch bản gốc. Dấu vân tay nội dung nằm trong tên: khác → cập
+     * nhật bản sao (tắt rồi ghi đè, bỏ các lần thử đang chờ của chính bản sao); đang tắt → bật lại; chưa có → tạo.
+     */
+    long testCopy(UssdGateway.Target t, UssdGateway.ScriptDetail original, String actor) {
+        if (original.states() == null || original.states().isEmpty()) {
+            throw UniCampaignException.withKey(ErrorCode.USSD_UNAVAILABLE, "error.USSD_UNAVAILABLE.testNeedsScriptAdmin",
+                    "Ngoài khung giờ của kịch bản: cần tài khoản USSD có quyền SCRIPT_ADMIN để tạo bản sao gửi thử");
+        }
+        String prefix = TEST_COPY_PREFIX + original.programId() + " ";
+        String fp = fingerprint(original);
+        UssdGateway.ScriptInput input = copyInput(original, prefix + fp + " ");
+        try {
+            UssdGateway.ScriptPage page = gateway.listScripts(t, prefix.trim(), null, null, 1, MAX_PAGE_SIZE);
+            UssdGateway.ScriptSummary copy = page.items() == null ? null : page.items().stream()
+                    .filter(x -> x.name() != null && x.name().startsWith(prefix)).findFirst().orElse(null);
+            if (copy == null) {
+                UssdGateway.ScriptSaveResult r = gateway.createScript(t, input);
+                log.info("[USSD] {} tạo bản sao test {} cho kịch bản {}", actor, r.programId(), original.programId());
+                return r.programId();
+            }
+            if (copy.status() == 1 && copy.name().startsWith(prefix + fp + " ")) {
+                return copy.programId();
+            }
+            if (copy.status() == 1) {
+                gateway.setScriptStatus(t, copy.programId(), 0);
+            }
+            gateway.updateScript(t, copy.programId(), input);
+            log.info("[USSD] {} cập nhật bản sao test {} theo kịch bản {}", actor, copy.programId(), original.programId());
+            return copy.programId();
+        } catch (UssdException e) {
+            throw failWrite(e, false);
+        }
+    }
+
+    /** Body tạo / ghi đè bản sao: bước mới đánh số âm theo thứ tự stateId của bản gốc, nhánh và bước mặc định ánh xạ theo. */
+    static UssdGateway.ScriptInput copyInput(UssdGateway.ScriptDetail o, String namePrefix) {
+        List<UssdGateway.State> states = new ArrayList<>(o.states());
+        states.sort(java.util.Comparator.comparingLong(UssdGateway.State::stateId));
+        java.util.Map<Long, Long> ids = new java.util.HashMap<>();
+        for (int i = 0; i < states.size(); i++) {
+            ids.put(states.get(i).stateId(), (long) -(i + 1));
+        }
+        List<UssdGateway.StateInput> in = new ArrayList<>();
+        for (UssdGateway.State st : states) {
+            in.add(new UssdGateway.StateInput(ids.get(st.stateId()), st.name(), st.type(), st.charSet(), st.content(),
+                    st.webserviceId(), st.defaultNextStep() == null ? null : ids.get(st.defaultNextStep())));
+        }
+        List<UssdGateway.Transition> tr = new ArrayList<>();
+        for (UssdGateway.Transition x : o.transitions() == null ? List.<UssdGateway.Transition>of() : o.transitions()) {
+            Long from = ids.get(x.fromStateId());
+            Long to = ids.get(x.toStateId());
+            if (from != null && to != null) {
+                tr.add(new UssdGateway.Transition(from, x.input(), to));
+            }
+        }
+        String name = truncate(namePrefix + Objects.requireNonNullElse(o.name(), ""), 255);
+        return new UssdGateway.ScriptInput(name, o.pushType(), 1, List.of(ALL_DAY), in, tr);
+    }
+
+    /** 8 ký tự hex từ SHA-256 của nội dung kịch bản (loại kịch bản, bước, nhánh) — không tính tên, khung giờ, trạng thái. */
+    static String fingerprint(UssdGateway.ScriptDetail o) {
+        UssdGateway.ScriptInput c = copyInput(o, "");
+        StringBuilder b = new StringBuilder().append(c.pushType()).append('\n');
+        for (UssdGateway.StateInput st : c.states()) {
+            b.append(st.stateId()).append('|').append(st.name()).append('|').append(st.type()).append('|')
+                    .append(st.charSet()).append('|').append(st.content()).append('|').append(st.webserviceId())
+                    .append('|').append(st.defaultNextStep()).append('\n');
+        }
+        for (UssdGateway.Transition x : c.transitions()) {
+            b.append(x.fromStateId()).append('>').append(x.input()).append('>').append(x.toStateId()).append('\n');
+        }
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h, 0, 4);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 

@@ -48,8 +48,8 @@ public class UssdScriptController {
     public record StatusRequest(Integer status) {
     }
 
-    /** Gửi thử: đúng một số thuê bao. */
-    public record TestRequest(String isdn) {
+    /** Gửi thử: đúng một số thuê bao; requestKey (tuỳ chọn) giữ nguyên khi gửi lại để USSD không push trùng. */
+    public record TestRequest(String isdn, String requestKey) {
     }
 
     private final UssdGatewayService service;
@@ -116,11 +116,14 @@ public class UssdScriptController {
     @Operation(operationId = "ussdTestScript", summary = "Gửi thử kịch bản USSD tới một số (API 09)",
             description = "Đúng một số: phần sau mã nước là 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856 / +856 / 0. Sai "
                     + "định dạng → 400 VALIDATION_ERROR (field isdn), không gọi USSD. Kết nối phải đang bật. campaignId cố định "
-                    + "UC-TEST, batchId mới mỗi lần, hạn gửi 1 giờ (ngoài khung giờ kịch bản thì USSD chờ). Không tự gửi lại.")
+                    + "UC-TEST, batchId = UCT-<programId>-<requestKey> (cùng requestKey → USSD trả DUPLICATE, không push lại; trống → theo thời điểm), hạn gửi 1 giờ. Gửi được mọi giờ: trong khung giờ của kịch bản → gửi thẳng; ngoài giờ → qua bản sao '[TEST] #<id> …' "
+                    + "(khung 00:00–23:59, tạo / cập nhật tự động, cần tài khoản USSD có SCRIPT_ADMIN; ẩn khỏi ô chọn của wizard). "
+                    + "viaProgramId / viaCopy cho biết kịch bản đã nhận lô.")
     @Auditable(actionType = "TEST_SEND", entityType = "USSD_SCRIPT", entityId = "#programId",
-            summary = "'Gửi thử kịch bản USSD ' + #programId + ' tới ' + #result.isdnMasked + ' (' + #result.result + ')'")
+            summary = "'Gửi thử kịch bản USSD ' + #programId + (#result.viaCopy ? ' qua bản sao ' + #result.viaProgramId : '')"
+                    + " + ' tới ' + #result.isdnMasked + ' (' + #result.result + ')'")
     public ApiResponse<UssdGatewayService.TestPushOutcome> test(@PathVariable long programId, @RequestBody TestRequest req) {
-        return ApiResponse.ok(service.testPush(programId, req == null ? null : req.isdn(), user()));
+        return ApiResponse.ok(service.testPush(programId, req == null ? null : req.isdn(), req == null ? null : req.requestKey(), user()));
     }
 
     @GetMapping("/ussd/scripts/available")

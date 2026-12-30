@@ -270,31 +270,167 @@ class UssdGatewayServiceTest {
                 e -> assertThat(e.getErrors().get(0).messageKey()).isEqualTo("error.validation.required"));
     }
 
+    // 10:00 giờ Lào
+    static final Instant TEN_AM = Instant.parse("2026-12-30T03:00:00Z");
+    // 22:30 giờ Lào
+    static final Instant NIGHT = Instant.parse("2026-12-30T15:30:00Z");
+
+    static UssdGateway.ScriptDetail detail(long id, int status, boolean full) {
+        List<UssdGateway.State> states = full ? List.of(
+                new UssdGateway.State(12, "Menu", 2, 1, "1. Dang ky", null, null),
+                new UssdGateway.State(11, "Mo dau", 0, 1, "Xin chao", null, 12L),
+                new UssdGateway.State(13, "Goi WS", 3, null, null, 121L, null)) : List.of();
+        List<UssdGateway.Transition> tr = full ? List.of(new UssdGateway.Transition(12, "1", 13)) : List.of();
+        return new UssdGateway.ScriptDetail(id, "Dang ky", 2, status, "Xin chao",
+                List.of(new UssdGateway.Window("08:00", "20:00", 1), new UssdGateway.Window("21:00", "23:00", 0)), states, tr);
+    }
+
+    static UssdGateway.PushResult inserted(long via) {
+        return new UssdGateway.PushResult("UC-TEST", via, "b", 1, 1, 0, List.of(new UssdGateway.PushItem(0, 77L, "INSERTED")));
+    }
+
     @Test
-    @DisplayName("Gửi thử: sai định dạng thì không gọi USSD; đúng thì gửi một số, campaignId UC-TEST, batchId mới, hạn 1 giờ")
-    void testPush() {
-        assertThatThrownBy(() -> service().testPush(5, "123", "admin")).isInstanceOf(UniCampaignException.class);
+    @DisplayName("Gửi thử trong khung giờ: gửi thẳng kịch bản gốc, campaignId UC-TEST, hạn 1 giờ; sai định dạng thì không gọi USSD")
+    void testPushInWindow() {
+        assertThatThrownBy(() -> service().testPush(5, "123", null, "admin", TEN_AM)).isInstanceOf(UniCampaignException.class);
         verify(gateway, never()).push(any(), any(), anyLong(), any(), any(), any());
 
         when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
-        when(gateway.push(any(), eq("UC-TEST"), eq(5L), any(), any(), eq(List.of("8562055551234"))))
-                .thenReturn(new UssdGateway.PushResult("UC-TEST", 5, "b", 1, 1, 0, List.of(new UssdGateway.PushItem(0, 77L, "INSERTED"))));
-        Instant before = Instant.now();
-        var r = service().testPush(5, "02055551234", "admin");
+        when(gateway.getScript(any(), eq(5L))).thenReturn(detail(5, 1, true));
+        when(gateway.push(any(), eq("UC-TEST"), eq(5L), any(), any(), eq(List.of("8562055551234")))).thenReturn(inserted(5));
+        var r = service().testPush(5, "02055551234", null, "admin", TEN_AM);
         assertThat(r.result()).isEqualTo("INSERTED");
-        assertThat(r.queueId()).isEqualTo(77L);
+        assertThat(r.viaCopy()).isFalse();
+        assertThat(r.viaProgramId()).isEqualTo(5L);
         assertThat(r.isdnMasked()).isEqualTo("85620xxxxx234");
         assertThat(r.batchId()).startsWith("UCT-5-");
-        assertThat(r.expiresAt().toInstant()).isBetween(before.plus(Duration.ofMinutes(59)), before.plus(Duration.ofMinutes(61)));
+        assertThat(r.expiresAt().toInstant()).isEqualTo(TEN_AM.plus(Duration.ofHours(1)));
+        verify(gateway, never()).createScript(any(), any());
+    }
+
+    @Test
+    @DisplayName("Gửi thử ngoài khung giờ, chưa có bản sao: tạo bản sao [TEST] khung 00:00–23:59 cùng bước / nhánh rồi gửi qua bản sao")
+    void testPushCreatesCopy() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.getScript(any(), eq(5L))).thenReturn(detail(5, 1, true));
+        when(gateway.listScripts(any(), eq("[TEST] #5"), isNull(), isNull(), eq(1), eq(100)))
+                .thenReturn(new UssdGateway.ScriptPage(1, 100, 1, List.of(new UssdGateway.ScriptSummary(50, "[TEST] #50 x Khac", 2, 1))));
+        when(gateway.createScript(any(), any())).thenReturn(new UssdGateway.ScriptSaveResult(900, 1, 0, List.of()));
+        when(gateway.push(any(), eq("UC-TEST"), eq(900L), any(), any(), any())).thenReturn(inserted(900));
+
+        var r = service().testPush(5, "2055551234", null, "admin", NIGHT);
+        assertThat(r.viaCopy()).isTrue();
+        assertThat(r.viaProgramId()).isEqualTo(900L);
+        assertThat(r.programId()).isEqualTo(5L);
+        var captor = org.mockito.ArgumentCaptor.forClass(UssdGateway.ScriptInput.class);
+        verify(gateway).createScript(any(), captor.capture());
+        UssdGateway.ScriptInput in = captor.getValue();
+        assertThat(in.name()).startsWith("[TEST] #5 ").endsWith(" Dang ky");
+        assertThat(in.status()).isEqualTo(1);
+        assertThat(in.windows()).containsExactly(new UssdGateway.Window("00:00", "23:59", 1));
+    }
+
+    @Test
+    @DisplayName("Bản sao: bước đánh số âm theo thứ tự stateId gốc, bước mặc định / nhánh / Webservice ánh xạ theo; dấu vân tay bỏ qua tên và khung giờ")
+    void copyInputMapping() {
+        UssdGateway.ScriptInput in = UssdGatewayService.copyInput(detail(5, 1, true), "P ");
+        assertThat(in.states()).extracting(UssdGateway.StateInput::stateId).containsExactly(-1L, -2L, -3L);
+        assertThat(in.states().get(0).name()).isEqualTo("Mo dau");
+        assertThat(in.states().get(0).defaultNextStep()).isEqualTo(-2L);
+        assertThat(in.states().get(2).webserviceId()).isEqualTo(121L);
+        assertThat(in.transitions()).containsExactly(new UssdGateway.Transition(-2, "1", -3));
+        assertThat(in.name()).isEqualTo("P Dang ky");
+
+        UssdGateway.ScriptDetail a = detail(5, 1, true);
+        UssdGateway.ScriptDetail renamed = new UssdGateway.ScriptDetail(7, "Ten khac", 2, 0, "x", List.of(), a.states(), a.transitions());
+        assertThat(UssdGatewayService.fingerprint(renamed)).isEqualTo(UssdGatewayService.fingerprint(a)).hasSize(8);
+        UssdGateway.ScriptDetail changed = new UssdGateway.ScriptDetail(5, "Dang ky", 2, 1, "x", a.windows(),
+                List.of(a.states().get(0), new UssdGateway.State(11, "Mo dau", 0, 1, "Noi dung moi", null, 12L), a.states().get(2)),
+                a.transitions());
+        assertThat(UssdGatewayService.fingerprint(changed)).isNotEqualTo(UssdGatewayService.fingerprint(a));
+    }
+
+    @Test
+    @DisplayName("Bản sao đã có: cùng dấu vân tay và đang bật → dùng lại; nội dung gốc đổi → tắt bản sao, ghi đè rồi gửi")
+    void testPushReusesOrUpdatesCopy() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        UssdGateway.ScriptDetail d = detail(5, 1, true);
+        when(gateway.getScript(any(), eq(5L))).thenReturn(d);
+        String fp = UssdGatewayService.fingerprint(d);
+        when(gateway.listScripts(any(), eq("[TEST] #5"), isNull(), isNull(), eq(1), eq(100)))
+                .thenReturn(new UssdGateway.ScriptPage(1, 100, 1, List.of(new UssdGateway.ScriptSummary(900, "[TEST] #5 " + fp + " Dang ky", 2, 1))))
+                .thenReturn(new UssdGateway.ScriptPage(1, 100, 1, List.of(new UssdGateway.ScriptSummary(900, "[TEST] #5 0000abcd Dang ky", 2, 1))));
+        when(gateway.push(any(), any(), eq(900L), any(), any(), any())).thenReturn(inserted(900));
+
+        assertThat(service().testPush(5, "2055551234", null, "admin", NIGHT).viaProgramId()).isEqualTo(900L);
+        verify(gateway, never()).updateScript(any(), anyLong(), any());
+
+        when(gateway.setScriptStatus(any(), eq(900L), eq(0))).thenReturn(new UssdGateway.ScriptSaveResult(900, 0, 0, List.of()));
+        when(gateway.updateScript(any(), eq(900L), any())).thenReturn(new UssdGateway.ScriptSaveResult(900, 1, 0, List.of()));
+        assertThat(service().testPush(5, "2055551234", null, "admin", NIGHT).viaProgramId()).isEqualTo(900L);
+        verify(gateway).setScriptStatus(any(), eq(900L), eq(0));
+        verify(gateway).updateScript(any(), eq(900L), any());
+        verify(gateway, never()).createScript(any(), any());
+    }
+
+    @Test
+    @DisplayName("Gửi thử: kịch bản tắt → lỗi; ngoài giờ mà tài khoản chỉ xem được bản xem trước (thiếu SCRIPT_ADMIN) → báo cần quyền, không gửi")
+    void testPushRefusals() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.getScript(any(), eq(5L))).thenReturn(detail(5, 0, true));
+        assertThatThrownBy(() -> service().testPush(5, "2055551234", null, "admin", TEN_AM))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.USSD_REJECTED.testScriptDisabled"));
+
+        when(gateway.getScript(any(), eq(6L))).thenReturn(detail(6, 1, false));
+        assertThatThrownBy(() -> service().testPush(6, "2055551234", null, "admin", NIGHT))
+                .isInstanceOfSatisfying(UniCampaignException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.USSD_UNAVAILABLE.testNeedsScriptAdmin"));
+        verify(gateway, never()).push(any(), any(), anyLong(), any(), any(), any());
 
         when(repo.findById(1L)).thenReturn(Optional.of(stored(false)));
-        assertThatThrownBy(() -> service().testPush(5, "2055551234", "admin")).isInstanceOfSatisfying(UniCampaignException.class,
-                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_NOT_CONFIGURED));
+        assertThatThrownBy(() -> service().testPush(5, "2055551234", null, "admin", TEN_AM))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_NOT_CONFIGURED));
+    }
+
+    @Test
+    @DisplayName("Khung giờ: chỉ khung đang bật, tính cả phút kết thúc")
+    void windowOpen() {
+        var w = List.of(new UssdGateway.Window("08:00", "20:00", 1), new UssdGateway.Window("21:00", "23:00", 0));
+        assertThat(UssdGatewayService.windowOpen(w, TEN_AM)).isTrue();
+        assertThat(UssdGatewayService.windowOpen(w, Instant.parse("2026-12-30T13:00:59Z"))).isTrue();
+        assertThat(UssdGatewayService.windowOpen(w, Instant.parse("2026-12-30T13:01:00Z"))).isFalse();
+        assertThat(UssdGatewayService.windowOpen(w, NIGHT)).isFalse();
+        assertThat(UssdGatewayService.windowOpen(null, TEN_AM)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Gửi thử: cùng requestKey → cùng batchId (USSD trả DUPLICATE, không push lại); requestKey sai dạng → lỗi, không gọi USSD")
+    void testPushRequestKey() {
+        assertThatThrownBy(() -> service().testPush(5, "2055551234", "bad key!", "admin", TEN_AM))
+                .isInstanceOfSatisfying(UniCampaignException.class, e -> assertThat(fields(e)).containsExactly("requestKey"));
+        verify(gateway, never()).push(any(), any(), anyLong(), any(), any(), any());
 
         when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
-        when(gateway.push(any(), any(), eq(9L), any(), any(), any()))
-                .thenThrow(new UssdException(Kind.REJECTED, 409, "SCRIPT_INACTIVE", "Script is disabled", "programId", null));
-        assertThatThrownBy(() -> service().testPush(9, "2055551234", "admin")).isInstanceOfSatisfying(UniCampaignException.class,
-                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_REJECTED));
+        when(gateway.getScript(any(), eq(5L))).thenReturn(detail(5, 1, true));
+        String key = "3f6c1a52-8b1e-4c7a-9d0e-2a4b6c8d0e1f";
+        when(gateway.push(any(), eq("UC-TEST"), eq(5L), eq("UCT-5-" + key), any(), any()))
+                .thenReturn(inserted(5))
+                .thenReturn(new UssdGateway.PushResult("UC-TEST", 5, "UCT-5-" + key, 1, 0, 1, List.of(new UssdGateway.PushItem(0, 77L, "DUPLICATE"))));
+        assertThat(service().testPush(5, "2055551234", key, "admin", TEN_AM).result()).isEqualTo("INSERTED");
+        var again = service().testPush(5, "2055551234", " " + key + " ", "admin", TEN_AM);
+        assertThat(again.result()).isEqualTo("DUPLICATE");
+        assertThat(again.queueId()).isEqualTo(77L);
+    }
+
+    @Test
+    @DisplayName("Ô chọn kịch bản của wizard ẩn bản sao [TEST]")
+    void availableHidesTestCopies() {
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.listScripts(any(), isNull(), eq(1), isNull(), eq(1), eq(50))).thenReturn(new UssdGateway.ScriptPage(1, 50, 2, List.of(
+                new UssdGateway.ScriptSummary(5, "Dang ky", 2, 1), new UssdGateway.ScriptSummary(900, "[TEST] #5 abcd1234 Dang ky", 2, 1))));
+        var page = service().availableScripts(null, 0, 50);
+        assertThat(page.getContent()).extracting(UssdGateway.ScriptSummary::programId).containsExactly(5L);
+        assertThat(page.getTotalElements()).isEqualTo(1);
     }
 }

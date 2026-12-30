@@ -5,7 +5,7 @@ import { AlertTriangle, Copy, ListTree, Pencil, Plus, Power, Send, Settings2, We
 import { ApiError, errorMessage } from '@/api/client'
 import type { UssdScript, UssdScriptDetail, UssdState } from '@/api/types'
 import { USSD_PUSH_TYPES } from '@/api/types'
-import { USSD_TEST_ISDN, useSetUssdScriptStatus, useTestUssdScript, useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
+import { USSD_TEST_ISDN, newRequestKey, useSetUssdScriptStatus, useTestUssdScript, useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
 import { UssdPhoneMock, UssdWindows } from '@/features/ussd/components'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
@@ -388,6 +388,9 @@ function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
 function TestDialog({ s, open, onOpenChange }: { s: UssdScript; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t } = useTranslation()
   const test = useTestUssdScript()
+  // khoá theo số trong lần mở hộp thoại này: gửi lại cùng số (tự động khi lỗi mạng, hoặc bấm lại) → USSD trả DUPLICATE,
+  // không push trùng; đổi sang số khác → khoá mới
+  const [sent, setSent] = React.useState<{ isdn: string; key: string } | null>(null)
   const [isdn, setIsdn] = React.useState('')
   const [touched, setTouched] = React.useState(false)
   const [serverError, setServerError] = React.useState<string | null>(null)
@@ -400,11 +403,17 @@ function TestDialog({ s, open, onOpenChange }: { s: UssdScript; open: boolean; o
     setTouched(true)
     if (!valid || test.isPending) return
     setServerError(null)
+    const key = sent?.isdn === value ? sent.key : newRequestKey()
+    if (sent?.isdn !== value) setSent({ isdn: value, key })
     test.mutate(
-      { id: s.programId, isdn: value },
+      { id: s.programId, isdn: value, requestKey: key },
       {
         onSuccess: (r) => {
-          notifyOk(action, `${s.name} → ${r.isdn}: ${t(`ussd.test.result.${r.result === 'DUPLICATE' ? 'DUPLICATE' : 'INSERTED'}`)}`)
+          notifyOk(
+            action,
+            `${s.name} → ${r.isdn}: ${t(`ussd.test.result.${r.result === 'DUPLICATE' ? 'DUPLICATE' : 'INSERTED'}`)}` +
+              (r.viaCopy ? ` (${t('ussd.test.viaCopy', { id: r.viaProgramId })})` : ''),
+          )
           onOpenChange(false)
         },
         onError: (e) => {

@@ -1971,12 +1971,13 @@
       "hint": "Chỉ một số: 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể thêm 856, +856 hoặc 0 ở đầu.",
       "required": "Nhập số thuê bao cần gửi thử",
       "invalid": "Số không đúng định dạng: cần đúng một số 20 + 8 chữ số hoặc 30 + 7 chữ số (có thể kèm 856, +856 hoặc 0 ở đầu), không dấu cách",
-      "warn": "Thuê bao sẽ nhận USSD thật. USSD chỉ gửi trong khung giờ của kịch bản; ngoài giờ sẽ chờ tối đa 1 giờ rồi bỏ. Chọn đăng ký trong menu có thể gọi dịch vụ thật và trừ tiền thuê bao.",
+      "warn": "Thuê bao sẽ nhận USSD thật, gửi được mọi giờ: ngoài khung giờ của kịch bản, hệ thống gửi qua bản sao [TEST] có khung giờ cả ngày (tự tạo, không hiện trong ô chọn kịch bản của chiến dịch). Chọn đăng ký trong menu có thể gọi dịch vụ thật và trừ tiền thuê bao.",
       "submit": "Gửi thử",
       "result": {
         "INSERTED": "đã vào hàng chờ gửi",
         "DUPLICATE": "số này đã có trong hàng chờ, không gửi thêm"
-      }
+      },
+      "viaCopy": "qua bản sao test #{{id}}"
     }
   },
   "auditStatus": {

@@ -3,7 +3,7 @@
  * Đợt 1 chỉ đọc kịch bản: cấu hình kết nối, danh sách / chi tiết kịch bản, chọn kịch bản trong wizard, báo cáo.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { cleanParams, request, requestPage } from '@/api/client'
+import { ApiError, cleanParams, request, requestPage } from '@/api/client'
 import type {
   UssdGateway,
   UssdGatewayInput,
@@ -102,12 +102,25 @@ export function useSetUssdScriptStatus() {
 /**
  * Gửi thử kịch bản tới đúng một số (API 09). FE kiểm định dạng bằng {@link USSD_TEST_ISDN} trước, BE kiểm lại; sai định
  * dạng thì không gọi USSD. Không làm thay đổi danh sách kịch bản nên không invalidate.
+ * <p>
+ * {@code requestKey} cố định cho một lần mở hộp thoại → BE dùng làm batchId, gửi lại (tự động hay bấm lại) thì USSD trả
+ * DUPLICATE chứ không push lần nữa. Nhờ vậy lỗi mạng (kết nối nhàn rỗi bị VPN / tường lửa cắt, request chưa tới server)
+ * được tự gửi lại một lần an toàn.
  */
 export function useTestUssdScript() {
   return useMutation({
-    mutationFn: ({ id, isdn }: { id: number; isdn: string }) =>
-      request<UssdTestPushResult>({ url: `/ussd/scripts/${id}/test`, method: 'POST', data: { isdn }, timeout: 150_000 }),
+    mutationFn: ({ id, isdn, requestKey }: { id: number; isdn: string; requestKey: string }) =>
+      request<UssdTestPushResult>({ url: `/ussd/scripts/${id}/test`, method: 'POST', data: { isdn, requestKey }, timeout: 150_000 }),
+    retry: (count, e) => count < 1 && e instanceof ApiError && e.statusCode === 'NETWORK',
+    retryDelay: 500,
   })
+}
+
+/** Khoá ngẫu nhiên 32 ký tự hex — dùng crypto.getRandomValues vì randomUUID cần HTTPS (server chạy http). */
+export function newRequestKey(): string {
+  const b = new Uint8Array(16)
+  crypto.getRandomValues(b)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 }
 
 /** Một số thuê bao Lào theo đặc tả API 09: 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856, +856 hoặc 0 ở đầu (giống BE). */

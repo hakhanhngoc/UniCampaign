@@ -1292,6 +1292,9 @@ export interface UssdTestPushResult {
   result: 'INSERTED' | 'DUPLICATE' | string
   queueId: number | null
   expiresAt: string
+  /** kịch bản thực sự nhận lô: chính kịch bản gốc (trong khung giờ) hoặc bản sao [TEST] khung cả ngày */
+  viaProgramId: number
+  viaCopy: boolean
 }
 /** 1 SOAP, 2 REST */
 export type UssdWsType = 1 | 2
