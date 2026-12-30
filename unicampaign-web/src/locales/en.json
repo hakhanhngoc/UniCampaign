@@ -1965,6 +1965,22 @@
         "headerTwice": "Header declared twice: {{name}}",
         "headerJson": "Invalid JSON header (values must be strings)"
       }
+    },
+    "test": {
+      "button": "Test send",
+      "needEnabled": "Enable the script before test sending",
+      "title": "Test send script “{{name}}”",
+      "desc": "Send this script’s USSD to exactly one subscriber number to check it.",
+      "isdn": "Subscriber number",
+      "hint": "One number only: 20 + 8 digits or 30 + 7 digits, optionally starting with 856, +856 or 0.",
+      "required": "Enter the subscriber number to test",
+      "invalid": "Invalid number: enter exactly one number of 20 + 8 digits or 30 + 7 digits (optionally starting with 856, +856 or 0), without spaces",
+      "warn": "The subscriber will receive a real USSD. USSD only sends within the script’s time windows; outside them it waits up to 1 hour, then drops the request. Choosing a registration in the menu may call the real service and charge the subscriber.",
+      "submit": "Send test",
+      "result": {
+        "INSERTED": "queued for sending",
+        "DUPLICATE": "already queued, not sent again"
+      }
     }
   },
   "auditStatus": {
@@ -2465,7 +2481,8 @@
       "ussdWsCreate": "Add webservice",
       "ussdWsUpdate": "Edit webservice",
       "ussdWsEnable": "Enable webservice",
-      "ussdWsDisable": "Disable webservice"
+      "ussdWsDisable": "Disable webservice",
+      "ussdScriptTest": "Test send USSD script"
     }
   },
   "validation": {

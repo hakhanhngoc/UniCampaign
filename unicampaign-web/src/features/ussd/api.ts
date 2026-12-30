@@ -12,6 +12,7 @@ import type {
   UssdScriptDetail,
   UssdScriptInput,
   UssdScriptSaveResult,
+  UssdTestPushResult,
   UssdTestResult,
   UssdWebservice,
   UssdWebserviceInput,
@@ -97,6 +98,20 @@ export function useSetUssdScriptStatus() {
     onSettled: invalidate,
   })
 }
+
+/**
+ * Gửi thử kịch bản tới đúng một số (API 09). FE kiểm định dạng bằng {@link USSD_TEST_ISDN} trước, BE kiểm lại; sai định
+ * dạng thì không gọi USSD. Không làm thay đổi danh sách kịch bản nên không invalidate.
+ */
+export function useTestUssdScript() {
+  return useMutation({
+    mutationFn: ({ id, isdn }: { id: number; isdn: string }) =>
+      request<UssdTestPushResult>({ url: `/ussd/scripts/${id}/test`, method: 'POST', data: { isdn }, timeout: 150_000 }),
+  })
+}
+
+/** Một số thuê bao Lào theo đặc tả API 09: 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856, +856 hoặc 0 ở đầu (giống BE). */
+export const USSD_TEST_ISDN = /^(?:\+?856|0)?(20\d{8}|30\d{7})$/
 
 // ───── Webservice (Super Admin, API 06/07/08): ['ussd','webservices'] ─────
 export function useUssdWebservices(enabled = true) {

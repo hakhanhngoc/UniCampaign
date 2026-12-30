@@ -38,6 +38,7 @@ const DYNAMIC = {
   'ussd.pushType': ['1', '2'],
   'ussd.stateType': ['0', '1', '2', '3'],
   'ussd.status': ['0', '1'],
+  'ussd.test.result': ['INSERTED', 'DUPLICATE'],
   'ussd.editor.pushTypeHint': ['1', '2'],
   'ussd.editor.charSetN': ['1', '2'],
   'ussd.ws.wsType': ['1', '2'],

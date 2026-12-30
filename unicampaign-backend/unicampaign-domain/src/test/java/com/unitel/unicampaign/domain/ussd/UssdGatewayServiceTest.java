@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -247,5 +248,53 @@ class UssdGatewayServiceTest {
         assertThat(UssdGatewayService.programIdOf(null)).isNull();
         assertThat(UssdGatewayService.programIdOf("abc")).isNull();
         assertThat(UssdGatewayService.programIdOf("0")).isNull();
+    }
+
+    @Test
+    @DisplayName("Gửi thử: số đúng định dạng (856 / +856 / 0 / không mã nước) chuẩn hoá về 856…; sai hoặc nhiều số → lỗi ô isdn")
+    void testIsdnFormat() {
+        assertThat(UssdGatewayService.testIsdn("8562055551234")).isEqualTo("8562055551234");
+        assertThat(UssdGatewayService.testIsdn(" +8562055551234 ")).isEqualTo("8562055551234");
+        assertThat(UssdGatewayService.testIsdn("02055551234")).isEqualTo("8562055551234");
+        assertThat(UssdGatewayService.testIsdn("2055551234")).isEqualTo("8562055551234");
+        assertThat(UssdGatewayService.testIsdn("305551234")).isEqualTo("856305551234");
+        for (String bad : List.of("205555123", "20555512345", "4055551234", "8562055551234,8562055551235",
+                "2055551234 2055551235", "20 5555 1234", "abc", "+85620555512a")) {
+            assertThatThrownBy(() -> UssdGatewayService.testIsdn(bad)).as(bad)
+                    .isInstanceOfSatisfying(UniCampaignException.class, e -> {
+                        assertThat(fields(e)).containsExactly("isdn");
+                        assertThat(e.getErrors().get(0).messageKey()).isEqualTo("error.validation.ussdTestIsdn");
+                    });
+        }
+        assertThatThrownBy(() -> UssdGatewayService.testIsdn("  ")).isInstanceOfSatisfying(UniCampaignException.class,
+                e -> assertThat(e.getErrors().get(0).messageKey()).isEqualTo("error.validation.required"));
+    }
+
+    @Test
+    @DisplayName("Gửi thử: sai định dạng thì không gọi USSD; đúng thì gửi một số, campaignId UC-TEST, batchId mới, hạn 1 giờ")
+    void testPush() {
+        assertThatThrownBy(() -> service().testPush(5, "123", "admin")).isInstanceOf(UniCampaignException.class);
+        verify(gateway, never()).push(any(), any(), anyLong(), any(), any(), any());
+
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.push(any(), eq("UC-TEST"), eq(5L), any(), any(), eq(List.of("8562055551234"))))
+                .thenReturn(new UssdGateway.PushResult("UC-TEST", 5, "b", 1, 1, 0, List.of(new UssdGateway.PushItem(0, 77L, "INSERTED"))));
+        Instant before = Instant.now();
+        var r = service().testPush(5, "02055551234", "admin");
+        assertThat(r.result()).isEqualTo("INSERTED");
+        assertThat(r.queueId()).isEqualTo(77L);
+        assertThat(r.isdnMasked()).isEqualTo("85620xxxxx234");
+        assertThat(r.batchId()).startsWith("UCT-5-");
+        assertThat(r.expiresAt().toInstant()).isBetween(before.plus(Duration.ofMinutes(59)), before.plus(Duration.ofMinutes(61)));
+
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(false)));
+        assertThatThrownBy(() -> service().testPush(5, "2055551234", "admin")).isInstanceOfSatisfying(UniCampaignException.class,
+                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_NOT_CONFIGURED));
+
+        when(repo.findById(1L)).thenReturn(Optional.of(stored(true)));
+        when(gateway.push(any(), any(), eq(9L), any(), any(), any()))
+                .thenThrow(new UssdException(Kind.REJECTED, 409, "SCRIPT_INACTIVE", "Script is disabled", "programId", null));
+        assertThatThrownBy(() -> service().testPush(9, "2055551234", "admin")).isInstanceOfSatisfying(UniCampaignException.class,
+                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.USSD_REJECTED));
     }
 }

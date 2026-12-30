@@ -1,20 +1,21 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { Copy, ListTree, Pencil, Plus, Power, Settings2, Webhook } from 'lucide-react'
+import { AlertTriangle, Copy, ListTree, Pencil, Plus, Power, Send, Settings2, Webhook } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import type { UssdScript, UssdScriptDetail, UssdState } from '@/api/types'
 import { USSD_PUSH_TYPES } from '@/api/types'
-import { useSetUssdScriptStatus, useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
+import { USSD_TEST_ISDN, useSetUssdScriptStatus, useTestUssdScript, useUssdGateway, useUssdScript, useUssdScripts } from '@/features/ussd/api'
 import { UssdPhoneMock, UssdWindows } from '@/features/ussd/components'
 import { PageHeader } from '@/components/common/PageHeader'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { SearchInput } from '@/components/common/SearchInput'
 import { EmptyState } from '@/components/common/EmptyState'
-import { ConfirmDialog } from '@/components/common/dialogs'
+import { ConfirmDialog, Field, FormDialog } from '@/components/common/dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogDescription, DialogTitle, SheetContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/misc'
 import { Select } from '@/components/ui/select'
@@ -22,7 +23,8 @@ import { notifyFail, notifyOk } from '@/lib/notify'
 
 /**
  * Kịch bản USSD: đọc thẳng từ hệ thống USSD Push qua BE, không lưu ở UniCampaign. Đợt 2: thêm, sửa (kịch bản phải tắt),
- * bật / tắt, nhân bản — trình soạn ở UssdScriptEditorPage.
+ * bật / tắt, nhân bản — trình soạn ở UssdScriptEditorPage. Gửi thử kịch bản đang bật
+ * tới đúng một số (API 09).
  */
 export default function UssdScriptsPage() {
   const { t } = useTranslation()
@@ -54,7 +56,7 @@ export default function UssdScriptsPage() {
     },
     { key: 'type', header: t('ussd.script.type'), width: '180px', cell: (s) => <Badge variant="outline">{t(`ussd.pushType.${s.pushType}`)}</Badge> },
     { key: 'status', header: t('common.status'), width: '120px', cell: (s) => <Badge variant={s.status === 1 ? 'success' : 'neutral'}>{t(`ussd.status.${s.status}`)}</Badge> },
-    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, width: '132px', cell: (s) => <ScriptActions s={s} compact /> },
+    { key: 'actions', header: <span className="sr-only">{t('common.actions')}</span>, width: '168px', cell: (s) => <ScriptActions s={s} compact /> },
   ]
 
   return (
@@ -307,6 +309,9 @@ function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
   const navigate = useNavigate()
   const setStatus = useSetUssdScriptStatus()
   const [ask, setAsk] = React.useState<null | 'edit' | 'toggle'>(null)
+  // key mới mỗi lần mở: hộp gửi thử luôn bắt đầu trống (không reset state trong effect)
+  const [testKey, setTestKey] = React.useState(0)
+  const [testOpen, setTestOpen] = React.useState(false)
   const enabled = s.status === 1
   const editPath = `/admin/ussd-scripts/${s.programId}/edit`
   const run = (status: 0 | 1, then?: () => void) => {
@@ -323,13 +328,14 @@ function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
       },
     )
   }
-  const btn = (label: string, icon: React.ReactNode, onClick: () => void, variant: 'ghost' | 'outline' = compact ? 'ghost' : 'outline') => (
+  const btn = (label: string, icon: React.ReactNode, onClick: () => void, variant: 'ghost' | 'outline' = compact ? 'ghost' : 'outline', disabledHint?: string) => (
     <Button
       type="button"
       variant={variant}
       size={compact ? 'icon-sm' : 'sm'}
       aria-label={label}
-      title={label}
+      title={disabledHint ?? label}
+      disabled={disabledHint != null}
       onClick={(e) => {
         e.stopPropagation()
         onClick()
@@ -343,6 +349,16 @@ function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {btn(t('common.edit'), <Pencil />, () => (enabled ? setAsk('edit') : navigate(editPath)))}
       {btn(t('ussd.scripts.clone'), <Copy />, () => navigate(`/admin/ussd-scripts/new?from=${s.programId}`))}
+      {btn(
+        t('ussd.test.button'),
+        <Send />,
+        () => {
+          setTestKey((k) => k + 1)
+          setTestOpen(true)
+        },
+        undefined,
+        enabled ? undefined : t('ussd.test.needEnabled'),
+      )}
       {btn(enabled ? t('ussd.scripts.disable') : t('ussd.scripts.enable'), <Power className={enabled ? 'text-danger' : 'text-success'} />, () => setAsk('toggle'))}
       <ConfirmDialog
         open={ask != null}
@@ -360,6 +376,77 @@ function ScriptActions({ s, compact }: { s: UssdScript; compact?: boolean }) {
         loading={setStatus.isPending}
         onConfirm={() => (ask === 'edit' ? run(0, () => navigate(editPath)) : run(enabled ? 0 : 1))}
       />
+      <TestDialog key={testKey} s={s} open={testOpen} onOpenChange={setTestOpen} />
     </div>
+  )
+}
+
+/**
+ * Gửi thử kịch bản tới đúng một số. Định dạng kiểm ngay khi nhập (20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856 /
+ * +856 / 0); sai thì không gọi BE — BE kiểm lại lần nữa trước khi gọi USSD.
+ */
+function TestDialog({ s, open, onOpenChange }: { s: UssdScript; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t } = useTranslation()
+  const test = useTestUssdScript()
+  const [isdn, setIsdn] = React.useState('')
+  const [touched, setTouched] = React.useState(false)
+  const [serverError, setServerError] = React.useState<string | null>(null)
+  const value = isdn.trim()
+  const valid = USSD_TEST_ISDN.test(value)
+  const error = serverError ?? (touched && !valid ? (value === '' ? t('ussd.test.required') : t('ussd.test.invalid')) : null)
+  const action = t('notify.action.ussdScriptTest')
+
+  const submit = () => {
+    setTouched(true)
+    if (!valid || test.isPending) return
+    setServerError(null)
+    test.mutate(
+      { id: s.programId, isdn: value },
+      {
+        onSuccess: (r) => {
+          notifyOk(action, `${s.name} → ${r.isdn}: ${t(`ussd.test.result.${r.result === 'DUPLICATE' ? 'DUPLICATE' : 'INSERTED'}`)}`)
+          onOpenChange(false)
+        },
+        onError: (e) => {
+          const fieldErr = e instanceof ApiError ? e.errors.find((x) => x.field === 'isdn') : undefined
+          if (fieldErr) setServerError(fieldErr.message)
+          else notifyFail(action, e)
+        },
+      },
+    )
+  }
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('ussd.test.title', { name: s.name })}
+      description={t('ussd.test.desc')}
+      submitLabel={t('ussd.test.submit')}
+      loading={test.isPending}
+      onSubmit={submit}
+    >
+      <Field label={t('ussd.test.isdn')} htmlFor="ussd-test-isdn" required error={error} hint={error ? undefined : t('ussd.test.hint')}>
+        <Input
+          id="ussd-test-isdn"
+          inputMode="tel"
+          autoComplete="off"
+          autoFocus
+          maxLength={20}
+          placeholder="2055551234"
+          value={isdn}
+          aria-invalid={error != null}
+          onChange={(e) => {
+            setIsdn(e.target.value)
+            setServerError(null)
+          }}
+          onBlur={() => setTouched(true)}
+        />
+      </Field>
+      <p className="flex gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-foreground/85">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
+        {t('ussd.test.warn')}
+      </p>
+    </FormDialog>
   )
 }

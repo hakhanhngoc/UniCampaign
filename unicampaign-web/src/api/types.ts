@@ -1281,6 +1281,18 @@ export interface UssdScriptSaveResult {
   skippedCount: number
   stateIdMap: { tempId: number; stateId: number }[]
 }
+/** Kết quả gửi thử kịch bản tới một số (API 09): INSERTED = đã vào hàng chờ, DUPLICATE = đã có từ trước */
+export interface UssdTestPushResult {
+  programId: number
+  /** dạng 856… */
+  isdn: string
+  isdnMasked: string
+  campaignId: string
+  batchId: string
+  result: 'INSERTED' | 'DUPLICATE' | string
+  queueId: number | null
+  expiresAt: string
+}
 /** 1 SOAP, 2 REST */
 export type UssdWsType = 1 | 2
 export const USSD_WS_TYPES: UssdWsType[] = [1, 2]

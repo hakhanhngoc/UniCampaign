@@ -48,6 +48,10 @@ public class UssdScriptController {
     public record StatusRequest(Integer status) {
     }
 
+    /** Gửi thử: đúng một số thuê bao. */
+    public record TestRequest(String isdn) {
+    }
+
     private final UssdGatewayService service;
     private final CampaignService campaigns;
     private final WorkspaceContext workspace;
@@ -105,6 +109,18 @@ public class UssdScriptController {
                     + " + (#result == null || #result.skippedCount == 0 ? '' : ' (bỏ ' + #result.skippedCount + ' thuê bao đang chờ)')")
     public ApiResponse<UssdGateway.ScriptSaveResult> status(@PathVariable long programId, @RequestBody StatusRequest req) {
         return ApiResponse.ok(service.setScriptStatus(programId, req.status(), user()));
+    }
+
+    @PostMapping("/ussd/scripts/{programId}/test")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(operationId = "ussdTestScript", summary = "Gửi thử kịch bản USSD tới một số (API 09)",
+            description = "Đúng một số: phần sau mã nước là 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856 / +856 / 0. Sai "
+                    + "định dạng → 400 VALIDATION_ERROR (field isdn), không gọi USSD. Kết nối phải đang bật. campaignId cố định "
+                    + "UC-TEST, batchId mới mỗi lần, hạn gửi 1 giờ (ngoài khung giờ kịch bản thì USSD chờ). Không tự gửi lại.")
+    @Auditable(actionType = "TEST_SEND", entityType = "USSD_SCRIPT", entityId = "#programId",
+            summary = "'Gửi thử kịch bản USSD ' + #programId + ' tới ' + #result.isdnMasked + ' (' + #result.result + ')'")
+    public ApiResponse<UssdGatewayService.TestPushOutcome> test(@PathVariable long programId, @RequestBody TestRequest req) {
+        return ApiResponse.ok(service.testPush(programId, req == null ? null : req.isdn(), user()));
     }
 
     @GetMapping("/ussd/scripts/available")

@@ -4,7 +4,9 @@ import com.unitel.unicampaign.domain.common.ErrorCode;
 import com.unitel.unicampaign.domain.common.FieldViolation;
 import com.unitel.unicampaign.domain.common.SecretCipher;
 import com.unitel.unicampaign.domain.common.Texts;
+import com.unitel.unicampaign.domain.common.Times;
 import com.unitel.unicampaign.domain.common.UniCampaignException;
+import com.unitel.unicampaign.domain.segment.IsdnNormalizer;
 import com.unitel.unicampaign.domain.settings.ConnectionTestCode;
 import com.unitel.unicampaign.domain.settings.SenderNumberService;
 import lombok.RequiredArgsConstructor;
@@ -17,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Kết nối USSD Push API (tài liệu "Đặc tả API USSD Push" v1.2) — một cấu hình cho cả hệ thống (Super Admin, kiểm tra quyền
@@ -531,6 +536,64 @@ public class UssdGatewayService {
                     "Không rõ USSD đã tạo hay chưa ({0}) — tải lại danh sách để kiểm tra trước khi tạo lại", e.describe());
         }
         return fail(e);
+    }
+
+    // ───────────── Gửi thử một số (API 09) ─────────────
+
+    /**
+     * Đúng một số thuê bao Lào theo đặc tả API 09: phần sau mã nước là 20 + 8 chữ số hoặc 30 + 7 chữ số; viết kèm 856,
+     * +856, 0 ở đầu hoặc không có mã nước. Không nhận dấu cách, dấu phân cách hay nhiều số.
+     */
+    static final Pattern TEST_ISDN = Pattern.compile("^(?:\\+?856|0)?(20\\d{8}|30\\d{7})$");
+    /** Mã chiến dịch của mọi lần gửi thử — tách khỏi mã chiến dịch thật để báo cáo API 10 không lẫn. */
+    public static final String TEST_CAMPAIGN_ID = "UC-TEST";
+    /** Hạn gửi của lần thử: ngoài khung giờ kịch bản thì USSD chờ, quá hạn này thì bỏ. */
+    static final Duration TEST_TTL = Duration.ofHours(1);
+
+    /** Kết quả gửi thử: result INSERTED (vào hàng chờ) / DUPLICATE; isdn dạng 856…, isdnMasked dùng cho nhật ký. */
+    public record TestPushOutcome(long programId, String isdn, String isdnMasked, String campaignId, String batchId,
+                                  String result, Long queueId, OffsetDateTime expiresAt) {
+    }
+
+    /**
+     * Gửi thử kịch bản tới đúng một số: kiểm tra định dạng trước, sai thì không gọi USSD. Kết nối phải đang bật; kịch bản
+     * đang tắt → USSD trả 409 SCRIPT_INACTIVE (400 USSD_REJECTED). Không tự gửi lại khi lỗi: mỗi lần bấm một batchId mới.
+     */
+    public TestPushOutcome testPush(long programId, String rawIsdn, String actor) {
+        requirePositive(programId);
+        String isdn = testIsdn(rawIsdn);
+        UssdGateway.Target t = configuredTarget(true);
+        Instant now = Instant.now();
+        OffsetDateTime expiresAt = now.plus(TEST_TTL).atZone(Times.ZONE).toOffsetDateTime().withNano(0);
+        String batchId = "UCT-" + programId + "-" + now.toEpochMilli();
+        try {
+            UssdGateway.PushResult r = gateway.push(t, TEST_CAMPAIGN_ID, programId, batchId, expiresAt, List.of(isdn));
+            UssdGateway.PushItem item = r.items() == null || r.items().isEmpty() ? null : r.items().get(0);
+            String result = item != null && item.result() != null ? item.result() : (r.insertedCount() > 0 ? "INSERTED" : "DUPLICATE");
+            log.info("[USSD] {} gửi thử kịch bản {} tới {} (batchId={}): {}", actor, programId, IsdnNormalizer.mask(isdn),
+                    batchId, result);
+            return new TestPushOutcome(programId, isdn, IsdnNormalizer.mask(isdn), TEST_CAMPAIGN_ID, batchId, result,
+                    item == null ? null : item.queueId(), expiresAt);
+        } catch (UssdException e) {
+            if (e.kind() == UssdException.Kind.NOT_FOUND) {
+                throw notFound(programId);
+            }
+            throw fail(e);
+        }
+    }
+
+    /** Chuẩn hoá số gửi thử về 856…; sai định dạng / nhiều số → 400 VALIDATION_ERROR ở trường isdn. */
+    static String testIsdn(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) {
+            throw UniCampaignException.validation(List.of(required("isdn")));
+        }
+        Matcher m = TEST_ISDN.matcher(s);
+        if (!m.matches()) {
+            throw UniCampaignException.validation(List.of(new FieldViolation("isdn", "error.validation.ussdTestIsdn",
+                    "Nhập đúng một số thuê bao: 20 + 8 chữ số hoặc 30 + 7 chữ số, có thể kèm 856, +856 hoặc 0 ở đầu")));
+        }
+        return "856" + m.group(1);
     }
 
     // ───────────── Báo cáo (API 10) ─────────────
